@@ -643,7 +643,7 @@ func toProtoV4VulnerabilitiesMap(
 		if item := lookupByCVE(nvdVulns, v.ID, cve, foundCVE); item != nil {
 			nvdVuln = *item
 		}
-		metrics, err := cvssMetrics(ctx, v, name, &nvdVuln, csafAdvisory)
+		metrics, err := cvssMetrics(ctx, v, name, nvdVuln, csafAdvisory)
 		if err != nil {
 			slog.DebugContext(ctx, "missing severity and/or CVSS score(s): proceeding with partial values",
 				"vuln_id", v.ID,
@@ -1236,9 +1236,8 @@ func cveEPSS(ctx context.Context, enrichments map[string][]json.RawMessage) (map
 //
 // TODO(ROX-26672): Remove vulnName and advisory parameters.
 // They are part of a temporary patch until we stop making RHSAs the top-level vulnerability.
-func cvssMetrics(_ context.Context, vuln *claircore.Vulnerability, vulnName string, nvdVuln *nvdschema.CVEAPIJSON20CVEItem, advisory csaf.Advisory) ([]*v4.VulnerabilityReport_Vulnerability_CVSS, error) {
+func cvssMetrics(_ context.Context, vuln *claircore.Vulnerability, vulnName string, nvdVuln nvdschema.CVEAPIJSON20CVEItem, advisory csaf.Advisory) ([]*v4.VulnerabilityReport_Vulnerability_CVSS, error) {
 	var metrics []*v4.VulnerabilityReport_Vulnerability_CVSS
-
 	var preferredCVSS *v4.VulnerabilityReport_Vulnerability_CVSS
 	var preferredErr error
 	switch {
@@ -1266,20 +1265,28 @@ func cvssMetrics(_ context.Context, vuln *claircore.Vulnerability, vulnName stri
 	case strings.HasPrefix(vuln.Updater, osvUpdaterPrefix) && !isOSVDBSpecificSeverity(vuln.Severity):
 		preferredCVSS, preferredErr = vulnCVSS(vuln, v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_OSV)
 	case strings.EqualFold(vuln.Updater, manual.UpdaterName):
-		// It is expected manually added vulnerabilities only have a single link.
-		preferredCVSS, preferredErr = vulnCVSS(vuln, sourceFromLinks(vuln.Links))
+		src := sourceFromLinks(vuln.Links)
+		// When both NVD and manual data have available NVD CVSS scores, use the NVD score.
+		// And only the NVD score is included in the metrics, as the manual data originates from the same
+		if src == v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_NVD {
+			preferredCVSS, preferredErr = nvdCVSS(&nvdVuln)
+			if preferredCVSS != nil {
+				metrics = append(metrics, preferredCVSS)
+			}
+			return metrics, preferredErr
+		}
+		preferredCVSS, preferredErr = vulnCVSS(vuln, src)
 	}
+
 	if preferredCVSS != nil {
 		metrics = append(metrics, preferredCVSS)
 	}
 
 	var nvdErr error
-	// Manually added vulnerabilities may have its data sourced from NVD.
-	// In that scenario, there is no need to add yet another NVD entry,
-	// especially since there is a reason the manual entry exists in the first place.
+	// If preferred CVSS score is not from NVD, add NVD score for data completeness
 	if preferredCVSS.GetSource() != v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_NVD {
 		var cvss *v4.VulnerabilityReport_Vulnerability_CVSS
-		cvss, nvdErr = nvdCVSS(nvdVuln)
+		cvss, nvdErr = nvdCVSS(&nvdVuln)
 		if cvss != nil {
 			metrics = append(metrics, cvss)
 		}
