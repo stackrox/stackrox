@@ -30,7 +30,7 @@ func verifyCollisionFreeCentral(ctx context.Context, client ctrlClient.Client, u
 		return nil
 	}
 
-	err := common.VerifyResourceNonExistence(ctx, client, platform.SecuredClusterGVK, "securedclusters", u.GetNamespace(), u.GetName())
+	err := common.VerifyResourceNonExistence(ctx, client, platform.SecuredClusterGVK, "securedclusters", ctrlClient.ObjectKey{Namespace: u.GetNamespace(), Name: u.GetName()})
 	if err != nil {
 		logger.Info("Central resource name collides with existing SecuredCluster resource",
 			"name", u.GetName(), "namespace", u.GetNamespace())
