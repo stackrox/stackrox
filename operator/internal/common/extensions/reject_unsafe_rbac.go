@@ -1,0 +1,107 @@
+package extensions
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/go-logr/logr"
+	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
+	"github.com/pkg/errors"
+	"github.com/stackrox/rox/operator/internal/common"
+	"github.com/stackrox/rox/operator/internal/utils"
+	"github.com/stackrox/rox/pkg/env"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
+)
+
+const (
+	// envIgnoreUnsafeRBAC, if set to true, causes the operator to skip the check for unsafe RBAC.
+	envIgnoreUnsafeRBAC = "IGNORE_UNSAFE_RBAC"
+	// Field values for the tainted condition.
+	taintedConditionType    = "Tainted"
+	taintedConditionReason  = "UnsafeRBAC"
+	taintedConditionMessage = "This resource was first observed when unsafe RBAC was in place. Cannot ensure legitimate provenance."
+)
+
+var (
+	ignoreUnsafeRBAC = env.RegisterBooleanSetting(envIgnoreUnsafeRBAC, false)
+)
+
+func RejectUnsafeRBAC(client ctrlClient.Client, resource string) extensions.ReconcileExtension {
+	if ignoreUnsafeRBAC.BooleanSetting() {
+		return func(ctx context.Context, u *unstructured.Unstructured, f func(extensions.UpdateStatusFunc), logger logr.Logger) error {
+			return nil
+		}
+	}
+	return func(ctx context.Context, u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc), l logr.Logger) error {
+		return rejectUnsafeRBAC(ctx, client, u, l, resource, statusUpdater)
+	}
+}
+
+func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Client, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
+	logger = logger.WithName("extension-reject-unsafe-rbac")
+
+	if tainted, message := isTainted(u); tainted {
+		logger.Info("Tainted resource", "message", message)
+		return fmt.Errorf("tainted resource: %s", message)
+	}
+
+	// We accept pre-existing instances:
+	// - if they are legit, we should avoid breaking them
+	// - if they are rogue, the milk is already spilt
+	if common.CustomResourceAlreadyReconciled(u) {
+		return nil
+	}
+
+	if err := common.FindUnsafeRBAC(ctx, client, resource); err != nil {
+		// Covers both transient lookup errors and evidence of unsafe RBAC.
+		logger.Info("Unsafe RBAC check failed", "error", err)
+		statusUpdater(utils.UpdateStatusCondition(
+			taintedConditionType,
+			metav1.ConditionTrue,
+			taintedConditionReason,
+			taintedConditionMessage))
+		return errors.Wrap(err, "unsafe RBAC check failed")
+	}
+
+	return nil
+}
+
+func isTainted(u *unstructured.Unstructured) (bool, string) {
+	if u == nil {
+		return false, ""
+	}
+	status, ok := u.Object["status"].(map[string]interface{})
+	if !ok {
+		return false, ""
+	}
+	conditions, ok := status["conditions"].([]interface{})
+	if !ok {
+		return false, ""
+	}
+	for _, condition := range conditions {
+		condMap, ok := condition.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		cType, ok := condMap["type"].(string)
+		if !ok || cType != taintedConditionType {
+			continue
+		}
+		cStatus, ok := condMap["status"].(string)
+		if !ok || cStatus != string(metav1.ConditionTrue) {
+			continue
+		}
+		cReason, ok := condMap["reason"].(string)
+		if !ok || cReason != taintedConditionReason {
+			continue
+		}
+		message, ok := condMap["message"].(string)
+		if !ok || message == "" {
+			message = taintedConditionMessage
+		}
+		return true, message
+	}
+	return false, ""
+}

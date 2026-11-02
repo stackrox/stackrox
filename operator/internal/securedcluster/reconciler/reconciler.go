@@ -79,7 +79,7 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 		pkgReconciler.WithPredicate(statusController.NewSkipStatusControllerUpdates(mgr.GetLogger(), platform.SecuredClusterGVK.Kind)),
 	}
 
-	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+8)
+	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+9)
 	opts = append(opts, extraEventWatcher)
 	// Watch the CABundle ConfigMap that Sensor creates
 	opts = append(opts, pkgReconciler.WithExtraWatch(
@@ -103,6 +103,7 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 			},
 		),
 	))
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetClient(), "securedclusters")))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeSecuredCluster(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)
