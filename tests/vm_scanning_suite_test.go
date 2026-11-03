@@ -363,6 +363,9 @@ func (s *VMScanningSuite) deploymentFeatureEnabled(ctx context.Context, deployme
 }
 
 func (s *VMScanningSuite) mustVerifyVirtualMachinesFeatureEnabled() {
+	t := s.T()
+	t.Helper()
+
 	ctx, cancel := context.WithTimeout(s.ctx, featureGateVerifyTimeout)
 	defer cancel()
 
