@@ -21,6 +21,7 @@ type Identity interface {
 	UserDescriptor() *permissions.UserDescriptor
 	Permissions() map[string]storage.Access
 	Roles() []permissions.ResolvedRole
+	UserDescriptor() *permissions.UserDescriptor
 
 	Service() *storage.ServiceIdentity
 	Attributes() map[string][]string
