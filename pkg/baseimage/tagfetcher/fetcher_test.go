@@ -290,13 +290,9 @@ func TestTagFetcher_RefetchesStaleVersion(t *testing.T) {
 	name := testImageName("registry.example.com", "repo/image")
 
 	createdTime := time.Date(2024, 3, 15, 10, 30, 0, 0, time.UTC)
-	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
 
-	reg.EXPECT().Metadata(gomock.Any()).Times(4).DoAndReturn(func(_ *storage.Image) (*storage.ImageMetadata, error) {
-		return &storage.ImageMetadata{
-			V1: &storage.V1Metadata{Created: protoTime},
-			V2: &storage.V2Metadata{Digest: "sha256:same"},
-		}, nil
+	reg.EXPECT().MetadataForAllPlatforms(gomock.Any()).Times(4).DoAndReturn(func(_ *storage.Image) (*types.AllPlatformsMetadata, error) {
+		return singlePlatform("sha256:same", &createdTime), nil
 	})
 
 	knownTags := map[string]KnownTag{
@@ -329,13 +325,9 @@ func TestTagFetcher_SkipsCurrentEntry(t *testing.T) {
 	name := testImageName("registry.example.com", "repo/image")
 
 	createdTime := time.Date(2024, 3, 15, 10, 30, 0, 0, time.UTC)
-	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
 
-	reg.EXPECT().Metadata(gomock.Any()).DoAndReturn(func(_ *storage.Image) (*storage.ImageMetadata, error) {
-		return &storage.ImageMetadata{
-			V1: &storage.V1Metadata{Created: protoTime},
-			V2: &storage.V2Metadata{Digest: "sha256:same"},
-		}, nil
+	reg.EXPECT().MetadataForAllPlatforms(gomock.Any()).DoAndReturn(func(_ *storage.Image) (*types.AllPlatformsMetadata, error) {
+		return singlePlatform("sha256:same", &createdTime), nil
 	})
 
 	fetcher := NewTagFetcher(reg, name, testLimiter(), map[string]KnownTag{
