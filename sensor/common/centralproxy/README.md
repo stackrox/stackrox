@@ -127,7 +127,7 @@ Kubernetes workload requirements:
       "subject": "*",
       "access": [
         {
-          "permissionSetName": "OpenShift Secured Cluster Console Proxy",
+          "permissionSetName": "Kubernetes Secured Cluster User",
           "httpRequestScopes": {
             "/api/graphql": ["POST"],
             "/v1/deployments": ["GET"],
