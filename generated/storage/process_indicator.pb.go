@@ -299,6 +299,9 @@ type ProcessSignal struct {
 	Args string `protobuf:"bytes,5,opt,name=args,proto3" json:"args,omitempty" search:"Process Arguments"` // @gotags: search:"Process Arguments"
 	// Process executable file path
 	ExecFilePath string `protobuf:"bytes,6,opt,name=exec_file_path,json=execFilePath,proto3" json:"exec_file_path,omitempty" search:"Process Path"` // @gotags: search:"Process Path"
+	// Process executable file path, with symlinks resolved by the kernel.
+	// Empty when the kernel did not provide a resolved path.
+	ExecFilePathResolved string `protobuf:"bytes,13,opt,name=exec_file_path_resolved,json=execFilePathResolved,proto3" json:"exec_file_path_resolved,omitempty"`
 	// Host process ID
 	Pid uint32 `protobuf:"varint,7,opt,name=pid,proto3" json:"pid,omitempty"`
 	// Real user ID
@@ -389,6 +392,13 @@ func (x *ProcessSignal) GetExecFilePath() string {
 	return ""
 }
 
+func (x *ProcessSignal) GetExecFilePathResolved() string {
+	if x != nil {
+		return x.ExecFilePathResolved
+	}
+	return ""
+}
+
 func (x *ProcessSignal) GetPid() uint32 {
 	if x != nil {
 		return x.Pid
@@ -436,8 +446,11 @@ type ProcessSignal_LineageInfo struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ParentUid          uint32                 `protobuf:"varint,1,opt,name=parent_uid,json=parentUid,proto3" json:"parent_uid,omitempty"`
 	ParentExecFilePath string                 `protobuf:"bytes,2,opt,name=parent_exec_file_path,json=parentExecFilePath,proto3" json:"parent_exec_file_path,omitempty" policy:"Process Ancestor"` // @gotags: policy:"Process Ancestor"
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Parent executable file path, with symlinks resolved by the kernel.
+	// Empty when the kernel did not provide a resolved path.
+	ParentExecFilePathResolved string `protobuf:"bytes,3,opt,name=parent_exec_file_path_resolved,json=parentExecFilePathResolved,proto3" json:"parent_exec_file_path_resolved,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ProcessSignal_LineageInfo) Reset() {
@@ -484,6 +497,13 @@ func (x *ProcessSignal_LineageInfo) GetParentExecFilePath() string {
 	return ""
 }
 
+func (x *ProcessSignal_LineageInfo) GetParentExecFilePathResolved() string {
+	if x != nil {
+		return x.ParentExecFilePathResolved
+	}
+	return ""
+}
+
 var File_storage_process_indicator_proto protoreflect.FileDescriptor
 
 const file_storage_process_indicator_proto_rawDesc = "" +
@@ -511,25 +531,27 @@ const file_storage_process_indicator_proto_rawDesc = "" +
 	"\x17NetworkProcessUniqueKey\x12!\n" +
 	"\fprocess_name\x18\x01 \x01(\tR\vprocessName\x123\n" +
 	"\x16process_exec_file_path\x18\x02 \x01(\tR\x13processExecFilePath\x12!\n" +
-	"\fprocess_args\x18\x03 \x01(\tR\vprocessArgs\"\xd6\x03\n" +
+	"\fprocess_args\x18\x03 \x01(\tR\vprocessArgs\"\xd2\x04\n" +
 	"\rProcessSignal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fcontainer_id\x18\x02 \x01(\tR\vcontainerId\x12.\n" +
 	"\x04time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x12\n" +
 	"\x04name\x18\x04 \x01(\tR\x04name\x12\x12\n" +
 	"\x04args\x18\x05 \x01(\tR\x04args\x12$\n" +
-	"\x0eexec_file_path\x18\x06 \x01(\tR\fexecFilePath\x12\x10\n" +
+	"\x0eexec_file_path\x18\x06 \x01(\tR\fexecFilePath\x125\n" +
+	"\x17exec_file_path_resolved\x18\r \x01(\tR\x14execFilePathResolved\x12\x10\n" +
 	"\x03pid\x18\a \x01(\rR\x03pid\x12\x10\n" +
 	"\x03uid\x18\b \x01(\rR\x03uid\x12\x10\n" +
 	"\x03gid\x18\t \x01(\rR\x03gid\x12\x1c\n" +
 	"\alineage\x18\n" +
 	" \x03(\tB\x02\x18\x01R\alineage\x12\x18\n" +
 	"\ascraped\x18\v \x01(\bR\ascraped\x12E\n" +
-	"\flineage_info\x18\f \x03(\v2\".storage.ProcessSignal.LineageInfoR\vlineageInfo\x1a_\n" +
+	"\flineage_info\x18\f \x03(\v2\".storage.ProcessSignal.LineageInfoR\vlineageInfo\x1a\xa3\x01\n" +
 	"\vLineageInfo\x12\x1d\n" +
 	"\n" +
 	"parent_uid\x18\x01 \x01(\rR\tparentUid\x121\n" +
-	"\x15parent_exec_file_path\x18\x02 \x01(\tR\x12parentExecFilePathB1\n" +
+	"\x15parent_exec_file_path\x18\x02 \x01(\tR\x12parentExecFilePath\x12B\n" +
+	"\x1eparent_exec_file_path_resolved\x18\x03 \x01(\tR\x1aparentExecFilePathResolvedB1\n" +
 	"\x19io.stackrox.proto.storageZ\x11./storage;storage\xf8\x01\x01b\x06proto3"
 
 var (
