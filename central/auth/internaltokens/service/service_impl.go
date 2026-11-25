@@ -41,6 +41,11 @@ var (
 			sac.ResourceScopeKeys(resources.Cluster),
 		),
 	)
+
+	accessReadChecker = sac.AllowFixedScopes(
+		sac.AccessModeScopeKeys(storage.Access_READ_ACCESS),
+		sac.ResourceScopeKeys(resources.Access),
+	)
 )
 
 type serviceImpl struct {
@@ -92,7 +97,11 @@ func (s *serviceImpl) GenerateTokenForPermissionsAndScope(
 		observeTokenGeneration(tokenGenResultInvalidArgs, time.Since(start))
 		return nil, errors.Wrap(err, "getting expiration time")
 	}
-	tokenRole, err := s.roleManager.createRoleForRoxClaims(ctx, req)
+	roleCtx := ctx
+	if req.GetPermissionSet() != nil {
+		roleCtx = sac.WithGlobalAccessScopeChecker(ctx, accessReadChecker)
+	}
+	tokenRole, err := s.roleManager.createRoleForRoxClaims(roleCtx, req)
 	if err != nil {
 		observeTokenGeneration(tokenGenResultRoleCreationError, time.Since(start))
 		return nil, errors.Wrap(err, "building ephemeral role")
