@@ -26,7 +26,7 @@ func TestCentralProxyDefaults(t *testing.T) {
 				"subject":  "*",
 				"access": []any{
 					map[string]any{
-						"permissionSetName": accesscontrol.ConsoleProxy,
+						"permissionSetName": accesscontrol.K8sCentralProxyUser,
 						"httpRequestScopes": centralproxy.ConsoleDataHTTPScopes,
 						"k8sRequirements": []map[string]any{
 							{"resource": "pods", "group": "", "verbs": []string{"get", "list"}, "scope": "namespace"},
