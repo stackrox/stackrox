@@ -44,6 +44,14 @@ class ProcessBaselinesTest extends BaseSpecification {
 
     static final private Integer RISK_WAIT_TIME = 240
 
+    // Sensor only enforces user-locked baselines it has received; the lock is pushed
+    // asynchronously from Central. Probe repeatedly with distinct commands so a process
+    // evaluated before the sync cannot permanently mask the violation. Distinct paths+args
+    // also stay under ROX_PROCESS_FILTER_MAX_EXACT_PATH_MATCHES (default 5).
+    static final private List<String> BASELINE_VIOLATION_PROBES =
+            ["pwd", "id", "whoami", "uname", "date"]
+    static final private Integer BASELINE_PROBE_WAIT_TIME = 60
+
     static final private List<Deployment> DEPLOYMENTS =
             [
                 DEPLOYMENTNGINX,
@@ -226,14 +234,23 @@ class ProcessBaselinesTest extends BaseSpecification {
                  lockProcessBaselines(clusterId, deployment, containerName, true)
         assert (!StringUtils.isEmpty(lockProcessBaselines.get(0).getElements(0).getElement().processName))
 
-        // wait for propagation to sensor
-        sleep 10000
-        orchestrator.execInContainer(deployment, "pwd")
+        log.info "Locked Process Baseline before probes: ${lockProcessBaselines}"
 
-        log.info "Locked Process Baseline after pwd: ${lockProcessBaselines}"
-
-        // check for process baseline violation
-        assert waitForViolation(containerName, unauthorizedProcessExecution.getName(), RISK_WAIT_TIME)
+        // Re-lock and probe until Sensor has the locked baseline. Re-locking re-sends the
+        // baseline to Sensor even when it is already user-locked; each probe is a fresh
+        // process indicator, so once the baseline lands the next probe raises the violation.
+        boolean violationFound = false
+        for (String probe : BASELINE_VIOLATION_PROBES) {
+            if (violationFound) {
+                break
+            }
+            ProcessBaselineService.lockProcessBaselines(clusterId, deployment, containerName, true)
+            sleep 5000
+            orchestrator.execInContainer(deployment, probe)
+            violationFound = waitForViolation(
+                    containerName, unauthorizedProcessExecution.getName(), BASELINE_PROBE_WAIT_TIME)
+        }
+        assert violationFound
         List<AlertOuterClass.ListAlert> alertList = AlertService.getViolations(AlertServiceOuterClass.ListAlertsRequest
                  .newBuilder().build())
         String alertId
