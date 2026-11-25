@@ -198,7 +198,7 @@ func defaultClientPolicy() clientPolicyDocument {
 			AuthType: clientAuthKubernetesBearer, Subject: "*",
 			Access: []clientPolicyAccess{
 				{
-					PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
+					PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.K8sCentralProxyUser],
 					HTTPScopes:      copyHTTPScopes(centralproxy.ConsoleDataHTTPScopes),
 					K8sRequirements: defaultConsoleK8sRequirements(),
 				},
