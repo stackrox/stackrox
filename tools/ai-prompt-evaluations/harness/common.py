@@ -21,6 +21,12 @@ OUTPUT_DIR = EVAL_DIR / "output"
 
 PROMPTGEN_BIN = EVAL_DIR / "bin" / "promptgen"
 
+# The OLS /v1/query API rejects queries longer than this. The limit is hardcoded
+# in OLS itself (pydantic Field(max_length=32_000) in ols/app/models/models.py)
+# and cannot be configured server-side. Production Central hits the same 422 for
+# oversized prompts.
+OLS_QUERY_MAX_CHARS = 32_000
+
 
 def read_deployment_ids(path: Path = IDS_CSV) -> list[str]:
     """Read deployment IDs from a CSV.

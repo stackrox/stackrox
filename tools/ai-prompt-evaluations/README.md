@@ -30,7 +30,7 @@ config/models.yaml     candidate models to compare (edit freely)
 cmd/promptgen/         Go CLI: API JSON -> exact production prompt
 harness/fetch.py       ACS API -> data/cache/{id}.json
 harness/promptgen.py   cached JSON -> data/prompts/{id}.txt (via the Go binary)
-harness/generate.py    prompts -> data/responses/{model}/{id}.txt (LiteLLM)
+harness/generate.py    prompts -> data/responses/{model}/{id}.txt (LiteLLM or OLS)
 harness/run_eval.py    judge responses -> output/results_{long,pivot}.csv
 harness/combine.py     prompts + responses -> output/combined.csv (raw text, no judging)
 data/deployment_ids.csv  input: deployment IDs to evaluate
@@ -54,6 +54,12 @@ export ROX_API_TOKEN=...                           # needs View(Deployment)
 export ROX_INSECURE=1                              # only for self-signed dev certs
 export OPENAI_API_KEY=...                           # judge + candidate keys as needed
 # export ANTHROPIC_API_KEY=...                       # Anthropic via direct API key
+
+# OpenShift Lightspeed backend (the `ols` candidate in models.yaml):
+# export OLS_ENDPOINT=https://lightspeed.example.com # OLS API base URL
+# export OLS_TOKEN=...                               # bearer token (ols-access scope)
+# export OLS_INSECURE=1                              # only for self-signed dev certs
+# export OLS_TIMEOUT=300                             # per-query timeout (default 300)
 ```
 
 ### Anthropic (or Gemini) via Vertex AI — no API key
@@ -105,6 +111,29 @@ Vertex model ids use an `@version` suffix (e.g. `@20250929`) and must be enabled
 your region. Find the exact dated ids and their supported regions on the model's
 **Model Garden** page in the GCP console (`gcloud ai models list` won't show them —
 it lists your project's Model Registry, not Model Garden).
+
+**OpenShift Lightspeed** — a candidate with `backend: lightspeed` goes through the
+full OLS pipeline (`POST {OLS_ENDPOINT}/v1/query`, the same call production
+Central makes) instead of a direct LiteLLM call, so you can compare raw models
+against the OLS-served result. It needs `OLS_ENDPOINT` + `OLS_TOKEN` (plus
+optional `OLS_INSECURE`, `OLS_TIMEOUT`) and ignores `temperature` / `max_tokens` /
+`api_base` / `api_key_env`. Optional `provider` + `model` fields — both or neither —
+select a specific OLS provider/model pair for testing:
+
+```yaml
+  - name: ols
+    backend: lightspeed
+  #   provider: openai       # optional; both must be set together
+  #   model: gpt-5.6-luna    # unset both to use the OLS server default
+```
+
+The candidate is skipped with a notice when the env vars are unset, so it never
+breaks the direct-model workflow.
+
+Note: OLS hardcaps the query at **32,000 characters** (hardcoded in OLS itself,
+not configurable). The production prompt embeds the full deployment/risk JSON,
+so larger deployments exceed it — `promptgen.py` prints each prompt's size and
+warns about oversized ones (see Troubleshooting).
 
 Tip: to avoid family bias in scoring, pick a judge from a different model family than
 the candidates you care most about.
@@ -162,10 +191,25 @@ flow to production automatically because both share that package.
 - LLM-judge scores are noisy and family-biased. Treat them as *relative* signal,
   read the `reason` strings, and keep the judge at temperature 0. For neutral runs,
   prefer a judge from a family not in the candidate set.
-- This measures the raw model on our prompt, not the full OLS pipeline (OLS may add
-  its own system prompt / RAG). That is intentional for model/prompt comparison.
+- Direct (LiteLLM) candidates measure the raw model on our prompt, not the full
+  OLS pipeline (OLS may add its own system prompt / RAG). That is intentional for
+  model/prompt comparison; use a `backend: lightspeed` candidate to measure the
+  full OLS pipeline instead.
 
 ## Troubleshooting
+
+- **`prompt is N chars, but the OLS API rejects queries longer than 32000` (or
+  HTTP 422 `string_too_long` from OLS).** The OLS `/v1/query` API caps the query
+  at 32,000 characters — hardcoded pydantic validation inside OLS
+  (`ols/app/models/models.py`), not configurable server-side. The reconstructed
+  production prompt embeds the full deployment/risk JSON, so larger deployments
+  exceed it; `generate.py` catches this locally before the HTTP call and fails
+  that deployment rather than silently skipping it (a partial `ols` coverage
+  would make the per-model means in `results_pivot.csv` incomparable).
+  `promptgen.py` prints per-prompt sizes and warns about oversized ones, so you
+  can curate `data/deployment_ids.csv` (quick check: `wc -c data/prompts/*.txt`).
+  Note that production Central sends the same query and would hit the same 422
+  for such deployments.
 
 - **A candidate produces empty responses (reasoning models, e.g. gpt-5.x).** For
   reasoning models `max_tokens` is a *combined* budget for hidden reasoning plus
