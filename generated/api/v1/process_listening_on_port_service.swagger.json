@@ -116,6 +116,10 @@
         },
         "parentExecFilePath": {
           "type": "string"
+        },
+        "parentExecFilePathResolved": {
+          "type": "string",
+          "description": "Parent executable file path, with symlinks resolved by the kernel.\nEmpty when the kernel did not provide a resolved path."
         }
       }
     },
@@ -226,6 +230,10 @@
         "execFilePath": {
           "type": "string",
           "title": "Process executable file path"
+        },
+        "execFilePathResolved": {
+          "type": "string",
+          "description": "Process executable file path, with symlinks resolved by the kernel.\nEmpty when the kernel did not provide a resolved path."
         },
         "pid": {
           "type": "integer",
