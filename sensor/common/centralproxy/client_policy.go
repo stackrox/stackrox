@@ -210,7 +210,7 @@ func seedClientPolicy() clientPolicyDocument {
 		CARef: json.RawMessage(`{"namespace":"${ROX_SECURE_METRICS_CLIENT_CA_NS}",` +
 			`"configMap":"${ROX_SECURE_METRICS_CLIENT_CA_CFG}","key":"${ROX_SECURE_METRICS_CLIENT_CA_KEY}"}`),
 		Access: []clientPolicyAccess{{
-			PermissionSetName: "OpenShift Prometheus Metrics Reader",
+			PermissionSetName: "OpenShift Prometheus",
 			HTTPScopes:        tokens.HTTPRequestScopes{"/metrics": {http.MethodGet}},
 		}},
 	}}}

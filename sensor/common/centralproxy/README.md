@@ -86,7 +86,7 @@ The seed stores variable references, not expanded values:
       },
       "access": [
         {
-          "permissionSetName": "OpenShift Prometheus Metrics Reader",
+          "permissionSetName": "OpenShift Prometheus",
           "httpRequestScopes": {
             "/metrics": ["GET"]
           }
@@ -219,6 +219,14 @@ Each client may have at most 32 grants and 32 HTTP paths and methods in total.
 Duplicate selectors within a client are invalid; Central also rejects aliases
 that resolve multiple grants to the same permission set. Duplicate client
 identities are valid and form capability tiers.
+
+Central updates the seeded metrics permission-set name from `OpenShift Prometheus Metrics Reader`
+to `OpenShift Prometheus`, preserving its ID and administrator-managed
+fields. Administrator-chosen names are preserved. A conflicting new name is logged
+and leaves both permission sets unchanged. Sensor never overwrites the existing
+custom policy ConfigMap with a new seed: update any `permissionSetName` selector using
+the original name to `OpenShift Prometheus` after the rename. Selectors using the
+unchanged ID `b3070020-ecc3-4f34-a3f6-ad28ffc9b80e` remain valid.
 
 Bearer subjects are exact TokenReview usernames or `*`. Wildcard entries may
 use any otherwise-valid grant, but every wildcard permission-set grant must
