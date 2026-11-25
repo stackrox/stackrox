@@ -95,6 +95,9 @@ candidates:
     model: openai/gpt-5.4-mini
   - name: claude-vertex                       # Anthropic via Vertex AI (ADC, no key)
     model: vertex_ai/claude-sonnet-4-5@20250929
+  - name: gpt-6-luna
+    model: openai/gpt-6-luna
+    max_completion_tokens: 16384              # models that reject max_tokens need this
 ```
 
 **Judge** — `config/system.yaml`, `llm_pool.models.judge`:
@@ -211,10 +214,17 @@ flow to production automatically because both share that package.
   Note that production Central sends the same query and would hit the same 422
   for such deployments.
 
+- **`Unsupported parameter: 'max_tokens' is not supported with this model. Use
+  'max_completion_tokens' instead.`** Newer OpenAI reasoning models (o-series,
+  gpt-5+/gpt-6) reject the legacy `max_tokens`. Set `max_completion_tokens` in
+  `config/models.yaml` for that candidate instead (the two are mutually
+  exclusive).
+
 - **A candidate produces empty responses (reasoning models, e.g. gpt-5.x).** For
-  reasoning models `max_tokens` is a *combined* budget for hidden reasoning plus
-  visible output; the default is too small, so the model spends it all on reasoning
-  and returns empty `content` (larger deployments fail first). Raise `max_tokens` in
+  reasoning models the token budget (`max_completion_tokens` on newer OpenAI
+  models) is a *combined* budget for hidden reasoning plus visible output; the
+  default is too small, so the model spends it all on reasoning and returns
+  empty `content` (larger deployments fail first). Raise it in
   `config/models.yaml` (the sample entries use `16384`) and force-regenerate that
   candidate: `uv run python harness/generate.py --only <name> --force`. `run_eval.py`
   skips any response that is still empty instead of crashing.

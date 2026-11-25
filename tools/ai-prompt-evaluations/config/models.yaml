@@ -7,6 +7,10 @@
 #   model:   LiteLLM model id (see https://docs.litellm.ai/docs/providers)
 #   temperature: optional (default 0.0)
 #   max_tokens:  optional (default 1024)
+#   max_completion_tokens: optional; for models that reject max_tokens (OpenAI
+#                reasoning models: o-series, gpt-5+/gpt-6). Mutually exclusive
+#                with max_tokens. The budget covers hidden reasoning tokens
+#                plus visible output, so keep it generous (e.g. 16384).
 #   api_base:    optional (for Azure / vLLM / OpenAI-compatible endpoints)
 #   api_key_env: optional env var name holding the key (default provider-standard)
 #   backend:     optional (default litellm). "lightspeed" sends the prompt to the
@@ -20,23 +24,23 @@
 #   provider:    optional, lightspeed backend only: OLS provider/model pair to
 
 candidates:
-#  - name: gpt-5.4-mini
-#    model: openai/gpt-5.4-mini
-#    max_tokens: 16384
-#  - name: sonnet-4.5
-#    model: vertex_ai/claude-sonnet-4-5@20250929
-#    max_tokens: 16384
-  - name: gpt-5-6-luna
-    model: openai/gpt-5.6-luna
+  - name: gpt-6-luna
+    model: openai/gpt-6-luna
     temperature: 1.0
-    max_tokens: 16384
-#  - name: sonnet-5.0
-#    model: vertex_ai/claude-sonnet-5@default
-#    temperature: 1.0
-#    max_tokens: 16384
+    max_completion_tokens: 16384
   # Full OpenShift Lightspeed pipeline (what production Central calls). Skipped
   # with a notice when OLS_ENDPOINT/OLS_TOKEN are not set.
   - name: ols-gpt-6-luna
     backend: lightspeed
-#    model: gpt-6-luna    # optional; unset both to use the OLS server default
-#    provider: openai       # optional; must be set together with model
+  - name: ols-gpt-6-2-sol
+    backend: lightspeed
+    model: 'gpt-6.2-sol'
+    provider: OpenAI
+  - name: ols-sonnet-5-5
+    backend: lightspeed
+    model: 'claude-sonnet-5-5'
+    provider: EnMaaS
+  - name: ols-deepseek-4-1-flash
+    backend: lightspeed
+    model: 'rits/deepseek-ai/DeepSeek-V4.1-Flash-1017'
+    provider: EnMaaS

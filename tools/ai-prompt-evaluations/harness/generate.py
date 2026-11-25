@@ -44,14 +44,22 @@ OLS_QUERY_PATH = "/v1/query"
 OLS_TIMEOUT_DEFAULT = 300  # seconds; OLS (with its RAG pipeline) can be slow
 
 
-def generate(model: str, prompt: str, temperature: float, max_tokens: int,
-             api_base: str | None, api_key: str | None) -> str:
+def generate(model: str, prompt: str, temperature: float, max_tokens: int | None,
+             max_completion_tokens: int | None, api_base: str | None,
+             api_key: str | None) -> str:
     kwargs: dict = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         "temperature": temperature,
-        "max_tokens": max_tokens,
     }
+    # Newer OpenAI reasoning models (o-series, gpt-5+/gpt-6) reject the legacy
+    # max_tokens ("Unsupported parameter ... Use 'max_completion_tokens'
+    # instead") and require max_completion_tokens, whose budget also covers
+    # the hidden reasoning tokens.
+    if max_completion_tokens is not None:
+        kwargs["max_completion_tokens"] = max_completion_tokens
+    else:
+        kwargs["max_tokens"] = max_tokens
     if api_base:
         kwargs["api_base"] = api_base
     if api_key:
@@ -104,12 +112,21 @@ def make_generator(cand: dict, required: bool) -> Callable[[str], str] | None:
     if backend == "litellm":
         model = cand["model"]
         temperature = float(cand.get("temperature", 0.0))
-        max_tokens = int(cand.get("max_tokens", 1024))
+        max_tokens = cand.get("max_tokens")
+        max_completion_tokens = cand.get("max_completion_tokens")
+        if max_tokens is not None and max_completion_tokens is not None:
+            sys.exit(f"candidate {cand['name']!r}: max_tokens and max_completion_tokens "
+                     "are mutually exclusive in models.yaml")
+        if max_tokens is None and max_completion_tokens is None:
+            max_tokens = 1024
         api_base = cand.get("api_base")
         api_key = os.environ.get(cand["api_key_env"]) if cand.get("api_key_env") else None
         print(f"[{cand['name']}] backend=litellm model={model}")
         return lambda prompt: generate(
-            model, prompt, temperature, max_tokens, api_base, api_key,
+            model, prompt, temperature,
+            int(max_tokens) if max_tokens is not None else None,
+            int(max_completion_tokens) if max_completion_tokens is not None else None,
+            api_base, api_key,
         )
 
     if backend == "lightspeed":
