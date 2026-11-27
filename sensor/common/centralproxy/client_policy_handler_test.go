@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth/tokens"
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
+	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/sensor/common/centralcaps"
 	"github.com/stackrox/rox/sensor/common/centralproxy/allowedpaths"
 	"github.com/stretchr/testify/assert"
@@ -226,6 +227,50 @@ func TestCustomMTLSRoutesAndConsoleClassification(t *testing.T) {
 				assert.Equal(t, http.StatusForbidden, response.Code)
 			} else {
 				assert.Equal(t, http.StatusNotImplemented, response.Code, "mTLS clients never use legacy console fallback")
+			}
+		})
+	}
+}
+
+func TestDefaultMetricsClientStillMetricsOnly(t *testing.T) {
+	ca, key := testProxyCA(t)
+	cert := signedTestCertificate(t, ca, key, env.SecureMetricsClientCertCN.Setting(), x509.ExtKeyUsageClientAuth)
+	metricsID := accesscontrol.OpenShiftPrometheusMetricsReaderID
+	for selector, id := range map[string]string{
+		"name":         "",
+		"ID":           metricsID,
+		"uppercase ID": strings.ToUpper(metricsID),
+		"braced ID":    "{" + metricsID + "}",
+		"compact ID":   strings.ReplaceAll(metricsID, "-", ""),
+	} {
+		t.Run(selector, func(t *testing.T) {
+			doc := seedClientPolicy()
+			if id != "" {
+				doc.Clients[0].Access[0].PermissionSetName = ""
+				doc.Clients[0].Access[0].PermissionSetID = id
+			}
+			policy := newStaticClientPolicy(t, doc, clientCAConfigMap(ca))
+			fixture, client := policyHandlerFixture(t, nil, policy)
+			for name, tc := range map[string]struct {
+				method, path string
+				want         int
+			}{
+				"metrics":     {http.MethodGet, "/metrics", http.StatusOK},
+				"POST":        {http.MethodPost, "/metrics", http.StatusForbidden},
+				"other route": {http.MethodGet, "/custom", http.StatusForbidden},
+			} {
+				t.Run(name, func(t *testing.T) {
+					request := httptest.NewRequest(tc.method, tc.path, nil)
+					request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
+					response := httptest.NewRecorder()
+					fixture.handler.ServeHTTP(response, request)
+					assert.Equal(t, tc.want, response.Code)
+					if tc.want == http.StatusOK && id != "" {
+						require.NotNil(t, client.lastRequest)
+						require.Len(t, client.lastRequest.GetPermissionSets(), 1)
+						assert.Equal(t, metricsID, client.lastRequest.GetPermissionSets()[0].GetId())
+					}
+				})
 			}
 		})
 	}
