@@ -392,7 +392,7 @@ func clientPolicyAccessToProto(access []clientPolicyAccess) []*centralv1.Permiss
 		if grant.PermissionSetID == "" && grant.PermissionSetName == "" {
 			continue
 		}
-		set := &centralv1.PermissionSetSelection{}
+		set := &centralv1.PermissionSetSelection{HttpRequestScopes: clientPolicyScopesToProto(grant.HTTPScopes)}
 		if grant.PermissionSetID != "" {
 			set.Selector = &centralv1.PermissionSetSelection_Id{Id: grant.PermissionSetID}
 		} else {
