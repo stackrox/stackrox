@@ -87,9 +87,10 @@ func TestClientPolicyBootstrapUpdatesAndDeletion(t *testing.T) {
 	require.NoError(t, err)
 	var doc clientPolicyDocument
 	require.NoError(t, json.Unmarshal([]byte(cm.Data[ClientPolicyDataKey]), &doc))
-	require.Len(t, doc.Clients, 1)
+	require.Len(t, doc.Clients, 2)
 	assert.Equal(t, accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy], doc.Clients[0].Access[0].PermissionSetID)
 	assert.Empty(t, doc.Clients[0].Access[1].PermissionSetID, "the second default grant is authentication-only")
+	assert.Equal(t, accesscontrol.OpenShiftPrometheusMetricsReader, doc.Clients[1].Access[0].PermissionSetName)
 	assert.Contains(t, cm.Data[ClientPolicyDataKey], `"access"`)
 	assert.Contains(t, cm.Data[ClientPolicyDataKey], `"httpRequestScopes"`)
 	grant, err := policy.Authorize(t.Context(), request, user)
@@ -452,7 +453,7 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 		})
 	}
 	oldWatch := policy.policy.Load().caRoots[ref]
-	doc.Clients[2].CARef = doc.Clients[1].CARef
+	doc.Clients[3].CARef = doc.Clients[2].CARef
 	updateClientPolicy(t, client, doc)
 	waitForClientPolicy(t, policy, doc)
 	assert.NotContains(t, policy.policy.Load().caRoots, ref)
