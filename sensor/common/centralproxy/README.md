@@ -101,8 +101,9 @@ prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
 Missing, deleted, empty, or malformed CA data denies that client's requests.
 Temporary watch failures retain the last observed snapshot. A CA ConfigMap the
-Sensor service account cannot watch never blocks startup; only the clients it
-verifies are denied. Policy and CA
+Sensor service account cannot watch, such as the metrics CA on clusters without
+the monitoring RBAC, never blocks startup; only the clients it verifies are
+denied. Policy and CA
 authorization uses watch snapshots without per-request ConfigMap API reads;
 bearer TokenReview and SubjectAccessReview retain their existing caching.
 

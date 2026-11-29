@@ -32,8 +32,12 @@ import (
 	"google.golang.org/grpc"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
+	k8sTesting "k8s.io/client-go/testing"
 )
 
 func testProxyCA(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey) {
@@ -225,6 +229,48 @@ func TestMetricsCAWatchRevokesExistingConnections(t *testing.T) {
 	live, err := config.GetConfigForClient(nil)
 	require.NoError(t, err)
 	assert.Equal(t, rotatedServerCert.Certificate, live.Certificates[0].Certificate)
+}
+
+func TestUnavailableMetricsCADoesNotBlockStartup(t *testing.T) {
+	t.Setenv("POD_NAMESPACE", "proxy-policy-test")
+	client := fake.NewClientset()
+	// The monitoring RBAC is optional: without it, the Sensor service account
+	// cannot list the metrics CA ConfigMap in kube-system, so its watch never
+	// synchronizes.
+	client.PrependReactor("list", "configmaps", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		if action.GetNamespace() == env.SecureMetricsClientCANamespace.Setting() {
+			return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "", errors.New("missing monitoring RBAC"))
+		}
+		return false, nil, nil
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.NoError(t, policy.EnsureDefaults(t.Context()))
+
+	snapshot := policy.policy.Load()
+	require.NotNil(t, snapshot)
+	ref := clientPolicyCARef{
+		Namespace: env.SecureMetricsClientCANamespace.Setting(),
+		ConfigMap: env.SecureMetricsClientCAConfigMap.Setting(),
+		Key:       env.SecureMetricsClientCAKey.Setting(),
+	}
+	caWatch := snapshot.caRoots[ref]
+	require.NotNil(t, caWatch, "the unavailable CA watch must still be started")
+	assert.Nil(t, caWatch.roots.Load(), "the unavailable CA must not have roots")
+
+	bearer := httptest.NewRequest(http.MethodGet, "/v1/featureflags", nil)
+	bearer.Header.Set("Authorization", "Bearer console-token")
+	grant, err := policy.Authorize(t.Context(), bearer, &authenticationv1.UserInfo{Username: "alice"})
+	require.NoError(t, err, "unrelated clients must remain available")
+	assert.Equal(t, clientAuthKubernetesBearer, grant.AuthType)
+
+	scrape := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	scrape.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{
+		{Subject: pkix.Name{CommonName: env.SecureMetricsClientCertCN.Setting()}},
+	}}
+	_, err = policy.Authorize(t.Context(), scrape, nil)
+	require.Error(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err), "the metrics client must fail closed")
 }
 
 func TestMetricsHandlerProfileAndDenials(t *testing.T) {
