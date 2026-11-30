@@ -167,6 +167,8 @@ func (c *EndpointConfig) instantiate(httpHandler http.Handler, grpcSrv *grpc.Ser
 		if c.ServeGRPC && !c.NoHTTP2 {
 			tlsConf = alpn.ApplyPureGRPCALPNConfig(tlsConf)
 		}
+		tlsConf = tlsConf.Clone()
+		verifier.LogServerConnections(tlsConf)
 		lis = tls.NewListener(lis, tlsConf)
 
 		if c.ServeGRPC && c.ServeHTTP {
