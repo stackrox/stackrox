@@ -2,7 +2,6 @@ package scheduler
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/stackrox/rox/central/complianceoperator/v2/freshness"
@@ -17,8 +16,8 @@ import (
 const settlePollInterval = 30 * time.Second
 
 // resolveCycleStart returns the anchor of the scan cycle the report belongs to: the explicit
-// anchor carried by the job (re-run and first-scan reports), or, for scheduled fires, the
-// schedule tick that most recently passed. It returns false when no anchor can be derived,
+// anchor carried by a scheduled job, or, for an on-demand report, the schedule
+// tick that most recently passed. It returns false when no anchor can be derived,
 // which happens when the configuration has no evaluable schedule.
 //
 // The anchor is resolved once per report job so that the settler and the expectation audit
@@ -41,32 +40,25 @@ func resolveCycleStart(scanConfig *storage.ComplianceOperatorScanConfigurationV2
 // report.
 func (m *managerImpl) settleRunningScans(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, cycleStart time.Time) {
 	cutoff := cycleStart.Add(-auditFreshnessTolerance)
-	deadline := time.Now().Add(env.ComplianceReportSettleTimeout.DurationSetting())
-	for {
+	ctx, cancel := context.WithTimeout(ctx, env.ComplianceReportSettleTimeout.DurationSetting())
+	defer cancel()
+	for ctx.Err() == nil {
 		running, err := m.runningScansOfCycle(ctx, scanConfig, cutoff)
 		if err != nil {
 			// A read failure must not skip the report: the audit classifies what it can see.
-			log.Warnf("Compliance report scheduler: unable to retrieve the running scans of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
+			if ctx.Err() == nil {
+				log.Warnf("Compliance report scheduler: unable to retrieve the running scans of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
+			}
 			return
 		}
 		if len(running) == 0 {
 			return
 		}
-		if !time.Now().Before(deadline) {
-			names := make([]string, 0, len(running))
-			for _, scan := range running {
-				names = append(names, scan.GetScanName())
-			}
-			log.Infof("Compliance report scheduler: the settle window of scan configuration %q expired waiting for %d scan(s) still running: %s",
-				scanConfig.GetScanConfigName(), len(running), strings.Join(names, ", "))
-			return
-		}
 		log.Debugf("Compliance report scheduler: waiting for %d scan(s) of scan configuration %q to finish", len(running), scanConfig.GetScanConfigName())
 		select {
 		case <-ctx.Done():
-			// Shutdown: stop waiting. Generation proceeds and fails on the cancelled context.
 			return
-		case <-time.After(min(settlePollInterval, time.Until(deadline))):
+		case <-time.After(settlePollInterval):
 		}
 	}
 }
@@ -84,13 +76,22 @@ func (m *managerImpl) runningScansOfCycle(ctx context.Context, scanConfig *stora
 	}
 	var running []*storage.ComplianceOperatorScanV2
 	for _, scan := range scans {
-		if scan.GetStatus().GetPhase() == scanPhaseDone || watcher.IsScanNotApplicable(scan) {
+		if watcher.IsScanNotApplicable(scan) {
 			continue
 		}
-		if scan.GetLastStartedTime() == nil || scan.GetLastStartedTime().AsTime().Before(cutoff) {
+		_, wait, err := m.scanReadiness(ctx, scan, cutoff)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			// This scan is already DONE; the final audit will retry verification.
+			// Other scans may still benefit from the settle window.
+			log.Debugf("Compliance report settler for cluster %q: %v", scan.GetClusterId(), err)
 			continue
 		}
-		running = append(running, scan)
+		if wait {
+			running = append(running, scan)
+		}
 	}
 	return running, nil
 }

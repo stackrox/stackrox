@@ -29,6 +29,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	checkDS "github.com/stackrox/rox/central/complianceoperator/v2/checkresults/datastore"
 	integrationDS "github.com/stackrox/rox/central/complianceoperator/v2/integration/datastore"
 	snapshotDS "github.com/stackrox/rox/central/complianceoperator/v2/report/datastore"
 	reportGen "github.com/stackrox/rox/central/complianceoperator/v2/report/manager/generator"
@@ -95,6 +96,7 @@ type Manager interface {
 
 type managerImpl struct {
 	scanConfigDataStore  scanConfigDS.DataStore
+	checkResults         checkDS.DataStore
 	scanDataStore        scanDS.DataStore
 	snapshotDataStore    snapshotDS.DataStore
 	suiteDataStore       suiteDS.DataStore
@@ -146,6 +148,7 @@ type managerImpl struct {
 // generation dependencies.
 func New(scanConfigDataStore scanConfigDS.DataStore,
 	scanDataStore scanDS.DataStore,
+	checkResults checkDS.DataStore,
 	snapshotDataStore snapshotDS.DataStore,
 	suiteDataStore suiteDS.DataStore,
 	bindingsDataStore bindingsDS.DataStore,
@@ -156,6 +159,7 @@ func New(scanConfigDataStore scanConfigDS.DataStore,
 	m := &managerImpl{
 		scanConfigDataStore:  scanConfigDataStore,
 		scanDataStore:        scanDataStore,
+		checkResults:         checkResults,
 		snapshotDataStore:    snapshotDataStore,
 		suiteDataStore:       suiteDataStore,
 		bindingsDataStore:    bindingsDataStore,

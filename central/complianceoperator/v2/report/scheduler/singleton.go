@@ -1,6 +1,7 @@
 package scheduler
 
 import (
+	checkDS "github.com/stackrox/rox/central/complianceoperator/v2/checkresults/datastore"
 	integrationDS "github.com/stackrox/rox/central/complianceoperator/v2/integration/datastore"
 	snapshotDS "github.com/stackrox/rox/central/complianceoperator/v2/report/datastore"
 	reportGen "github.com/stackrox/rox/central/complianceoperator/v2/report/manager/generator"
@@ -25,6 +26,7 @@ func Singleton() Manager {
 func initialize() {
 	instance = New(scanConfigDS.Singleton(),
 		scanDS.Singleton(),
+		checkDS.Singleton(),
 		snapshotDS.Singleton(),
 		suiteDS.Singleton(),
 		bindingsDS.Singleton(),

@@ -55,14 +55,8 @@ func (m *managerImpl) runReportJob(ctx context.Context, job *reportJob) {
 
 	// Resolve the cycle anchor once, then settle: the cheap skip checks above must come first,
 	// so no report is settled that would not be generated anyway.
-	cycleStart, ok := resolveCycleStart(scanConfig, job.cycleStart)
-	if ok {
-		// The settler: the cycle's scans that are still running get a bounded chance to
-		// finish before the audit classifies them as unfinished.
-		m.settleRunningScans(ctx, scanConfig, cycleStart)
-	}
-	// An unresolvable cycle (the configuration lost its schedule after the entry fired) skips
-	// settling; the audit then reports without failure accounting.
+	cycleStart, _ := resolveCycleStart(scanConfig, job.cycleStart)
+	m.settleRunningScans(ctx, scanConfig, cycleStart)
 
 	if snapshot == nil {
 		// Built after settling, so the snapshot reflects the settled state.
@@ -83,23 +77,30 @@ func (m *managerImpl) runReportJob(ctx context.Context, job *reportJob) {
 // untouched: while the rollout feature is disabled, its path remains the behavior to fall
 // back to.
 func (m *managerImpl) generateReport(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, cycleStart time.Time, snapshot *storage.ComplianceOperatorReportSnapshotV2) {
+	fail := func(err error) {
+		log.Errorf("Generating compliance report for %q: %v", scanConfig.GetScanConfigName(), err)
+		if dbErr := helpers.UpdateSnapshotOnError(ctx, snapshot, err, m.snapshotDataStore); dbErr != nil {
+			log.Errorf("Recording failure of compliance report %q: %v", snapshot.GetReportId(), dbErr)
+		}
+	}
 	snapshot.GetReportStatus().RunState = storage.ComplianceOperatorReportStatus_PREPARING
 	if err := m.snapshotDataStore.UpsertSnapshot(ctx, snapshot); err != nil {
-		log.Errorf("Compliance report scheduler: unable to persist the report snapshot of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
+		fail(errors.Wrap(err, "persisting report snapshot"))
 		return
 	}
 
-	failedClusters := m.auditExpectations(ctx, scanConfig, cycleStart)
-	clusterData, err := helpers.GetClusterData(ctx, snapshot.GetReportData(), failedClusters, m.scanDataStore)
+	audit, err := m.auditExpectations(ctx, scanConfig, cycleStart)
 	if err != nil {
-		log.Errorf("Compliance report scheduler: unable to get cluster information of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
-		if dbErr := helpers.UpdateSnapshotOnError(ctx, snapshot, report.ErrReportGeneration, m.snapshotDataStore); dbErr != nil {
-			log.Errorf("Compliance report scheduler: unable to update the snapshot on generation failure: %v", dbErr)
-		}
+		fail(err)
 		return
 	}
-	if _, err := m.addFailedClustersToSnapshot(ctx, failedClusters, snapshot); err != nil {
-		log.Errorf("Compliance report scheduler: unable to record failed clusters on the snapshot of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
+	clusterData, err := helpers.GetClusterData(ctx, snapshot.GetReportData(), audit.failedClusters, m.scanDataStore)
+	if err != nil {
+		fail(errors.Wrap(err, "getting cluster data"))
+		return
+	}
+	if _, err := m.addFailedClustersToSnapshot(ctx, audit.failedClusters, snapshot); err != nil {
+		fail(err)
 		return
 	}
 
@@ -113,9 +114,10 @@ func (m *managerImpl) generateReport(ctx context.Context, scanConfig *storage.Co
 		SnapshotID:         snapshot.GetReportId(),
 		NotificationMethod: snapshot.GetReportStatus().GetReportNotificationMethod(),
 		ClusterData:        clusterData,
-		NumFailedClusters:  len(failedClusters),
+		NumFailedClusters:  len(audit.failedClusters),
+		HasSuccessfulScans: audit.hasSuccessfulScans,
 	}); err != nil {
-		log.Errorf("Compliance report scheduler: unable to process the report request of scan configuration %q: %v", scanConfig.GetScanConfigName(), err)
+		fail(err)
 	}
 }
 

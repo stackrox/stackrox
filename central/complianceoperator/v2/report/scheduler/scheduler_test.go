@@ -10,6 +10,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	checkMocks "github.com/stackrox/rox/central/complianceoperator/v2/checkresults/datastore/mocks"
 	integrationMocks "github.com/stackrox/rox/central/complianceoperator/v2/integration/datastore/mocks"
 	"github.com/stackrox/rox/central/complianceoperator/v2/report"
 	snapshotMocks "github.com/stackrox/rox/central/complianceoperator/v2/report/datastore/mocks"
@@ -67,6 +68,7 @@ func scanConfig(id, name string, sched *storage.Schedule) *storage.ComplianceOpe
 
 // schedulerMocks bundles the scheduler's gomock dependencies.
 type schedulerMocks struct {
+	checks        *checkMocks.MockDataStore
 	scanConfigDS  *scanConfigMocks.MockDataStore
 	scanDS        *scanDSMocks.MockDataStore
 	snapshotDS    *snapshotMocks.MockDataStore
@@ -84,6 +86,7 @@ func newTestScheduler(t *testing.T) (*managerImpl, *schedulerMocks) {
 	t.Setenv(features.ComplianceDecoupledReports.EnvVar(), "true")
 	ctrl := gomock.NewController(t)
 	mocks := &schedulerMocks{
+		checks:        checkMocks.NewMockDataStore(ctrl),
 		scanConfigDS:  scanConfigMocks.NewMockDataStore(ctrl),
 		scanDS:        scanDSMocks.NewMockDataStore(ctrl),
 		snapshotDS:    snapshotMocks.NewMockDataStore(ctrl),
@@ -92,7 +95,7 @@ func newTestScheduler(t *testing.T) (*managerImpl, *schedulerMocks) {
 		integrationDS: integrationMocks.NewMockDataStore(ctrl),
 		reportGen:     generatorMocks.NewMockComplianceReportGenerator(ctrl),
 	}
-	return New(mocks.scanConfigDS, mocks.scanDS, mocks.snapshotDS, mocks.suiteDS, mocks.bindingsDS, mocks.integrationDS, mocks.reportGen).(*managerImpl), mocks
+	return New(mocks.scanConfigDS, mocks.scanDS, mocks.checks, mocks.snapshotDS, mocks.suiteDS, mocks.bindingsDS, mocks.integrationDS, mocks.reportGen).(*managerImpl), mocks
 }
 
 // reportScheduleFor returns the report schedule of the manager's cron entry for the given scan
@@ -743,6 +746,7 @@ func TestRunReportJob(t *testing.T) {
 
 	t.Run("generates a scheduled report from datastore state", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		cfg := scheduledScanConfig("cfg1", "cfg-one")
 		cfg.Profiles = []*storage.ComplianceOperatorScanConfigurationV2_ProfileName{{ProfileName: "ocp4"}}
 		cfg.Clusters = []*storage.ComplianceOperatorScanConfigurationV2_Cluster{{ClusterId: "cluster-1"}}
@@ -753,6 +757,7 @@ func TestRunReportJob(t *testing.T) {
 		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil)
 		// Expectation audit: the cluster's scan finished within the cycle.
 		freshScan := &storage.ComplianceOperatorScanV2{
+			Annotations:     map[string]string{"compliance.openshift.io/check-count": "1"},
 			ScanName:        "ocp4-master",
 			ClusterId:       "cluster-1",
 			Status:          &storage.ScanStatus{Phase: "DONE", Result: "COMPLIANT"},
@@ -813,6 +818,7 @@ func TestRunReportJob(t *testing.T) {
 	t.Run("a scan finishing during the settle window is reported fresh", func(t *testing.T) {
 		t.Setenv(env.ComplianceReportSettleTimeout.EnvVar(), "250ms")
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		cfg := scheduledScanConfig("cfg1", "cfg-one")
 		cfg.Clusters = []*storage.ComplianceOperatorScanConfigurationV2_Cluster{{ClusterId: "cluster-1"}}
 
@@ -905,6 +911,7 @@ func TestRunReportJob(t *testing.T) {
 // (negative values predate the cycle).
 func auditScan(name, clusterID, phase, result string, startedAt time.Duration, cycleStart time.Time) *storage.ComplianceOperatorScanV2 {
 	return &storage.ComplianceOperatorScanV2{
+		Annotations:     map[string]string{"compliance.openshift.io/check-count": "1"},
 		ScanName:        name,
 		ClusterId:       clusterID,
 		Status:          &storage.ScanStatus{Phase: phase, Result: result},
@@ -938,26 +945,32 @@ func TestAuditExpectations(t *testing.T) {
 
 	t.Run("fresh finished scans produce no failures", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("master", "cluster-1", "DONE", "COMPLIANT", 5*time.Minute, cycleStart),
 			auditScan("worker", "cluster-2", "DONE", "COMPLIANT", 6*time.Minute, cycleStart),
 		}, nil)
 		// No integration expectation: a cluster without failures is not health-checked.
 
-		assert.Empty(t, m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart))
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		assert.Empty(t, audit.failedClusters)
+		assert.True(t, audit.hasSuccessfulScans)
 	})
 
 	t.Run("a scan still running at report time is an unfinished failure", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("master", "cluster-1", "RUNNING", "", 5*time.Minute, cycleStart),
 			auditScan("worker", "cluster-2", "DONE", "COMPLIANT", 6*time.Minute, cycleStart),
 		}, nil)
 		healthyCO(mocks, "cluster-1")
 
-		failed := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
-		require.Len(t, failed, 1)
-		fc := failed["cluster-1"]
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		require.Len(t, audit.failedClusters, 1)
+		fc := audit.failedClusters["cluster-1"]
 		require.NotNil(t, fc)
 		assert.Equal(t, []string{fmt.Sprintf(report.SCAN_STILL_RUNNING_FMT, "master")}, fc.Reasons)
 		require.Len(t, fc.FailedScans, 1)
@@ -966,30 +979,34 @@ func TestAuditExpectations(t *testing.T) {
 
 	t.Run("a scan that did not start within the cycle is overdue", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("master", "cluster-1", "DONE", "COMPLIANT", -24*time.Hour, cycleStart),
 			auditScan("worker", "cluster-2", "DONE", "COMPLIANT", 6*time.Minute, cycleStart),
 		}, nil)
 		healthyCO(mocks, "cluster-1")
 
-		failed := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
-		require.Len(t, failed, 1)
-		fc := failed["cluster-1"]
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		require.Len(t, audit.failedClusters, 1)
+		fc := audit.failedClusters["cluster-1"]
 		require.NotNil(t, fc)
 		assert.Equal(t, []string{fmt.Sprintf(report.SCAN_NOT_STARTED_FMT, "master")}, fc.Reasons)
 	})
 
 	t.Run("a cluster without any scans is overdue as a whole", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		// cluster-1 has a fresh scan; cluster-2 has none.
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("master", "cluster-1", "DONE", "COMPLIANT", 5*time.Minute, cycleStart),
 		}, nil)
 		healthyCO(mocks, "cluster-2")
 
-		failed := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
-		require.Len(t, failed, 1)
-		fc := failed["cluster-2"]
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		require.Len(t, audit.failedClusters, 1)
+		fc := audit.failedClusters["cluster-2"]
 		require.NotNil(t, fc)
 		assert.Equal(t, []string{report.NO_SCANS_STARTED}, fc.Reasons)
 		assert.Empty(t, fc.FailedScans)
@@ -997,6 +1014,7 @@ func TestAuditExpectations(t *testing.T) {
 
 	t.Run("an unhealthy compliance operator explains the whole cluster", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("master", "cluster-1", "DONE", "COMPLIANT", -24*time.Hour, cycleStart),
 			auditScan("worker", "cluster-2", "DONE", "COMPLIANT", 6*time.Minute, cycleStart),
@@ -1004,9 +1022,10 @@ func TestAuditExpectations(t *testing.T) {
 		mocks.integrationDS.EXPECT().GetComplianceIntegrationByCluster(gomock.Any(), "cluster-1").
 			Return([]*storage.ComplianceIntegration{{OperatorInstalled: false}}, nil)
 
-		failed := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
-		require.Len(t, failed, 1)
-		fc := failed["cluster-1"]
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		require.Len(t, audit.failedClusters, 1)
+		fc := audit.failedClusters["cluster-1"]
 		require.NotNil(t, fc)
 		// The operator reason takes precedence over the scan-level reason.
 		assert.Equal(t, []string{report.COMPLIANCE_NOT_INSTALLED}, fc.Reasons)
@@ -1015,39 +1034,37 @@ func TestAuditExpectations(t *testing.T) {
 
 	t.Run("a cluster whose scans are all not-applicable is reported as such", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{
 			auditScan("worker", "cluster-1", "DONE", "NOT-APPLICABLE", -24*time.Hour, cycleStart),
 			auditScan("master", "cluster-2", "DONE", "COMPLIANT", 6*time.Minute, cycleStart),
 		}, nil)
 		// No integration expectation: not-applicable clusters carry a cluster-level note.
 
-		failed := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
-		require.Len(t, failed, 1)
-		fc := failed["cluster-1"]
+		audit, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		require.Len(t, audit.failedClusters, 1)
+		fc := audit.failedClusters["cluster-1"]
 		require.NotNil(t, fc)
 		assert.Equal(t, []string{report.SCAN_NOT_APPLICABLE}, fc.Reasons)
 		assert.Empty(t, fc.FailedScans)
-	})
-
-	t.Run("a zero cycle anchor skips the audit", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		// No SearchScans expectation: the audit must not read anything.
-
-		assert.Nil(t, m.auditExpectations(ctx, auditConfig(nil), time.Time{}))
 	})
 
 	t.Run("a configuration without clusters skips the audit", func(t *testing.T) {
 		m, _ := newTestScheduler(t)
 		// No SearchScans expectation: the audit must not read anything.
 
-		assert.Nil(t, m.auditExpectations(ctx, scanConfig("cfg1", "cfg-one", dailySchedule(0, 0)), cycleStart))
+		audit, err := m.auditExpectations(ctx, scanConfig("cfg1", "cfg-one", dailySchedule(0, 0)), cycleStart)
+		require.NoError(t, err)
+		assert.Empty(t, audit.failedClusters)
 	})
 
-	t.Run("a scan listing error skips the audit", func(t *testing.T) {
+	t.Run("a scan listing error fails the audit", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
 		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return(nil, errors.New("boom"))
 
-		assert.Nil(t, m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart))
+		_, err := m.auditExpectations(ctx, auditConfig(dailySchedule(0, 0)), cycleStart)
+		require.Error(t, err)
 	})
 }
 
@@ -1361,6 +1378,7 @@ func TestSettleRunningScans(t *testing.T) {
 
 	t.Run("returns once the cycle's running scans finish", func(t *testing.T) {
 		m, mocks := newTestScheduler(t)
+		mocks.checks.EXPECT().CountChecksForRun(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 		polls := countingSearchScans(mocks, func(poll int) ([]*storage.ComplianceOperatorScanV2, error) {
 			if poll == 1 {
 				return []*storage.ComplianceOperatorScanV2{auditScan("master", "cluster-1", "RUNNING", "", 0, cycleStart)}, nil
@@ -1368,9 +1386,9 @@ func TestSettleRunningScans(t *testing.T) {
 			return []*storage.ComplianceOperatorScanV2{auditScan("master", "cluster-1", "DONE", "COMPLIANT", 0, cycleStart)}, nil
 		})
 
-		m.settleRunningScans(ctx, settleConfig, cycleStart)
-
-		assert.GreaterOrEqual(t, *polls, 2, "the settler re-checked the running scan")
+		t.Setenv(env.ComplianceReportSettleTimeout.EnvVar(), "1m")
+		synctest.Test(t, func(t *testing.T) { m.settleRunningScans(ctx, settleConfig, cycleStart) })
+		assert.Equal(t, 2, *polls)
 	})
 
 	t.Run("gives up when the settle window expires", func(t *testing.T) {
@@ -1381,7 +1399,7 @@ func TestSettleRunningScans(t *testing.T) {
 
 		m.settleRunningScans(ctx, settleConfig, cycleStart)
 
-		assert.GreaterOrEqual(t, *polls, 2, "the settler polled until the bound expired")
+		assert.Equal(t, 1, *polls, "don't start another poll after the deadline")
 	})
 
 	t.Run("does not wait for scans of previous cycles", func(t *testing.T) {

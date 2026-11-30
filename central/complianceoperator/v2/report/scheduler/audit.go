@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	co "github.com/ComplianceAsCode/compliance-operator/pkg/apis/compliance/v1alpha1"
 	"github.com/stackrox/rox/central/complianceoperator/v2/report"
 	"github.com/stackrox/rox/central/complianceoperator/v2/report/manager/watcher"
 	"github.com/stackrox/rox/generated/storage"
@@ -24,6 +25,11 @@ const (
 	auditFreshnessTolerance = 15 * time.Minute
 )
 
+type expectationAudit struct {
+	failedClusters     map[string]*report.FailedCluster
+	hasSuccessfulScans bool
+}
+
 // auditExpectations is the decoupled reporting redesign's failure accounting (see
 // compliance-report-partial-cycles.md, proposal 1): it replaces the report manager's
 // wait-set-timeout accounting with an explicit, datastore-driven one. Every scan of the scan
@@ -35,20 +41,14 @@ const (
 //
 // Clusters of the configuration without any scans at all are overdue as a whole, which keeps
 // the "all sensors down" failure mode visible. The output feeds the existing labeling: a
-// non-empty map makes the report PARTIAL (or FAILURE when every cluster fails), never
-// DELIVERED with a dangling error.
+// failures make the report PARTIAL if any applicable scan succeeded, otherwise FAILURE.
 //
-// cycleStart is the resolved cycle anchor (see resolveCycleStart); a zero value means no
-// anchor could be derived, and the report ships without failure accounting rather than with
-// a wrong one.
-func (m *managerImpl) auditExpectations(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, cycleStart time.Time) map[string]*report.FailedCluster {
+// Without a cycle anchor we can still verify completion and result counts; only the
+// age check needs a schedule.
+func (m *managerImpl) auditExpectations(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, cycleStart time.Time) (expectationAudit, error) {
 	clusters := scanConfig.GetClusters()
 	if len(clusters) == 0 {
-		return nil
-	}
-	if cycleStart.IsZero() {
-		log.Debugf("Compliance report scheduler: no cycle anchor for scan configuration %q, skipping the expectation audit", scanConfig.GetScanConfigName())
-		return nil
+		return expectationAudit{}, nil
 	}
 	cutoff := cycleStart.Add(-auditFreshnessTolerance)
 
@@ -58,53 +58,102 @@ func (m *managerImpl) auditExpectations(ctx context.Context, scanConfig *storage
 		AddExactMatches(search.ComplianceOperatorScanConfigName, scanConfig.GetScanConfigName()).
 		ProtoQuery())
 	if err != nil {
-		log.Errorf("Compliance report scheduler: unable to retrieve the scans of scan configuration %q for the expectation audit: %v", scanConfig.GetScanConfigName(), err)
-		return nil
+		return expectationAudit{}, fmt.Errorf("listing scans for expectation audit: %w", err)
 	}
 	scansByCluster := make(map[string][]*storage.ComplianceOperatorScanV2, len(clusters))
 	for _, scan := range scans {
 		scansByCluster[scan.GetClusterId()] = append(scansByCluster[scan.GetClusterId()], scan)
 	}
 
-	failedClusters := make(map[string]*report.FailedCluster)
+	audit := expectationAudit{failedClusters: make(map[string]*report.FailedCluster)}
 	for _, cluster := range clusters {
 		clusterID := cluster.GetClusterId()
 		clusterScans := scansByCluster[clusterID]
 
 		var failedScans []*storage.ComplianceOperatorScanV2
-		var reasons []string
+		var reasons, verificationErrors []string
 		applicableScanSeen := false
 		for _, scan := range clusterScans {
 			if watcher.IsScanNotApplicable(scan) {
 				continue
 			}
 			applicableScanSeen = true
-			switch {
-			case scan.GetStatus().GetPhase() != scanPhaseDone:
-				failedScans = append(failedScans, scan)
-				reasons = append(reasons, fmt.Sprintf(report.SCAN_STILL_RUNNING_FMT, scan.GetScanName()))
-			case scan.GetLastStartedTime() == nil || scan.GetLastStartedTime().AsTime().Before(cutoff):
-				failedScans = append(failedScans, scan)
-				reasons = append(reasons, fmt.Sprintf(report.SCAN_NOT_STARTED_FMT, scan.GetScanName()))
+			reason, _, err := m.scanReadiness(ctx, scan, cutoff)
+			if err != nil && ctx.Err() == nil {
+				// Retry the read once. A count error is local to this scan; we
+				// already know the scan set and can still report the other runs.
+				reason, _, err = m.scanReadiness(ctx, scan, cutoff)
 			}
+			if err != nil {
+				if ctx.Err() != nil {
+					return expectationAudit{}, ctx.Err()
+				}
+				log.Warnf("Compliance report audit for cluster %q: %v", clusterID, err)
+				verificationErrors = append(verificationErrors, fmt.Sprintf("Could not verify check results for scan %s", scan.GetScanName()))
+				failedScans = append(failedScans, scan)
+				continue
+			}
+			if reason == "" {
+				audit.hasSuccessfulScans = true
+				continue
+			}
+			failedScans = append(failedScans, scan)
+			reasons = append(reasons, reason)
 		}
 
 		switch {
 		case len(clusterScans) == 0:
 			// The cluster has no scans for this configuration at all.
-			failedClusters[clusterID] = m.failedCluster(ctx, clusterID, nil, []string{report.NO_SCANS_STARTED})
+			audit.failedClusters[clusterID] = m.failedCluster(ctx, clusterID, nil, []string{report.NO_SCANS_STARTED})
 		case !applicableScanSeen:
 			// Every scan of the cluster is NOT-APPLICABLE: reported like the report manager
 			// reports it, as a cluster-level note rather than a scan failure.
-			failedClusters[clusterID] = &report.FailedCluster{
+			audit.failedClusters[clusterID] = &report.FailedCluster{
 				ClusterId: clusterID,
 				Reasons:   []string{report.SCAN_NOT_APPLICABLE},
 			}
 		case len(failedScans) > 0:
-			failedClusters[clusterID] = m.failedCluster(ctx, clusterID, failedScans, reasons)
+			// Operator health can explain a failed scan, but not a Central DB read error.
+			fc := &report.FailedCluster{ClusterId: clusterID, FailedScans: failedScans}
+			if len(reasons) > 0 {
+				fc = m.failedCluster(ctx, clusterID, failedScans, reasons)
+			}
+			fc.Reasons = append(fc.Reasons, verificationErrors...)
+			audit.failedClusters[clusterID] = fc
 		}
 	}
-	return failedClusters
+	return audit, nil
+}
+
+// scanReadiness returns a failure reason and whether waiting could resolve it. DONE is
+// the operator's state, not an acknowledgement that Central received the check results.
+func (m *managerImpl) scanReadiness(ctx context.Context, scan *storage.ComplianceOperatorScanV2, cutoff time.Time) (string, bool, error) {
+	start := scan.GetLastStartedTime()
+	name := scan.GetScanName()
+	switch {
+	case start == nil || start.AsTime().Before(cutoff):
+		return fmt.Sprintf(report.SCAN_NOT_STARTED_FMT, name), false, nil
+	case scan.GetStatus().GetPhase() != scanPhaseDone:
+		return fmt.Sprintf(report.SCAN_STILL_RUNNING_FMT, name), true, nil
+	case scan.GetStatus().GetResult() == string(co.ResultError):
+		return fmt.Sprintf("Scan %s failed: %s", name, scan.GetErrors()), false, nil
+	}
+	if _, advertised := scan.GetAnnotations()[watcher.CheckCountAnnotationKey]; !advertised {
+		// Operators that omit the optional count only provide phase/result evidence.
+		return "", false, nil
+	}
+	expected, err := watcher.GetExpectedNumChecks(scan)
+	if err != nil || expected < 0 {
+		return fmt.Sprintf("Scan %s has an invalid expected check count", name), false, nil
+	}
+	seen, err := m.checkResults.CountChecksForRun(ctx, scan.GetClusterId(), scan.GetScanRefId(), start.AsTime())
+	if err != nil {
+		return "", false, fmt.Errorf("counting check results for scan %s: %w", name, err)
+	}
+	if seen != expected {
+		return fmt.Sprintf("Scan %s received %d of %d expected check results", name, seen, expected), seen < expected, nil
+	}
+	return "", false, nil
 }
 
 // failedCluster assembles the failed-cluster entry for the cluster. Compliance operator health
