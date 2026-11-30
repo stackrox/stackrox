@@ -1,5 +1,16 @@
 apiVersion: kuttl.dev/v1beta1
 kind: TestStep
 commands:
+- script: |
+    # Record both sides of rollout overlap and sample usage while the upgrade runs.
+    while kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; do
+      date -u
+      ../../../../scripts/ci/show-workload-resources.sh "$NAMESPACE"
+      kubectl describe nodes | sed -n '/^Name:/p; /^Allocatable:/,/^System Info:/p; /^Non-terminated Pods:/,/^Events:/p'
+      kubectl top nodes
+      kubectl top pods -n "$NAMESPACE" --containers
+      sleep 60
+    done
+  background: true
 - command: ../../../hack/upgrade-autoselect.sh
   timeout: 900

@@ -164,6 +164,9 @@ test_part_1() {
     setup_gcp
     set_ci_shared_export "test_target" "${test_target}"
 
+    if [[ "${CI:-}" == true && "${USE_ROXIE_DEPLOY:-}" == true ]]; then
+        "$ROOT/scripts/ci/show-workload-resources.sh" stackrox || info "Workload resource snapshot unavailable"
+    fi
     make -C qa-tests-backend "${test_target}" || touch FAIL
 
     cleanup_workload_identities
