@@ -1,20 +1,15 @@
 package renderer
 
 import (
-	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"github.com/pkg/errors"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/image"
-	"github.com/stackrox/rox/pkg/grpc/client/authn/basic"
-	helmUtil "github.com/stackrox/rox/pkg/helm/util"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/utils"
-	"github.com/stackrox/rox/pkg/zip"
 )
 
 var (
@@ -95,63 +90,31 @@ type K8sConfig struct {
 	// DeclarativeConfigMounts holds the mounts for specifying resources to be created in a declarative manner.
 	DeclarativeConfigMounts DeclarativeConfigMounts
 
-	// ImageFlavorName is the name of the flavor selected by the user with CLI parameters
-	ImageFlavorName string
-
-	// K8s Application name
-	AppName string
-
-	// k8s fields
-	Registry string
-
-	// These variables are not prompted for by Cobra, but are set based on
-	// provided inputs for use in templating.
-	MainImageTag string
-
 	DeploymentFormat v1.DeploymentFormat
 	LoadBalancerType v1.LoadBalancerType
-
-	// Command is either oc or kubectl depending on the value of cluster type
-	Command string
 
 	OfflineMode bool
 
 	ImageOverrides map[string]interface{}
-
-	EnableCentralDB bool
 }
 
 // Config configures the deployer for the central service.
 type Config struct {
 	ClusterType storage.ClusterType
-	OutputDir   string
 
 	K8sConfig *K8sConfig
 
 	External *ExternalPersistence
 	HostPath *HostPathPersistence
 
-	Password         string
-	PasswordAuto     bool
-	PasswordDisabled bool
-
-	LicenseData []byte
-
-	DefaultTLSCertPEM []byte
-	DefaultTLSKeyPEM  []byte
-	BackupBundle      string
-
 	SecretsByteMap   map[string][]byte
 	SecretsBase64Map map[string]string
 
 	Environment map[string]string
 
-	Version string
-
 	ConfigFileOverrides map[string]string
 
-	RenderOpts *helmUtil.Options // additional render options, if any (only legal in non-Helm mode).
-	HelmImage  *image.Image
+	HelmImage *image.Image
 
 	EnablePodSecurityPolicies bool
 }
@@ -164,31 +127,6 @@ func (c Config) HasCentralDBHostPath() bool {
 // HasCentralDBExternal returns if a Central DB is configured with an external volume
 func (c Config) HasCentralDBExternal() bool {
 	return c.External != nil && c.External.DB != nil
-}
-
-func generateReadmeFile(c *Config, mode mode) (*zip.File, error) {
-	instructions, err := generateReadme(c, mode)
-	if err != nil {
-		return nil, err
-	}
-	return zip.NewFile("README", []byte(instructions), 0), nil
-}
-
-// WriteInstructions writes the instructions for the configured cluster
-// to the provided writer.
-func (c Config) WriteInstructions(w io.Writer) error {
-	instructions, err := generateReadme(&c, renderAll)
-	if err != nil {
-		return err
-	}
-	fmt.Fprint(w, standardizeWhitespace(instructions))
-
-	if c.PasswordAuto {
-		fmt.Fprintln(w)
-		fmt.Fprintf(w, "Use username '%s' and the following auto-generated password for administrator login (also stored in the 'password' file):\n", basic.DefaultUsername)
-		fmt.Fprintf(w, " %s\n", c.Password)
-	}
-	return nil
 }
 
 // GetConfigOverride retrieves the contents of the config override file `name`.
@@ -210,10 +148,6 @@ func (c Config) GetConfigOverride(name string) (string, error) {
 	}
 
 	return string(contents), nil
-}
-
-func standardizeWhitespace(instructions string) string {
-	return strings.TrimSpace(instructions) + "\n"
 }
 
 // EnvironmentMap returns the values of Environment in the form of a map[string]interface{}
