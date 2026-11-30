@@ -103,9 +103,7 @@ func instructions(c Config, mode mode) (string, error) {
 		}
 		template = newHelmInstructionTemplate
 	} else if c.K8sConfig.DeploymentFormat == v1.DeploymentFormat_KUBECTL {
-		if mode == scannerOnly {
-			template = kubectlScannerTemplate
-		} else if mode == centralDBOnly {
+		if mode == centralDBOnly {
 			template = kubectlCentralDBTemplate
 		} else {
 			template = kubectlInstructionTemplate + kubectlScannerTemplate + recommendHelmInstallationTemplate
