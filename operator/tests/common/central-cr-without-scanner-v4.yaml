@@ -6,7 +6,6 @@ metadata:
 spec:
   imagePullSecrets:
   - name: e2e-test-pull-secret
-  # Resource settings should be in sync with /deploy/common/local-dev-values.yaml
   central:
     adminPasswordSecret:
       name: admin-pass
@@ -19,12 +18,31 @@ spec:
     db:
       resources:
         requests:
-          memory: 4Gi
+          memory: 1Gi
           cpu: 50m
         limits:
           memory: 4Gi
     telemetry:
       enabled: false
+  overlays:
+  - apiVersion: apps/v1
+    kind: Deployment
+    name: central-db
+    optional: true
+    patches:
+    - path: spec.template.spec.containers[name:central-db].args
+      value: |
+        - postgres
+        - -c
+        - config_file=/etc/stackrox.d/config/postgresql.conf
+        - -c
+        - shared_buffers=128MB
+        - -c
+        - work_mem=4MB
+        - -c
+        - maintenance_work_mem=64MB
+        - -c
+        - autovacuum_work_mem=64MB
   centralWorker:
     enabled: true
     resources:
@@ -54,14 +72,14 @@ spec:
       resources:
         requests:
           cpu: "10m"
-          memory: "256Mi"
+          memory: "1Gi"
         limits:
-          memory: "256Mi"
+          memory: "5500Mi"
     db:
       resources:
         requests:
           cpu: "50m"
-          memory: "4Gi"
+          memory: "2Gi"
         limits:
           memory: "4Gi"
 ---
