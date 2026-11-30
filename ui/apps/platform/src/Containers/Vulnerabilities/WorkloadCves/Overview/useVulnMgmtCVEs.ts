@@ -38,20 +38,18 @@ export function useVulnMgmtCVEs({
         error: error ?? undefined,
         data: data
             ? {
-                  imageCVEs: data.items.map(
-                      (item): WorkloadCVEListItem => ({
-                          cve: item.cve,
-                          topCVSS: item.topCvss,
-                          topNvdCVSS: item.topNvdCvss,
-                          topEpssProbability: item.topEpssProbability,
-                          affectedImageCount: item.affectedImageCount,
-                          firstDiscoveredInSystem: item.firstDiscoveredInSystem ?? null,
-                          publishedOn: item.publishedOn ?? null,
-                          pendingExceptionCount: item.pendingExceptionCount,
-                          knownExploit: item.knownExploit,
-                          knownRansomwareCampaignUse: item.knownRansomwareCampaignUse,
-                      })
-                  ),
+                  imageCVEs: data.items.map((item): WorkloadCVEListItem => ({
+                      cve: item.cve,
+                      topCVSS: item.topCvss,
+                      topNvdCVSS: item.topNvdCvss,
+                      topEpssProbability: item.topEpssProbability,
+                      affectedImageCount: item.affectedImageCount,
+                      firstDiscoveredInSystem: item.firstDiscoveredInSystem ?? null,
+                      publishedOn: item.publishedOn ?? null,
+                      pendingExceptionCount: item.pendingExceptionCount,
+                      knownExploit: item.knownExploit,
+                      knownRansomwareCampaignUse: item.knownRansomwareCampaignUse,
+                  })),
               }
             : undefined,
         refetch,
