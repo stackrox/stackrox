@@ -7,24 +7,15 @@ import {
 import { visit } from '../../helpers/visit';
 
 export const clustersAlias = 'clusters';
-export const clusterDefaultsAlias = 'cluster-defaults';
 export const delegatedRegistryConfigAlias = 'delegatedregistryconfig';
 export const delegatedRegistryClustersAlias = `${delegatedRegistryConfigAlias}/clusters`;
 export const delegatedRegistryConfigAliasForPUT = 'PUT_delegatedregistryconfig';
-
-const routeMatcherMapForClusterDefaults = {
-    [clusterDefaultsAlias]: {
-        method: 'GET',
-        url: '/v1/cluster-defaults',
-    },
-};
 
 const routeMatcherMapForClusters = {
     [clustersAlias]: {
         method: 'GET',
         url: 'v1/clusters',
     },
-    // ...routeMatcherMapForClusterDefaults,
 };
 const routeMatcherMapForDelegateScanning = {
     [delegatedRegistryConfigAlias]: {
@@ -107,7 +98,6 @@ export const clusterAlias = 'clusters/id';
  */
 export function visitClusterById(clusterId, staticResponseMap) {
     const routeMatcherMapForClusterById = {
-        ...routeMatcherMapForClusterDefaults,
         [clusterAlias]: {
             method: 'GET',
             url: `/v1/clusters/${clusterId}`,
