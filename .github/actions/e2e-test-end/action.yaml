@@ -12,23 +12,17 @@ inputs:
   cluster-provisioning-method:
     description: "Selects cluster provisioning method that was used (supported: direct-gke, infra, dbg-existing-infra). Default: direct-gke."
   artifact-dir:
-    description: "Directory containing JUnit XML reports."
-    required: true
+    description: "Directory containing JUnit XML reports. Required."
   jira-user:
-    description: "User used to authenticate with Jira."
-    required: true
+    description: "User used to authenticate with Jira. Required."
   jira-token:
-    description: "Token used to authenticate with Jira."
-    required: true
+    description: "Token used to authenticate with Jira. Required."
   gcp-account:
-    description: "Account to be used to upload tests data."
-    required: true
+    description: "Account to be used to upload tests data. Required."
   cluster-name:
     description: "Name of the provisioned cluster to tear down."
-    required: false
   infra-token:
     description: "Token used to authenticate with infra. Required when cluster-provisioning-method is infra."
-    required: false
 runs:
   using: composite
   steps:
@@ -51,11 +45,26 @@ runs:
         fi
         echo "DEBUG_RUN=${debug_run}" | tee -a "$GITHUB_ENV"
 
+    # Subsequent steps run with always() or !cancelled(), so a failure here
+    # still lets reporting and cluster teardown proceed.
     - name: Validate inputs
       shell: bash
       env:
         INFRA_TOKEN: ${{ inputs.infra-token }}
+        JIRA_USER: ${{ inputs.jira-user }}
+        JIRA_TOKEN: ${{ inputs.jira-token }}
+        GCP_ACCOUNT: ${{ inputs.gcp-account }}
       run: |
+        missing=()
+        [[ -n "$ARTIFACT_DIR" ]] || missing+=(artifact-dir)
+        [[ -n "$JIRA_USER" ]] || missing+=(jira-user)
+        [[ -n "$JIRA_TOKEN" ]] || missing+=(jira-token)
+        [[ -n "$GCP_ACCOUNT" ]] || missing+=(gcp-account)
+        if (( ${#missing[@]} > 0 )); then
+          echo "::error::Missing required inputs: ${missing[*]}."
+          exit 1
+        fi
+
         case "$CLUSTER_PROVISIONING_METHOD" in
           direct-gke|infra|dbg-existing-infra) ;;
           *) echo "::error::Unknown cluster-provisioning-method: '${CLUSTER_PROVISIONING_METHOD}'. Supported: direct-gke, infra, dbg-existing-infra."; exit 1 ;;
