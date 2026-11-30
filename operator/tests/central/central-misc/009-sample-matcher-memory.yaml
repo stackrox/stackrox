@@ -1,0 +1,10 @@
+apiVersion: kuttl.dev/v1beta1
+kind: TestStep
+commands:
+- script: |
+    while kubectl get namespace "$NAMESPACE" >/dev/null 2>&1; do
+      date -u
+      kubectl top pods -n "$NAMESPACE" -l app=scanner-v4-matcher --containers
+      sleep 30
+    done
+  background: true

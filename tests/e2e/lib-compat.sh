@@ -70,6 +70,9 @@ EOF
     roxie_config_from_environment_compat "$config_file" "$namespace"
 
     deploy_stackrox_with_roxie "$config_file"
+    if [[ "${CI:-}" == true ]]; then
+        "$TEST_ROOT/scripts/ci/show-workload-resources.sh" "$namespace" || info "Workload resource snapshot unavailable"
+    fi
 
     if [[ -n "$cleanup_config_file" ]]; then
         rm -f "$cleanup_config_file"
