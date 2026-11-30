@@ -90,7 +90,6 @@ type K8sConfig struct {
 	// DeclarativeConfigMounts holds the mounts for specifying resources to be created in a declarative manner.
 	DeclarativeConfigMounts DeclarativeConfigMounts
 
-	DeploymentFormat v1.DeploymentFormat
 	LoadBalancerType v1.LoadBalancerType
 
 	OfflineMode bool
