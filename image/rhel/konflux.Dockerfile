@@ -49,7 +49,7 @@ RUN arch=$(uname -m) ; \
        /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl
 
 
-FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:0067c15398ece743e462637c8581b1b31027a7a2d3112e610ad700bde3b03f1b as ui-builder
+FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:b1eb87ad455d16f55d887f4fe69318f2d50e7b8a00581a88bb475911aadae421 as ui-builder
 
 WORKDIR /go/src/github.com/stackrox/rox/app
 
