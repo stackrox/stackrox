@@ -44,13 +44,13 @@ class ProcessBaselinesTest extends BaseSpecification {
 
     static final private Integer RISK_WAIT_TIME = 240
 
-    // Sensor only enforces user-locked baselines it has received; the lock is pushed
-    // asynchronously from Central. Probe repeatedly with distinct commands so a process
-    // evaluated before the sync cannot permanently mask the violation. Distinct paths+args
-    // also stay under ROX_PROCESS_FILTER_MAX_EXACT_PATH_MATCHES (default 5).
-    static final private List<String> BASELINE_VIOLATION_PROBES =
-            ["pwd", "id", "whoami", "uname", "date"]
-    static final private Integer BASELINE_PROBE_WAIT_TIME = 60
+    // Sensor's detector processes process indicators serially from a buffered queue.
+    // Under concurrent QA load the queue can take several minutes to drain: in build
+    // 2127397620576948224 the violation was first detected 569s after the probe.
+    static final private Integer BASELINE_VIOLATION_WAIT_TIME = 900
+
+    // After resolving, the replay of the process can also sit behind the detector queue.
+    static final private Integer BASELINE_RESOLVE_WAIT_TIME = 300
 
     static final private List<Deployment> DEPLOYMENTS =
             [
@@ -234,48 +234,36 @@ class ProcessBaselinesTest extends BaseSpecification {
                  lockProcessBaselines(clusterId, deployment, containerName, true)
         assert (!StringUtils.isEmpty(lockProcessBaselines.get(0).getElements(0).getElement().processName))
 
-        log.info "Locked Process Baseline before probes: ${lockProcessBaselines}"
+        // wait for propagation to sensor
+        sleep 10000
+        orchestrator.execInContainer(deployment, "pwd")
 
-        // Re-lock and probe until Sensor has the locked baseline. Re-locking re-sends the
-        // baseline to Sensor even when it is already user-locked; each probe is a fresh
-        // process indicator, so once the baseline lands the next probe raises the violation.
-        String successfulProbe = BASELINE_VIOLATION_PROBES.find { String probe ->
-            ProcessBaselineService.lockProcessBaselines(clusterId, deployment, containerName, true)
-            // Give Sensor a moment to process the re-sent baseline before the probe creates
-            // a process indicator; otherwise the first attempt usually loses the race and
-            // burns the full probe wait.
-            sleep 5000
-            orchestrator.execInContainer(deployment, probe)
-            waitForViolation(containerName, unauthorizedProcessExecution.getName(), BASELINE_PROBE_WAIT_TIME)
-        }
-        assert successfulProbe != null
+        log.info "Locked Process Baseline after pwd: ${lockProcessBaselines}"
+
+        // Sensor's detector processes process indicators serially. Under concurrent QA
+        // load the queue can take several minutes to drain; wait for the violation
+        // instead of sampling state.
+        assert waitForViolation(containerName, unauthorizedProcessExecution.getName(),
+                BASELINE_VIOLATION_WAIT_TIME)
         List<AlertOuterClass.ListAlert> alertList = AlertService.getViolations(AlertServiceOuterClass.ListAlertsRequest
                  .newBuilder().build())
-        List<AlertOuterClass.ListAlert> matchingAlerts = alertList.findAll { AlertOuterClass.ListAlert alert ->
-            alert.getPolicy().name.equalsIgnoreCase(unauthorizedProcessExecution.getName()) &&
-                    alert.deployment.id.equalsIgnoreCase(deploymentId)
-        }
-        assert !matchingAlerts.isEmpty()
-
-        // The alert may have been produced by an earlier probe than the one whose wait
-        // succeeded, so replay the process recorded on the alert rather than the probe.
-        AlertOuterClass.Alert violationAlert = AlertService.getViolation(matchingAlerts.first().id)
-        String alertProcess = violationAlert.getProcessViolation().getProcessesList()
-                .collect { it.getSignal().getExecFilePath() }
-                .find { String process -> !StringUtils.isEmpty(process) }
-        String processToReplay = StringUtils.isEmpty(alertProcess) ? successfulProbe : alertProcess
-
-        matchingAlerts.each { AlertOuterClass.ListAlert alert ->
-            AlertService.resolveAlert(alert.id, addToBaseline)
-        }
-        // allow the new baseline that contains the process to propagate
-        sleep 10000
-        orchestrator.execInContainer(deployment, processToReplay)
+        String alertId
+        for (AlertOuterClass.ListAlert alert : alertList) {
+            if (alert.getPolicy().name.equalsIgnoreCase(unauthorizedProcessExecution.getName()) &&
+                     alert.deployment.id.equalsIgnoreCase(deploymentId)) {
+                alertId = alert.id
+                AlertService.resolveAlert(alertId, addToBaseline)
+                // again, allow the new baseline that contains pwd to propagate
+                sleep 10000
+            }
+         }
+        orchestrator.execInContainer(deployment, "pwd")
         if (addToBaseline) {
             waitForViolation(containerName, unauthorizedProcessExecution.getName(), 15)
         }
         else {
-            assert waitForViolation(containerName, unauthorizedProcessExecution.getName(), 15)
+            assert waitForViolation(containerName, unauthorizedProcessExecution.getName(),
+                    BASELINE_RESOLVE_WAIT_TIME)
         }
         then:
         "Verify for violation or no violation after resolve/resolve and baseline"
