@@ -19,11 +19,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ClustersService_GetClusters_FullMethodName               = "/v1.ClustersService/GetClusters"
-	ClustersService_GetCluster_FullMethodName                = "/v1.ClustersService/GetCluster"
-	ClustersService_DeleteCluster_FullMethodName             = "/v1.ClustersService/DeleteCluster"
-	ClustersService_GetKernelSupportAvailable_FullMethodName = "/v1.ClustersService/GetKernelSupportAvailable"
-	ClustersService_GetClusterDefaultValues_FullMethodName   = "/v1.ClustersService/GetClusterDefaultValues"
+	ClustersService_GetClusters_FullMethodName   = "/v1.ClustersService/GetClusters"
+	ClustersService_GetCluster_FullMethodName    = "/v1.ClustersService/GetCluster"
+	ClustersService_DeleteCluster_FullMethodName = "/v1.ClustersService/DeleteCluster"
 )
 
 // ClustersServiceClient is the client API for ClustersService service.
@@ -33,12 +31,6 @@ type ClustersServiceClient interface {
 	GetClusters(ctx context.Context, in *GetClustersRequest, opts ...grpc.CallOption) (*ClustersList, error)
 	GetCluster(ctx context.Context, in *ResourceByID, opts ...grpc.CallOption) (*ClusterResponse, error)
 	DeleteCluster(ctx context.Context, in *ResourceByID, opts ...grpc.CallOption) (*Empty, error)
-	// Deprecated: Do not use.
-	// GetKernelSupportAvailable is deprecated in favor of GetClusterDefaultValues.
-	GetKernelSupportAvailable(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*KernelSupportAvailableResponse, error)
-	// Deprecated: Do not use.
-	// GetClusterDefaultValues is deprecated. Use operator-based installation with CRS instead.
-	GetClusterDefaultValues(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ClusterDefaultsResponse, error)
 }
 
 type clustersServiceClient struct {
@@ -79,28 +71,6 @@ func (c *clustersServiceClient) DeleteCluster(ctx context.Context, in *ResourceB
 	return out, nil
 }
 
-// Deprecated: Do not use.
-func (c *clustersServiceClient) GetKernelSupportAvailable(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*KernelSupportAvailableResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(KernelSupportAvailableResponse)
-	err := c.cc.Invoke(ctx, ClustersService_GetKernelSupportAvailable_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// Deprecated: Do not use.
-func (c *clustersServiceClient) GetClusterDefaultValues(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*ClusterDefaultsResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ClusterDefaultsResponse)
-	err := c.cc.Invoke(ctx, ClustersService_GetClusterDefaultValues_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // ClustersServiceServer is the server API for ClustersService service.
 // All implementations should embed UnimplementedClustersServiceServer
 // for forward compatibility.
@@ -108,12 +78,6 @@ type ClustersServiceServer interface {
 	GetClusters(context.Context, *GetClustersRequest) (*ClustersList, error)
 	GetCluster(context.Context, *ResourceByID) (*ClusterResponse, error)
 	DeleteCluster(context.Context, *ResourceByID) (*Empty, error)
-	// Deprecated: Do not use.
-	// GetKernelSupportAvailable is deprecated in favor of GetClusterDefaultValues.
-	GetKernelSupportAvailable(context.Context, *Empty) (*KernelSupportAvailableResponse, error)
-	// Deprecated: Do not use.
-	// GetClusterDefaultValues is deprecated. Use operator-based installation with CRS instead.
-	GetClusterDefaultValues(context.Context, *Empty) (*ClusterDefaultsResponse, error)
 }
 
 // UnimplementedClustersServiceServer should be embedded to have
@@ -131,12 +95,6 @@ func (UnimplementedClustersServiceServer) GetCluster(context.Context, *ResourceB
 }
 func (UnimplementedClustersServiceServer) DeleteCluster(context.Context, *ResourceByID) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteCluster not implemented")
-}
-func (UnimplementedClustersServiceServer) GetKernelSupportAvailable(context.Context, *Empty) (*KernelSupportAvailableResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetKernelSupportAvailable not implemented")
-}
-func (UnimplementedClustersServiceServer) GetClusterDefaultValues(context.Context, *Empty) (*ClusterDefaultsResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GetClusterDefaultValues not implemented")
 }
 func (UnimplementedClustersServiceServer) testEmbeddedByValue() {}
 
@@ -212,42 +170,6 @@ func _ClustersService_DeleteCluster_Handler(srv interface{}, ctx context.Context
 	return interceptor(ctx, in, info, handler)
 }
 
-func _ClustersService_GetKernelSupportAvailable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(Empty)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(ClustersServiceServer).GetKernelSupportAvailable(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: ClustersService_GetKernelSupportAvailable_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ClustersServiceServer).GetKernelSupportAvailable(ctx, req.(*Empty))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _ClustersService_GetClusterDefaultValues_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(Empty)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(ClustersServiceServer).GetClusterDefaultValues(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: ClustersService_GetClusterDefaultValues_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ClustersServiceServer).GetClusterDefaultValues(ctx, req.(*Empty))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // ClustersService_ServiceDesc is the grpc.ServiceDesc for ClustersService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -266,14 +188,6 @@ var ClustersService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteCluster",
 			Handler:    _ClustersService_DeleteCluster_Handler,
-		},
-		{
-			MethodName: "GetKernelSupportAvailable",
-			Handler:    _ClustersService_GetKernelSupportAvailable_Handler,
-		},
-		{
-			MethodName: "GetClusterDefaultValues",
-			Handler:    _ClustersService_GetClusterDefaultValues_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
