@@ -46,7 +46,12 @@ export function getRouteMatcherMapForGraphQL(opnames) {
 export function getRouteMatcherMapForVulnMgmt() {
     return {
         getVulnMgmtCVEs: { method: 'GET', url: '/api/v2/vulnmgmt/cves?*' },
-        getVulnMgmtCounts: { method: 'GET', url: '/api/v2/vulnmgmt/counts?*' },
+        getVulnMgmtCVECounts: { method: 'GET', url: '/api/v2/vulnmgmt/counts/cves?*' },
+        getVulnMgmtImageCount: { method: 'GET', url: '/api/v2/vulnmgmt/counts/images?*' },
+        getVulnMgmtDeploymentCount: {
+            method: 'GET',
+            url: '/api/v2/vulnmgmt/counts/deployments?*',
+        },
         getVulnMgmtImages: { method: 'GET', url: '/api/v2/vulnmgmt/images?*' },
         getVulnMgmtDeployments: { method: 'GET', url: '/api/v2/vulnmgmt/deployments?*' },
     };

@@ -51,12 +51,27 @@ function toVulnMgmtCVEListResponse(graphqlResponse) {
     };
 }
 
-function toVulnMgmtCountsResponse(cveListResponse) {
+const severityQueryKeyMap = {
+    CRITICAL_VULNERABILITY_SEVERITY: 'critical',
+    IMPORTANT_VULNERABILITY_SEVERITY: 'important',
+    MODERATE_VULNERABILITY_SEVERITY: 'moderate',
+    LOW_VULNERABILITY_SEVERITY: 'low',
+    UNKNOWN_VULNERABILITY_SEVERITY: 'unknown',
+};
+
+// Counts the fixture CVEs that affect at least one image with the requested severity.
+function toVulnMgmtCVECountResponse(graphqlFixture, request) {
+    const query = new URL(request.url, 'http://localhost').searchParams.get('query') ?? '';
+    const severityEnum = query.match(/Severity:([A-Z_]+)/)?.[1];
+    const severityKey = severityQueryKeyMap[severityEnum];
+    const cves = graphqlFixture?.data?.imageCVEs ?? [];
+    if (!severityKey) {
+        return { count: cves.length };
+    }
     return {
-        cve: cveListResponse.items.length,
-        image: 1,
-        deployment: 1,
-        severity: { critical: 0, important: 0, moderate: 0, low: 0, unknown: 0 },
+        count: cves.filter(
+            (cve) => (cve.affectedImageCountBySeverity?.[severityKey]?.total ?? 0) > 0
+        ).length,
     };
 }
 
@@ -110,21 +125,28 @@ export function visitWorkloadCveOverview({ clearFiltersOnVisit = true, urlSearch
                 { method: 'GET', url: '/api/v2/vulnmgmt/cves?*' },
                 { body: cveListResponse }
             ).as('getVulnMgmtCVEs');
+            cy.intercept({ method: 'GET', url: '/api/v2/vulnmgmt/counts/cves?*' }, (req) => {
+                req.reply({ body: toVulnMgmtCVECountResponse(graphqlFixture, req) });
+            }).as('getVulnMgmtCVECounts');
             cy.intercept(
-                { method: 'GET', url: '/api/v2/vulnmgmt/counts?*' },
-                { body: toVulnMgmtCountsResponse(cveListResponse) }
-            ).as('getVulnMgmtCounts');
+                { method: 'GET', url: '/api/v2/vulnmgmt/counts/images?*' },
+                { body: { count: 1 } }
+            ).as('getVulnMgmtImageCount');
+            cy.intercept(
+                { method: 'GET', url: '/api/v2/vulnmgmt/counts/deployments?*' },
+                { body: { count: 1 } }
+            ).as('getVulnMgmtDeploymentCount');
 
             const basePath = '/main/vulnerabilities/platform/';
             visit(basePath + urlSearch);
 
             cy.get(`h1:contains("Platform vulnerabilities")`);
             cy.location('pathname').should('eq', basePath);
-            cy.wait(['@getVulnMgmtCVEs', '@getVulnMgmtCounts']);
+            cy.wait(['@getVulnMgmtCVEs', '@getVulnMgmtCVECounts']);
 
             if (clearFiltersOnVisit) {
                 cy.get(vulnSelectors.clearFiltersButton).click();
-                cy.wait(['@getVulnMgmtCVEs', '@getVulnMgmtCounts']);
+                cy.wait(['@getVulnMgmtCVEs', '@getVulnMgmtCVECounts']);
             }
         });
 }

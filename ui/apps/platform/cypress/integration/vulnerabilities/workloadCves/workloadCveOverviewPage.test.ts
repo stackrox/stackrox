@@ -115,7 +115,7 @@ describe('Workload CVE overview page tests', () => {
                 });
 
                 applyDefaultFilters(['Critical', 'Important'], ['Fixable']);
-                waitForRequests(['getVulnMgmtCVEs', 'getVulnMgmtCounts']);
+                waitForRequests(['getVulnMgmtCVEs', 'getVulnMgmtCVECounts']);
 
                 // Test the 'User Workloads' view
                 visitFromHorizontalNav('User Workloads');

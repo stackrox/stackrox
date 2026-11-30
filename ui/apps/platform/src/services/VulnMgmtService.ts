@@ -37,19 +37,8 @@ function getCached<T>(url: string): Promise<T> {
     });
 }
 
-export type CVESeverityCounts = {
-    critical: number;
-    important: number;
-    moderate: number;
-    low: number;
-    unknown: number;
-};
-
-export type VulnMgmtCounts = {
-    cve: number;
-    image: number;
-    deployment: number;
-    severity: CVESeverityCounts;
+export type CountResponse = {
+    count: number;
 };
 
 export type CVEListItem = {
@@ -212,10 +201,23 @@ export function fetchCVEDetail(cve: string, query?: string): Promise<CVEDetailRe
     );
 }
 
-export function fetchVulnMgmtCounts(query: string): Promise<VulnMgmtCounts> {
+function countURL(path: string, query: string): string {
     const params = new URLSearchParams();
     if (query) {
         params.set('query', query);
     }
-    return getCached<VulnMgmtCounts>(`/api/v2/vulnmgmt/counts?${params.toString()}`);
+    const suffix = params.toString() ? `?${params.toString()}` : '';
+    return `${path}${suffix}`;
+}
+
+export function fetchCVECount(query: string): Promise<CountResponse> {
+    return getCached<CountResponse>(countURL('/api/v2/vulnmgmt/counts/cves', query));
+}
+
+export function fetchImageCount(query: string): Promise<CountResponse> {
+    return getCached<CountResponse>(countURL('/api/v2/vulnmgmt/counts/images', query));
+}
+
+export function fetchDeploymentCount(query: string): Promise<CountResponse> {
+    return getCached<CountResponse>(countURL('/api/v2/vulnmgmt/counts/deployments', query));
 }

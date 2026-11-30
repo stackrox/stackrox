@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Flex } from '@patternfly/react-core';
 
@@ -13,6 +14,7 @@ import { createFilterTracker } from 'utils/analyticsEventTracking';
 import { getHasSearchApplied } from 'utils/searchUtils';
 import { ensureExhaustive } from 'utils/type.utils';
 
+import { severityTabValues } from '../../types';
 import type {
     DefaultFilters,
     QuerySearchFilter,
@@ -20,7 +22,7 @@ import type {
     WorkloadEntityTab,
 } from '../../types';
 import SeverityTabs from '../components/SeverityTabs';
-import { useVulnMgmtCounts } from './useVulnMgmtCounts';
+import { useVulnMgmtEntityCounts, useVulnMgmtSeverityCounts } from './useVulnMgmtCounts';
 import CVEsTableContainer from './CVEsTableContainer';
 import DeploymentsTableContainer from './DeploymentsTableContainer';
 import ImagesTableContainer from './ImagesTableContainer';
@@ -109,23 +111,33 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
-    const { counts } = useVulnMgmtCounts(countsQueryString);
+    const { counts: severityCounts } = useVulnMgmtSeverityCounts(countsQueryString);
 
-    const entityCounts = {
-        CVE: counts?.cve ?? 0,
-        Image: counts?.image ?? 0,
-        Deployment: counts?.deployment ?? 0,
-    };
+    // Image and deployment counts are considerably more expensive than the CVE
+    // counts. Request them after the first paint so the tabs and table render
+    // without waiting for them.
+    const [entityCountsEnabled, setEntityCountsEnabled] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setEntityCountsEnabled(true), 2000);
+        return () => clearTimeout(timer);
+    }, []);
+    const { imageCount, deploymentCount } = useVulnMgmtEntityCounts(
+        countsQueryString,
+        entityCountsEnabled
+    );
 
-    const severityCounts: Partial<Record<SeverityTab, number>> | undefined = counts
-        ? {
-              Critical: counts.severity.critical,
-              Important: counts.severity.important,
-              Moderate: counts.severity.moderate,
-              Low: counts.severity.low,
-              Unknown: counts.severity.unknown,
-          }
+    // The all-severity CVE count is the sum of the per-severity counts. Only
+    // surface it once every severity count has arrived so the total is never
+    // shown partially computed.
+    const cveCount = severityTabValues.every((severity) => severityCounts[severity] !== undefined)
+        ? severityTabValues.reduce((total, severity) => total + (severityCounts[severity] ?? 0), 0)
         : undefined;
+
+    const entityCounts: Partial<Record<WorkloadEntityTab, number>> = {
+        CVE: cveCount,
+        Image: imageCount,
+        Deployment: deploymentCount,
+    };
 
     const filterToolbar = (
         <AdvancedFiltersToolbar
@@ -181,7 +193,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.CVE}
+                    rowCount={entityCounts.CVE ?? 0}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
@@ -197,7 +209,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Image}
+                    rowCount={entityCounts.Image ?? 0}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
                     isFiltered={isFiltered}
@@ -214,7 +226,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Deployment}
+                    rowCount={entityCounts.Deployment ?? 0}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
