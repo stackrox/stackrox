@@ -153,6 +153,20 @@ func (ds *DeploymentStore) GetAll() []*storage.Deployment {
 	return ret
 }
 
+// GetAllIDs returns the IDs of all deployments without cloning the deployments.
+func (ds *DeploymentStore) GetAllIDs() []string {
+	ds.lock.RLock()
+	defer ds.lock.RUnlock()
+
+	ret := make([]string, 0, len(ds.deployments))
+	for id, wrap := range ds.deployments {
+		if wrap != nil {
+			ret = append(ret, id)
+		}
+	}
+	return ret
+}
+
 // FindDeploymentIDsWithServiceAccount returns all deployment IDs in `namespace` that have ServiceAccountName matching `sa`.
 func (ds *DeploymentStore) FindDeploymentIDsWithServiceAccount(namespace, sa string) []string {
 	ds.lock.RLock()
