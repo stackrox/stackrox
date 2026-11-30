@@ -407,6 +407,8 @@ spec:
         value: $(params.buildah-format)
       - name: IMAGE_APPEND_PLATFORM
         value: "true"
+      - name: CONTEXTUALIZE_SBOM
+        value: false
       taskRef:
         params:
         - name: name
