@@ -294,7 +294,7 @@ type BaseImageTag struct {
 	LayerDigests []string `protobuf:"bytes,8,rep,name=layer_digests,json=layerDigests,proto3" json:"layer_digests,omitempty"`
 	// Config history, including empty lines, stored for promotion to base_images.
 	History []*BaseImageHistoryEntry `protobuf:"bytes,9,rep,name=history,proto3" json:"history,omitempty"`
-	// Version of the metadata derivation that produced this row (see
+	// Version of the cached tag produced by tagfetcher (see
 	// tagfetcher.CurrentMetadataVersion). Rows stamped with any other version are
 	// treated as cache misses and written again by the next scan, so cached
 	// fields can be added or changed without a data backfill migration.

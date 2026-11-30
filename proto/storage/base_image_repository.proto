@@ -97,7 +97,7 @@ message BaseImageTag {
   // Config history, including empty lines, stored for promotion to base_images.
   repeated BaseImageHistoryEntry history = 9;
 
-  // Version of the metadata derivation that produced this row (see
+  // Version of the cached tag produced by tagfetcher (see
   // tagfetcher.CurrentMetadataVersion). Rows stamped with any other version are
   // treated as cache misses and written again by the next scan, so cached
   // fields can be added or changed without a data backfill migration.

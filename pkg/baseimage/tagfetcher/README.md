@@ -32,6 +32,13 @@ Version history:
 |---|---|
 | 1 | Added `BaseImageTag.history` |
 
+## Rollback
+
+An older Central ignores `metadata_version` and decides freshness by digest
+only. Rows written by a newer version remain valid and their extra fields are
+ignored. Re-upgrading to a version with a higher derivation version treats
+those rows as misses and rewrites them once.
+
 ## Rules
 
 - The constant is owned by the producer of the derived data, not by the store.

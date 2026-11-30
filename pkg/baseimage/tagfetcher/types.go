@@ -23,7 +23,7 @@ const CurrentMetadataVersion uint32 = 1
 type KnownTag struct {
 	// ManifestDigest is the digest stored in the cache.
 	ManifestDigest string
-	// MetadataVersion is the derivation version that produced the cached row.
+	// MetadataVersion is the version of the current cached tag.
 	// Zero means the row predates versioning.
 	MetadataVersion uint32
 }
