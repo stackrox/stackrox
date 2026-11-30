@@ -8,7 +8,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/central/cluster/datastore"
 	configDatastore "github.com/stackrox/rox/central/config/datastore"
-	"github.com/stackrox/rox/central/probesources"
 	"github.com/stackrox/rox/central/risk/manager"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
@@ -18,7 +17,6 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
-	"github.com/stackrox/rox/pkg/images/defaults"
 	"github.com/stackrox/rox/pkg/maputil"
 	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -34,8 +32,6 @@ var (
 		user.With(permissions.View(resources.Cluster)): {
 			v1.ClustersService_GetClusters_FullMethodName,
 			v1.ClustersService_GetCluster_FullMethodName,
-			v1.ClustersService_GetKernelSupportAvailable_FullMethodName,
-			v1.ClustersService_GetClusterDefaultValues_FullMethodName,
 		},
 		user.With(permissions.Modify(resources.Cluster)): {
 			v1.ClustersService_DeleteCluster_FullMethodName,
@@ -61,7 +57,6 @@ type serviceImpl struct {
 
 	datastore          datastore.DataStore
 	riskManager        manager.Manager
-	probeSources       probesources.ProbeSources
 	sysConfigDatastore configDatastore.DataStore
 }
 
@@ -242,30 +237,4 @@ func (s *serviceImpl) DeleteCluster(ctx context.Context, request *v1.ResourceByI
 		return nil, err
 	}
 	return &v1.Empty{}, nil
-}
-
-// Deprecated: Use GetClusterDefaultValues instead.
-func (s *serviceImpl) GetKernelSupportAvailable(ctx context.Context, _ *v1.Empty) (*v1.KernelSupportAvailableResponse, error) {
-	anyAvailable, err := s.probeSources.AnyAvailable(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := &v1.KernelSupportAvailableResponse{
-		KernelSupportAvailable: anyAvailable,
-	}
-	return result, nil
-}
-
-func (s *serviceImpl) GetClusterDefaultValues(ctx context.Context, _ *v1.Empty) (*v1.ClusterDefaultsResponse, error) {
-	kernelSupport, err := s.probeSources.AnyAvailable(ctx)
-	if err != nil {
-		return nil, err
-	}
-	flavor := defaults.GetImageFlavorFromEnv()
-	defaults := &v1.ClusterDefaultsResponse{
-		MainImageRepository:      flavor.MainImageNoTag(),
-		CollectorImageRepository: flavor.CollectorImageNoTag(),
-		KernelSupportAvailable:   kernelSupport,
-	}
-	return defaults, nil
 }

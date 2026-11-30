@@ -8,10 +8,8 @@ import (
 
 	datastoreMocks "github.com/stackrox/rox/central/cluster/datastore/mocks"
 	configDatastoreMocks "github.com/stackrox/rox/central/config/datastore/mocks"
-	probeSourcesMocks "github.com/stackrox/rox/central/probesources/mocks"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/images/defaults"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/version/testutils"
@@ -42,35 +40,6 @@ func (suite *ClusterServiceTestSuite) SetupTest() {
 
 func (suite *ClusterServiceTestSuite) TearDownTest() {
 	suite.mockCtrl.Finish()
-}
-
-func (suite *ClusterServiceTestSuite) TestGetClusterDefaults() {
-
-	cases := map[string]struct {
-		kernelSupportAvailable bool
-	}{
-		"No kernel suppport": {
-			kernelSupportAvailable: false,
-		},
-		"With kernel suppport": {
-			kernelSupportAvailable: true,
-		},
-	}
-	suite.T().Setenv(defaults.ImageFlavorEnvName, defaults.ImageFlavorNameRHACSRelease)
-	flavor := defaults.GetImageFlavorFromEnv()
-	for name, testCase := range cases {
-		suite.Run(name, func() {
-			ps := probeSourcesMocks.NewMockProbeSources(suite.mockCtrl)
-			ps.EXPECT().AnyAvailable(gomock.Any()).Times(1).Return(testCase.kernelSupportAvailable, nil)
-			clusterService := New(suite.dataStore, nil, ps, suite.sysConfigDatastore)
-
-			defaults, err := clusterService.GetClusterDefaultValues(context.Background(), nil)
-			suite.NoError(err)
-			suite.Equal(flavor.MainImageNoTag(), defaults.GetMainImageRepository())
-			suite.Equal(flavor.CollectorImageNoTag(), defaults.GetCollectorImageRepository())
-			suite.Equal(testCase.kernelSupportAvailable, defaults.GetKernelSupportAvailable())
-		})
-	}
 }
 
 func (suite *ClusterServiceTestSuite) TestGetClusterWithRetentionInfo() {
@@ -144,12 +113,11 @@ func (suite *ClusterServiceTestSuite) TestGetClusterWithRetentionInfo() {
 
 	for name, testCase := range cases {
 		suite.Run(name, func() {
-			ps := probeSourcesMocks.NewMockProbeSources(suite.mockCtrl)
 			suite.dataStore.EXPECT().GetCluster(gomock.Any(), gomock.Any()).Times(1).Return(testCase.cluster, true, nil)
 			if testCase.cluster.GetHealthStatus().GetSensorHealthStatus() == storage.ClusterHealthStatus_UNHEALTHY {
 				suite.sysConfigDatastore.EXPECT().GetPrivateConfig(gomock.Any()).Times(1).Return(testCase.config.GetPrivateConfig(), nil)
 			}
-			clusterService := New(suite.dataStore, nil, ps, suite.sysConfigDatastore)
+			clusterService := New(suite.dataStore, nil, suite.sysConfigDatastore)
 
 			clusterID := &v1.ResourceByID{
 				Id: testCase.cluster.GetId(),
@@ -206,11 +174,10 @@ func (suite *ClusterServiceTestSuite) TestGetClustersWithRetentionInfoMap() {
 		"UNHEALTHY cluster with last contact time before config creation time",
 	}
 
-	ps := probeSourcesMocks.NewMockProbeSources(suite.mockCtrl)
 	suite.dataStore.EXPECT().SearchRawClusters(gomock.Any(), gomock.Any()).Times(1).Return(clusters, nil)
 	suite.sysConfigDatastore.EXPECT().GetPrivateConfig(gomock.Any()).Times(3).Return(config.GetPrivateConfig(), nil)
 
-	clusterService := New(suite.dataStore, nil, ps, suite.sysConfigDatastore)
+	clusterService := New(suite.dataStore, nil, suite.sysConfigDatastore)
 	results, err := clusterService.GetClusters(context.Background(), &v1.GetClustersRequest{Query: search.EmptyQuery().String()})
 	suite.NoError(err)
 
@@ -297,7 +264,7 @@ func (suite *ClusterServiceTestSuite) TestGetClustersSkewFiltering() {
 		suite.Run(name, func() {
 			suite.dataStore.EXPECT().SearchRawClusters(gomock.Any(), gomock.Any()).Times(1).Return(allClusters, nil)
 
-			clusterService := New(suite.dataStore, nil, nil, nil)
+			clusterService := New(suite.dataStore, nil, nil)
 
 			query := search.NewQueryBuilder().AddStrings(
 				search.SensorVersionCompatibility, tt.filterValue,
@@ -323,7 +290,7 @@ func (suite *ClusterServiceTestSuite) TestGetClustersInvalidSkewFilterValue() {
 
 	suite.dataStore.EXPECT().SearchRawClusters(gomock.Any(), gomock.Any()).Times(1).Return(clusters, nil)
 
-	clusterService := New(suite.dataStore, nil, nil, nil)
+	clusterService := New(suite.dataStore, nil, nil)
 
 	query := search.NewQueryBuilder().AddStrings(
 		search.SensorVersionCompatibility, "not-a-valid-compatibility",
@@ -342,7 +309,7 @@ func (suite *ClusterServiceTestSuite) TestGetClustersNoSkewFilterReturnsAll() {
 
 	suite.dataStore.EXPECT().SearchRawClusters(gomock.Any(), gomock.Any()).Times(1).Return(clusters, nil)
 
-	clusterService := New(suite.dataStore, nil, nil, nil)
+	clusterService := New(suite.dataStore, nil, nil)
 
 	results, err := clusterService.GetClusters(context.Background(), &v1.GetClustersRequest{
 		Query: search.EmptyQuery().String(),
