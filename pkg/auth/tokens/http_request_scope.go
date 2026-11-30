@@ -118,6 +118,14 @@ func ValidHTTPRequestScope(scope HTTPRequestScope) bool {
 		validHTTPRequestPath(scope.Path)
 }
 
+// ScopedBearer is implemented by identities whose bearer token itself is
+// confined to specific HTTP routes.
+type ScopedBearer interface {
+	// BearerHTTPRequestScopes returns the token-wide HTTP request scopes, or
+	// nil if the bearer token is not route-confined.
+	BearerHTTPRequestScopes() HTTPRequestScopes
+}
+
 func validHTTPRequestPath(p string) bool {
 	return canonicalHTTPPath(&url.URL{Path: p})
 }

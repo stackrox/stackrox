@@ -142,6 +142,8 @@ func withResolvedRoles(
 		expiry:        token.Expiry(),
 		attributes:    attributes,
 		authProvider:  authProvider,
+
+		bearerHTTPRequestScopes: token.HTTPRequestScopes,
 	}
 	if id.friendlyName == "" {
 		// Note we use roles as seen in the token, without filtering.
@@ -191,6 +193,8 @@ func createRoleBasedIdentity(roles []permissions.ResolvedRole, token *tokens.Tok
 		expiry:        token.Expiry(),
 		attributes:    token.Claims.ExternalUser.Attributes,
 		authProvider:  authProvider,
+
+		bearerHTTPRequestScopes: token.HTTPRequestScopes,
 	}
 	if id.friendlyName == "" {
 		if token.ExternalUser.Email != "" {
