@@ -85,9 +85,13 @@ jobs:
       run: ${{ matrix.gotags }} make integration-unit-tests
 
     - name: Go Operator Integration Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-integration
 
     - name: Go Operator Helm Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-helm
 
     - name: Generate junit report
