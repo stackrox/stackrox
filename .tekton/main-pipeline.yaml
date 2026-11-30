@@ -325,6 +325,8 @@ spec:
       value: $(params.omit-history)
     - name: PREFETCH_ARTIFACT
       value: $(tasks.prefetch-dependencies.results.PREFETCH_ARTIFACT)
+    - name: CONTEXTUALIZE_SBOM
+      value: false
     taskRef:
       params:
       - name: name
