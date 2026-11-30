@@ -50,13 +50,13 @@ func (rm *roleManager) createRolesForRoxClaims(
 	// identity may not access by itself. The derived context stays local to
 	// this function and never widens the permissions granted by the issued roles.
 	ctx = sac.WithGlobalAccessScopeChecker(ctx, accessReadChecker)
+	permissionSets, err := rm.resolvePermissionSets(ctx, selectedSets)
+	if err != nil {
+		return nil, err
+	}
 	roles := make([]*tokens.InternalRole, 0, len(selectedSets))
 	seen := make(map[string]struct{}, len(selectedSets))
-	for _, selected := range selectedSets {
-		permissionSet, err := rm.getPermissionSet(ctx, selected)
-		if err != nil {
-			return nil, err
-		}
+	for _, permissionSet := range permissionSets {
 		if _, exists := seen[permissionSet.GetId()]; exists {
 			return nil, errox.InvalidArgs.Newf("permission set %q is selected more than once", permissionSet.GetName())
 		}
@@ -116,31 +116,56 @@ func sortPermissions(permissions map[storage.Access][]string) {
 	}
 }
 
-func (rm *roleManager) getPermissionSet(ctx context.Context, selected *v1.SelectedPermissionSet) (*storage.PermissionSet, error) {
+// resolvePermissionSets resolves every selector to its stored permission set,
+// returning one set per selector in selection order. Name selectors share a
+// single role store walk instead of walking once per selector; ID selectors
+// are fetched directly.
+func (rm *roleManager) resolvePermissionSets(ctx context.Context, selectedSets []*v1.SelectedPermissionSet) ([]*storage.PermissionSet, error) {
 	if rm.roleStore == nil {
 		return nil, errox.ServerError.New("Sensor proxy permission set store unavailable")
 	}
-	if id := selected.GetId(); id != "" {
-		permissionSet, found, err := rm.roleStore.GetPermissionSet(ctx, id)
+	names := make(map[string]struct{}, len(selectedSets))
+	for _, selected := range selectedSets {
+		if selected.GetId() == "" {
+			names[selected.GetName()] = struct{}{}
+		}
+	}
+	byName := make(map[string][]*storage.PermissionSet, len(names))
+	if len(names) > 0 {
+		matches, err := rm.roleStore.GetPermissionSetsFiltered(ctx, func(ps *storage.PermissionSet) bool {
+			_, ok := names[ps.GetName()]
+			return ps != nil && ok
+		})
 		if err != nil {
 			return nil, err
 		}
-		if !found || permissionSet == nil {
-			return nil, errox.NotFound.Newf("Sensor proxy permission set ID %q not found", id)
+		for _, match := range matches {
+			if match != nil {
+				byName[match.GetName()] = append(byName[match.GetName()], match)
+			}
 		}
-		return permissionSet, nil
 	}
-	name := selected.GetName()
-	matches, err := rm.roleStore.GetPermissionSetsFiltered(ctx, func(ps *storage.PermissionSet) bool {
-		return ps != nil && ps.GetName() == name
-	})
-	if err != nil {
-		return nil, err
+	resolved := make([]*storage.PermissionSet, 0, len(selectedSets))
+	for _, selected := range selectedSets {
+		if id := selected.GetId(); id != "" {
+			permissionSet, found, err := rm.roleStore.GetPermissionSet(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if !found || permissionSet == nil {
+				return nil, errox.NotFound.Newf("Sensor proxy permission set ID %q not found", id)
+			}
+			resolved = append(resolved, permissionSet)
+			continue
+		}
+		name := selected.GetName()
+		matches := byName[name]
+		if len(matches) != 1 {
+			return nil, errox.NotFound.Newf("Sensor proxy permission set %q did not resolve uniquely", name)
+		}
+		resolved = append(resolved, matches[0])
 	}
-	if len(matches) != 1 || matches[0] == nil {
-		return nil, errox.NotFound.Newf("Sensor proxy permission set %q did not resolve uniquely", name)
-	}
-	return matches[0], nil
+	return resolved, nil
 }
 
 func convertAccess(access v1.Access) storage.Access {
