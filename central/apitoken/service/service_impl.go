@@ -112,6 +112,9 @@ func (s *serviceImpl) GenerateToken(ctx context.Context, req *v1.GenerateTokenRe
 	if err != nil {
 		return nil, err
 	}
+	if httpScopedIdentity(id) {
+		return nil, errox.NotAuthorized.Newf("identities with HTTP request scopes cannot generate API tokens")
+	}
 	if err := verifyNoPrivilegeEscalation(id.Roles(), roles); err != nil {
 		return nil, errox.NotAuthorized.CausedBy(err)
 	}

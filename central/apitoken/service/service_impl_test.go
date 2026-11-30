@@ -31,6 +31,47 @@ func (b *recordingTokenBackend) IssueRoleToken(_ context.Context, _ string, _ []
 	return "token", &storage.TokenMetadata{}, nil
 }
 
+// scopedMockIdentity extends the identity mock with bearer token HTTP scopes.
+type scopedMockIdentity struct {
+	*mocks.MockIdentity
+	scopes tokens.HTTPRequestScopes
+}
+
+func (m *scopedMockIdentity) BearerHTTPRequestScopes() tokens.HTTPRequestScopes {
+	return m.scopes
+}
+
+func TestGenerateTokenRejectsHTTPRequestScopedIdentity(t *testing.T) {
+	role := roletest.NewResolvedRole("Analyst", map[string]storage.Access{}, role.AccessScopeIncludeAll)
+	for name, tc := range map[string]struct {
+		bearerScopes tokens.HTTPRequestScopes
+		roleScopes   tokens.HTTPRequestScopes
+	}{
+		"bearer token scopes":  {bearerScopes: tokens.HTTPRequestScopes{"/v1/apitokens/generate": {"POST"}}},
+		"internal role scopes": {roleScopes: tokens.HTTPRequestScopes{"/v1/apitokens/generate": {"POST"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			roles := roleMock.NewMockDataStore(ctrl)
+			roles.EXPECT().GetAndResolveRole(gomock.Any(), "Analyst").AnyTimes().Return(role, nil)
+			resolved := []permissions.ResolvedRole{role}
+			if tc.roleScopes != nil {
+				resolved = []permissions.ResolvedRole{&tokens.InternalRole{RoleName: "internal", HTTPRequestScopes: tc.roleScopes}}
+			}
+			mockIdentity := mocks.NewMockIdentity(ctrl)
+			mockIdentity.EXPECT().Roles().AnyTimes().Return(resolved)
+			identity := &scopedMockIdentity{MockIdentity: mockIdentity, scopes: tc.bearerScopes}
+			ctx := authn.ContextWithIdentity(t.Context(), identity, t)
+			b := &recordingTokenBackend{}
+			svc := &serviceImpl{roles: roles, backend: b}
+
+			_, err := svc.GenerateToken(ctx, &v1.GenerateTokenRequest{Name: "test", Roles: []string{"Analyst"}})
+			assert.ErrorIs(t, err, errox.NotAuthorized)
+			assert.Nil(t, b.scopes)
+		})
+	}
+}
+
 func TestGenerateTokenHTTPRequestScope(t *testing.T) {
 	role := roletest.NewResolvedRole("Analyst", map[string]storage.Access{}, role.AccessScopeIncludeAll)
 	ctrl := gomock.NewController(t)
