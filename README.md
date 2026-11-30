@@ -55,7 +55,7 @@ To [report a vulnerability or bug](https://github.com/stackrox/stackrox/security
 
 [Install StackRox using the operator](operator/install).
 
-## Accessing the StackRox User Interface (UI)
+### Accessing the StackRox User Interface (UI)
 
 <details><summary>Click to expand</summary>
 
