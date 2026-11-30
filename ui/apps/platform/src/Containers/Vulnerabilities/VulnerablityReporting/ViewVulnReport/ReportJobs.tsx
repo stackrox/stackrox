@@ -152,7 +152,7 @@ function ReportJobs({ reportId }: ReportJobsProps) {
                             </SelectOption>
                         </CheckboxSelect>
                     </ToolbarItem>
-                    <ToolbarItem className="pf-v6-u-flex-grow-1">
+                    <ToolbarItem>
                         <Switch
                             id="view-only-my-jobs"
                             label="View only my jobs"
