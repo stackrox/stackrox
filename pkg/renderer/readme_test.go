@@ -31,22 +31,6 @@ func TestReadme(t *testing.T) {
 		},
 		{
 			orchCommand:      "kubectl",
-			deploymentFormat: v1.DeploymentFormat_KUBECTL,
-			mode:             scannerOnly,
-
-			mustContain:    []string{"kubectl create -R -f scanner-v4"},
-			mustNotContain: []string{"kubectl create -R -f central", "kubectl create -R -f monitoring", "helm install"},
-		},
-		{
-			orchCommand:      "oc",
-			deploymentFormat: v1.DeploymentFormat_KUBECTL,
-			mode:             scannerOnly,
-
-			mustContain:    []string{"oc create -R -f scanner-v4"},
-			mustNotContain: []string{"oc create -R -f central", "oc create -R -f monitoring", "helm install"},
-		},
-		{
-			orchCommand:      "kubectl",
 			deploymentFormat: v1.DeploymentFormat_HELM,
 			mode:             renderAll,
 
@@ -57,7 +41,7 @@ func TestReadme(t *testing.T) {
 		{
 			orchCommand:      "kubectl",
 			deploymentFormat: v1.DeploymentFormat_HELM,
-			mode:             scannerOnly,
+			mode:             centralDBOnly,
 
 			expectedErr: true,
 		},

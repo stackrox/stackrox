@@ -9,17 +9,16 @@ func _() {
 	// Re-run the stringer command to generate them again.
 	var x [1]struct{}
 	_ = x[renderAll-0]
-	_ = x[scannerOnly-1]
-	_ = x[centralTLSOnly-2]
-	_ = x[centralDBTLSOnly-3]
-	_ = x[scannerTLSOnly-4]
-	_ = x[centralDBOnly-5]
-	_ = x[scannerV4TLSOnly-6]
+	_ = x[centralTLSOnly-1]
+	_ = x[centralDBTLSOnly-2]
+	_ = x[scannerTLSOnly-3]
+	_ = x[centralDBOnly-4]
+	_ = x[scannerV4TLSOnly-5]
 }
 
-const _mode_name = "renderAllscannerOnlycentralTLSOnlycentralDBTLSOnlyscannerTLSOnlycentralDBOnlyscannerV4TLSOnly"
+const _mode_name = "renderAllcentralTLSOnlycentralDBTLSOnlyscannerTLSOnlycentralDBOnlyscannerV4TLSOnly"
 
-var _mode_index = [...]uint8{0, 9, 20, 34, 50, 64, 77, 93}
+var _mode_index = [...]uint8{0, 9, 23, 39, 53, 66, 82}
 
 func (i mode) String() string {
 	idx := int(i) - 0
