@@ -107,18 +107,16 @@ class ProcessBaselineService extends BaseService {
         ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest request =
                 ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.newBuilder()
                         .addAllKeys(keys)
-                        .addAllAddElements(toBeAddedProcesses.collect { String processName ->
-                            ProcessBaselineOuterClass.BaselineItem.newBuilder()
-                                    .setProcessName(processName)
-                                    .build()
-                        })
-                        .addAllRemoveElements(toBeRemovedProcesses.collect { String processName ->
-                            ProcessBaselineOuterClass.BaselineItem.newBuilder()
-                                    .setProcessName(processName)
-                                    .build()
-                        })
+                        .addAllAddElements(toBeAddedProcesses.collect { toBaselineItem(it) })
+                        .addAllRemoveElements(toBeRemovedProcesses.collect { toBaselineItem(it) })
                         .build()
         return getProcessBaselineService().updateProcessBaselines(request).baselinesList
+    }
+
+    private static ProcessBaselineOuterClass.BaselineItem toBaselineItem(String processName) {
+        return ProcessBaselineOuterClass.BaselineItem.newBuilder()
+                .setProcessName(processName)
+                .build()
     }
 
     static ProcessBaselineOuterClass.ProcessBaseline getBaselineProcesses(
