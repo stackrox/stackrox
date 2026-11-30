@@ -4,24 +4,24 @@ description: >
   Covers input validation, cluster provisioning (direct-gke or infra), CLI
   installation and pre-test image prefetching. Writes CLUSTER_NAME and
   KUBECONFIG to $GITHUB_ENV so subsequent workflow steps can consume them.
-  Paired with e2e-test-end, which handles reporting and cluster teardown.
-  Both actions must be used together in the same job.
+  Pair it with e2e-test-end, which handles reporting and cluster teardown:
+  both actions must be used together in the same job.
 inputs:
   # Inputs use description-level "Default: ..." instead of YAML `default:`.
   # When a reusable workflow passes an empty string for an optional input, GHA
   # treats it as "set" and the YAML default never kicks in. Since callers are
   # often multi-layer workflow chains where the middle layer forwards
   # ${{ inputs.x }} verbatim (empty when the leaf omits it), YAML defaults
-  # silently break. Instead, the "Apply defaults" step below resolves effective
-  # values with `${{ inputs.x || 'fallback' }}` and writes them to GITHUB_ENV.
+  # silently break. Instead, steps resolve effective values inline with
+  # `${{ inputs.x || 'fallback' }}`.
   cluster-provisioning-method:
     description: "Selects cluster provisioning method to use (supported: direct-gke, infra, dbg-existing-infra). Default: direct-gke."
   cluster-name-prefix:
     description: "Used as prefix in provisioned cluster names. Maximum 20 characters."
   infra-flavor:
-    description: "Infra cluster flavor, e.g. gke-default, openshift-4. Default: gke-default"
+    description: "Infra cluster flavor, e.g. openshift-ipi. No default, must be provided if cluster provisioning method is 'infra'."
   infra-args:
-    description: "Infra cluster args as multi-line KEY=VALUE pairs, one per line. Default: nodes=3, machine-type=e2-standard-8"
+    description: "Infra cluster args as comma-separated or newline-separated KEY=VALUE pairs. No default, must be provided if cluster provisioning method is 'infra'."
   infra-lifespan:
     description: "Infra cluster lifespan (auto-deleted after expiry). Default: 5h"
   cluster-wait-timeout-minutes:
@@ -31,11 +31,11 @@ inputs:
   gke-num-nodes:
     description: "Number of nodes for direct-gke provisioned clusters. Default: 3"
   gke-spot:
-    description: "Whether to use spot instances for direct-gke provisioned clusters. Default: true"
+    description: "Whether to use spot instances for direct-gke provisioned clusters. Default: false"
   extra-env-vars:
     description: "Environment variables for this flavor of e2e tests, as multi-line KEY=VALUE pairs. Written to $GITHUB_ENV."
   artifact-dir:
-    description: "Directory for JUnit reports and other artifacts. Created by this action. Default: ./junit-reports/"
+    description: "Directory for JUnit reports and other artifacts. Created by this action. Value gets set to $ARTIFACT_DIR variable. Default: ./junit-reports/"
   install-roxie:
     description: "Whether to install the roxie CLI. Default: true"
   install-roxctl:
@@ -43,11 +43,9 @@ inputs:
   infra-token:
     description: "Token used to authenticate with infra. Required when cluster-provisioning-method is infra."
   quay-rhacs-eng-ro-username:
-    description: "Read-only quay.io username for quay/rhacs-eng."
-    required: true
+    description: "Read-only quay.io username for quay/rhacs-eng. Required."
   quay-rhacs-eng-ro-password:
-    description: "Read-only quay.io password for quay/rhacs-eng."
-    required: true
+    description: "Read-only quay.io password for quay/rhacs-eng. Required."
   dbg-existing-cluster-name:
     description: "Cluster name for an existing cluster."
 
@@ -71,12 +69,18 @@ runs:
         CLUSTER_PROVISIONING_METHOD: ${{ inputs.cluster-provisioning-method || 'direct-gke' }}
         CLUSTER_NAME_PREFIX: ${{ inputs.cluster-name-prefix }}
         ARTIFACT_DIR: ${{ inputs.artifact-dir || './junit-reports/' }}
-        INFRA_ARGS_INPUT: ${{ inputs.infra-args }}
+        INFRA_FLAVOR: ${{ inputs.infra-flavor }}
+        INFRA_ARGS: ${{ inputs.infra-args }}
         INFRA_TOKEN: ${{ inputs.infra-token }}
-        MACHINE_TYPE: ${{ inputs.gke-machine-type || 'e2-standard-8' }}
-        NUM_NODES: ${{ inputs.gke-num-nodes || '3' }}
+        QUAY_USERNAME: ${{ inputs.quay-rhacs-eng-ro-username }}
+        QUAY_PASSWORD: ${{ inputs.quay-rhacs-eng-ro-password }}
       run: |
         cluster_name_prefix_max=20
+
+        if [[ -z "$QUAY_USERNAME" || -z "$QUAY_PASSWORD" ]]; then
+          echo "::error::Inputs quay-rhacs-eng-ro-username and quay-rhacs-eng-ro-password are required."
+          exit 1
+        fi
 
         case "$CLUSTER_PROVISIONING_METHOD" in
           direct-gke|infra|dbg-existing-infra) ;;
@@ -93,13 +97,20 @@ runs:
           exit 1
         fi
 
-        if [[ "$CLUSTER_PROVISIONING_METHOD" != "dbg-existing-infra" ]]; then
-          if [[ -z "${CLUSTER_NAME_PREFIX}" ]]; then
-            echo "::error::Input cluster-name-prefix must be non-empty and at most $cluster_name_prefix_max characters long."
+        if [[ "$CLUSTER_PROVISIONING_METHOD" == "infra" ]]; then
+          if [[ -z "$INFRA_FLAVOR" ]]; then
+            echo "::error::Input infra-flavor is required when cluster-provisioning-method is 'infra'."
             exit 1
           fi
-          if [[ "${#CLUSTER_NAME_PREFIX}" -gt "$cluster_name_prefix_max" ]]; then
-            echo "::error::Input cluster-name-prefix must not be larger than $cluster_name_prefix_max characters (is ${#CLUSTER_NAME_PREFIX} characters long)."
+          if [[ -z "$INFRA_ARGS" ]]; then
+            echo "::error::Input infra-args is required when cluster-provisioning-method is 'infra'."
+            exit 1
+          fi
+        fi
+
+        if [[ "$CLUSTER_PROVISIONING_METHOD" != "dbg-existing-infra" ]]; then
+          if [[ -z "${CLUSTER_NAME_PREFIX}" || "${#CLUSTER_NAME_PREFIX}" -gt "$cluster_name_prefix_max" ]]; then
+            echo "::error::Input cluster-name-prefix '${CLUSTER_NAME_PREFIX}' must be non-empty and at most $cluster_name_prefix_max characters long."
             exit 1
           fi
         fi
@@ -110,17 +121,6 @@ runs:
           echo "CLUSTER_NAME_PREFIX=$CLUSTER_NAME_PREFIX"
           echo "CLUSTER_NAME_PREFIX_MAX=$cluster_name_prefix_max"
           echo "ARTIFACT_DIR=$ARTIFACT_DIR"
-        } | tee -a "$GITHUB_ENV"
-
-        {
-          echo "INFRA_ARGS<<EOF"
-          if [[ -n "$INFRA_ARGS_INPUT" ]]; then
-            echo "$INFRA_ARGS_INPUT"
-          else
-            echo "nodes=$NUM_NODES"
-            echo "machine-type=$MACHINE_TYPE"
-          fi
-          echo "EOF"
         } | tee -a "$GITHUB_ENV"
 
     - name: Compute cluster name for infra-provisioned cluster
@@ -148,16 +148,18 @@ runs:
       if: env.CLUSTER_PROVISIONING_METHOD == 'infra'
       id: prepare-infra-args
       shell: bash
+      env:
+        INFRA_ARGS: ${{ inputs.infra-args }}
       run: |
-        args=$(echo "$INFRA_ARGS" | grep -v '^$' | paste -sd ',' -)
-        echo "args=$args" >> "$GITHUB_OUTPUT"
+        args="$(echo "$INFRA_ARGS" | sed '/^$/d' | paste -sd ',' -)"
+        echo "args=$args" | tee -a "$GITHUB_OUTPUT"
 
     - name: Trigger cluster creation via infra
       if: env.CLUSTER_PROVISIONING_METHOD == 'infra'
       uses: stackrox/actions/infra/create-cluster@9238e423c3ae1ac4eb0f254cbb98da9daae24d86 # ratchet:stackrox/actions/infra/create-cluster@v1
       with:
         token: ${{ inputs.infra-token }}
-        flavor: ${{ inputs.infra-flavor || 'gke-default' }}
+        flavor: ${{ inputs.infra-flavor }}
         name: ${{ env.CLUSTER_NAME }}
         lifespan: ${{ inputs.infra-lifespan || '5h' }}
         args: ${{ steps.prepare-infra-args.outputs.args }}
@@ -177,7 +179,7 @@ runs:
         CLUSTER_WAIT_TIMEOUT_MINUTES: ${{ inputs.cluster-wait-timeout-minutes || '25' }}
         MACHINE_TYPE: ${{ inputs.gke-machine-type || 'e2-standard-8' }}
         NUM_NODES: ${{ inputs.gke-num-nodes || '3' }}
-        GKE_SPOT: ${{ inputs.gke-spot || 'true' }}
+        GKE_SPOT: ${{ inputs.gke-spot || 'false' }}
       # Composite action steps do not support timeout-minutes, so the provisioning
       # timeout is enforced with the timeout(1) command instead.
       # See https://github.com/actions/runner/issues/1979.
@@ -193,13 +195,12 @@ runs:
         REGISTRY_PASSWORD: ${{ inputs.quay-rhacs-eng-ro-password }}
       run: docker login -u "${REGISTRY_USERNAME}" --password-stdin quay.io <<<"${REGISTRY_PASSWORD}"
 
-    - name: Set flavor-specific env vars
+    - name: Set additional env vars for the test job
       shell: bash
       env:
         EXTRA_ENV_VARS: ${{ inputs.extra-env-vars }}
       run: |
-        [[ -z "$EXTRA_ENV_VARS" ]] && exit 0
-        printf '%s\n' "$EXTRA_ENV_VARS" >> "$GITHUB_ENV"
+        printf '%s\n' "$EXTRA_ENV_VARS" | tee -a "$GITHUB_ENV"
 
     - name: Install roxctl
       if: (inputs.install-roxctl || 'false') == 'true'
@@ -211,7 +212,7 @@ runs:
       if: (inputs.install-roxie || 'true') == 'true'
       id: roxie-version
       shell: bash
-      run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
+      run: echo "version=$(cat ROXIE_VERSION)" | tee -a "$GITHUB_OUTPUT"
 
     - name: Install roxie
       if: (inputs.install-roxie || 'true') == 'true'
