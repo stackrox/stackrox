@@ -43,7 +43,7 @@ jobs:
       POSTGRES_VERSION: "17"
       LONGTERM_LICENSE: "unused"
       BYODB_TEST: "true"
-      # roxctl helm values pin scannerV4.disable=true unless this is set.
+      # Secured cluster install values pin scannerV4.disable=true unless this is set.
       ROX_SCANNER_V4: "true"
       ROX_RISK_REPROCESSING_INTERVAL: "15s"
       ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL: "30s"
@@ -160,13 +160,14 @@ jobs:
       timeout-minutes: 245
       run: tests/byodb/run.sh /tmp/byodb-test-logs
 
-    - name: Persist env vars for post-test
+    # API_ENDPOINT and ROX_ADMIN_PASSWORD are exported to $GITHUB_ENV by
+    # ci_export() calls in tests/e2e/lib.sh during the test run, so this
+    # step inherits them without re-exporting.
+    - name: Ensure API is ready for post-test
       if: always()
       run: |
         source tests/e2e/lib.sh
         wait_for_api
-        echo "API_ENDPOINT=${API_ENDPOINT}" >> "$GITHUB_ENV"
-        echo "ROX_ADMIN_PASSWORD=$(cat deploy/k8s/central-deploy/password)" >> "$GITHUB_ENV"
 
     - name: Run post-test
       if: always()
@@ -220,9 +221,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}

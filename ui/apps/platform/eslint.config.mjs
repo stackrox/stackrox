@@ -580,6 +580,7 @@ export default [
 
             // Turn off new rules until after we fix errors in follow-up contributions.
             'cypress/no-unnecessary-waiting': 'off', // disable or fix about 8 errors
+            'cypress/unsafe-to-chain-command': 'off', // fix getInputByLabel calls
 
             'cypress/no-chained-get': 'error',
             // 'cypress/no-force': 'error', // TODO fix errors
@@ -842,7 +843,6 @@ export default [
             'src/Components/MetadataStatsList/**', // deprecated
             'src/Components/NoComponentVulnMessage/**', // deprecated
             'src/Components/PageHeader/**', // deprecated
-            'src/Components/Pagination/**', // deprecated
             'src/Components/PanelButton/**', // deprecated
             'src/Components/RiskScore/**', // deprecated
             'src/Components/RowActionButton/**', // deprecated
@@ -857,7 +857,6 @@ export default [
             'src/Components/TileContent/**', // deprecated
             'src/Components/TileLink/**', // deprecated
             'src/Components/ToggleSwitch/**', // deprecated
-            'src/Components/TooltipFieldValue/**', // deprecated
             'src/Components/TopCvssLabel/**', // deprecated
             'src/Components/Widget/**', // deprecated
             'src/Components/animations/**', // deprecated
