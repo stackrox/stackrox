@@ -241,18 +241,19 @@ func (s *profileSuite) TestCipherSuites() {
 }
 
 func TestCurvePreferencesFIPSHandshake(t *testing.T) {
-	// Setting ROX_TLS_GROUPS directly exercises Go's TLS filtering. In FIPS mode,
-	// the Operator drops X25519MLKEM768 before passing cluster profile groups to components.
+	// Each child process uses ROX_TLS_GROUPS and its FIPS mode to check how Go
+	// negotiates the configured server group.
 	for name, tc := range map[string]struct {
-		mode        string
-		groups      string
-		wantFailure bool
+		mode            string
+		groups          string
+		wantServerGroup tls.CurveID
+		wantFailure     bool
 	}{
-		"X25519MLKEM768 without FIPS": {"off", "X25519MLKEM768", false},
-		"X25519MLKEM768 with FIPS":    {"on", "X25519MLKEM768", false},
-		"x25519 without FIPS":         {"off", "X25519", false},
-		"x25519 with FIPS":            {"on", "X25519", true},
-		"p256 with FIPS":              {"on", "secp256r1", false},
+		"X25519MLKEM768 without FIPS": {"off", "X25519MLKEM768", tls.X25519MLKEM768, false},
+		"X25519MLKEM768 with FIPS":    {"on", "X25519MLKEM768", tls.X25519MLKEM768, false},
+		"x25519 without FIPS":         {"off", "X25519", tls.X25519, false},
+		"x25519 with FIPS":            {"on", "X25519", tls.X25519, true},
+		"p256 with FIPS":              {"on", "secp256r1", tls.CurveP256, false},
 	} {
 		if child := os.Getenv("ROX_TEST_TLS_HANDSHAKE_CASE"); child != "" {
 			if child == name {
@@ -261,7 +262,7 @@ func TestCurvePreferencesFIPSHandshake(t *testing.T) {
 				if tc.groups == "X25519MLKEM768" {
 					clientGroups = []tls.CurveID{tls.X25519MLKEM768}
 				}
-				checkProfileHandshake(t, clientGroups, tc.wantFailure)
+				checkProfileHandshake(t, clientGroups, tc.wantServerGroup, tc.wantFailure)
 				return
 			}
 			continue
@@ -279,7 +280,7 @@ func TestCurvePreferencesFIPSHandshake(t *testing.T) {
 	require.Empty(t, os.Getenv("ROX_TEST_TLS_HANDSHAKE_CASE"), "unknown handshake case")
 }
 
-func checkProfileHandshake(t *testing.T, clientGroups []tls.CurveID, wantFailure bool) {
+func checkProfileHandshake(t *testing.T, clientGroups []tls.CurveID, wantServerGroup tls.CurveID, wantFailure bool) {
 	t.Helper()
 	const hostname = "tlsprofile.test"
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -308,11 +309,13 @@ func checkProfileHandshake(t *testing.T, clientGroups []tls.CurveID, wantFailure
 	require.NoError(t, serverConn.SetDeadline(deadline))
 	require.NoError(t, clientConn.SetDeadline(deadline))
 
-	server := tls.Server(serverConn, &tls.Config{
+	serverConfig := &tls.Config{
 		MinVersion:       tls.VersionTLS13,
 		Certificates:     []tls.Certificate{cert},
 		CurvePreferences: CurvePreferences(),
-	})
+	}
+	require.Equal(t, []tls.CurveID{wantServerGroup}, serverConfig.CurvePreferences)
+	server := tls.Server(serverConn, serverConfig)
 	client := tls.Client(clientConn, &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		ServerName: hostname,
