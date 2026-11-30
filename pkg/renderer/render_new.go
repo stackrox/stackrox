@@ -47,7 +47,7 @@ func renderHelmChart(chartFiles []*loader.BufferedFile, mode mode, valuesFiles [
 		ReleaseOptions: chartutil.ReleaseOptions{
 			Name:      "stackrox-central-services",
 			Namespace: "stackrox",
-			IsInstall: mode == renderAll || mode == scannerOnly,
+			IsInstall: mode == renderAll,
 		},
 	})
 	if err != nil {
@@ -161,7 +161,7 @@ func renderNewBasicFiles(c Config, mode mode, imageFlavor defaults.ImageFlavor) 
 }
 
 func renderAuxiliaryFiles(c Config, mode mode) ([]*zip.File, error) {
-	if mode != renderAll && mode != scannerOnly && mode != centralDBOnly {
+	if mode != renderAll && mode != centralDBOnly {
 		return nil, nil
 	}
 
@@ -182,7 +182,6 @@ func renderAuxiliaryFiles(c Config, mode mode) ([]*zip.File, error) {
 		} else if mode == renderAll {
 			auxFiles = append(auxFiles, withPrefix("central/scripts", assets)...)
 		}
-		// Other modes (scannerOnly): no assets needed — scanner-v4's setup.sh does not use docker-auth.sh.
 	} else {
 		auxFiles = append(auxFiles, withPrefix("scripts", assets)...)
 	}

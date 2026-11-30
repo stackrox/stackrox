@@ -31,9 +31,6 @@ type mode int
 const (
 	// renderAll renders all objects (central+scanner).
 	renderAll mode = iota
-	// scannerOnly renders only the scanner.
-	// TODO(ROX-36705): remove after full scanner v2 cleanup.
-	scannerOnly
 	// centralTLSOnly renders only the central tls secret.
 	centralTLSOnly
 	// centralDBTLSOnly renders only the central-db tls secret
@@ -116,11 +113,6 @@ func postProcessConfig(c *Config, mode mode, imageFlavor defaults.ImageFlavor) e
 // Render renders a bunch of zip files based on the given config.
 func Render(c Config, imageFlavor defaults.ImageFlavor) ([]*zip.File, error) {
 	return render(c, renderAll, imageFlavor)
-}
-
-// RenderScannerOnly renders the zip files for the scanner based on the given config.
-func RenderScannerOnly(c Config, imageFlavor defaults.ImageFlavor) ([]*zip.File, error) {
-	return render(c, scannerOnly, imageFlavor)
 }
 
 // RenderCentralDBOnly renders the zip files for the Central DB
