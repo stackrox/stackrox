@@ -3,7 +3,6 @@ package renderer
 import (
 	"testing"
 
-	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/pkg/images/defaults"
 	"github.com/stackrox/rox/pkg/images/defaults/testutils"
 	"github.com/stackrox/rox/pkg/k8sutil"
@@ -25,9 +24,7 @@ func TestRenderTLSSecretsOnly(t *testing.T) {
 			"scanner-v4-db-key.pem":       []byte("ScannerV4DBKey"),
 			"jwt-key.pem":                 []byte("JWTKey"),
 		},
-		K8sConfig: &K8sConfig{
-			DeploymentFormat: v1.DeploymentFormat_KUBECTL,
-		},
+		K8sConfig: &K8sConfig{},
 	}
 
 	testcases := []struct {

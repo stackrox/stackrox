@@ -10,13 +10,6 @@ import "storage/cluster.proto";
 option go_package = "./api/v1;v1";
 option java_package = "io.stackrox.proto.api.v1";
 
-enum DeploymentFormat {
-  option deprecated = true;
-  KUBECTL = 0;
-  HELM = 1;
-  HELM_VALUES = 2;
-}
-
 enum LoadBalancerType {
   NONE = 0;
   LOAD_BALANCER = 1;
