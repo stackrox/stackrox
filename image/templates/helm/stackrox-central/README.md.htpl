@@ -174,6 +174,33 @@ Alternatively, you can also use the `--reuse-values` for the `helm upgrade` comm
 causes values which were previously passed via `--values / -f`, `--set` or `--set-file` to be
 automatically passed again to the Helm chart rendering.
 
+### Restoring the Vulnerability Management 1.0 Dashboard entry
+
+StackRox 5.1 hides the deprecated **Vulnerability Management > Dashboard** entry
+by default on new installations and upgrades.
+
+To restore it, merge this setting into your existing Central Services values.
+Run `helm upgrade` with your values files and existing chart version.
+See [Changing Configuration Options After Deployment](#changing-configuration-options-after-deployment).
+
+```yaml
+customize:
+  central:
+    envVars:
+      ROX_VULN_MGMT_LEGACY_NAV: "true"
+```
+
+Wait for the Central Deployment rollout to complete, then reload the portal.
+With an account that can already access Vulnerability Management 1.0, verify
+that **Vulnerability Management > Dashboard** is visible and that a saved
+Vulnerability Management 1.0 URL opens.
+
+To return to the default, remove only `ROX_VULN_MGMT_LEGACY_NAV` from your values.
+Run the upgrade again with `--reset-values` and your complete values files
+to clear the previously stored setting and preserve your other configuration.
+After Central rolls out, reload the portal and verify that the entry is hidden
+and the saved URL still opens.
+
 ### Passing Generated Values
 
 The Helm chart can conveniently automatically generate certain sensitive data objects. This includes
