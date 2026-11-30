@@ -252,6 +252,22 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		s.Assert().Contains(err.Error(), errUnableToSaveTheReportBlobStr)
 	})
 
+	s.Run("a single cluster with verified and unverified scans produces a partial download", func() {
+		req := newFakeDownloadRequest()
+		req.ClusterIDs = []string{"cluster"}
+		req.NumFailedClusters = 1
+		req.HasSuccessfulScans = true
+		snapshot := &storage.ComplianceOperatorReportSnapshotV2{ReportStatus: &storage.ComplianceOperatorReportStatus{}}
+		s.snapshotDS.EXPECT().GetSnapshot(gomock.Any(), req.SnapshotID).Return(snapshot, true, nil)
+		s.resultsAggregator.EXPECT().GetReportData(req).Return(&report.Results{})
+		s.formatter.EXPECT().FormatCSVReport(gomock.Any(), gomock.Any()).Return(&bytes.Buffer{}, nil)
+		s.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), snapshot).Return(nil).Times(2)
+		s.blobDS.EXPECT().Upsert(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+		s.Require().NoError(s.reportGen.ProcessReportRequest(req))
+		s.Equal(storage.ComplianceOperatorReportStatus_PARTIAL_SCAN_ERROR_DOWNLOAD, snapshot.GetReportStatus().GetRunState())
+		s.NotNil(snapshot.GetReportStatus().GetCompletedAt())
+	})
+
 	s.Run("Fail saving report data (blob upsert error)", func() {
 		s.snapshotDS.EXPECT().GetSnapshot(gomock.Any(), gomock.Any()).Times(1).
 			Return(&storage.ComplianceOperatorReportSnapshotV2{
