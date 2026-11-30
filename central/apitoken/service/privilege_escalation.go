@@ -7,6 +7,8 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/auth/permissions/utils"
+	"github.com/stackrox/rox/pkg/auth/tokens"
+	"github.com/stackrox/rox/pkg/grpc/authn"
 )
 
 var defaultScopeID = role.AccessScopeIncludeAll.GetId()
@@ -52,4 +54,19 @@ func comparePermissions(requestedRole permissions.ResolvedRole, applicablePerms 
 func newPrivilegeEscalationError(requestedResource string, scopeName string, requestedAccess storage.Access, userAccess storage.Access) error {
 	return errors.Errorf("resource=%s, access scope=%q: requested access is %s, when user access is %s",
 		requestedResource, scopeName, requestedAccess, userAccess)
+}
+
+// httpScopedIdentity reports whether the identity's bearer token or any of its
+// roles are confined to specific HTTP routes. Any token such an identity issues
+// would outlive that route confinement, so token generation must fail closed.
+func httpScopedIdentity(id authn.Identity) bool {
+	if bearer, ok := id.(tokens.ScopedBearer); ok && bearer.BearerHTTPRequestScopes() != nil {
+		return true
+	}
+	for _, role := range id.Roles() {
+		if internal, ok := role.(*tokens.InternalRole); ok && internal.HTTPRequestScopes != nil {
+			return true
+		}
+	}
+	return false
 }

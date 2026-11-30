@@ -55,10 +55,13 @@ func TestExtractorEnforcesHTTPRequestScope(t *testing.T) {
 			})
 			if tc.allowed {
 				assert.Nil(t, err)
-				assert.NotNil(t, id)
+				require.NotNil(t, id)
+				bearer, ok := id.(tokens.ScopedBearer)
+				require.True(t, ok)
+				assert.Equal(t, tokens.HTTPRequestScopes{"/metrics": {"GET"}}, bearer.BearerHTTPRequestScopes())
 			} else {
 				assert.Nil(t, id)
-				assert.Error(t, err)
+				require.NotNil(t, err)
 			}
 		})
 	}
@@ -298,7 +301,7 @@ func TestExtractorSelectsOnlyMatchingScopedRole(t *testing.T) {
 			assert.Equal(t, originalClaims, claims)
 			if tc.permission == "" {
 				assert.Nil(t, id)
-				assert.Error(t, err)
+				require.NotNil(t, err)
 				return
 			}
 			assert.Nil(t, err)

@@ -7,10 +7,12 @@ import (
 	"github.com/stackrox/rox/pkg/auth/authproviders"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/auth/permissions/utils"
+	"github.com/stackrox/rox/pkg/auth/tokens"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 )
 
 var _ authn.Identity = (*roleBasedIdentity)(nil)
+var _ tokens.ScopedBearer = (*roleBasedIdentity)(nil)
 
 type roleBasedIdentity struct {
 	uid           string
@@ -21,6 +23,8 @@ type roleBasedIdentity struct {
 	expiry        time.Time
 	attributes    map[string][]string
 	authProvider  authproviders.Provider
+	// bearerHTTPRequestScopes are the token-wide HTTP restrictions; nil means unrestricted.
+	bearerHTTPRequestScopes tokens.HTTPRequestScopes
 }
 
 func (i *roleBasedIdentity) UID() string {
@@ -66,4 +70,10 @@ func (i *roleBasedIdentity) ExternalAuthProvider() authproviders.Provider {
 
 func (i *roleBasedIdentity) Attributes() map[string][]string {
 	return i.attributes
+}
+
+// BearerHTTPRequestScopes returns the token-wide HTTP request scopes, or nil
+// if the bearer token is not route-confined.
+func (i *roleBasedIdentity) BearerHTTPRequestScopes() tokens.HTTPRequestScopes {
+	return i.bearerHTTPRequestScopes
 }
