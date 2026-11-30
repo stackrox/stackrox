@@ -262,14 +262,14 @@ The shared overrides set Central DB's memory request and limit to 1 GiB,
 with PostgreSQL `shared_buffers=128MB`, `work_mem=4MB`,
 `maintenance_work_mem=64MB`, and `autovacuum_work_mem=64MB`.
 A deployment overlay passes these settings at startup while retaining the
-standard PostgreSQL configuration file; it is optional for BYODB jobs. Scanner V4 DB keeps
+standard PostgreSQL configuration file. BYODB jobs clear the managed Central DB PVC from the tiny profile. Scanner V4 DB keeps
 its 4 GiB request and limit. Central worker requests 10m CPU and 128 MiB, and
 admission control, Collector, compliance, and node inventory request 10m CPU each.
 Other resources come from `tiny`; update the profile in Roxie when these
 exceptions can be shared.
 
 The single-node GKE QA, UI, non-Groovy, BYODB, and Operator E2E jobs use
-`e2-highmem-2` (2 vCPUs, 16 GiB RAM). Leave room for init containers, GKE system
+`e2-standard-4` (4 vCPUs, 16 GB RAM). Leave room for init containers, GKE system
 pods, and test workloads when sizing these clusters. Local Helm overrides and
 Operator test fixtures configure resources separately because those deployment
-paths do not consume this shared Roxie configuration.
+paths do not consume this shared Roxie configuration. The Operator fixtures reserve 1 GiB for Central DB and 2 GiB for Scanner V4 DB so the upgrade has room to schedule replacement pods. Both databases have 4 GiB limits.

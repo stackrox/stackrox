@@ -1,0 +1,12 @@
+apiVersion: kuttl.dev/v1beta1
+kind: TestStep
+commands:
+- script: |
+    set -eu
+    settings=$(kubectl -n "$NAMESPACE" get secret central-db-password -o jsonpath='{.data.password}' |
+      base64 -d | kubectl -n "$NAMESPACE" exec -i deploy/central-db -c central-db -- sh -ec '
+        export PGPASSWORD="$(cat)"
+        exec psql -XAtw -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d postgres \
+          -c "SHOW shared_buffers" -c "SHOW work_mem" -c "SHOW maintenance_work_mem" -c "SHOW autovacuum_work_mem"')
+    printf 'Central DB memory settings:\n%s\n' "$settings"
+    test "$settings" = "$(printf '%s\n' 128MB 4MB 64MB 64MB)"
