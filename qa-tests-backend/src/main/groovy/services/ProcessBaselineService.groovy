@@ -101,30 +101,24 @@ class ProcessBaselineService extends BaseService {
     }
 
     static List<ProcessBaselineOuterClass.ProcessBaseline> updateProcessBaselines(
-            ProcessBaselineKey[] keys,
-            String [] toBeAddedProcesses,
-            String[] toBeRemovedProcesses) {
-        ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.Builder requestBuilder =
-            ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.newBuilder()
-        for ( ProcessBaselineKey key : keys) {
-            requestBuilder.addKeys(key)
-        }
-        ProcessBaselineOuterClass.BaselineItemOrBuilder itemBuilder =
-                ProcessBaselineOuterClass.BaselineItem.newBuilder()
-        for ( String processToBeAdded : toBeAddedProcesses) {
-            ProcessBaselineOuterClass.BaselineItem   item  =
-                    itemBuilder.setProcessName(processToBeAdded).build()
-            requestBuilder.addAddElements(item)
-        }
-
-        for ( String processToBeRemoved : toBeRemovedProcesses) {
-            ProcessBaselineOuterClass.BaselineItem   item  =
-                    itemBuilder.setProcessName(processToBeRemoved).build()
-            requestBuilder.addRemoveElements(item)
-        }
-        List<ProcessBaselineOuterClass.ProcessBaseline> updatedLst = getProcessBaselineService()
-            .updateProcessBaselines(requestBuilder.build()).baselinesList
-        return updatedLst
+            List<ProcessBaselineKey> keys,
+            List<String> toBeAddedProcesses,
+            List<String> toBeRemovedProcesses) {
+        ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest request =
+                ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.newBuilder()
+                        .addAllKeys(keys)
+                        .addAllAddElements(toBeAddedProcesses.collect { String processName ->
+                            ProcessBaselineOuterClass.BaselineItem.newBuilder()
+                                    .setProcessName(processName)
+                                    .build()
+                        })
+                        .addAllRemoveElements(toBeRemovedProcesses.collect { String processName ->
+                            ProcessBaselineOuterClass.BaselineItem.newBuilder()
+                                    .setProcessName(processName)
+                                    .build()
+                        })
+                        .build()
+        return getProcessBaselineService().updateProcessBaselines(request).baselinesList
     }
 
     static ProcessBaselineOuterClass.ProcessBaseline getBaselineProcesses(

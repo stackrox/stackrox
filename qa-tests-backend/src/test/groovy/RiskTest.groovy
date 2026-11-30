@@ -259,22 +259,18 @@ class RiskTest extends BaseSpecification {
         def before = whenOneHasRisk
         def withRiskIndex = before.get(0).deployment.name == deploymentWithRisk.name ? 0 : 1
         def riskBefore = risk(before.get(withRiskIndex).deployment)
+        def key = ProcessBaselineOuterClass.ProcessBaselineKey.newBuilder()
+                .setClusterId(clusterId)
+                .setNamespace(deploymentWithRisk.namespace)
+                .setDeploymentId(deploymentWithRisk.deploymentUid)
+                .setContainerName(deploymentWithRisk.name)
+                .build()
         def response = null
         Exception lastUpdateError = null
         def t = new Timer(RETRIES, RETRY_DELAY)
         while (t.IsValid()) {
             try {
-                response = ProcessBaselineService.updateProcessBaselines(
-                        [ProcessBaselineOuterClass.ProcessBaselineKey
-                            .newBuilder()
-                                .setClusterId(clusterId)
-                                .setNamespace(deploymentWithRisk.namespace)
-                                .setDeploymentId(deploymentWithRisk.deploymentUid)
-                                .setContainerName(deploymentWithRisk.name)
-                            .build(),] as ProcessBaselineOuterClass.ProcessBaselineKey[],
-                        ["/bin/ls",] as String[],
-                        [] as String
-                )
+                response = ProcessBaselineService.updateProcessBaselines([key], ["/bin/ls"], [])
                 lastUpdateError = null
             } catch (Exception e) {
                 lastUpdateError = e

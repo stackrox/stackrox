@@ -239,31 +239,38 @@ class ProcessBaselinesTest extends BaseSpecification {
         // Re-lock and probe until Sensor has the locked baseline. Re-locking re-sends the
         // baseline to Sensor even when it is already user-locked; each probe is a fresh
         // process indicator, so once the baseline lands the next probe raises the violation.
-        boolean violationFound = false
-        for (String probe : BASELINE_VIOLATION_PROBES) {
-            if (violationFound) {
-                break
-            }
+        String successfulProbe = BASELINE_VIOLATION_PROBES.find { String probe ->
             ProcessBaselineService.lockProcessBaselines(clusterId, deployment, containerName, true)
+            // Give Sensor a moment to process the re-sent baseline before the probe creates
+            // a process indicator; otherwise the first attempt usually loses the race and
+            // burns the full probe wait.
             sleep 5000
             orchestrator.execInContainer(deployment, probe)
-            violationFound = waitForViolation(
-                    containerName, unauthorizedProcessExecution.getName(), BASELINE_PROBE_WAIT_TIME)
+            waitForViolation(containerName, unauthorizedProcessExecution.getName(), BASELINE_PROBE_WAIT_TIME)
         }
-        assert violationFound
+        assert successfulProbe != null
         List<AlertOuterClass.ListAlert> alertList = AlertService.getViolations(AlertServiceOuterClass.ListAlertsRequest
                  .newBuilder().build())
-        String alertId
-        for (AlertOuterClass.ListAlert alert : alertList) {
-            if (alert.getPolicy().name.equalsIgnoreCase(unauthorizedProcessExecution.getName()) &&
-                     alert.deployment.id.equalsIgnoreCase(deploymentId)) {
-                alertId = alert.id
-                AlertService.resolveAlert(alertId, addToBaseline)
-                // again, allow the new baseline that contains pwd to propagate
-                sleep 10000
-            }
-         }
-        orchestrator.execInContainer(deployment, "pwd")
+        List<AlertOuterClass.ListAlert> matchingAlerts = alertList.findAll { AlertOuterClass.ListAlert alert ->
+            alert.getPolicy().name.equalsIgnoreCase(unauthorizedProcessExecution.getName()) &&
+                    alert.deployment.id.equalsIgnoreCase(deploymentId)
+        }
+        assert !matchingAlerts.isEmpty()
+
+        // The alert may have been produced by an earlier probe than the one whose wait
+        // succeeded, so replay the process recorded on the alert rather than the probe.
+        AlertOuterClass.Alert violationAlert = AlertService.getViolation(matchingAlerts.first().id)
+        String alertProcess = violationAlert.getProcessViolation().getProcessesList()
+                .collect { it.getSignal().getExecFilePath() }
+                .find { String process -> !StringUtils.isEmpty(process) }
+        String processToReplay = StringUtils.isEmpty(alertProcess) ? successfulProbe : alertProcess
+
+        matchingAlerts.each { AlertOuterClass.ListAlert alert ->
+            AlertService.resolveAlert(alert.id, addToBaseline)
+        }
+        // allow the new baseline that contains the process to propagate
+        sleep 10000
+        orchestrator.execInContainer(deployment, processToReplay)
         if (addToBaseline) {
             waitForViolation(containerName, unauthorizedProcessExecution.getName(), 15)
         }
@@ -360,13 +367,13 @@ class ProcessBaselinesTest extends BaseSpecification {
         assert (initialBaseline != null)
 
         // Add the process to the baseline
-        ProcessBaselineOuterClass.ProcessBaselineKey [] keys = [
+        List<ProcessBaselineOuterClass.ProcessBaselineKey> keys = [
                 ProcessBaselineOuterClass.ProcessBaselineKey
                 .newBuilder().setContainerName(containerName)
                 .setDeploymentId(deploymentId).setClusterId(clusterId).setNamespace(namespace).build(),
         ]
-        String [] toBeAddedProcesses = ["/bin/pwd"]
-        String [] toBeRemovedProcesses = []
+        List<String> toBeAddedProcesses = ["/bin/pwd"]
+        List<String> toBeRemovedProcesses = []
         List<ProcessBaselineOuterClass.ProcessBaseline> updatedList = ProcessBaselineService
                 .updateProcessBaselines(keys, toBeAddedProcesses, toBeRemovedProcesses)
         assert ( updatedList!= null)
