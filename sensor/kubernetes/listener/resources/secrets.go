@@ -284,13 +284,7 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	sensorEvents := make([]*central.SensorEvent, 0, len(dockerConfig)+1)
 	registries := make([]*storage.ImagePullSecret_Registry, 0, len(dockerConfig))
 
-	var ocpServiceAccountName string
-	for _, annotation := range ocpSAAnnotations {
-		if name, ok := secret.GetAnnotations()[annotation]; ok {
-			ocpServiceAccountName = name
-			break
-		}
-	}
+	ocpServiceAccountName := serviceAccountAnnotation(secret)
 
 	s.processSecretForLocalScanning(secret, action, dockerConfig, ocpServiceAccountName)
 
@@ -409,9 +403,12 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	events := component.NewEvent(sensorEvents...)
 	events.AddSensorEvent(secretToSensorEvent(action, protoSecret))
 
-	// When adding new docker config secrets we need to reprocess every deployment in this cluster.
-	// This is because the field `NotPullable` could be updated and hence new image scan results will appear.
-	events.AddDeploymentReference(resolver.ResolveAllDeployments())
+	if deploymentReprocessingRequired(secret, oldSecret, dockerConfig) {
+		// When the set of registries reachable through docker config secrets changes we need to
+		// reprocess every deployment in this cluster. This is because the field `IsClusterLocal`
+		// could be updated and hence new image scan results will appear.
+		events.AddDeploymentReference(resolver.ResolveAllDeployments())
+	}
 
 	return events
 }
@@ -431,6 +428,73 @@ func skipIntegrationCreate(secret *v1.Secret) bool {
 		return true
 	}
 
+	return false
+}
+
+// serviceAccountAnnotation returns the name of the service account that the given
+// secret belongs to, if any. Docker config entries of a secret that belongs to the
+// default service account are treated as cluster-local registry hosts by the registry store.
+func serviceAccountAnnotation(secret *v1.Secret) string {
+	for _, annotation := range ocpSAAnnotations {
+		if name, ok := secret.GetAnnotations()[annotation]; ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// deploymentReprocessingRequired reports whether a docker config secret change from
+// oldSecret to secret can change any deployment-derived field. The only deployment fields
+// derived from pull secrets are the image classifications computed in
+// DeploymentStore.BuildDeploymentWithDependencies (e.g. IsClusterLocal via the registry
+// store's set of cluster-local registry hosts), and those depend on the set of registry
+// addresses and the service account classification of the secret — not on credential
+// values. Credential rotations are picked up by the registry store for image scanning, so
+// they do not require re-resolving every deployment in the cluster.
+// Skipping them keeps the event pipeline from saturating on clusters with a high volume
+// of (credential-rotating) docker config secret updates, which previously led to
+// Sensor being OOMKilled (ROX-40034).
+func deploymentReprocessingRequired(secret, oldSecret *v1.Secret, newConfig config.DockerConfig) bool {
+	if oldSecret == nil || oldSecret.Type != secret.Type {
+		return true
+	}
+	if serviceAccountAnnotation(secret) != serviceAccountAnnotation(oldSecret) {
+		return true
+	}
+	oldConfig := getDockerConfigFromSecret(oldSecret)
+	if !hasValidRegistryEntry(oldConfig) {
+		// The previous update of this secret early-returned before reprocessing the
+		// cluster (no valid registry entry, e.g. malformed data or invalid credentials),
+		// so deployment classifications may still be stale. Reprocess now.
+		return true
+	}
+	return dockerConfigRegistrySetChanged(oldConfig, newConfig)
+}
+
+// hasValidRegistryEntry reports whether the config has at least one entry that passes
+// the dispatcher's validation (see validateSecret).
+func hasValidRegistryEntry(dockerConfig config.DockerConfig) bool {
+	for registryAddr, dce := range dockerConfig {
+		if validateSecret(strings.TrimSpace(registryAddr), dce) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// dockerConfigRegistrySetChanged reports whether the set of registry addresses differs
+// between two docker configs. Comparing registry addresses only (not credentials) is
+// conservative: a formatting change that maps to the same registry host triggers
+// reprocessing, while a credential-only rotation never skips required reprocessing.
+func dockerConfigRegistrySetChanged(oldConfig, newConfig config.DockerConfig) bool {
+	if len(oldConfig) != len(newConfig) {
+		return true
+	}
+	for registryAddr := range newConfig {
+		if _, ok := oldConfig[registryAddr]; !ok {
+			return true
+		}
+	}
 	return false
 }
 
