@@ -307,8 +307,8 @@ func (p *tokenProvider) buildTokenRequest(namespaceScope string) (*centralv1.Gen
 		Lifetime: durationpb.New(tokenTTL),
 	}
 	if centralcaps.Has(centralsensor.CentralProxyPermissionSetTokens) {
-		req.PermissionSets = []*centralv1.SelectedPermissionSet{{
-			Selector: &centralv1.SelectedPermissionSet_Id{
+		req.PermissionSets = []*centralv1.PermissionSetSelection{{
+			Selector: &centralv1.PermissionSetSelection_Id{
 				Id: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
 			},
 		}}
