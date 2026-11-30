@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stackrox/rox/central/baseimage/store/repository/postgres"
 	"github.com/stackrox/rox/generated/storage"
@@ -15,6 +16,7 @@ import (
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stretchr/testify/suite"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type BaseImageTagsIntegrationSuite struct {
@@ -112,6 +114,7 @@ func (s *BaseImageTagsIntegrationSuite) TestPlatformsRoundTrip() {
 					{Instruction: "ADD", Value: "file"},
 					{Instruction: "USER", Value: "1001", Empty: true},
 				},
+				Created: timestamppb.New(time.Unix(1700000000, 0)),
 			},
 			{
 				Os:             "linux",

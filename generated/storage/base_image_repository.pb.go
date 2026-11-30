@@ -271,6 +271,7 @@ func (x *BaseImageRepository) GetLastFailureMessage() string {
 // os, architecture and variant identify the platform; variant distinguishes platforms
 // that share an os/architecture (e.g. arm v6/v7/v8), so os/architecture alone is not a
 // unique key.
+// Next tag: 8
 type BaseImagePlatform struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	Os           string                 `protobuf:"bytes,1,opt,name=os,proto3" json:"os,omitempty"`
@@ -281,7 +282,9 @@ type BaseImagePlatform struct {
 	// Layer digests in order, for base image matching via layer commonality.
 	LayerDigests []string `protobuf:"bytes,5,rep,name=layer_digests,json=layerDigests,proto3" json:"layer_digests,omitempty"`
 	// Config history, including empty lines, stored for promotion to base_images.
-	History       []*BaseImageHistoryEntry `protobuf:"bytes,6,rep,name=history,proto3" json:"history,omitempty"`
+	History []*BaseImageHistoryEntry `protobuf:"bytes,6,rep,name=history,proto3" json:"history,omitempty"`
+	// Image creation timestamp from this platform's config blob.
+	Created       *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created,proto3" json:"created,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -358,6 +361,13 @@ func (x *BaseImagePlatform) GetHistory() []*BaseImageHistoryEntry {
 	return nil
 }
 
+func (x *BaseImagePlatform) GetCreated() *timestamppb.Timestamp {
+	if x != nil {
+		return x.Created
+	}
+	return nil
+}
+
 // BaseImageTag stores cached base image tag metadata.
 // Persisting cache data across Central restarts avoids cold-start refetches during base
 // image repository scanning.
@@ -381,12 +391,17 @@ type BaseImageTag struct {
 	// Map of "os/arch" to platform-specific manifest digest,
 	// to only refetch platforms whose digest changed.
 	ListDigests map[string]string `protobuf:"bytes,7,rep,name=list_digests,json=listDigests,proto3" json:"list_digests,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Layer digests for this tag, stored for promotion to base_images.
+	// Superseded by platforms: this is a copy of the primary platform's layer
+	// digests. Retained only for the current single-image promotion path; do not
+	// add new readers. Removed once promotion is per-platform (ROX-32382 stack).
 	LayerDigests []string `protobuf:"bytes,8,rep,name=layer_digests,json=layerDigests,proto3" json:"layer_digests,omitempty"`
-	// Config history, including empty lines, stored for promotion to base_images.
+	// Superseded by platforms: this is a copy of the primary platform's history.
+	// Retained only for the current single-image promotion path; do not add new
+	// readers. Removed once promotion is per-platform (ROX-32382 stack).
 	History []*BaseImageHistoryEntry `protobuf:"bytes,9,rep,name=history,proto3" json:"history,omitempty"`
 	// Per-platform metadata, one entry per linux platform, stored for promotion to
-	// base_images. For a single-platform tag this has exactly one entry.
+	// base_images. This is the source of truth for per-platform layer digests and
+	// history. For a single-platform tag this has exactly one entry.
 	Platforms     []*BaseImagePlatform `protobuf:"bytes,10,rep,name=platforms,proto3" json:"platforms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -524,14 +539,15 @@ const file_storage_base_image_repository_proto_rawDesc = "" +
 	"\fHealthStatus\x12\v\n" +
 	"\aHEALTHY\x10\x00\x12\r\n" +
 	"\tUNHEALTHY\x10\x01\x12\f\n" +
-	"\bDISABLED\x10\x02\"\xe9\x01\n" +
+	"\bDISABLED\x10\x02\"\x9f\x02\n" +
 	"\x11BaseImagePlatform\x12\x0e\n" +
 	"\x02os\x18\x01 \x01(\tR\x02os\x12\"\n" +
 	"\farchitecture\x18\x02 \x01(\tR\farchitecture\x12\x18\n" +
 	"\avariant\x18\x03 \x01(\tR\avariant\x12'\n" +
 	"\x0fmanifest_digest\x18\x04 \x01(\tR\x0emanifestDigest\x12#\n" +
 	"\rlayer_digests\x18\x05 \x03(\tR\flayerDigests\x128\n" +
-	"\ahistory\x18\x06 \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\"\x96\x04\n" +
+	"\ahistory\x18\x06 \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\x124\n" +
+	"\acreated\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\acreated\"\x96\x04\n" +
 	"\fBaseImageTag\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x18base_image_repository_id\x18\x02 \x01(\tR\x15baseImageRepositoryId\x12\x10\n" +
@@ -581,15 +597,16 @@ var file_storage_base_image_repository_proto_depIdxs = []int32{
 	7,  // 3: storage.BaseImageRepository.created_by:type_name -> storage.SlimUser
 	6,  // 4: storage.BaseImageRepository.last_polled_at:type_name -> google.protobuf.Timestamp
 	8,  // 5: storage.BaseImagePlatform.history:type_name -> storage.BaseImageHistoryEntry
-	6,  // 6: storage.BaseImageTag.created:type_name -> google.protobuf.Timestamp
-	5,  // 7: storage.BaseImageTag.list_digests:type_name -> storage.BaseImageTag.ListDigestsEntry
-	8,  // 8: storage.BaseImageTag.history:type_name -> storage.BaseImageHistoryEntry
-	3,  // 9: storage.BaseImageTag.platforms:type_name -> storage.BaseImagePlatform
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	6,  // 6: storage.BaseImagePlatform.created:type_name -> google.protobuf.Timestamp
+	6,  // 7: storage.BaseImageTag.created:type_name -> google.protobuf.Timestamp
+	5,  // 8: storage.BaseImageTag.list_digests:type_name -> storage.BaseImageTag.ListDigestsEntry
+	8,  // 9: storage.BaseImageTag.history:type_name -> storage.BaseImageHistoryEntry
+	3,  // 10: storage.BaseImageTag.platforms:type_name -> storage.BaseImagePlatform
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_storage_base_image_repository_proto_init() }

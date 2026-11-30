@@ -1091,6 +1091,8 @@ func TestWatcher_TagBatch_FlushAfterScan(t *testing.T) {
 				require.Len(t, tg.GetPlatforms(), 1, "tag should carry per-platform metadata")
 				assert.Equal(t, "amd64", tg.GetPlatforms()[0].GetArchitecture())
 				assert.Equal(t, []string{"sha256:layer1", "sha256:layer2"}, tg.GetPlatforms()[0].GetLayerDigests())
+				assert.True(t, tg.GetPlatforms()[0].GetCreated().AsTime().Equal(now),
+					"per-platform created should be preserved")
 			}
 			return nil
 		}).

@@ -533,6 +533,7 @@ func toStoragePlatforms(platforms []tagfetcher.PlatformTagMetadata) []*storage.B
 			ManifestDigest: p.ManifestDigest,
 			LayerDigests:   p.LayerDigests,
 			History:        p.History,
+			Created:        protocompat.ConvertTimeToTimestampOrNil(p.Created),
 		})
 	}
 	return result
