@@ -8,17 +8,14 @@ func _() {
 	// An "invalid array index" compiler error signifies that the constant values have changed.
 	// Re-run the stringer command to generate them again.
 	var x [1]struct{}
-	_ = x[renderAll-0]
-	_ = x[centralTLSOnly-1]
-	_ = x[centralDBTLSOnly-2]
-	_ = x[scannerTLSOnly-3]
-	_ = x[centralDBOnly-4]
-	_ = x[scannerV4TLSOnly-5]
+	_ = x[centralTLSOnly-0]
+	_ = x[centralDBTLSOnly-1]
+	_ = x[scannerV4TLSOnly-2]
 }
 
-const _mode_name = "renderAllcentralTLSOnlycentralDBTLSOnlyscannerTLSOnlycentralDBOnlyscannerV4TLSOnly"
+const _mode_name = "centralTLSOnlycentralDBTLSOnlyscannerV4TLSOnly"
 
-var _mode_index = [...]uint8{0, 9, 23, 39, 53, 66, 82}
+var _mode_index = [...]uint8{0, 14, 30, 46}
 
 func (i mode) String() string {
 	idx := int(i) - 0
