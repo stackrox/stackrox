@@ -360,24 +360,9 @@ func TestComplianceV2FreshnessStaleViaSweeper(t *testing.T) {
 		"scan config %s was updated at %s, after the chosen tick %s; the sweeper would reject the tick",
 		testID, updatedCfg.GetLastUpdatedTime().AsTime(), tick)
 
-	// Lower bound: the grace window must be respected. Nothing may mark results STALE before
-	// tick + grace (see getFreshnessTimingsOrSkip) has fully elapsed. Sample after at least one
-	// sweep interval has elapsed past the tick but before the grace window ends: a sweeper that
-	// ignored grace would have marked by then, so everything must still be CURRENT here.
-	time.Sleep(time.Until(tick.Add(max(timings.sweepInterval, timings.grace-30*time.Second))))
-	preGraceResp, err := resultsClient.GetComplianceProfileClusterResults(ctx, &v2.ComplianceProfileClusterRequest{
-		ProfileName: profileName,
-		ClusterId:   clusterID,
-		Query:       scanConfigQuery(testID),
-	})
-	require.NoError(t, err)
-	require.NotEmpty(t, preGraceResp.GetCheckResults())
-	for _, r := range preGraceResp.GetCheckResults() {
-		require.Equalf(t, v2.ComplianceCheckDataFreshness_COMPLIANCE_CHECK_DATA_FRESHNESS_CURRENT, r.GetDataFreshness(),
-			"check %s turned STALE before the grace window elapsed", r.GetCheckName())
-	}
-
-	// The sweeper flips results to STALE once now > tick + grace (see getFreshnessTimingsOrSkip)
+	// The sweeper flips results to STALE once now > tick + grace (see getFreshnessTimingsOrSkip).
+	// The grace lower bound is not asserted here: it is deterministic sweeper logic, pinned by
+	// TestSweepGraceWindow in the sweeper's unit tests.
 	// and detects it on its next sweep. The budget below covers the wait for the tick, the grace
 	// window, one sweep interval and slack.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
