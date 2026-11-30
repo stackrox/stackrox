@@ -12,6 +12,7 @@ import { getVulnerabilityManagementEntityTypes } from 'utils/entityRelationships
 import useFeatureFlags from 'hooks/useFeatureFlags';
 
 import { entityNounSentenceCasePlural } from '../entitiesForVulnerabilityManagement';
+import LegacyVulnerabilityManagementNotice from '../Components/LegacyVulnerabilityManagementNotice';
 import getSidePanelEntity from '../getSidePanelEntity';
 import WorkflowSidePanel from '../WorkflowSidePanel';
 import EntityComponent from '../Entity/VulnMgmtEntity';
@@ -75,6 +76,7 @@ const WorkflowListPageLayout = () => {
                         </div>
                     </div>
                 </PageHeader>
+                <LegacyVulnerabilityManagementNotice />
                 <div className="h-full relative z-0 min-h-0 bg-base-100">
                     <ListComponent
                         entityListType={pageListType}

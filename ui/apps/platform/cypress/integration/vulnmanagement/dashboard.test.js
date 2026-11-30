@@ -1,4 +1,5 @@
 import withAuth from '../../helpers/basicAuth';
+import { interceptAndOverrideFeatureFlags } from '../../helpers/request';
 import { getRegExpForTitleWithBranding } from '../../helpers/title';
 import {
     interactAndWaitForVulnerabilityManagementEntities,
@@ -35,12 +36,19 @@ function selectTopRiskyOption(optionText) {
 describe('Vulnerability Management Dashboard', () => {
     withAuth();
 
-    it('should visit using the left nav', () => {
+    it('should visit using the left nav when legacy navigation is restored', () => {
+        interceptAndOverrideFeatureFlags({ ROX_VULN_MGMT_LEGACY_NAV: true });
         visitVulnerabilityManagementDashboardFromLeftNav();
     });
 
-    it('should have title', () => {
+    it('should open a saved Dashboard URL and offer Results when legacy navigation is hidden', () => {
+        interceptAndOverrideFeatureFlags({ ROX_VULN_MGMT_LEGACY_NAV: false });
         visitVulnerabilityManagementDashboard();
+        cy.findByRole('link', { name: 'Go to Vulnerability Management Results' }).should(
+            'have.attr',
+            'href',
+            '/main/vulnerabilities/user-workloads'
+        );
 
         cy.title().should(
             'match',
