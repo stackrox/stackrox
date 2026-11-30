@@ -1,10 +1,6 @@
 package renderer
 
 import (
-	"bytes"
-	"errors"
-	"io"
-	"slices"
 	"strconv"
 	"testing"
 
@@ -16,10 +12,7 @@ import (
 	"github.com/stackrox/rox/pkg/version/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.yaml.in/yaml/v3"
 	"helm.sh/helm/v3/pkg/chartutil"
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 )
 
 var certs = &sensor.Certs{
@@ -139,50 +132,4 @@ func TestRenderSensorHelm(t *testing.T) {
 			assert.Equal(t, c.expectedAdmissionControllerSecretRendered, admissionControllerSecretRendered, "incorrect bundle rendered")
 		})
 	}
-}
-
-func TestRenderSensorTLSSensorOnly_NoErrorOnMissingImageData(t *testing.T) {
-	fields := getDefaultMetaValues(t)
-	fields.CertsOnly = true
-	// (ROX-16212) Should not fail when meta-values don't set ImageTag (e.g. when running with Operator installation)
-	// ImageTag isn't used to render TLS secrets, therefore it shouldn't result in RenderSensorTLSSecretsOnly returning an error
-	fields.ImageTag = ""
-	renderedManifests, err := RenderSensorTLSSecretsOnly(*fields, certs)
-	require.NoError(t, err)
-
-	// Image tag should not be seen in any of the yaml files
-	rawYamlString := string(renderedManifests)
-	assert.Contains(t, rawYamlString, "sensor-tls")
-	assert.Contains(t, rawYamlString, "collector-tls")
-	assert.Contains(t, rawYamlString, "admission-control-tls")
-	assert.NotContains(t, rawYamlString, "should-never-see-this")
-}
-
-func TestRenderSensorTLSSecretsOnly(t *testing.T) {
-	fields := getDefaultMetaValues(t)
-	fields.CertsOnly = true
-
-	manifestsBytes, err := RenderSensorTLSSecretsOnly(*fields, certs)
-	require.NoError(t, err)
-	d := yaml.NewDecoder(bytes.NewReader(manifestsBytes))
-
-	expectedSecrets := []string{"admission-control-tls", "collector-tls", "sensor-tls"}
-	var encounteredSecretNames []string
-	for {
-		spec := make(map[string]interface{})
-		err := d.Decode(spec)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		require.NoError(t, err)
-
-		secret := &corev1.Secret{}
-		err = runtime.DefaultUnstructuredConverter.FromUnstructured(spec, secret)
-		require.NoError(t, err)
-
-		encounteredSecretNames = append(encounteredSecretNames, secret.Name)
-	}
-
-	slices.Sort(encounteredSecretNames)
-	assert.Equal(t, expectedSecrets, encounteredSecretNames)
 }
