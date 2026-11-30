@@ -2,6 +2,7 @@ package resources
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 
@@ -866,9 +867,7 @@ func (w *deploymentWrap) Clone() *deploymentWrap {
 	// original index would no longer match it.
 	if w.pinnedImages != nil {
 		ret.pinnedImages = make(map[string]pinnedImageRef, len(w.pinnedImages))
-		for name, ref := range w.pinnedImages {
-			ret.pinnedImages[name] = ref
-		}
+		maps.Copy(ret.pinnedImages, w.pinnedImages)
 	}
 	if w.pods != nil {
 		ret.pods = make([]*v1.Pod, len(w.pods))
