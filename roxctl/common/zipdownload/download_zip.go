@@ -8,11 +8,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/pkg/errors"
-	"github.com/stackrox/rox/pkg/fileutils"
 	"github.com/stackrox/rox/pkg/ioutils"
 	"github.com/stackrox/rox/pkg/roxctl"
 	"github.com/stackrox/rox/pkg/utils"
@@ -26,69 +24,11 @@ const (
 	inMemFileSizeThreshold = 1 << 20 // 1MB
 )
 
-func extractZipToFolder(contents io.ReaderAt, contentsLength int64, bundleType, outputDir string, log logger.Logger) error {
-	reader, err := zip.NewReader(contents, contentsLength)
-	if err != nil {
-		return errors.Wrap(err, "could not read from zip")
-	}
-
-	// Pre-create output directory because os.OpenRoot requires it to exist.
-	// Note: While archive/zip can detect insecure paths via GODEBUG=zipinsecurepath=0,
-	// we use os.Root for enforcement (not just detection). os.Root provides OS-level
-	// confinement that physically prevents path traversal, even if code has bugs.
-	if err := os.MkdirAll(outputDir, 0755); err != nil {
-		return errors.Wrapf(err, "Unable to create folder %q", outputDir)
-	}
-
-	// Create a secured root directory to prevent path traversal attacks
-	root, err := os.OpenRoot(outputDir)
-	if err != nil {
-		return errors.Wrapf(err, "Unable to open root directory %q", outputDir)
-	}
-	defer utils.IgnoreError(root.Close)
-
-	for _, f := range reader.File {
-		if err := extractFile(f, root); err != nil {
-			return err
-		}
-	}
-
-	log.InfofLn("Successfully wrote %s folder %q", bundleType, outputDir)
-	return nil
-}
-
-func extractFile(f *zip.File, root *os.Root) error {
-	// Handle directory entries - preserve only basic permissions, not special bits
-	// (setuid/setgid/sticky) for security when extracting potentially untrusted archives
-	if f.FileInfo().IsDir() {
-		if err := fileutils.MkdirAllInRoot(root, f.Name, f.Mode().Perm()); err != nil {
-			return errors.Wrapf(err, "Unable to create directory %q", f.Name)
-		}
-		return nil
-	}
-
-	// Skip non-regular files (symlinks, etc.)
-	// Note: os.Root doesn't support symlinks anyway (by design for security)
-	if !f.Mode().IsRegular() {
-		return nil
-	}
-
-	rc, err := f.Open()
-	if err != nil {
-		return errors.Wrapf(err, "Unable to open file %q", f.Name)
-	}
-	if err := fileutils.WriteFileInRoot(root, f.Name, f.Mode(), rc); err != nil {
-		return errors.Wrapf(err, "Unable to write file %q", f.Name)
-	}
-	return nil
-}
-
 // GetZipOptions specifies a request to download a zip file
 type GetZipOptions struct {
 	Path, Method, BundleType string
 	Body                     []byte
 	Timeout                  time.Duration
-	ExpandZip                bool
 	OutputDir                string
 	OutputFileName           string
 }
@@ -150,28 +90,7 @@ func GetZip(opts GetZipOptions, env environment.Environment) error {
 		return nil
 	}
 
-	if !opts.ExpandZip {
-		return storeZipFile(resp.Body, zipFileName, opts.OutputDir, opts.BundleType, env.Logger())
-	}
-
-	buf := ioutils.NewRWBuf(ioutils.RWBufOptions{MemLimit: inMemFileSizeThreshold})
-	defer utils.IgnoreError(buf.Close)
-
-	if _, err := io.Copy(buf, resp.Body); err != nil {
-		return errors.Wrap(err, "error downloading Zip file")
-	}
-
-	contents, size, err := buf.Contents()
-	if err != nil {
-		return errors.Wrap(err, "accessing buffer contents")
-	}
-
-	outputDir := opts.OutputDir
-	if outputDir == "" {
-		outputDir = strings.TrimSuffix(zipFileName, filepath.Ext(zipFileName))
-	}
-
-	return extractZipToFolder(contents, size, opts.BundleType, outputDir, env.Logger())
+	return storeZipFile(resp.Body, zipFileName, opts.OutputDir, opts.BundleType, env.Logger())
 }
 
 // GetZipFiles downloads a zip from the given endpoint and returns a slice of zip Files.
