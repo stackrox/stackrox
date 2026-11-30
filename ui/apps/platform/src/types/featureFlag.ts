@@ -11,5 +11,6 @@ export /* prettier-ignore */ type FeatureFlagEnvVar =
     | 'ROX_UI_SECRETS_PAGE_MIGRATION'
     | 'ROX_VIRTUAL_MACHINES'
     | 'ROX_VIRTUAL_MACHINES_ENHANCED_DATA_MODEL'
+    | 'ROX_VULN_MGMT_LEGACY_NAV'
     | 'ROX_VULN_MGMT_LEGACY_SNOOZE'
     ;
