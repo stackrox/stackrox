@@ -62,10 +62,11 @@ EOF
     assert_output "1"
 }
 
-@test "BYODB compatibility settings retain an optional managed DB overlay" {
+@test "BYODB clears the tiny profile PVC and preserves Scanner V4 storage" {
     export EXTERNAL_DB=true EXTERNAL_DATABASE_HOST=postgres.example
     export EXTERNAL_DB_USER=stackrox EXTERNAL_DATABASE_NAME=central
     export EXTERNAL_DB_PASSWORD=test-password
+    export STORAGE_CLASS=standard SCANNER_V4_DB_STORAGE_CLASS=scanner-ssd
 
     roxie_config_from_environment_compat "$test_file" stackrox
 
@@ -76,4 +77,14 @@ EOF
     run yq eval '.central.spec.central.db.connectionString' "$test_file"
     assert_success
     assert_output --partial "host=postgres.example"
+    # A missing key would leave the profile PVC in place during Roxie's deep merge.
+    run yq eval '.central.spec.central.db | has("persistence")' "$test_file"
+    assert_success
+    assert_output "true"
+    run yq eval '.central.spec.central.db.persistence' "$test_file"
+    assert_success
+    assert_output "null"
+    run yq eval '.central.spec.scannerV4.db.persistence.persistentVolumeClaim.storageClassName' "$test_file"
+    assert_success
+    assert_output "scanner-ssd"
 }

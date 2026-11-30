@@ -222,6 +222,8 @@ central:
   spec:
     central:
       db:
+        # Clear the managed PVC inherited from Roxie's tiny resource profile.
+        persistence: null
         connectionString: "host=${EXTERNAL_DATABASE_HOST} client_encoding=UTF8 user=${EXTERNAL_DB_USER} dbname=${EXTERNAL_DATABASE_NAME} statement_timeout=1200000"
         passwordSecret:
           name: "central-external-db-password"
@@ -295,7 +297,7 @@ handle_storage_classes() {
         retrying_kubectl apply -f "${TEST_ROOT}/deploy/common/ssd-storageclass.yaml" </dev/null
     fi
 
-    if [[ -n "$storage_class" ]]; then
+    if [[ -z "${EXTERNAL_DB:-}" && -n "$storage_class" ]]; then
         info "  central DB storageClassName=${storage_class}"
         patch_yaml "$config_file" ".central.spec.central.db.persistence.persistentVolumeClaim.storageClassName = \"${storage_class}\""
     fi
