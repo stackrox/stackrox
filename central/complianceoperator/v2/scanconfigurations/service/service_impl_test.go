@@ -170,7 +170,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestCreateComplianceScanConfigura
 	processResponse.Id = uuid.NewDummy().String()
 	s.manager.EXPECT().ProcessScanRequest(gomock.Any(), storageRequest, []string{fixtureconsts.Cluster1}).Return(processResponse, nil).Times(1)
 	s.reportScheduler.EXPECT().UpsertScanConfig(processResponse).Times(1)
-	s.reportScheduler.EXPECT().ScheduleFirstScanReport(processResponse).Times(1)
+	s.reportScheduler.EXPECT().ScheduleOneShotReport(gomock.Any(), processResponse).Return(nil)
 	s.scanConfigDatastore.EXPECT().GetScanConfigClusterStatus(allAccessContext, uuid.NewDummy().String()).Return([]*storage.ComplianceOperatorClusterScanConfigStatus{
 		{
 			ClusterId:    fixtureconsts.Cluster1,
@@ -626,11 +626,21 @@ func (s *ComplianceScanConfigServiceTestSuite) TestRunComplianceScanConfiguratio
 	allAccessContext := sac.WithAllAccess(context.Background())
 
 	validID := "validScanConfigID"
-	s.manager.EXPECT().ProcessRescanRequest(gomock.Any(), validID).Return(nil).Times(1)
-	s.reportScheduler.EXPECT().ScheduleRescanReport(validID).Times(1)
+	cfg := &storage.ComplianceOperatorScanConfigurationV2{Id: validID}
+	s.manager.EXPECT().ProcessRescanRequest(gomock.Any(), validID).Return(cfg, nil)
+	s.reportScheduler.EXPECT().ScheduleOneShotReport(gomock.Any(), cfg).Return(nil)
 
 	_, err := s.service.RunComplianceScanConfiguration(allAccessContext, &v2.ResourceByID{Id: validID})
 	s.Require().NoError(err)
+}
+
+func (s *ComplianceScanConfigServiceTestSuite) TestPartialRescanSchedulesReportAndReturnsDispatchError() {
+	cfg := &storage.ComplianceOperatorScanConfigurationV2{Id: "cfg"}
+	dispatchErr := errors.New("sensor disconnected")
+	s.manager.EXPECT().ProcessRescanRequest(gomock.Any(), cfg.GetId()).Return(cfg, dispatchErr)
+	s.reportScheduler.EXPECT().ScheduleOneShotReport(gomock.Any(), cfg).Return(nil)
+	_, err := s.service.RunComplianceScanConfiguration(sac.WithAllAccess(context.Background()), &v2.ResourceByID{Id: cfg.GetId()})
+	s.Require().ErrorIs(err, dispatchErr)
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestRunComplianceScanConfigurationWithInvalidScanConfigIdFails() {

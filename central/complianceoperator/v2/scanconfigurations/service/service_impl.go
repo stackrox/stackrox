@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	stderrors "errors"
 	"regexp"
 	"strings"
 
@@ -149,10 +150,9 @@ func (s *serviceImpl) CreateComplianceScanConfiguration(ctx context.Context, req
 	// Keep the report scheduler's entry for the configuration in sync with the stored one.
 	s.reportScheduler.UpsertScanConfig(scanConfig)
 
-	// Report the first scan cycle: the creation-triggered scans get the report delay to run
-	// before the report fires. Skipped internally when the recurring entry already reports
-	// the cycle in progress.
-	s.reportScheduler.ScheduleFirstScanReport(scanConfig)
+	if err := s.reportScheduler.ScheduleOneShotReport(ctx, scanConfig); err != nil {
+		return nil, errors.Wrap(err, "scheduling the first scan report")
+	}
 
 	return convertStorageScanConfigToV2(ctx, scanConfig, s.scanConfigDS)
 }
@@ -221,8 +221,7 @@ func (s *serviceImpl) DeleteComplianceScanConfiguration(ctx context.Context, req
 		return nil, errox.InvalidArgs.CausedBy(err)
 	}
 
-	// Drop the report scheduler's entries for the configuration, including a pending re-run
-	// report.
+	// Pending requests were deleted with the configuration; remove the local cron entry too.
 	s.reportScheduler.RemoveScanConfig(req.GetId())
 
 	return &v2.Empty{}, nil
@@ -283,13 +282,15 @@ func (s *serviceImpl) RunComplianceScanConfiguration(ctx context.Context, reques
 		return nil, errors.Wrap(errox.InvalidArgs, "Scan configuration ID is required to rerun a scan")
 	}
 
-	err := s.manager.ProcessRescanRequest(ctx, request.GetId())
-	if err != nil {
-		return nil, err
+	cfg, dispatchErr := s.manager.ProcessRescanRequest(ctx, request.GetId())
+	if cfg != nil {
+		if err := s.reportScheduler.ScheduleOneShotReport(ctx, cfg); err != nil {
+			return nil, stderrors.Join(dispatchErr, errors.Wrap(err, "scheduling the rescan report"))
+		}
 	}
-
-	// The re-run's scans get the report delay to settle before the report job fires.
-	s.reportScheduler.ScheduleRescanReport(request.GetId())
+	if dispatchErr != nil {
+		return nil, dispatchErr
+	}
 	return &v2.Empty{}, nil
 }
 

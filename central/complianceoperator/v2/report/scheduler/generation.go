@@ -30,21 +30,26 @@ func (m *managerImpl) runReportJob(ctx context.Context, job *reportJob) {
 
 	var snapshot *storage.ComplianceOperatorReportSnapshotV2
 	if job.snapshotID != "" {
-		// An on-demand report: pick up the snapshot persisted at submission, which carries
-		// its request type, notification method, and requesting user.
-		snapshot, found, err = m.snapshotDataStore.GetSnapshot(ctx, job.snapshotID)
+		snapshot, err = m.claim(ctx, job)
 		if err != nil {
 			log.Errorf("Compliance report scheduler: unable to retrieve the report snapshot %q: %v", job.snapshotID, err)
 			return
 		}
-		if !found {
-			// The snapshot was deleted after submission (e.g. with its configuration's
-			// reports); there is nothing to generate.
-			log.Debugf("Compliance report scheduler: report snapshot %q not found, no report generated", job.snapshotID)
+		if snapshot == nil {
 			return
 		}
-		// On-demand requests were validated against the notifiers at submission; a
-		// configuration that lost its notifiers since is handled by the generator's delivery.
+		if snapshot.GetReportStatus().GetReportRequestType() == storage.ComplianceOperatorReportStatus_ON_DEMAND {
+			// Use the configuration the requester was authorized to report on.
+			scanConfig = snapshot.GetReportData().GetScanConfiguration()
+		} else {
+			job.cycleStart = snapshot.GetReportStatus().GetStartedAt().AsTime()
+		}
+		if snapshot.GetReportStatus().GetReportNotificationMethod() == storage.ComplianceOperatorReportStatus_EMAIL && len(scanConfig.GetNotifiers()) == 0 {
+			if err := helpers.UpdateSnapshotOnError(ctx, snapshot, report.ErrNoNotifiersConfigured, m.snapshotDataStore); err != nil {
+				log.Errorf("Recording report delivery failure: %v", err)
+			}
+			return
+		}
 	} else if len(scanConfig.GetNotifiers()) == 0 {
 		// A scheduled or one-shot report: notifiers are required, mirroring the report
 		// manager's automatic path -- configurations without notifiers get no scheduled
@@ -52,15 +57,35 @@ func (m *managerImpl) runReportJob(ctx context.Context, job *reportJob) {
 		log.Debugf("Compliance report scheduler: scan configuration %q has no notifiers, no report generated", job.scanConfigName)
 		return
 	}
+	if job.cronTab != "" {
+		s, err := newReportSchedule(scanConfig)
+		if err != nil || s.cronTab != job.cronTab {
+			return // The configuration was edited on another replica before execution.
+		}
+	}
 
 	// Resolve the cycle anchor once, then settle: the cheap skip checks above must come first,
 	// so no report is settled that would not be generated anyway.
 	cycleStart, _ := resolveCycleStart(scanConfig, job.cycleStart)
 	m.settleRunningScans(ctx, scanConfig, cycleStart)
+	if ctx.Err() != nil {
+		// The next leader owns cleanup of any interrupted PREPARING snapshots.
+		return
+	}
 
-	if snapshot == nil {
-		// Built after settling, so the snapshot reflects the settled state.
-		snapshot = m.buildScheduledSnapshot(ctx, scanConfig)
+	if snapshot == nil || snapshot.GetReportStatus().GetReportRequestType() == storage.ComplianceOperatorReportStatus_SCHEDULED {
+		built, err := m.buildScheduledSnapshot(ctx, scanConfig)
+		if snapshot != nil {
+			built.ReportId = snapshot.GetReportId()
+			built.ReportStatus.StartedAt = snapshot.GetReportStatus().GetStartedAt()
+		}
+		snapshot = built
+		if err != nil {
+			if dbErr := helpers.UpdateSnapshotOnError(ctx, snapshot, err, m.snapshotDataStore); dbErr != nil {
+				log.Errorf("Recording report data error: %v", dbErr)
+			}
+			return
+		}
 	}
 	m.generateReport(ctx, scanConfig, cycleStart, snapshot)
 }
@@ -124,13 +149,8 @@ func (m *managerImpl) generateReport(ctx context.Context, scanConfig *storage.Co
 // buildScheduledSnapshot returns the snapshot for a scheduled report of the scan
 // configuration, mirroring the report manager's automatic snapshots: SCHEDULED request type,
 // email notification, attributed to the configuration's last modifier.
-func (m *managerImpl) buildScheduledSnapshot(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2) *storage.ComplianceOperatorReportSnapshotV2 {
-	// A conversion failure is not fatal: the report manager's path logs it and proceeds with
-	// no report data, and so does this one.
+func (m *managerImpl) buildScheduledSnapshot(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2) (*storage.ComplianceOperatorReportSnapshotV2, error) {
 	reportData, err := helpers.ConvertScanConfigurationToReportData(ctx, scanConfig, m.scanConfigDataStore, m.suiteDataStore, m.bindingsDataStore)
-	if err != nil {
-		log.Warnf("Compliance report scheduler: unable to convert scan configuration %q to report data: %v", scanConfig.GetScanConfigName(), err)
-	}
 	return &storage.ComplianceOperatorReportSnapshotV2{
 		ReportId:            uuid.NewV4().String(),
 		ScanConfigurationId: scanConfig.GetId(),
@@ -144,7 +164,7 @@ func (m *managerImpl) buildScheduledSnapshot(ctx context.Context, scanConfig *st
 		},
 		ReportData: reportData,
 		User:       scanConfig.GetModifiedBy(),
-	}
+	}, err
 }
 
 // addFailedClustersToSnapshot records the failed clusters on the snapshot and persists it,

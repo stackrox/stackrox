@@ -39,11 +39,11 @@ func initialize() {
 	store := postgres.New(globaldb.GetPostgres())
 	dataStore = New(store)
 
-	// Purge any orphan report snapshots (reports that were not completed): this happens when
-	// Central restarts while reports are still running. Pending state must not survive a
-	// restart, because nothing resumes it: scheduled reports are re-created by the next
-	// scheduled cycle and on-demand reports are re-requestable. The decoupled report
-	// scheduler relies on this purge as well (see DeleteOrphanedReportSnapshots).
+	// With decoupled reporting only the elected scheduler can identify interrupted
+	// work; starting a follower must not purge the running leader's snapshots.
+	if features.ComplianceDecoupledReports.Enabled() && features.ComplianceReporting.Enabled() {
+		return
+	}
 	if err := DeleteOrphanedReportSnapshots(complianceOperatorSnapshotAdministrationCtx, dataStore); err != nil {
 		log.Errorf("DeleteOrphanedReportSnapshots failed: %v", err)
 	}

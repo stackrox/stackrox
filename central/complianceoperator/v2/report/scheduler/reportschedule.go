@@ -26,6 +26,8 @@ type reportSchedule struct {
 	scanConfigID   string
 	scanConfigName string
 	cronTab        string
+	registeredAt   time.Time
+	createdAt      time.Time
 }
 
 // newReportSchedule returns the report schedule of the given scan configuration, or an error if
@@ -46,6 +48,8 @@ func newReportSchedule(scanConfig *storage.ComplianceOperatorScanConfigurationV2
 		scanConfigID:   scanConfig.GetId(),
 		scanConfigName: scanConfig.GetScanConfigName(),
 		cronTab:        cronTab,
+		registeredAt:   time.Now(),
+		createdAt:      scanConfig.GetCreatedTime().AsTime(),
 	}, nil
 }
 
@@ -61,7 +65,13 @@ func (s *reportSchedule) NextFireAfter(ref time.Time) (time.Time, error) {
 	// the reference's location, so pin the reference to UTC (as the freshness sweeper does);
 	// evaluating it in Central's local zone would shift the fire time. This also sidesteps
 	// robfig's Parse, which evaluates cron specs in the process's local zone.
-	tick, err := gronx.NextTickAfter(s.cronTab, ref.UTC().Add(-delay), false)
+	since := ref.UTC().Add(-delay)
+	if since.Before(s.createdAt) {
+		// Creation has its own durable one-shot. Do not schedule a second report
+		// for a tick before the configuration existed.
+		since = s.createdAt
+	}
+	tick, err := gronx.NextTickAfter(s.cronTab, since, false)
 	if err != nil {
 		return time.Time{}, errors.Wrapf(err, "unable to compute the next report time of scan configuration %q", s.scanConfigName)
 	}
@@ -73,6 +83,11 @@ func (s *reportSchedule) NextFireAfter(ref time.Time) (time.Time, error) {
 // unsatisfiable and never runs the entry, so a transient computation failure disables the
 // configuration's scheduled reports until the entry is replaced by an upsert.
 func (s *reportSchedule) Next(after time.Time) time.Time {
+	// robfig/cron.v2 can supply the time its loop last woke up, even for a newly
+	// registered entry. Never replay fires that predate this entry.
+	if after.Before(s.registeredAt) {
+		after = s.registeredAt
+	}
 	fire, err := s.NextFireAfter(after)
 	if err != nil {
 		log.Warnf("Compliance report scheduler: %v", err)

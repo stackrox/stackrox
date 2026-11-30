@@ -14,7 +14,6 @@ import (
 	reflect "reflect"
 
 	storage "github.com/stackrox/rox/generated/storage"
-	postgres "github.com/stackrox/rox/pkg/postgres"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -54,40 +53,30 @@ func (mr *MockManagerMockRecorder) RemoveScanConfig(scanConfigID any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RemoveScanConfig", reflect.TypeOf((*MockManager)(nil).RemoveScanConfig), scanConfigID)
 }
 
-// ScheduleFirstScanReport mocks base method.
-func (m *MockManager) ScheduleFirstScanReport(scanConfig *storage.ComplianceOperatorScanConfigurationV2) {
+// ScheduleOneShotReport mocks base method.
+func (m *MockManager) ScheduleOneShotReport(arg0 context.Context, arg1 *storage.ComplianceOperatorScanConfigurationV2) error {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "ScheduleFirstScanReport", scanConfig)
+	ret := m.ctrl.Call(m, "ScheduleOneShotReport", arg0, arg1)
+	ret0, _ := ret[0].(error)
+	return ret0
 }
 
-// ScheduleFirstScanReport indicates an expected call of ScheduleFirstScanReport.
-func (mr *MockManagerMockRecorder) ScheduleFirstScanReport(scanConfig any) *gomock.Call {
+// ScheduleOneShotReport indicates an expected call of ScheduleOneShotReport.
+func (mr *MockManagerMockRecorder) ScheduleOneShotReport(arg0, arg1 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ScheduleFirstScanReport", reflect.TypeOf((*MockManager)(nil).ScheduleFirstScanReport), scanConfig)
-}
-
-// ScheduleRescanReport mocks base method.
-func (m *MockManager) ScheduleRescanReport(scanConfigID string) {
-	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "ScheduleRescanReport", scanConfigID)
-}
-
-// ScheduleRescanReport indicates an expected call of ScheduleRescanReport.
-func (mr *MockManagerMockRecorder) ScheduleRescanReport(scanConfigID any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ScheduleRescanReport", reflect.TypeOf((*MockManager)(nil).ScheduleRescanReport), scanConfigID)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ScheduleOneShotReport", reflect.TypeOf((*MockManager)(nil).ScheduleOneShotReport), arg0, arg1)
 }
 
 // Start mocks base method.
-func (m *MockManager) Start(db postgres.DB) {
+func (m *MockManager) Start() {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "Start", db)
+	m.ctrl.Call(m, "Start")
 }
 
 // Start indicates an expected call of Start.
-func (mr *MockManagerMockRecorder) Start(db any) *gomock.Call {
+func (mr *MockManagerMockRecorder) Start() *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Start", reflect.TypeOf((*MockManager)(nil).Start), db)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Start", reflect.TypeOf((*MockManager)(nil).Start))
 }
 
 // Stop mocks base method.
@@ -103,27 +92,27 @@ func (mr *MockManagerMockRecorder) Stop() *gomock.Call {
 }
 
 // SubmitReportRequest mocks base method.
-func (m *MockManager) SubmitReportRequest(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, method storage.ComplianceOperatorReportStatus_NotificationMethod) error {
+func (m *MockManager) SubmitReportRequest(arg0 context.Context, arg1 *storage.ComplianceOperatorScanConfigurationV2, arg2 storage.ComplianceOperatorReportStatus_NotificationMethod) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "SubmitReportRequest", ctx, scanConfig, method)
+	ret := m.ctrl.Call(m, "SubmitReportRequest", arg0, arg1, arg2)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // SubmitReportRequest indicates an expected call of SubmitReportRequest.
-func (mr *MockManagerMockRecorder) SubmitReportRequest(ctx, scanConfig, method any) *gomock.Call {
+func (mr *MockManagerMockRecorder) SubmitReportRequest(arg0, arg1, arg2 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SubmitReportRequest", reflect.TypeOf((*MockManager)(nil).SubmitReportRequest), ctx, scanConfig, method)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "SubmitReportRequest", reflect.TypeOf((*MockManager)(nil).SubmitReportRequest), arg0, arg1, arg2)
 }
 
 // UpsertScanConfig mocks base method.
-func (m *MockManager) UpsertScanConfig(scanConfig *storage.ComplianceOperatorScanConfigurationV2) {
+func (m *MockManager) UpsertScanConfig(arg0 *storage.ComplianceOperatorScanConfigurationV2) {
 	m.ctrl.T.Helper()
-	m.ctrl.Call(m, "UpsertScanConfig", scanConfig)
+	m.ctrl.Call(m, "UpsertScanConfig", arg0)
 }
 
 // UpsertScanConfig indicates an expected call of UpsertScanConfig.
-func (mr *MockManagerMockRecorder) UpsertScanConfig(scanConfig any) *gomock.Call {
+func (mr *MockManagerMockRecorder) UpsertScanConfig(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertScanConfig", reflect.TypeOf((*MockManager)(nil).UpsertScanConfig), scanConfig)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpsertScanConfig", reflect.TypeOf((*MockManager)(nil).UpsertScanConfig), arg0)
 }

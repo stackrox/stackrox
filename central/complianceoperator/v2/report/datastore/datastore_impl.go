@@ -34,35 +34,36 @@ func (d *datastoreImpl) DeleteSnapshot(ctx context.Context, id string) error {
 	return d.store.Delete(ctx, id)
 }
 
-// DeleteOrphanedReportSnapshots deletes all the snapshots that are not in a final state.
-// This is only called on startup to make sure we do not have orphaned reports: reports
-// interrupted by a restart must not survive it, because nothing resumes them. Scheduled
-// reports are re-created by the next scheduled cycle and on-demand reports are
-// re-requestable, so nothing durable is lost.
-//
-// The decoupled report scheduler (central/complianceoperator/v2/report/scheduler) relies on
-// this purge as the lifecycle of its interrupted reports: do not remove it when the report
-// manager is retired.
+// DeleteOrphanedReportSnapshots cleans up the legacy watcher's interrupted reports.
 func DeleteOrphanedReportSnapshots(ctx context.Context, ds DataStore) error {
+	return deleteInterrupted(ctx, ds, true)
+}
+
+// DeleteInterruptedReportSnapshots is called only after acquiring scheduler leadership.
+// Preserve WAITING requests for the new worker to claim.
+func DeleteInterruptedReportSnapshots(ctx context.Context, ds DataStore) error {
+	return deleteInterrupted(ctx, ds, false)
+}
+
+func deleteInterrupted(ctx context.Context, ds DataStore, includeWaiting bool) error {
 	errList := errorhelpers.NewErrorList("delete orphaned reports")
+	states := []string{storage.ComplianceOperatorReportStatus_PREPARING.String()}
+	if includeWaiting {
+		states = append(states, storage.ComplianceOperatorReportStatus_WAITING.String())
+	}
 	searchQueryForEmails := search.NewQueryBuilder().
-		AddExactMatches(search.ComplianceOperatorReportState,
-			storage.ComplianceOperatorReportStatus_WAITING.String(),
-			storage.ComplianceOperatorReportStatus_PREPARING.String(),
-			storage.ComplianceOperatorReportStatus_GENERATED.String(),
-		).AddExactMatches(search.ComplianceOperatorReportNotificationMethod,
-		storage.ComplianceOperatorReportStatus_EMAIL.String()).ProtoQuery()
+		AddExactMatches(search.ComplianceOperatorReportState, append(states, storage.ComplianceOperatorReportStatus_GENERATED.String())...).
+		AddExactMatches(search.ComplianceOperatorReportNotificationMethod,
+			storage.ComplianceOperatorReportStatus_EMAIL.String()).ProtoQuery()
 	if err := deleteOrphanedSnapshots(ctx, ds, searchQueryForEmails); err != nil {
 		errList.AddErrors(err)
 	}
 	// For report of type Download we do not purge if the state is GENERATED
 	// as they can still be downloaded.
 	searchQueryForDownloads := search.NewQueryBuilder().
-		AddExactMatches(search.ComplianceOperatorReportState,
-			storage.ComplianceOperatorReportStatus_WAITING.String(),
-			storage.ComplianceOperatorReportStatus_PREPARING.String(),
-		).AddExactMatches(search.ComplianceOperatorReportNotificationMethod,
-		storage.ComplianceOperatorReportStatus_DOWNLOAD.String()).ProtoQuery()
+		AddExactMatches(search.ComplianceOperatorReportState, states...).
+		AddExactMatches(search.ComplianceOperatorReportNotificationMethod,
+			storage.ComplianceOperatorReportStatus_DOWNLOAD.String()).ProtoQuery()
 	if err := deleteOrphanedSnapshots(ctx, ds, searchQueryForDownloads); err != nil {
 		errList.AddErrors(err)
 	}

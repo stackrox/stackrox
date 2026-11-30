@@ -11,7 +11,6 @@ import (
 	scanSettingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scanconfigurations/datastore"
 	scanSettingBindingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scansettingbindings/datastore"
 	suiteDS "github.com/stackrox/rox/central/complianceoperator/v2/suites/datastore"
-	"github.com/stackrox/rox/central/globaldb"
 	notifierDS "github.com/stackrox/rox/central/notifier/datastore"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/sync"
@@ -33,11 +32,8 @@ func Singleton() Service {
 	}
 
 	serviceInstanceInit.Do(func() {
-		// Started here rather than on every call: the decoupled report scheduler holds a
-		// PostgreSQL advisory lock while running, which a second start could not re-acquire.
-		// Start itself is a no-op while ROX_COMPLIANCE_DECOUPLED_REPORTS is disabled.
 		if features.ComplianceReporting.Enabled() {
-			go reportScheduler.Singleton().Start(globaldb.GetPostgres())
+			reportScheduler.Singleton().Start()
 		}
 		serviceInstance = New(scanSettingsDS.Singleton(), scanSettingBindingsDS.Singleton(), suiteDS.Singleton(),
 			compliancemanager.Singleton(), reportManager.Singleton(), reportScheduler.Singleton(), notifierDS.Singleton(), profileDS.Singleton(), clusterDatastore.Singleton(),

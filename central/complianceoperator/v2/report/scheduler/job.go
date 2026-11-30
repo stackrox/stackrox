@@ -12,15 +12,11 @@ import (
 type reportJob struct {
 	scanConfigID   string
 	scanConfigName string
-	// cycleStart anchors the scan cycle the report belongs to: the expectation audit classifies
-	// scans as fresh only if they started at or after it, and the settler waits only for its
-	// running scans. Re-run and first-scan reports set it to the trigger time; scheduled fires
-	// leave it zero and the anchor is resolved to the schedule tick that most recently passed
-	// when the job runs.
+	cronTab        string // recurring jobs only, used to detect an edit before execution
+	// Recurring jobs capture the tick at fire time; one-shots use their stored trigger time.
 	cycleStart time.Time
-	// snapshotID is set for on-demand reports: the snapshot persisted at submission, which the
-	// job picks up at execution. It is empty for scheduled and one-shot reports, which build
-	// their snapshot at execution time.
+	// snapshotID identifies a persisted one-shot or on-demand request. Recurrences
+	// create their snapshot at execution.
 	snapshotID string
 }
 
@@ -31,19 +27,32 @@ type jobQueue struct {
 	mu             sync.Mutex
 	queue          *queue.Queue[*reportJob]
 	runningConfigs set.StringSet
+	snapshots      set.StringSet // outstanding durable requests, queued or running
 }
 
 func newJobQueue() *jobQueue {
 	return &jobQueue{
 		queue:          queue.NewQueue[*reportJob](),
 		runningConfigs: set.NewStringSet(),
+		snapshots:      set.NewStringSet(),
 	}
 }
 
-// enqueue adds the job to the back of the queue. The underlying queue is internally
-// synchronized, so no additional locking is needed.
-func (q *jobQueue) enqueue(job *reportJob) {
+// enqueue adds the job unless the same durable request is already queued or running.
+func (q *jobQueue) enqueue(job *reportJob) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if job.snapshotID != "" && !q.snapshots.Add(job.snapshotID) {
+		return false
+	}
 	q.queue.Push(job)
+	return true
+}
+
+func (q *jobQueue) forgetSnapshot(id string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.snapshots.Remove(id)
 }
 
 // dequeue removes and returns the first job whose configuration is not running, marking that

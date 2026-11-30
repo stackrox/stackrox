@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -95,7 +96,12 @@ func newTestScheduler(t *testing.T) (*managerImpl, *schedulerMocks) {
 		integrationDS: integrationMocks.NewMockDataStore(ctrl),
 		reportGen:     generatorMocks.NewMockComplianceReportGenerator(ctrl),
 	}
-	return New(mocks.scanConfigDS, mocks.scanDS, mocks.checks, mocks.snapshotDS, mocks.suiteDS, mocks.bindingsDS, mocks.integrationDS, mocks.reportGen).(*managerImpl), mocks
+	m := New(nil, mocks.scanConfigDS, mocks.scanDS, mocks.checks, mocks.snapshotDS, mocks.suiteDS, mocks.bindingsDS, mocks.integrationDS, mocks.reportGen).(*managerImpl)
+	m.tryLock = func(context.Context) (*lease, error) {
+		return &lease{check: func(context.Context) error { return nil }, release: func() {}}, nil
+	}
+	m.configTx = func(ctx context.Context, _ string, f func(context.Context) error) error { return f(ctx) }
+	return m, mocks
 }
 
 // reportScheduleFor returns the report schedule of the manager's cron entry for the given scan
@@ -296,7 +302,8 @@ func TestRunJobsRunsSubmittedJobs(t *testing.T) {
 			return nil, false, nil
 		}).AnyTimes()
 
-	m.start()
+	mocks.snapshotDS.EXPECT().SearchSnapshots(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	m.Start()
 	defer m.Stop()
 
 	// The first job of cfg1 runs; a second submission of cfg1 must wait behind it.
@@ -429,7 +436,8 @@ func TestSchedulerStartStop(t *testing.T) {
 	m, mocks := newTestScheduler(t)
 	mocks.scanConfigDS.EXPECT().GetScanConfigurations(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
 
-	m.start()
+	mocks.snapshotDS.EXPECT().SearchSnapshots(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	m.Start()
 	m.Stop()
 }
 
@@ -449,7 +457,8 @@ func TestSchedulerRunsInitialReconcileOnStart(t *testing.T) {
 			return nil, nil
 		}).AnyTimes()
 
-	m.start()
+	mocks.snapshotDS.EXPECT().SearchSnapshots(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	m.Start()
 	defer m.Stop()
 
 	select {
@@ -477,11 +486,13 @@ func TestUpsertReordersUpcomingFires(t *testing.T) {
 
 		// cfg1's report is due at start+110m and cfg2's at start+180m, so the pending order is
 		// 1 then 2.
+		cfg1 := scanConfig("cfg1", "cfg-one", at(50*time.Minute))
+		var cfg2 atomic.Pointer[storage.ComplianceOperatorScanConfigurationV2]
+		cfg2.Store(scanConfig("cfg2", "cfg-two", at(120*time.Minute)))
 		mocks.scanConfigDS.EXPECT().GetScanConfigurations(gomock.Any(), gomock.Any()).
-			Return([]*storage.ComplianceOperatorScanConfigurationV2{
-				scanConfig("cfg1", "cfg-one", at(50*time.Minute)),
-				scanConfig("cfg2", "cfg-two", at(120*time.Minute)),
-			}, nil).AnyTimes()
+			DoAndReturn(func(context.Context, *v1.Query) ([]*storage.ComplianceOperatorScanConfigurationV2, error) {
+				return []*storage.ComplianceOperatorScanConfigurationV2{cfg1, cfg2.Load()}, nil
+			}).AnyTimes()
 
 		// A fired report job starts by reading its configuration; observe it there and let it
 		// finish as "not found".
@@ -495,7 +506,8 @@ func TestUpsertReordersUpcomingFires(t *testing.T) {
 				return nil, false, nil
 			}).AnyTimes()
 
-		m.start()
+		mocks.snapshotDS.EXPECT().SearchSnapshots(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+		m.Start()
 		defer m.Stop()
 
 		drain := func() []string {
@@ -516,7 +528,8 @@ func TestUpsertReordersUpcomingFires(t *testing.T) {
 
 		// Update cfg2 to a schedule whose report is due at start+80m, ahead of cfg1's
 		// start+110m: the pending order flips to 2 then 1.
-		m.UpsertScanConfig(scanConfig("cfg2", "cfg-two", at(20*time.Minute)))
+		cfg2.Store(scanConfig("cfg2", "cfg-two", at(20*time.Minute)))
+		m.UpsertScanConfig(cfg2.Load())
 
 		time.Sleep(time.Until(start.Add(85 * time.Minute)))
 		assert.Equal(t, []string{"cfg2"}, drain())
@@ -561,7 +574,8 @@ func TestSchedulerFiresOnSchedule(t *testing.T) {
 				return nil, false, nil
 			}).AnyTimes()
 
-		m.start()
+		mocks.snapshotDS.EXPECT().SearchSnapshots(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+		m.Start()
 		defer m.Stop()
 
 		// Half an hour past the tick nothing has fired yet.
@@ -596,135 +610,9 @@ func TestStartDisabled(t *testing.T) {
 	m, _ := newTestScheduler(t)
 	t.Setenv(features.ComplianceDecoupledReports.EnvVar(), "false")
 
-	m.Start(nil)
-	assert.False(t, m.isStarted.Load())
-}
-
-func TestScheduleRescanReport(t *testing.T) {
-	t.Setenv(env.ComplianceReportScheduleDelay.EnvVar(), "1h")
-
-	t.Run("unknown configuration is skipped", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg-unknown").
-			Return(nil, false, nil)
-
-		m.ScheduleRescanReport("cfg-unknown")
-		assert.Empty(t, m.oneShotEntryIDs)
-	})
-
-	t.Run("one-time scans get a re-run report", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := &storage.ComplianceOperatorScanConfigurationV2{Id: "cfg-ot", ScanConfigName: "cfg-one-time", OneTimeScan: true}
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg-ot").
-			Return(cfg, true, nil)
-
-		m.ScheduleRescanReport("cfg-ot")
-		assert.Len(t, m.oneShotEntryIDs, 1)
-		assert.Empty(t, m.entryIDs, "one-time scans have no recurring entry")
-	})
-
-	t.Run("re-running replaces the pending report", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scanConfig("cfg1", "cfg-one", dailySchedule(0, 0))
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg1").
-			Return(cfg, true, nil).Times(2)
-
-		m.ScheduleRescanReport("cfg1")
-		require.Len(t, m.oneShotEntryIDs, 1)
-		first := m.oneShotEntryIDs["cfg1"]
-
-		m.ScheduleRescanReport("cfg1")
-		require.Len(t, m.oneShotEntryIDs, 1)
-		assert.NotEqual(t, first, m.oneShotEntryIDs["cfg1"], "the pending report was replaced, not duplicated")
-	})
-
-	t.Run("removing the configuration drops the pending report", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scanConfig("cfg1", "cfg-one", dailySchedule(0, 0))
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg1").
-			Return(cfg, true, nil)
-
-		m.UpsertScanConfig(cfg)
-		m.ScheduleRescanReport("cfg1")
-		require.Len(t, m.oneShotEntryIDs, 1)
-
-		m.RemoveScanConfig("cfg1")
-		assert.Empty(t, m.entryIDs)
-		assert.Empty(t, m.oneShotEntryIDs)
-	})
-
-	t.Run("disabled feature schedules nothing", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		t.Setenv(features.ComplianceDecoupledReports.EnvVar(), "false")
-		// No GetScanConfiguration expectation: the disabled scheduler must not read the store.
-
-		m.ScheduleRescanReport("cfg1")
-		assert.Empty(t, m.oneShotEntryIDs)
-	})
-
-	// End to end: the re-run report fires once, one delay after the latest re-run, and a
-	// re-run before the report fires coalesces into it. Observation happens at the PREPARING
-	// snapshot persist, which only a running report job performs (ScheduleRescanReport itself
-	// also reads the configuration, so the read cannot distinguish the two).
-	synctest.Test(t, func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		mocks.scanConfigDS.EXPECT().GetScanConfigurations(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg1").
-			Return(scheduledScanConfig("cfg1", "cfg-one"), true, nil).AnyTimes()
-		// Report data conversion for the generated report.
-		mocks.scanConfigDS.EXPECT().GetScanConfigClusterStatus(gomock.Any(), "cfg1").Return(nil, nil).AnyTimes()
-		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-		// The settler reads the configuration's scans: none are running.
-		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-
-		generated := make(chan struct{}, 4)
-		mocks.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(context.Context, *storage.ComplianceOperatorReportSnapshotV2) error {
-				select {
-				case generated <- struct{}{}:
-				default:
-				}
-				return nil
-			}).AnyTimes()
-		mocks.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).Return(nil).AnyTimes()
-
-		m.start()
-		defer m.Stop()
-
-		firstScheduledAt := time.Now()
-		m.ScheduleRescanReport("cfg1")
-
-		// Half the delay: nothing has fired yet.
-		select {
-		case <-generated:
-			t.Fatal("re-run report fired before the delay elapsed")
-		case <-time.After(time.Until(firstScheduledAt.Add(30 * time.Minute))):
-		}
-
-		// Re-running coalesces: the report is due one delay after the latest re-run.
-		secondScheduledAt := time.Now()
-		m.ScheduleRescanReport("cfg1")
-
-		// The first re-run's due time passes without a report.
-		select {
-		case <-generated:
-			t.Fatal("re-run report fired at the first re-run's due time")
-		case <-time.After(time.Until(firstScheduledAt.Add(59 * time.Minute))):
-		}
-
-		select {
-		case <-generated:
-		case <-time.After(time.Until(secondScheduledAt.Add(time.Hour + time.Minute))):
-			t.Fatal("re-run report did not fire one delay after the latest re-run")
-		}
-
-		// The report fires exactly once.
-		select {
-		case <-generated:
-			t.Fatal("re-run report fired twice")
-		case <-time.After(time.Until(secondScheduledAt.Add(90 * time.Minute))):
-		}
-	})
+	m.tryLock = func(context.Context) (*lease, error) { t.Error("disabled scheduler acquired a lock"); return nil, nil }
+	m.Start()
+	m.Stop()
 }
 
 // scheduledScanConfig returns a scan configuration that passes the scheduler's report
@@ -1068,100 +956,6 @@ func TestAuditExpectations(t *testing.T) {
 	})
 }
 
-func TestScheduleFirstScanReport(t *testing.T) {
-	t.Setenv(env.ComplianceReportScheduleDelay.EnvVar(), "1h")
-
-	t.Run("creation outside the delay window schedules a first-scan report", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		// The schedule's next tick is hours away, so the recurring entry's first fire is far
-		// beyond the delay window: the creation cycle needs its own one-shot report.
-		nextTick := time.Now().UTC().Add(2 * time.Hour)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-		cfg.Schedule = dailySchedule(int32(nextTick.Hour()), int32(nextTick.Minute()))
-
-		m.ScheduleFirstScanReport(cfg)
-
-		require.Len(t, m.oneShotEntryIDs, 1)
-		require.Contains(t, m.oneShotEntryIDs, "cfg1")
-		fireAt := oneShotFireAt(m, "cfg1")
-		require.NotNil(t, fireAt)
-		assert.InDelta(t, time.Now().Add(time.Hour).Unix(), fireAt.Unix(), 60, "the report is due one delay after creation")
-	})
-
-	t.Run("creation within the delay window is covered by the recurring entry", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		// The schedule ticked five minutes ago: the recurring entry's first fire is at
-		// tick+delay, inside the delay window, and reports the cycle in progress. No one-shot
-		// may be added, or the creation cycle would be reported twice.
-		recentTick := time.Now().UTC().Add(-5 * time.Minute)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-		cfg.Schedule = dailySchedule(int32(recentTick.Hour()), int32(recentTick.Minute()))
-
-		m.ScheduleFirstScanReport(cfg)
-
-		assert.Empty(t, m.oneShotEntryIDs)
-	})
-
-	t.Run("one-time scans always get a first-scan report", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		cfg := &storage.ComplianceOperatorScanConfigurationV2{
-			Id:             "cfg-ot",
-			ScanConfigName: "cfg-one-time",
-			OneTimeScan:    true,
-		}
-
-		m.ScheduleFirstScanReport(cfg)
-
-		assert.Len(t, m.oneShotEntryIDs, 1)
-		assert.Contains(t, m.oneShotEntryIDs, "cfg-ot")
-	})
-
-	t.Run("a first-scan report coalesces with a pending re-run report", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg1").
-			Return(cfg, true, nil).Times(1)
-
-		m.ScheduleRescanReport("cfg1")
-		require.Len(t, m.oneShotEntryIDs, 1)
-		first := m.oneShotEntryIDs["cfg1"]
-
-		// The first-scan report replaces the pending re-run report: one report, due one delay
-		// after the latest trigger.
-		nextTick := time.Now().UTC().Add(2 * time.Hour)
-		cfg.Schedule = dailySchedule(int32(nextTick.Hour()), int32(nextTick.Minute()))
-		m.ScheduleFirstScanReport(cfg)
-
-		require.Len(t, m.oneShotEntryIDs, 1)
-		assert.NotEqual(t, first, m.oneShotEntryIDs["cfg1"], "the pending report was replaced, not duplicated")
-	})
-
-	t.Run("disabled feature schedules nothing", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		t.Setenv(features.ComplianceDecoupledReports.EnvVar(), "false")
-
-		m.ScheduleFirstScanReport(scheduledScanConfig("cfg1", "cfg-one"))
-
-		assert.Empty(t, m.oneShotEntryIDs)
-	})
-}
-
-// oneShotFireAt returns the fire time of the configuration's pending one-shot entry, or nil.
-func oneShotFireAt(m *managerImpl, scanConfigID string) *time.Time {
-	entryID, ok := m.oneShotEntryIDs[scanConfigID]
-	if !ok {
-		return nil
-	}
-	for _, e := range m.cron.Entries() {
-		if e.ID == entryID {
-			if s, ok := e.Schedule.(*oneShotSchedule); ok {
-				return &s.fireAt
-			}
-		}
-	}
-	return nil
-}
-
 // contextWithUser returns ctx extended with a mocked requester identity.
 func contextWithUser(t *testing.T, ctx context.Context, user *storage.SlimUser) context.Context {
 	ctrl := gomock.NewController(t)
@@ -1170,165 +964,6 @@ func contextWithUser(t *testing.T, ctx context.Context, user *storage.SlimUser) 
 	mockID.EXPECT().FullName().Return(user.GetName()).AnyTimes()
 	mockID.EXPECT().FriendlyName().Return(user.GetName()).AnyTimes()
 	return authn.ContextWithIdentity(ctx, mockID, t)
-}
-
-// TestSubmitReportRequest covers the on-demand submission: the snapshot is persisted in the
-// WAITING state with the requester's attribution, requests are deduplicated per
-// configuration, email requires notifiers while downloads do not, and the report generates
-// through the submitted snapshot.
-func TestSubmitReportRequest(t *testing.T) {
-	user := &storage.SlimUser{Id: "user-1", Name: "User One"}
-
-	t.Run("persists a WAITING snapshot and queues the job even before the scheduler runs", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-
-		var persisted *storage.ComplianceOperatorReportSnapshotV2
-		mocks.scanConfigDS.EXPECT().GetScanConfigClusterStatus(gomock.Any(), "cfg1").Return(nil, nil)
-		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil)
-		mocks.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, snapshot *storage.ComplianceOperatorReportSnapshotV2) error {
-				persisted = snapshot
-				return nil
-			}).Times(1)
-
-		err := m.SubmitReportRequest(contextWithUser(t, context.Background(), user), cfg, storage.ComplianceOperatorReportStatus_EMAIL)
-		require.NoError(t, err)
-
-		require.NotNil(t, persisted)
-		assert.NotEmpty(t, persisted.GetReportId())
-		assert.Equal(t, "cfg1", persisted.GetScanConfigurationId())
-		assert.Equal(t, storage.ComplianceOperatorReportStatus_WAITING, persisted.GetReportStatus().GetRunState())
-		assert.Equal(t, storage.ComplianceOperatorReportStatus_ON_DEMAND, persisted.GetReportStatus().GetReportRequestType())
-		assert.Equal(t, storage.ComplianceOperatorReportStatus_EMAIL, persisted.GetReportStatus().GetReportNotificationMethod())
-		assert.Equal(t, "user-1", persisted.GetUser().GetId())
-		// The queue buffers the job until the execution loop runs.
-		assert.Equal(t, 1, m.jobQueue.Len())
-	})
-
-	t.Run("rejects a second request while one is pending", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-
-		mocks.scanConfigDS.EXPECT().GetScanConfigClusterStatus(gomock.Any(), "cfg1").Return(nil, nil)
-		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil)
-		mocks.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Return(nil).Times(1)
-
-		ctx := contextWithUser(t, context.Background(), user)
-		require.NoError(t, m.SubmitReportRequest(ctx, cfg, storage.ComplianceOperatorReportStatus_EMAIL))
-		err := m.SubmitReportRequest(ctx, cfg, storage.ComplianceOperatorReportStatus_DOWNLOAD)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "already in process")
-	})
-
-	t.Run("email without notifiers is rejected", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		cfg := scanConfig("cfg1", "cfg-noemail", dailySchedule(0, 0))
-		// No snapshot expectation: nothing may be persisted.
-
-		err := m.SubmitReportRequest(contextWithUser(t, context.Background(), user), cfg, storage.ComplianceOperatorReportStatus_EMAIL)
-		require.ErrorIs(t, err, report.ErrNoNotifiersConfigured)
-	})
-
-	t.Run("download without notifiers is accepted", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		cfg := scanConfig("cfg1", "cfg-noemail", dailySchedule(0, 0))
-
-		mocks.scanConfigDS.EXPECT().GetScanConfigClusterStatus(gomock.Any(), "cfg1").Return(nil, nil)
-		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil)
-		mocks.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Return(nil).Times(1)
-
-		err := m.SubmitReportRequest(contextWithUser(t, context.Background(), user), cfg, storage.ComplianceOperatorReportStatus_DOWNLOAD)
-		require.NoError(t, err)
-	})
-
-	t.Run("a request without an identity is rejected", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		cfg := scheduledScanConfig("cfg1", "cfg-one")
-
-		err := m.SubmitReportRequest(context.Background(), cfg, storage.ComplianceOperatorReportStatus_EMAIL)
-		require.Error(t, err)
-	})
-
-	t.Run("disabled feature is a no-op", func(t *testing.T) {
-		m, _ := newTestScheduler(t)
-		t.Setenv(features.ComplianceDecoupledReports.EnvVar(), "false")
-
-		err := m.SubmitReportRequest(contextWithUser(t, context.Background(), user), scheduledScanConfig("cfg1", "cfg-one"), storage.ComplianceOperatorReportStatus_EMAIL)
-		require.NoError(t, err)
-	})
-
-	t.Run("the report generates through the submitted snapshot", func(t *testing.T) {
-		m, mocks := newTestScheduler(t)
-		// A download report for a configuration without notifiers: only the decoupled path
-		// accepts this.
-		cfg := scanConfig("cfg1", "cfg-one", dailySchedule(0, 0))
-		cfg.Clusters = []*storage.ComplianceOperatorScanConfigurationV2_Cluster{{ClusterId: "cluster-1"}}
-
-		var submitted *storage.ComplianceOperatorReportSnapshotV2
-		mocks.scanConfigDS.EXPECT().GetScanConfigurations(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-		mocks.scanConfigDS.EXPECT().GetScanConfigClusterStatus(gomock.Any(), "cfg1").Return(nil, nil).AnyTimes()
-		mocks.suiteDS.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-		mocks.snapshotDS.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, snapshot *storage.ComplianceOperatorReportSnapshotV2) error {
-				if submitted == nil {
-					submitted = snapshot
-				}
-				return nil
-			}).AnyTimes()
-		mocks.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), "cfg1").Return(cfg, true, nil).AnyTimes()
-		mocks.snapshotDS.EXPECT().GetSnapshot(gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ string) (*storage.ComplianceOperatorReportSnapshotV2, bool, error) {
-				return submitted, true, nil
-			}).AnyTimes()
-		// Expectation audit: the cluster's scan finished within the cycle.
-		freshScan := &storage.ComplianceOperatorScanV2{
-			ScanName:        "ocp4-master",
-			ClusterId:       "cluster-1",
-			Status:          &storage.ScanStatus{Phase: "DONE", Result: "COMPLIANT"},
-			LastStartedTime: protocompat.TimestampNow(),
-		}
-		mocks.scanDS.EXPECT().SearchScans(gomock.Any(), gomock.Any()).Return([]*storage.ComplianceOperatorScanV2{freshScan}, nil).AnyTimes()
-
-		generated := make(chan *report.Request, 1)
-		release := make(chan struct{})
-		mocks.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).
-			DoAndReturn(func(req *report.Request) error {
-				generated <- req
-				<-release
-				return nil
-			}).Times(1)
-
-		m.start()
-		userCtx := contextWithUser(t, context.Background(), user)
-
-		require.NoError(t, m.SubmitReportRequest(userCtx, cfg, storage.ComplianceOperatorReportStatus_DOWNLOAD))
-
-		var req *report.Request
-		select {
-		case req = <-generated:
-		case <-time.After(5 * time.Second):
-			t.Fatal("the on-demand report did not generate")
-		}
-		assert.Equal(t, "cfg1", req.ScanConfigID)
-		assert.Equal(t, storage.ComplianceOperatorReportStatus_DOWNLOAD, req.NotificationMethod)
-		assert.Equal(t, submitted.GetReportId(), req.SnapshotID)
-
-		// While the report is generating, a second request for the configuration is rejected.
-		err := m.SubmitReportRequest(userCtx, cfg, storage.ComplianceOperatorReportStatus_DOWNLOAD)
-		require.Error(t, err)
-		assert.Contains(t, err.Error(), "already in process")
-
-		// Let the report job finish, then stop the scheduler: the second submission then only
-		// needs the released dedup slot, not a running scheduler.
-		close(release)
-		m.Stop()
-
-		// The submission slot is released once the report is done: a new request is accepted.
-		require.Eventually(t, func() bool {
-			return m.SubmitReportRequest(userCtx, cfg, storage.ComplianceOperatorReportStatus_DOWNLOAD) == nil
-		}, 5*time.Second, 10*time.Millisecond, "the submission slot was not released after the report finished")
-	})
 }
 
 func TestResolveCycleStart(t *testing.T) {
