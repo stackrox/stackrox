@@ -37,7 +37,9 @@ func Singleton() Backend {
 
 		var err error
 		backendInstance, err = initBackend(ctx, jwt.IssuerFactorySingleton(), datastore.Singleton())
-		utils.Should(err)
+		// Initialization failure is unrecoverable: crash instead of caching a
+		// nil singleton that every later caller would dereference.
+		utils.Must(err)
 	})
 	return backendInstance
 }
