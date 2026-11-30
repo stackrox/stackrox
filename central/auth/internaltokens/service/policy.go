@@ -147,13 +147,13 @@ func validatePermissionSets(req *v1.GenerateTokenForPermissionsAndScopeRequest) 
 
 // validatePermissionSetSelector checks that exactly one nonempty id or name
 // selector is present.
-func validatePermissionSetSelector(selected *v1.SelectedPermissionSet) error {
+func validatePermissionSetSelector(selected *v1.PermissionSetSelection) error {
 	switch selector := selected.GetSelector().(type) {
-	case *v1.SelectedPermissionSet_Id:
+	case *v1.PermissionSetSelection_Id:
 		if _, err := uuid.FromString(selector.Id); err != nil {
 			return errox.InvalidArgs.New("permission set ID must be a UUID")
 		}
-	case *v1.SelectedPermissionSet_Name:
+	case *v1.PermissionSetSelection_Name:
 		if selector.Name == "" || strings.TrimSpace(selector.Name) != selector.Name {
 			return errox.InvalidArgs.New("permission set name must be nonempty without surrounding whitespace")
 		}

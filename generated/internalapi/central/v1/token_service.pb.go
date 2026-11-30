@@ -101,7 +101,7 @@ type GenerateTokenForPermissionsAndScopeRequest struct {
 	// Selects one or more Central-managed read-only, cluster/namespace-constrained
 	// permission sets instead of permissions. Each selector must be nonempty.
 	// permissions and permission sets are mutually exclusive.
-	PermissionSets []*SelectedPermissionSet `protobuf:"bytes,5,rep,name=permission_sets,json=permissionSets,proto3" json:"permission_sets,omitempty"`
+	PermissionSets []*PermissionSetSelection `protobuf:"bytes,5,rep,name=permission_sets,json=permissionSets,proto3" json:"permission_sets,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -164,41 +164,41 @@ func (x *GenerateTokenForPermissionsAndScopeRequest) GetRequester() string {
 	return ""
 }
 
-func (x *GenerateTokenForPermissionsAndScopeRequest) GetPermissionSets() []*SelectedPermissionSet {
+func (x *GenerateTokenForPermissionsAndScopeRequest) GetPermissionSets() []*PermissionSetSelection {
 	if x != nil {
 		return x.PermissionSets
 	}
 	return nil
 }
 
-// SelectedPermissionSet selects one permission set by id or name.
-type SelectedPermissionSet struct {
+// PermissionSetSelection selects one permission set by id or name.
+type PermissionSetSelection struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Exactly one nonempty selector is required.
 	//
 	// Types that are valid to be assigned to Selector:
 	//
-	//	*SelectedPermissionSet_Id
-	//	*SelectedPermissionSet_Name
-	Selector      isSelectedPermissionSet_Selector `protobuf_oneof:"selector"`
+	//	*PermissionSetSelection_Id
+	//	*PermissionSetSelection_Name
+	Selector      isPermissionSetSelection_Selector `protobuf_oneof:"selector"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SelectedPermissionSet) Reset() {
-	*x = SelectedPermissionSet{}
+func (x *PermissionSetSelection) Reset() {
+	*x = PermissionSetSelection{}
 	mi := &file_internalapi_central_v1_token_service_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SelectedPermissionSet) String() string {
+func (x *PermissionSetSelection) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SelectedPermissionSet) ProtoMessage() {}
+func (*PermissionSetSelection) ProtoMessage() {}
 
-func (x *SelectedPermissionSet) ProtoReflect() protoreflect.Message {
+func (x *PermissionSetSelection) ProtoReflect() protoreflect.Message {
 	mi := &file_internalapi_central_v1_token_service_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -210,51 +210,51 @@ func (x *SelectedPermissionSet) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SelectedPermissionSet.ProtoReflect.Descriptor instead.
-func (*SelectedPermissionSet) Descriptor() ([]byte, []int) {
+// Deprecated: Use PermissionSetSelection.ProtoReflect.Descriptor instead.
+func (*PermissionSetSelection) Descriptor() ([]byte, []int) {
 	return file_internalapi_central_v1_token_service_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *SelectedPermissionSet) GetSelector() isSelectedPermissionSet_Selector {
+func (x *PermissionSetSelection) GetSelector() isPermissionSetSelection_Selector {
 	if x != nil {
 		return x.Selector
 	}
 	return nil
 }
 
-func (x *SelectedPermissionSet) GetId() string {
+func (x *PermissionSetSelection) GetId() string {
 	if x != nil {
-		if x, ok := x.Selector.(*SelectedPermissionSet_Id); ok {
+		if x, ok := x.Selector.(*PermissionSetSelection_Id); ok {
 			return x.Id
 		}
 	}
 	return ""
 }
 
-func (x *SelectedPermissionSet) GetName() string {
+func (x *PermissionSetSelection) GetName() string {
 	if x != nil {
-		if x, ok := x.Selector.(*SelectedPermissionSet_Name); ok {
+		if x, ok := x.Selector.(*PermissionSetSelection_Name); ok {
 			return x.Name
 		}
 	}
 	return ""
 }
 
-type isSelectedPermissionSet_Selector interface {
-	isSelectedPermissionSet_Selector()
+type isPermissionSetSelection_Selector interface {
+	isPermissionSetSelection_Selector()
 }
 
-type SelectedPermissionSet_Id struct {
+type PermissionSetSelection_Id struct {
 	Id string `protobuf:"bytes,1,opt,name=id,proto3,oneof"`
 }
 
-type SelectedPermissionSet_Name struct {
+type PermissionSetSelection_Name struct {
 	Name string `protobuf:"bytes,2,opt,name=name,proto3,oneof"`
 }
 
-func (*SelectedPermissionSet_Id) isSelectedPermissionSet_Selector() {}
+func (*PermissionSetSelection_Id) isPermissionSetSelection_Selector() {}
 
-func (*SelectedPermissionSet_Name) isSelectedPermissionSet_Selector() {}
+func (*PermissionSetSelection_Name) isPermissionSetSelection_Selector() {}
 
 // ClusterScope represents the access scope of a role within a cluster.
 //
@@ -373,17 +373,17 @@ var File_internalapi_central_v1_token_service_proto protoreflect.FileDescriptor
 const file_internalapi_central_v1_token_service_proto_rawDesc = "" +
 	"\n" +
 	"*internalapi/central/v1/token_service.proto\x12\n" +
-	"central.v1\x1a\x1egoogle/protobuf/duration.proto\"\xcd\x03\n" +
+	"central.v1\x1a\x1egoogle/protobuf/duration.proto\"\xce\x03\n" +
 	"*GenerateTokenForPermissionsAndScopeRequest\x12i\n" +
 	"\vpermissions\x18\x01 \x03(\v2G.central.v1.GenerateTokenForPermissionsAndScopeRequest.PermissionsEntryR\vpermissions\x12?\n" +
 	"\x0ecluster_scopes\x18\x02 \x03(\v2\x18.central.v1.ClusterScopeR\rclusterScopes\x125\n" +
 	"\blifetime\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12\x1c\n" +
-	"\trequester\x18\x04 \x01(\tR\trequester\x12J\n" +
-	"\x0fpermission_sets\x18\x05 \x03(\v2!.central.v1.SelectedPermissionSetR\x0epermissionSets\x1aR\n" +
+	"\trequester\x18\x04 \x01(\tR\trequester\x12K\n" +
+	"\x0fpermission_sets\x18\x05 \x03(\v2\".central.v1.PermissionSetSelectionR\x0epermissionSets\x1aR\n" +
 	"\x10PermissionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12(\n" +
-	"\x05value\x18\x02 \x01(\x0e2\x12.central.v1.AccessR\x05value:\x028\x01\"K\n" +
-	"\x15SelectedPermissionSet\x12\x10\n" +
+	"\x05value\x18\x02 \x01(\x0e2\x12.central.v1.AccessR\x05value:\x028\x01\"L\n" +
+	"\x16PermissionSetSelection\x12\x10\n" +
 	"\x02id\x18\x01 \x01(\tH\x00R\x02id\x12\x14\n" +
 	"\x04name\x18\x02 \x01(\tH\x00R\x04nameB\n" +
 	"\n" +
@@ -421,7 +421,7 @@ var file_internalapi_central_v1_token_service_proto_msgTypes = make([]protoimpl.
 var file_internalapi_central_v1_token_service_proto_goTypes = []any{
 	(Access)(0), // 0: central.v1.Access
 	(*GenerateTokenForPermissionsAndScopeRequest)(nil),  // 1: central.v1.GenerateTokenForPermissionsAndScopeRequest
-	(*SelectedPermissionSet)(nil),                       // 2: central.v1.SelectedPermissionSet
+	(*PermissionSetSelection)(nil),                      // 2: central.v1.PermissionSetSelection
 	(*ClusterScope)(nil),                                // 3: central.v1.ClusterScope
 	(*GenerateTokenForPermissionsAndScopeResponse)(nil), // 4: central.v1.GenerateTokenForPermissionsAndScopeResponse
 	nil,                         // 5: central.v1.GenerateTokenForPermissionsAndScopeRequest.PermissionsEntry
@@ -431,7 +431,7 @@ var file_internalapi_central_v1_token_service_proto_depIdxs = []int32{
 	5, // 0: central.v1.GenerateTokenForPermissionsAndScopeRequest.permissions:type_name -> central.v1.GenerateTokenForPermissionsAndScopeRequest.PermissionsEntry
 	3, // 1: central.v1.GenerateTokenForPermissionsAndScopeRequest.cluster_scopes:type_name -> central.v1.ClusterScope
 	6, // 2: central.v1.GenerateTokenForPermissionsAndScopeRequest.lifetime:type_name -> google.protobuf.Duration
-	2, // 3: central.v1.GenerateTokenForPermissionsAndScopeRequest.permission_sets:type_name -> central.v1.SelectedPermissionSet
+	2, // 3: central.v1.GenerateTokenForPermissionsAndScopeRequest.permission_sets:type_name -> central.v1.PermissionSetSelection
 	0, // 4: central.v1.GenerateTokenForPermissionsAndScopeRequest.PermissionsEntry.value:type_name -> central.v1.Access
 	1, // 5: central.v1.TokenService.GenerateTokenForPermissionsAndScope:input_type -> central.v1.GenerateTokenForPermissionsAndScopeRequest
 	4, // 6: central.v1.TokenService.GenerateTokenForPermissionsAndScope:output_type -> central.v1.GenerateTokenForPermissionsAndScopeResponse
@@ -448,8 +448,8 @@ func file_internalapi_central_v1_token_service_proto_init() {
 		return
 	}
 	file_internalapi_central_v1_token_service_proto_msgTypes[1].OneofWrappers = []any{
-		(*SelectedPermissionSet_Id)(nil),
-		(*SelectedPermissionSet_Name)(nil),
+		(*PermissionSetSelection_Id)(nil),
+		(*PermissionSetSelection_Name)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

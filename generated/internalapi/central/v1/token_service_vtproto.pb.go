@@ -44,7 +44,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) CloneVT() *GenerateTokenFor
 		r.ClusterScopes = tmpContainer
 	}
 	if rhs := m.PermissionSets; rhs != nil {
-		tmpContainer := make([]*SelectedPermissionSet, len(rhs))
+		tmpContainer := make([]*PermissionSetSelection, len(rhs))
 		for k, v := range rhs {
 			tmpContainer[k] = v.CloneVT()
 		}
@@ -61,14 +61,14 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) CloneMessageVT() proto.Mess
 	return m.CloneVT()
 }
 
-func (m *SelectedPermissionSet) CloneVT() *SelectedPermissionSet {
+func (m *PermissionSetSelection) CloneVT() *PermissionSetSelection {
 	if m == nil {
-		return (*SelectedPermissionSet)(nil)
+		return (*PermissionSetSelection)(nil)
 	}
-	r := new(SelectedPermissionSet)
+	r := new(PermissionSetSelection)
 	if m.Selector != nil {
 		r.Selector = m.Selector.(interface {
-			CloneVT() isSelectedPermissionSet_Selector
+			CloneVT() isPermissionSetSelection_Selector
 		}).CloneVT()
 	}
 	if len(m.unknownFields) > 0 {
@@ -78,24 +78,24 @@ func (m *SelectedPermissionSet) CloneVT() *SelectedPermissionSet {
 	return r
 }
 
-func (m *SelectedPermissionSet) CloneMessageVT() proto.Message {
+func (m *PermissionSetSelection) CloneMessageVT() proto.Message {
 	return m.CloneVT()
 }
 
-func (m *SelectedPermissionSet_Id) CloneVT() isSelectedPermissionSet_Selector {
+func (m *PermissionSetSelection_Id) CloneVT() isPermissionSetSelection_Selector {
 	if m == nil {
-		return (*SelectedPermissionSet_Id)(nil)
+		return (*PermissionSetSelection_Id)(nil)
 	}
-	r := new(SelectedPermissionSet_Id)
+	r := new(PermissionSetSelection_Id)
 	r.Id = m.Id
 	return r
 }
 
-func (m *SelectedPermissionSet_Name) CloneVT() isSelectedPermissionSet_Selector {
+func (m *PermissionSetSelection_Name) CloneVT() isPermissionSetSelection_Selector {
 	if m == nil {
-		return (*SelectedPermissionSet_Name)(nil)
+		return (*PermissionSetSelection_Name)(nil)
 	}
-	r := new(SelectedPermissionSet_Name)
+	r := new(PermissionSetSelection_Name)
 	r.Name = m.Name
 	return r
 }
@@ -188,10 +188,10 @@ func (this *GenerateTokenForPermissionsAndScopeRequest) EqualVT(that *GenerateTo
 		vy := that.PermissionSets[i]
 		if p, q := vx, vy; p != q {
 			if p == nil {
-				p = &SelectedPermissionSet{}
+				p = &PermissionSetSelection{}
 			}
 			if q == nil {
-				q = &SelectedPermissionSet{}
+				q = &PermissionSetSelection{}
 			}
 			if !p.EqualVT(q) {
 				return false
@@ -208,7 +208,7 @@ func (this *GenerateTokenForPermissionsAndScopeRequest) EqualMessageVT(thatMsg p
 	}
 	return this.EqualVT(that)
 }
-func (this *SelectedPermissionSet) EqualVT(that *SelectedPermissionSet) bool {
+func (this *PermissionSetSelection) EqualVT(that *PermissionSetSelection) bool {
 	if this == that {
 		return true
 	} else if this == nil || that == nil {
@@ -221,7 +221,7 @@ func (this *SelectedPermissionSet) EqualVT(that *SelectedPermissionSet) bool {
 			return false
 		}
 		if !this.Selector.(interface {
-			EqualVT(isSelectedPermissionSet_Selector) bool
+			EqualVT(isPermissionSetSelection_Selector) bool
 		}).EqualVT(that.Selector) {
 			return false
 		}
@@ -229,15 +229,15 @@ func (this *SelectedPermissionSet) EqualVT(that *SelectedPermissionSet) bool {
 	return string(this.unknownFields) == string(that.unknownFields)
 }
 
-func (this *SelectedPermissionSet) EqualMessageVT(thatMsg proto.Message) bool {
-	that, ok := thatMsg.(*SelectedPermissionSet)
+func (this *PermissionSetSelection) EqualMessageVT(thatMsg proto.Message) bool {
+	that, ok := thatMsg.(*PermissionSetSelection)
 	if !ok {
 		return false
 	}
 	return this.EqualVT(that)
 }
-func (this *SelectedPermissionSet_Id) EqualVT(thatIface isSelectedPermissionSet_Selector) bool {
-	that, ok := thatIface.(*SelectedPermissionSet_Id)
+func (this *PermissionSetSelection_Id) EqualVT(thatIface isPermissionSetSelection_Selector) bool {
+	that, ok := thatIface.(*PermissionSetSelection_Id)
 	if !ok {
 		return false
 	}
@@ -253,8 +253,8 @@ func (this *SelectedPermissionSet_Id) EqualVT(thatIface isSelectedPermissionSet_
 	return true
 }
 
-func (this *SelectedPermissionSet_Name) EqualVT(thatIface isSelectedPermissionSet_Selector) bool {
-	that, ok := thatIface.(*SelectedPermissionSet_Name)
+func (this *PermissionSetSelection_Name) EqualVT(thatIface isPermissionSetSelection_Selector) bool {
+	that, ok := thatIface.(*PermissionSetSelection_Name)
 	if !ok {
 		return false
 	}
@@ -411,7 +411,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) MarshalToSizedBufferVT(dAtA
 	return len(dAtA) - i, nil
 }
 
-func (m *SelectedPermissionSet) MarshalVT() (dAtA []byte, err error) {
+func (m *PermissionSetSelection) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
 	}
@@ -424,12 +424,12 @@ func (m *SelectedPermissionSet) MarshalVT() (dAtA []byte, err error) {
 	return dAtA[:n], nil
 }
 
-func (m *SelectedPermissionSet) MarshalToVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection) MarshalToVT(dAtA []byte) (int, error) {
 	size := m.SizeVT()
 	return m.MarshalToSizedBufferVT(dAtA[:size])
 }
 
-func (m *SelectedPermissionSet) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	if m == nil {
 		return 0, nil
 	}
@@ -453,12 +453,12 @@ func (m *SelectedPermissionSet) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 	return len(dAtA) - i, nil
 }
 
-func (m *SelectedPermissionSet_Id) MarshalToVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection_Id) MarshalToVT(dAtA []byte) (int, error) {
 	size := m.SizeVT()
 	return m.MarshalToSizedBufferVT(dAtA[:size])
 }
 
-func (m *SelectedPermissionSet_Id) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection_Id) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	i -= len(m.Id)
 	copy(dAtA[i:], m.Id)
@@ -467,12 +467,12 @@ func (m *SelectedPermissionSet_Id) MarshalToSizedBufferVT(dAtA []byte) (int, err
 	dAtA[i] = 0xa
 	return len(dAtA) - i, nil
 }
-func (m *SelectedPermissionSet_Name) MarshalToVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection_Name) MarshalToVT(dAtA []byte) (int, error) {
 	size := m.SizeVT()
 	return m.MarshalToSizedBufferVT(dAtA[:size])
 }
 
-func (m *SelectedPermissionSet_Name) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+func (m *PermissionSetSelection_Name) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	i := len(dAtA)
 	i -= len(m.Name)
 	copy(dAtA[i:], m.Name)
@@ -618,7 +618,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) SizeVT() (n int) {
 	return n
 }
 
-func (m *SelectedPermissionSet) SizeVT() (n int) {
+func (m *PermissionSetSelection) SizeVT() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -631,7 +631,7 @@ func (m *SelectedPermissionSet) SizeVT() (n int) {
 	return n
 }
 
-func (m *SelectedPermissionSet_Id) SizeVT() (n int) {
+func (m *PermissionSetSelection_Id) SizeVT() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -641,7 +641,7 @@ func (m *SelectedPermissionSet_Id) SizeVT() (n int) {
 	n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	return n
 }
-func (m *SelectedPermissionSet_Name) SizeVT() (n int) {
+func (m *PermissionSetSelection_Name) SizeVT() (n int) {
 	if m == nil {
 		return 0
 	}
@@ -961,7 +961,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) UnmarshalVT(dAtA []byte) er
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PermissionSets = append(m.PermissionSets, &SelectedPermissionSet{})
+			m.PermissionSets = append(m.PermissionSets, &PermissionSetSelection{})
 			if err := m.PermissionSets[len(m.PermissionSets)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
@@ -988,7 +988,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) UnmarshalVT(dAtA []byte) er
 	}
 	return nil
 }
-func (m *SelectedPermissionSet) UnmarshalVT(dAtA []byte) error {
+func (m *PermissionSetSelection) UnmarshalVT(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -1011,10 +1011,10 @@ func (m *SelectedPermissionSet) UnmarshalVT(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: SelectedPermissionSet: wiretype end group for non-group")
+			return fmt.Errorf("proto: PermissionSetSelection: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: SelectedPermissionSet: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: PermissionSetSelection: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -1047,7 +1047,7 @@ func (m *SelectedPermissionSet) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Selector = &SelectedPermissionSet_Id{Id: string(dAtA[iNdEx:postIndex])}
+			m.Selector = &PermissionSetSelection_Id{Id: string(dAtA[iNdEx:postIndex])}
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -1079,7 +1079,7 @@ func (m *SelectedPermissionSet) UnmarshalVT(dAtA []byte) error {
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.Selector = &SelectedPermissionSet_Name{Name: string(dAtA[iNdEx:postIndex])}
+			m.Selector = &PermissionSetSelection_Name{Name: string(dAtA[iNdEx:postIndex])}
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -1602,7 +1602,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) UnmarshalVTUnsafe(dAtA []by
 			if postIndex > l {
 				return io.ErrUnexpectedEOF
 			}
-			m.PermissionSets = append(m.PermissionSets, &SelectedPermissionSet{})
+			m.PermissionSets = append(m.PermissionSets, &PermissionSetSelection{})
 			if err := m.PermissionSets[len(m.PermissionSets)-1].UnmarshalVTUnsafe(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
@@ -1629,7 +1629,7 @@ func (m *GenerateTokenForPermissionsAndScopeRequest) UnmarshalVTUnsafe(dAtA []by
 	}
 	return nil
 }
-func (m *SelectedPermissionSet) UnmarshalVTUnsafe(dAtA []byte) error {
+func (m *PermissionSetSelection) UnmarshalVTUnsafe(dAtA []byte) error {
 	l := len(dAtA)
 	iNdEx := 0
 	for iNdEx < l {
@@ -1652,10 +1652,10 @@ func (m *SelectedPermissionSet) UnmarshalVTUnsafe(dAtA []byte) error {
 		fieldNum := int32(wire >> 3)
 		wireType := int(wire & 0x7)
 		if wireType == 4 {
-			return fmt.Errorf("proto: SelectedPermissionSet: wiretype end group for non-group")
+			return fmt.Errorf("proto: PermissionSetSelection: wiretype end group for non-group")
 		}
 		if fieldNum <= 0 {
-			return fmt.Errorf("proto: SelectedPermissionSet: illegal tag %d (wire type %d)", fieldNum, wire)
+			return fmt.Errorf("proto: PermissionSetSelection: illegal tag %d (wire type %d)", fieldNum, wire)
 		}
 		switch fieldNum {
 		case 1:
@@ -1692,7 +1692,7 @@ func (m *SelectedPermissionSet) UnmarshalVTUnsafe(dAtA []byte) error {
 			if intStringLen > 0 {
 				stringValue = unsafe.String(&dAtA[iNdEx], intStringLen)
 			}
-			m.Selector = &SelectedPermissionSet_Id{Id: stringValue}
+			m.Selector = &PermissionSetSelection_Id{Id: stringValue}
 			iNdEx = postIndex
 		case 2:
 			if wireType != 2 {
@@ -1728,7 +1728,7 @@ func (m *SelectedPermissionSet) UnmarshalVTUnsafe(dAtA []byte) error {
 			if intStringLen > 0 {
 				stringValue = unsafe.String(&dAtA[iNdEx], intStringLen)
 			}
-			m.Selector = &SelectedPermissionSet_Name{Name: stringValue}
+			m.Selector = &PermissionSetSelection_Name{Name: stringValue}
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex

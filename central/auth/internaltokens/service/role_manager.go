@@ -24,9 +24,11 @@ var accessReadChecker = sac.AllowFixedScopes(
 )
 
 func validatePermissionSetConstrains(ps *storage.PermissionSet) error {
-	if ps.GetAccessConstraint() != storage.AccessConstraint_ACCESS_CONSTRAINT_READ ||
-		ps.GetScopeConstraint() != storage.ScopeConstraint_SCOPE_CONSTRAINT_CLUSTER_NAMESPACE {
-		return fmt.Errorf("permission set %q must constrain access to read and resources to cluster/namespace", ps.GetName())
+	if ps.GetAccessConstraint() != storage.AccessConstraint_ACCESS_CONSTRAINT_READ {
+		return fmt.Errorf("permission set %q must constrain access to read", ps.GetName())
+	}
+	if ps.GetScopeConstraint() != storage.ScopeConstraint_SCOPE_CONSTRAINT_CLUSTER_NAMESPACE {
+		return fmt.Errorf("permission set %q must constrain resources to cluster/namespace scope", ps.GetName())
 	}
 	return nil
 }
@@ -77,6 +79,8 @@ func (rm *roleManager) createRolesForRoxClaims(
 
 // legacyRoleForRoxClaims builds the single role for the legacy permission map
 // form, or an authentication-only role when no permissions are requested.
+// Sensors without permission set selection (5.1 at the latest) request the
+// legacy form; remove it once those Sensors are out of support.
 func legacyRoleForRoxClaims(requestedPermissions map[string]v1.Access, clusterScopes []*v1.ClusterScope) *tokens.InternalRole {
 	role := newInternalRole(clusterScopes)
 	if len(requestedPermissions) > 0 {
@@ -120,7 +124,7 @@ func sortPermissions(permissions map[storage.Access][]string) {
 // returning one set per selector in selection order. Name selectors share a
 // single role store walk instead of walking once per selector; ID selectors
 // are fetched directly.
-func (rm *roleManager) resolvePermissionSets(ctx context.Context, selectedSets []*v1.SelectedPermissionSet) ([]*storage.PermissionSet, error) {
+func (rm *roleManager) resolvePermissionSets(ctx context.Context, selectedSets []*v1.PermissionSetSelection) ([]*storage.PermissionSet, error) {
 	if rm.roleStore == nil {
 		return nil, errox.ServerError.New("Sensor proxy permission set store unavailable")
 	}

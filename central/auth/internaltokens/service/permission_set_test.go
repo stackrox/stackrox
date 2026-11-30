@@ -27,15 +27,15 @@ const testPermissionSetID = "b3070020-ecc3-4f34-a3f6-ad28ffc9b80e"
 
 func permissionSetRequest(byID bool) *v1.GenerateTokenForPermissionsAndScopeRequest {
 	req := &v1.GenerateTokenForPermissionsAndScopeRequest{
-		PermissionSets: []*v1.SelectedPermissionSet{{
-			Selector: &v1.SelectedPermissionSet_Name{Name: "Reader"},
+		PermissionSets: []*v1.PermissionSetSelection{{
+			Selector: &v1.PermissionSetSelection_Name{Name: "Reader"},
 		}},
 		Lifetime:      durationpb.New(time.Hour),
 		ClusterScopes: []*v1.ClusterScope{{ClusterId: "sensor-cluster", Namespaces: []string{"prod"}}},
 		Requester:     "test requester",
 	}
 	if byID {
-		req.PermissionSets[0].Selector = &v1.SelectedPermissionSet_Id{Id: testPermissionSetID}
+		req.PermissionSets[0].Selector = &v1.PermissionSetSelection_Id{Id: testPermissionSetID}
 	}
 	return req
 }
@@ -60,30 +60,30 @@ func TestPermissionSetPolicy(t *testing.T) {
 			req.PermissionSets = permissionSetRequest(true).GetPermissionSets()
 		}},
 		"second set": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets = append(req.PermissionSets, &v1.SelectedPermissionSet{
-				Selector: &v1.SelectedPermissionSet_Name{Name: "Writer"},
+			req.PermissionSets = append(req.PermissionSets, &v1.PermissionSetSelection{
+				Selector: &v1.PermissionSetSelection_Name{Name: "Writer"},
 			})
 		}},
 		"nil set": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
 			req.PermissionSets = append(req.PermissionSets, nil)
 		}, err: errox.InvalidArgs},
 		"empty name": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets[0].Selector = &v1.SelectedPermissionSet_Name{}
+			req.PermissionSets[0].Selector = &v1.PermissionSetSelection_Name{}
 		}, err: errox.InvalidArgs},
 		"empty id": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets[0].Selector = &v1.SelectedPermissionSet_Id{}
+			req.PermissionSets[0].Selector = &v1.PermissionSetSelection_Id{}
 		}, err: errox.InvalidArgs},
 		"invalid id": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets[0].Selector = &v1.SelectedPermissionSet_Id{Id: "invalid"}
+			req.PermissionSets[0].Selector = &v1.PermissionSetSelection_Id{Id: "invalid"}
 		}, err: errox.InvalidArgs},
 		"surrounding whitespace": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets[0].Selector = &v1.SelectedPermissionSet_Name{Name: " Reader "}
+			req.PermissionSets[0].Selector = &v1.PermissionSetSelection_Name{Name: " Reader "}
 		}, err: errox.InvalidArgs},
 		"too many permission sets": {change: func(req *v1.GenerateTokenForPermissionsAndScopeRequest) {
-			req.PermissionSets = make([]*v1.SelectedPermissionSet, 0, maxPermissionSetsPerRequest+1)
+			req.PermissionSets = make([]*v1.PermissionSetSelection, 0, maxPermissionSetsPerRequest+1)
 			for i := range maxPermissionSetsPerRequest + 1 {
-				req.PermissionSets = append(req.PermissionSets, &v1.SelectedPermissionSet{
-					Selector: &v1.SelectedPermissionSet_Name{Name: fmt.Sprintf("set-%d", i)},
+				req.PermissionSets = append(req.PermissionSets, &v1.PermissionSetSelection{
+					Selector: &v1.PermissionSetSelection_Name{Name: fmt.Sprintf("set-%d", i)},
 				})
 			}
 		}, err: errox.InvalidArgs},
@@ -145,8 +145,8 @@ func TestPermissionSetPolicyRequiresSensorIdentity(t *testing.T) {
 func TestPermissionSetSelectorPresenceOnWire(t *testing.T) {
 	for name, req := range map[string]*v1.GenerateTokenForPermissionsAndScopeRequest{
 		"absent selector": {},
-		"empty name":      {PermissionSets: []*v1.SelectedPermissionSet{{Selector: &v1.SelectedPermissionSet_Name{}}}},
-		"empty id":        {PermissionSets: []*v1.SelectedPermissionSet{{Selector: &v1.SelectedPermissionSet_Id{}}}},
+		"empty name":      {PermissionSets: []*v1.PermissionSetSelection{{Selector: &v1.PermissionSetSelection_Name{}}}},
+		"empty id":        {PermissionSets: []*v1.PermissionSetSelection{{Selector: &v1.PermissionSetSelection_Id{}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			req.Lifetime = durationpb.New(time.Hour)
@@ -347,8 +347,8 @@ func TestPermissionSetTokenMultipleSets(t *testing.T) {
 		"distinct sets": {
 			request: func() *v1.GenerateTokenForPermissionsAndScopeRequest {
 				req := permissionSetRequest(false)
-				req.PermissionSets = append(req.PermissionSets, &v1.SelectedPermissionSet{
-					Selector: &v1.SelectedPermissionSet_Id{Id: secondPermissionSetID},
+				req.PermissionSets = append(req.PermissionSets, &v1.PermissionSetSelection{
+					Selector: &v1.PermissionSetSelection_Id{Id: secondPermissionSetID},
 				})
 				return req
 			},
@@ -356,8 +356,8 @@ func TestPermissionSetTokenMultipleSets(t *testing.T) {
 		"duplicate name": {
 			request: func() *v1.GenerateTokenForPermissionsAndScopeRequest {
 				req := permissionSetRequest(false)
-				req.PermissionSets = append(req.PermissionSets, &v1.SelectedPermissionSet{
-					Selector: &v1.SelectedPermissionSet_Name{Name: "Reader"},
+				req.PermissionSets = append(req.PermissionSets, &v1.PermissionSetSelection{
+					Selector: &v1.PermissionSetSelection_Name{Name: "Reader"},
 				})
 				return req
 			},
@@ -366,8 +366,8 @@ func TestPermissionSetTokenMultipleSets(t *testing.T) {
 		"id and name alias": {
 			request: func() *v1.GenerateTokenForPermissionsAndScopeRequest {
 				req := permissionSetRequest(false)
-				req.PermissionSets = append(req.PermissionSets, &v1.SelectedPermissionSet{
-					Selector: &v1.SelectedPermissionSet_Id{Id: testPermissionSetID},
+				req.PermissionSets = append(req.PermissionSets, &v1.PermissionSetSelection{
+					Selector: &v1.PermissionSetSelection_Id{Id: testPermissionSetID},
 				})
 				return req
 			},
