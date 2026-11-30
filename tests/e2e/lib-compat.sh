@@ -70,6 +70,9 @@ EOF
     roxie_config_from_environment_compat "$config_file" "$namespace"
 
     deploy_stackrox_with_roxie "$config_file"
+    if [[ "${CI:-}" == true ]]; then
+        "$TEST_ROOT/scripts/ci/show-workload-resources.sh" "$namespace" || info "Workload resource snapshot unavailable"
+    fi
 
     if [[ -n "$cleanup_config_file" ]]; then
         rm -f "$cleanup_config_file"
@@ -222,6 +225,8 @@ central:
   spec:
     central:
       db:
+        # Clear the managed PVC inherited from Roxie's tiny resource profile.
+        persistence: null
         connectionString: "host=${EXTERNAL_DATABASE_HOST} client_encoding=UTF8 user=${EXTERNAL_DB_USER} dbname=${EXTERNAL_DATABASE_NAME} statement_timeout=1200000"
         passwordSecret:
           name: "central-external-db-password"
@@ -295,7 +300,7 @@ handle_storage_classes() {
         retrying_kubectl apply -f "${TEST_ROOT}/deploy/common/ssd-storageclass.yaml" </dev/null
     fi
 
-    if [[ -n "$storage_class" ]]; then
+    if [[ -z "${EXTERNAL_DB:-}" && -n "$storage_class" ]]; then
         info "  central DB storageClassName=${storage_class}"
         patch_yaml "$config_file" ".central.spec.central.db.persistence.persistentVolumeClaim.storageClassName = \"${storage_class}\""
     fi
@@ -463,7 +468,9 @@ central:
         verbatim: |
 OVERLAY
         sed 's/^/          /' "${ROXDEPLOY_CONFIG_FILE_MAP}" >> "$overlay_tmp"
-        merge_yaml "$config_file" < "$overlay_tmp"
+        # Preserve existing overlays, including the Central DB memory tuning.
+        OVERLAY_FILE="$overlay_tmp" patch_yaml "$config_file" \
+            '.central.spec.overlays += load(strenv(OVERLAY_FILE)).central.spec.overlays'
         rm -f "$overlay_tmp"
     fi
 }

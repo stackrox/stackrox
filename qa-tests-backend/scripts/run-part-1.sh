@@ -86,13 +86,12 @@ config_part_1() {
         merge_yaml "$config_file" <<EOF
 central:
   pauseReconciliation: true
-  resourceProfile: ci
   portForwarding: false
 securedCluster:
   pauseReconciliation: true
-  resourceProfile: ci
 EOF
 
+        merge_yaml "$config_file" < "$ROOT/deploy/roxie-config-resources.yaml"
         deploy_stackrox_with_roxie_compat "$config_file"
         setup_client_TLS_certs "$ROOT/$DEPLOY_DIR/client_TLS_certs"
         # Note: The traditional deployment path still references PodSecurityPolicies,
@@ -165,6 +164,9 @@ test_part_1() {
     setup_gcp
     set_ci_shared_export "test_target" "${test_target}"
 
+    if [[ "${CI:-}" == true && "${USE_ROXIE_DEPLOY:-}" == true ]]; then
+        "$ROOT/scripts/ci/show-workload-resources.sh" stackrox || info "Workload resource snapshot unavailable"
+    fi
     make -C qa-tests-backend "${test_target}" || touch FAIL
 
     cleanup_workload_identities
