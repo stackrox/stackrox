@@ -4,13 +4,7 @@
     - [Table of Contents](#table-of-contents)
     - [Community](#community)
     - [Deploying StackRox](#deploying-stackrox)
-        - [Quick Installation using Helm](#quick-installation-using-helm)
-        - [Manual Installation using Helm](#manual-installation-using-helm)
         - [Installation using the Operator](#installation-using-the-operator)
-        - [Installation via Scripts](#installation-via-scripts)
-            - [Kubernetes Distributions (EKS, AKS, GKE)](#kubernetes-distributions-eks-aks-gke)
-            - [OpenShift](#openshift)
-            - [Docker Desktop, Colima, or minikube](#docker-desktop-colima-or-minikube)
         - [Accessing the StackRox User Interface (UI)](#accessing-the-stackrox-user-interface-ui)
     - [Development](#development)
         - [Quickstart](#quickstart)
@@ -22,7 +16,6 @@
             - [GoLand Configuration](#goland-configuration)
             - [Running sql_integration tests](#running-sql_integration-tests)
             - [Debugging](#debugging)
-    - [Generating Portable Installers](#generating-portable-installers)
     - [Dependencies and Recommendations for Running StackRox](#dependencies-and-recommendations-for-running-stackrox)
 
 ---
@@ -60,235 +53,7 @@ To [report a vulnerability or bug](https://github.com/stackrox/stackrox/security
 
 ### Installation using the Operator
 
-As of release 4.10 it's possible to [install StackRox using the operator](operator/install).
-
-> [!WARNING]
-> The following installation methods are deprecated.
-
-### Quick Installation using Helm
-
-StackRox offers quick installation via Helm Charts. Follow the [Helm Installation Guide](https://helm.sh/docs/intro/install/) to get `helm` CLI on your system.
-Then run the helm quick installation script or proceed to section [Manual Installation using Helm](#manual-installation-using-helm) for configuration options.
-
-<details><summary>Install StackRox via Helm Installation Script</summary>
-
-```sh
-/bin/bash <(curl -fsSL https://raw.githubusercontent.com/stackrox/stackrox/master/scripts/quick-helm-install.sh)
-```
-A default deployment of StackRox has certain CPU and memory requests and may fail on small (e.g. development) clusters if sufficient resources are not available. You may use the `--small` command-line option in order to install StackRox on smaller clusters with limited resources. Using this option is not recommended for production deployments.
-```sh
-/bin/bash <(curl -fsSL https://raw.githubusercontent.com/stackrox/stackrox/master/scripts/quick-helm-install.sh) --small
-```
-The script adds the StackRox helm repository, generates an admin password, installs stackrox-central-services, creates an init bundle for provisioning stackrox-secured-cluster-services, and finally installs stackrox-secured-cluster-services on the same cluster.
-
-Finally, the script will automatically open the browser and log you into StackRox. A certificate warning may be displayed since the certificate is self-signed. See the [Accessing the StackRox User Interface (UI)](#accessing-the-stackrox-user-interface-ui) section to read more about the warnings. After authenticating you can access the dashboard using <https://localhost:8000/main/dashboard>.
-
-</details>
-
-### Manual Installation using Helm
-
-Follow the [Helm Installation Guide](https://helm.sh/docs/intro/install/) to get the `helm` CLI on your system.
-
-Deploying using Helm consists of 4 steps
-
-1. Add the StackRox repository to Helm
-2. Launch **StackRox Central Services** using helm
-3. Create a cluster configuration and a service identity (init bundle)
-4. Deploy the **StackRox Secured Cluster Services** using that configuration and those credentials (this step can be done multiple times to add more clusters to the StackRox Central Service)
-
-<details><summary>Install StackRox Central Services</summary>
-
-First, the StackRox Central Services will be added to your Kubernetes cluster. This includes the UI and Scanner. To start, add the [stackrox/helm-charts/opensource](https://github.com/stackrox/helm-charts/tree/main/opensource) repository to Helm.
-
-```sh
-helm repo add stackrox https://raw.githubusercontent.com/stackrox/helm-charts/main/opensource/
-```
-To see all available Helm charts in the repo run (you may add the option `--devel` to show non-release builds as well)
-```sh
-helm search repo stackrox
-```
-To install stackrox-central-services, you will need a secure password. This password will be needed later for UI login and when creating an init bundle.
-```sh
-ROX_ADMIN_PASSWORD="$(openssl rand -base64 20 | tr -d '/=+')"
-```
-From here, you can install stackrox-central-services to get Central and Scanner components deployed on your cluster.
-
-> **Note:**
-> You need only one deployed instance of stackrox-central-services even if you plan to secure multiple clusters.
-
-To perform the installation, choose one of the following commands depending on your cluster size.
-
-#### Default Central Installation
-
-If you're installing in a reasonably sized cluster, use the default installation command:
-
-```sh
-helm upgrade --install -n stackrox --create-namespace stackrox-central-services \
-  stackrox/stackrox-central-services \
-  --set central.adminPassword.value="${ROX_ADMIN_PASSWORD}" \
-  --set central.persistence.none="true"
-```
-
-#### Central Installation in Clusters With Limited Resources
-
-If you're installing in a single node cluster, or the default installation results in pods stuck pending due to lack of resources, use the following command instead to reduce stackrox-central-services resource requirements. Keep in mind that these reduced resource settings are not suited for a production setup.
-
-```sh
-helm upgrade --install -n stackrox --create-namespace stackrox-central-services \
-  stackrox/stackrox-central-services \
-  --set central.adminPassword.value="${ROX_ADMIN_PASSWORD}" \
-  --set central.persistence.none="true" \
-  --set central.resources.requests.memory=1Gi \
-  --set central.resources.requests.cpu=1 \
-  --set central.resources.limits.memory=4Gi \
-  --set central.resources.limits.cpu=1 \
-  --set central.db.resources.requests.memory=1Gi \
-  --set central.db.resources.requests.cpu=500m \
-  --set central.db.resources.limits.memory=4Gi \
-  --set central.db.resources.limits.cpu=1 \
-  --set scanner.autoscaling.disable=true \
-  --set scanner.replicas=1 \
-  --set scanner.resources.requests.memory=500Mi \
-  --set scanner.resources.requests.cpu=500m \
-  --set scanner.resources.limits.memory=2500Mi \
-  --set scanner.resources.limits.cpu=2000m
-```
-
-</details>
-
-<details><summary>Install StackRox Secured Cluster Services</summary>
-
-Next, the secured cluster component will need to be deployed to collect information on from the Kubernetes nodes.
-
-Set a meaningful cluster name for your secured cluster in the `CLUSTER_NAME` shell variable. The cluster will be identified by this name in the clusters list of the StackRox UI.
-```sh
-CLUSTER_NAME="my-secured-cluster"
-```
-
-Set the endpoint of Central the Secured Cluster Services should communicate to. If you're deploying stackrox-secured-cluster-services on the same cluster as stackrox-central-services, leave it as shown, otherwise change the value to the endpoint through which Central is accessible.
-
-```sh
-CENTRAL_ENDPOINT="central.stackrox.svc:443"
-```
-
-Generate an init bundle containing initialization secrets. The init bundle will be saved in `stackrox-init-bundle.yaml`, and you will use it to provision secured clusters as shown below.
-```sh
-echo "$ROX_ADMIN_PASSWORD" | \
-kubectl -n stackrox exec -i deploy/central -- bash -c 'ROX_ADMIN_PASSWORD=$(cat) roxctl --insecure-skip-tls-verify \
-  central init-bundles generate stackrox-init-bundle --output -' > stackrox-init-bundle.yaml
-```
-
-Then install stackrox-secured-cluster-services (with the init bundle you just generated).
-
-To perform the installation, choose one of the following commands depending on your cluster size.
-
-#### Default Secured Cluster Services Installation
-
-If you're installing in a reasonably sized cluster, use the default installation command:
-
-```sh
-helm upgrade --install -n stackrox --create-namespace stackrox-secured-cluster-services \
-  stackrox/stackrox-secured-cluster-services \
-  -f stackrox-init-bundle.yaml \
-  --set clusterName="$CLUSTER_NAME" \
-  --set centralEndpoint="$CENTRAL_ENDPOINT"
-```
-
-#### Secured Cluster Services Installation in Clusters With Limited Resources
-
-If you're installing in a single node cluster, or the default installation results in pods stuck pending due to lack of resources, use the following command instead to reduce stackrox-secured-cluster-services resource requirements. Keep in mind that these reduced resource settings are not suited for a production setup.
-
-```sh
-helm upgrade --install -n stackrox --create-namespace stackrox-secured-cluster-services \
-  stackrox/stackrox-secured-cluster-services \
-  -f stackrox-init-bundle.yaml \
-  --set clusterName="$CLUSTER_NAME" \
-  --set centralEndpoint="$CENTRAL_ENDPOINT" \
-  --set sensor.resources.requests.memory=500Mi \
-  --set sensor.resources.requests.cpu=500m \
-  --set sensor.resources.limits.memory=500Mi \
-  --set sensor.resources.limits.cpu=500m
-```
-</details>
-
-<details>
-<summary>Additional information about Helm charts</summary>
-
-To further customize your Helm installation consult these documents:
-
-* <https://docs.openshift.com/acs/installing/installing_other/install-central-other.html#install-using-helm-customizations-other>
-* <https://docs.openshift.com/acs/installing/installing_other/install-secured-cluster-other.html#configure-secured-cluster-services-helm-chart-customizations-other>
-
-</details>
-
-### Installation via Scripts
-
-The `deploy` script will:
-
-1. Launch **StackRox Central Services**
-2. Create a cluster configuration and a service identity
-3. Deploy the **StackRox Secured Cluster Services** using that configuration and those credentials
-
-If you check out a commit, the scripts will launch the image corresponding to that commit by default. The image will be pulled if needed.
-
-You can set the environment variable `MAIN_IMAGE_TAG` in your shell to
-ensure that you get the version you want.
-
-Further steps are orchestrator specific.
-
-#### Kubernetes Distributions (EKS, AKS, GKE)
-
-<details><summary>Click to expand</summary>
-
-Follow the guide below to quickly deploy a specific version of StackRox to your Kubernetes cluster in the `stackrox` namespace. If you want to install a specific version, make sure to define/set it in `MAIN_IMAGE_TAG`, otherwise it will install the latest nightly build.
-
-Run the following in your working directory of choice:
-
-```
-git clone git@github.com:stackrox/stackrox.git
-cd stackrox
-MAIN_IMAGE_TAG=VERSION_TO_USE ./deploy/deploy.sh
-```
-
-After a few minutes, all resources should be deployed, and the command launches an interactive shell after printing connection instructions.
-
-</details>
-
-#### OpenShift
-
-<details><summary>Click to Expand</summary>
-
-Before deploying on OpenShift, ensure that you have the [oc - OpenShift Command Line](https://github.com/openshift/oc) installed.
-
-Follow the guide below to quickly deploy a specific version of StackRox to your OpenShift cluster in the `stackrox` namespace. Make sure to add the most recent tag to the `MAIN_IMAGE_TAG` variable.
-
-Run the following in your working directory of choice:
-
-```
-git clone git@github.com:stackrox/stackrox.git
-cd stackrox
-MAIN_IMAGE_TAG=VERSION_TO_USE ./deploy/deploy.sh
-```
-
-After a few minutes, all resources should be deployed, and the command launches an interactive shell after printing connection instructions.
-
-</details>
-
-#### Docker Desktop, Colima, or minikube
-
-<details><summary>Click to Expand</summary>
-
-Run the following in your working directory of choice:
-
-```
-git clone git@github.com:stackrox/stackrox.git
-cd stackrox
-MAIN_IMAGE_TAG=latest ./deploy/deploy-local.sh
-```
-
-After a few minutes, all resources should be deployed, and the command launches an interactive shell after printing connection instructions.
-
-</details>
+[Install StackRox using the operator](operator/install).
 
 ## Accessing the StackRox User Interface (UI)
 
@@ -430,16 +195,16 @@ $ export SKIP_CLI_BUILD=1
 # To check the current context you can call a workflow script:
 $ roxkubectx
 
-# To deploy locally, call:
-$ ./deploy/deploy-local.sh
+# To deploy locally using roxie (recommended):
+$ roxie deploy
 
 # Now you can access StackRox dashboard at https://localhost:8000
 # or simply call another workflow script:
 $ logmein
 ```
 
-See [Installation via Scripts](#installation-via-scripts) for further reading. To read more about the environment variables, consult
-[deploy/README.md](https://github.com/stackrox/stackrox/blob/master/deploy/README.md#env-variables).
+To read more about roxie and available deployment options, consult
+[deploy/README.md](https://github.com/stackrox/stackrox/blob/master/deploy/README.md).
 
 </details>
 
@@ -496,7 +261,7 @@ $ cdrox
 
 # Handy curl shortcut for your StackRox central instance
 # Uses https://localhost:8000 by default or ROX_BASE_URL env variable
-# Also uses the admin credentials from your last deployment via deploy.sh
+# Also uses the admin credentials from your last deployment
 $ roxcurl /v1/metadata
 
 # Run quickstyle checks, faster than stackrox's "make style"
@@ -568,7 +333,7 @@ If you would like to debug local or even remote deployment, follow the procedure
    $ DEBUG_BUILD=yes make image
    ```
    Alternatively, debug build will also be created when the branch name contains `-debug` substring. This works locally with `make image` and in CI.
-2. Deploy the image using instructions from this README file. Works both with `deploy-local.sh` and `deploy.sh`.
+2. Deploy the image using instructions from this README file.
 3. Start the debugger (and port forwarding) in the target pod using `roxdebug` command from `workflow` repo.
    ```bash
    # For Central
@@ -589,56 +354,6 @@ If you would like to debug local or even remote deployment, follow the procedure
 
 See [Debugging go code running in Kubernetes](https://github.com/stackrox/dev-docs/blob/main/docs/knowledge-base/%5BBE%5D%20Debugging-go-code-running-in-Kubernetes.md) for
 more info.
-</details>
-
-## Generating Portable Installers
-
-<details><summary>Kubernetes</summary>
-
-```bash
-docker run -i --rm quay.io/stackrox-io/main:<tag> central generate interactive > k8s.zip
-```
-
-This will run you through an installer and generate a `k8s.zip` file.
-
-```bash
-unzip k8s.zip -d k8s
-```
-
-```bash
-bash k8s/central.sh
-```
-
-Now Central has been deployed. Use the UI to deploy Sensor.
-
-</details>
-
-<details><summary>OpenShift</summary>
-
-> **Note:**
-> If using a host mount, you need to allow the container to access it by using
-> `sudo chcon -Rt svirt_sandbox_file_t <full volume path>`
-
-Take the image-setup.sh script from this repo and run it to do the pull/push to
-local OpenShift registry. This is a prerequisite for every new cluster.
-
-```bash
-bash image-setup.sh
-```
-
-```bash
-docker run -i --rm quay.io/stackrox-io/main:<tag> central generate interactive > openshift.zip
-```
-
-This will run you through an installer and generate a `openshift.zip` file.
-
-```bash
-unzip openshift.zip -d openshift
-```
-
-```bash
-bash openshift/central.sh
-```
 </details>
 
 
