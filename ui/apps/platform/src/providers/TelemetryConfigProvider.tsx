@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import useRestQuery from 'hooks/useRestQuery';
@@ -13,10 +13,14 @@ export type TelemetryConfigContextType = {
     isLoadingTelemetryConfig: boolean;
     errorTelemetryConfig: Error | undefined;
     isTelemetryConfigured: boolean;
+    isAnalyticsReady: boolean;
 };
 
 export function TelemetryConfigProvider({ children }: { children: ReactNode }) {
     const { publicConfig, isLoadingPublicConfig } = usePublicConfig();
+    const isTelemetryEnabled = publicConfig?.telemetry?.enabled === true;
+    const [isAnalyticsInitialized, setIsAnalyticsInitialized] = useState(false);
+    const isAnalyticsReady = isTelemetryEnabled && isAnalyticsInitialized;
 
     const telemetryConfigFetcher = useMemo(() => {
         if (publicConfig && !isLoadingPublicConfig) {
@@ -36,15 +40,17 @@ export function TelemetryConfigProvider({ children }: { children: ReactNode }) {
             isLoadingTelemetryConfig: isLoading,
             errorTelemetryConfig: error,
             isTelemetryConfigured: !isLoading && data !== undefined,
+            isAnalyticsReady,
         }),
-        [data, isLoading, error]
+        [data, isLoading, error, isAnalyticsReady]
     );
 
     useEffect(() => {
-        if (publicConfig?.telemetry?.enabled && data) {
+        if (isTelemetryEnabled && data) {
             initializeAnalytics(data.storageKeyV1, data.endpoint, data.userId);
+            setIsAnalyticsInitialized(true);
         }
-    }, [data, publicConfig?.telemetry?.enabled]);
+    }, [data, isTelemetryEnabled]);
 
     return (
         <TelemetryConfigContext.Provider value={value}>{children}</TelemetryConfigContext.Provider>

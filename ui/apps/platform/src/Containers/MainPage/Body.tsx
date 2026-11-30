@@ -1,7 +1,14 @@
 import { Suspense, lazy, useEffect } from 'react';
 import type { ElementType, ReactElement } from 'react';
 import { useSelector } from 'react-redux';
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom-v5-compat';
+import {
+    Navigate,
+    Route,
+    Routes,
+    matchPath,
+    useLocation,
+    useParams,
+} from 'react-router-dom-v5-compat';
 import { Bullseye, Spinner } from '@patternfly/react-core';
 
 // Import path variables in alphabetical order to minimize merge conflicts when multiple people add routes.
@@ -311,7 +318,10 @@ function Body({ hasReadAccess, isFeatureFlagEnabled }: BodyProps): ReactElement 
     const location = useLocation();
     const { analyticsPageVisit } = useAnalytics();
     useEffect(() => {
-        analyticsPageVisit('Page Viewed', '', { path: location.pathname });
+        // VM 1.0 tracks views after a permitted legacy route has rendered.
+        if (!matchPath(`${vulnManagementPath}/*`, location.pathname)) {
+            analyticsPageVisit('Page Viewed', '', { path: location.pathname });
+        }
     }, [location.pathname, analyticsPageVisit]);
     const { hasReadWriteAccess } = usePermissions();
     const hasWriteAccessForInviting = hasReadWriteAccess('Access');

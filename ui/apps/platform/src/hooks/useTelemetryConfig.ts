@@ -12,6 +12,7 @@ type UseTelemetryConfigResult = {
     isLoadingTelemetryConfig: boolean;
     errorTelemetryConfig: Error | undefined;
     isTelemetryConfigured: boolean;
+    isAnalyticsReady: boolean;
 };
 
 function useTelemetryConfig(): UseTelemetryConfigResult {
@@ -25,6 +26,7 @@ function useTelemetryConfig(): UseTelemetryConfigResult {
         isLoadingTelemetryConfig: context.isLoadingTelemetryConfig,
         errorTelemetryConfig: context.errorTelemetryConfig,
         isTelemetryConfigured: context.isTelemetryConfigured,
+        isAnalyticsReady: context.isAnalyticsReady,
     };
 }
 
