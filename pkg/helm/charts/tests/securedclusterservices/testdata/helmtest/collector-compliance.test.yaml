@@ -17,10 +17,21 @@ tests:
       - openshift-4.12
       availableSchemas:
       - openshift-4.12
-- name: "does not set node index host path on kubernetes"
+- name: "disables V4 node indexing on Kubernetes"
   expect: |
-    envVars(.daemonsets.collector; "compliance") | assertThat(has("ROX_NODE_INDEX_HOST_PATH") == false)
-    [container(.daemonsets.collector; "compliance") | .volumeMounts[] | select(.mountPath | startswith("/hostindex"))] | length | assertThat(. == 0)
+    [compliance.env[] | select(.name == "ROX_NODE_INDEX_ENABLED") | .value] | assertThat(. == ["false"])
+    compliance.env | from_entries | assertThat(has("ROX_NODE_INDEX_HOST_PATH") == false)
+    [compliance.volumeMounts[] | select(.mountPath | startswith("/hostindex"))] | length | assertThat(. == 0)
+  tests:
+  - name: "by default"
+  - name: "with a node indexing customization"
+    values:
+      customize:
+        envVars:
+          ROX_NODE_INDEX_ENABLED: "true"
+          ROX_NETFLOW_BATCHING: "true"
+    expect: |
+      compliance.env | from_entries | .ROX_NETFLOW_BATCHING | assertThat(. == "true")
 - name: "OpenShift 4 indexes /hostindex with usr/share and usr/lib RPM paths"
   server:
     visibleSchemas:
@@ -31,6 +42,17 @@ tests:
     envVars(.daemonsets.collector; "compliance")["ROX_NODE_INDEX_HOST_PATH"] | assertThat(. == "/hostindex")
     [container(.daemonsets.collector; "compliance") | .volumeMounts[] | select(.mountPath == "/hostindex/usr/share")] | length | assertThat(. == 1)
     [container(.daemonsets.collector; "compliance") | .volumeMounts[] | select(.mountPath == "/hostindex/usr/lib")] | length | assertThat(. == 1)
+  tests:
+  - name: "uses the binary default"
+    expect: |
+      compliance.env | from_entries | assertThat(has("ROX_NODE_INDEX_ENABLED") == false)
+  - name: "honors an explicit opt-out"
+    values:
+      customize:
+        envVars:
+          ROX_NODE_INDEX_ENABLED: "false"
+    expect: |
+      [compliance.env[] | select(.name == "ROX_NODE_INDEX_ENABLED") | .value] | assertThat(. == ["false"])
 - name: "test securityContext"
   tests:
   - name: "by default seLinuxOptions are enabled and use container_runtime_t as container runtime"
