@@ -134,7 +134,7 @@ create_cluster() {
     # The "services" secondary range is for ClusterIP services ("--services-ipv4-cidr").
     # See https://cloud.google.com/kubernetes-engine/docs/how-to/alias-ips#cluster_sizing.
 
-    REGION=us-east4
+    local region="${GKE_REGION:-us-east4}"
     NUM_NODES="${NUM_NODES:-3}"
     GCP_IMAGE_TYPE="${GCP_IMAGE_TYPE:-UBUNTU_CONTAINERD}"
     POD_SECURITY_POLICIES="${POD_SECURITY_POLICIES:-false}"
@@ -162,7 +162,7 @@ create_cluster() {
         SPOT_ARG="--spot"
         echo "Using spot (preemptible) VMs for cost savings"
     fi
-    zones=$(gcloud compute zones list --format="value(name,region.basename(),status)" | awk "/${REGION}\tUP\$/{print \$1}" | shuf)
+    zones=$(gcloud compute zones list --format="value(name,region.basename(),status)" | awk "/${region}\tUP\$/{print \$1}" | shuf)
     success=0
     for zone in $zones; do
         echo "Trying zone $zone"
