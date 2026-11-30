@@ -89,10 +89,10 @@ func (v *imageCVECoreViewImpl) Get(ctx context.Context, q *v1.Query, options vie
 	// Update the sort options to use aggregations if necessary as we are grouping by CVEs
 	cloned = common.UpdateSortAggs(cloned)
 
-	var cveIDsToFilter []string
+	var cvesToFilter []string
 	var err error
 	if cloned.GetPagination().GetLimit() > 0 || cloned.GetPagination().GetOffset() > 0 {
-		cveIDsToFilter, err = v.getFilteredCVEs(ctx, cloned)
+		cvesToFilter, err = v.getFilteredCVEs(ctx, cloned)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +107,7 @@ func (v *imageCVECoreViewImpl) Get(ctx context.Context, q *v1.Query, options vie
 	defer cancel()
 
 	ret := make([]CveCore, 0, paginated.GetLimit(q.GetPagination().GetLimit(), 100))
-	err = pgSearch.RunSelectRequestForSchemaFn[imageCVECoreResponse](queryCtx, v.db, v.schema, withSelectCVECoreResponseQuery(cloned, cveIDsToFilter, options), func(r *imageCVECoreResponse) error {
+	err = pgSearch.RunSelectRequestForSchemaFn[imageCVECoreResponse](queryCtx, v.db, v.schema, withSelectCVECoreResponseQuery(cloned, cvesToFilter, options), func(r *imageCVECoreResponse) error {
 		// For each record, sort the IDs so that result looks consistent.
 		sort.SliceStable(r.CVEIDs, func(i, j int) bool {
 			return r.CVEIDs[i] < r.CVEIDs[j]
@@ -177,26 +177,31 @@ func (v *imageCVECoreViewImpl) GetImageIDs(ctx context.Context, q *v1.Query) ([]
 	return ret, nil
 }
 
-func withSelectCVEIdentifiersQuery(q *v1.Query) *v1.Query {
+// withSelectCVEStringsQuery builds the lightweight phase-1 paging query that
+// selects the CVE string (the generator adds the max() aggregates used by the
+// sort), grouped by CVE. It deliberately does NOT aggregate the per-CVE instance
+// IDs via jsonb_agg(DISTINCT id): a DISTINCT aggregate forces a sorted
+// GroupAggregate over the entire image_cves_v2 fan-out, which spills to disk at
+// scale (observed ~94s / 649MB at 100k images / 5M CVE rows). Selecting only the
+// CVE string keeps this a max()-only HashAggregate. The selected CVE strings
+// then scope the phase-2 detail query (withSelectCVECoreResponseQuery).
+func withSelectCVEStringsQuery(q *v1.Query) *v1.Query {
 	searchField := search.ImageSHA
 	if features.FlattenImageData.Enabled() {
 		searchField = search.ImageID
 	}
 	cloned := q.CloneVT()
 	cloned.Selects = []*v1.QuerySelect{
-		search.NewQuerySelect(search.CVEID).Distinct().Proto(),
+		search.NewQuerySelect(search.CVE).Proto(),
 	}
 	cloned.GroupBy = &v1.QueryGroupBy{
 		Fields: []string{search.CVE.String()},
 	}
 
-	// For pagination and sort to work properly, the filter query to get the CVEs needs to
-	// include the fields we are sorting on.  At this time custom code is required when
-	// sorting on custom sort fields.  For instance counts on the Severity column based on
-	// a value of that column
+	// Legacy path: when sorting by the per-severity CVE counts, those aggregates
+	// must be part of this query so the ordering is applied before LIMIT/OFFSET.
+	// The default view now sorts by max severity, which avoids this branch.
 	// TODO(ROX-26310): Update the search framework to inject required select.
-	// Add the severity selects if severity is a sort option to ensure we have the filtered
-	// list of CVEs ordered appropriately.
 	if common.IsSortBySeverityCounts(cloned) {
 		cloned.Selects = append(cloned.Selects,
 			common.WithCountBySeverityAndFixabilityQuery(q, searchField).GetSelects()...,
@@ -206,10 +211,13 @@ func withSelectCVEIdentifiersQuery(q *v1.Query) *v1.Query {
 	return cloned
 }
 
-func withSelectCVECoreResponseQuery(q *v1.Query, cveIDsToFilter []string, options views.ReadOptions) *v1.Query {
+func withSelectCVECoreResponseQuery(q *v1.Query, cvesToFilter []string, options views.ReadOptions) *v1.Query {
 	cloned := q.CloneVT()
-	if len(cveIDsToFilter) > 0 {
-		cloned = search.ConjunctionQuery(cloned, search.NewQueryBuilder().AddDocIDs(cveIDsToFilter...).ProtoQuery())
+	if len(cvesToFilter) > 0 {
+		// Scope the detail/aggregate query to the CVEs selected by phase 1. The
+		// full joins and WHERE clause are re-applied here, so the aggregated
+		// values match exactly what filtering by instance IDs would have produced.
+		cloned = search.ConjunctionQuery(cloned, search.NewQueryBuilder().AddExactMatches(search.CVE, cvesToFilter...).ProtoQuery())
 		cloned.Pagination = q.GetPagination()
 	}
 	searchField := search.ImageSHA
@@ -247,22 +255,23 @@ func withSelectCVECoreResponseQuery(q *v1.Query, cveIDsToFilter []string, option
 	return cloned
 }
 
+// getFilteredCVEs runs phase 1: it returns the page of CVE strings (ordered by
+// the requested sort, with limit/offset applied) that the phase-2 detail query
+// is then scoped to. See withSelectCVEStringsQuery for why it returns CVE
+// strings rather than instance IDs.
 func (v *imageCVECoreViewImpl) getFilteredCVEs(ctx context.Context, q *v1.Query) ([]string, error) {
-	var cveIDsToFilter []string
+	var cvesToFilter []string
 
 	queryCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, queryTimeout)
 	defer cancel()
 
-	// TODO(@charmik) : Update the SQL query generator to not include 'ORDER BY' and 'GROUP BY' fields in the select clause (before where).
-	//  SQL syntax does not need those fields in the select clause. The below query for example would work fine
-	//  "SELECT JSONB_AGG(DISTINCT(image_cves.Id)) AS cve_id FROM image_cves GROUP BY image_cves.CveBaseInfo_Cve ORDER BY MAX(image_cves.Cvss) DESC LIMIT 20;"
-	err := pgSearch.RunSelectRequestForSchemaFn[imageCVECoreResponse](queryCtx, v.db, v.schema, withSelectCVEIdentifiersQuery(q), func(r *imageCVECoreResponse) error {
-		cveIDsToFilter = append(cveIDsToFilter, r.CVEIDs...)
+	err := pgSearch.RunSelectRequestForSchemaFn[imageCVECoreResponse](queryCtx, v.db, v.schema, withSelectCVEStringsQuery(q), func(r *imageCVECoreResponse) error {
+		cvesToFilter = append(cvesToFilter, r.CVE)
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return cveIDsToFilter, nil
+	return cvesToFilter, nil
 }
