@@ -1,6 +1,13 @@
+import { FeatureFlagsContext } from 'hooks/useFeatureFlags';
+import { UserPermissionContext } from 'hooks/usePermissions';
 import ComponentTestProvider from 'test-utils/ComponentTestProvider';
 import { graphqlUrl } from 'test-utils/apiEndpoints';
-import { vulnManagementImagesPath, vulnManagementPath } from 'routePaths';
+import {
+    vulnManagementImagesPath,
+    vulnManagementPath,
+    vulnerabilitiesAllImagesPath,
+} from 'routePaths';
+import { getQueryObject } from 'utils/queryStringUtils';
 
 import ImagesAtMostRisk from './ImagesAtMostRisk';
 
@@ -50,14 +57,32 @@ const mock = {
     },
 };
 
-function setup() {
+function setup({ search = '', flattenImageData = true, canReadDeployments = true } = {}) {
+    window.history.pushState({}, document.title, window.location.pathname + search);
+
+    const featureFlags = {
+        isFeatureFlagEnabled: (flag) => flag === 'ROX_FLATTEN_IMAGE_DATA' && flattenImageData,
+    };
+    const permissions = {
+        userRolePermissions: {
+            resourceToAccess: {
+                Image: 'READ_ACCESS',
+                ...(canReadDeployments ? { Deployment: 'READ_ACCESS' } : {}),
+            },
+        },
+        isLoadingPermissions: false,
+    };
     cy.intercept('POST', graphqlUrl('getImagesAtMostRisk'), (req) => {
         req.reply(mock);
     });
 
     cy.mount(
         <ComponentTestProvider>
-            <ImagesAtMostRisk />
+            <FeatureFlagsContext.Provider value={featureFlags}>
+                <UserPermissionContext.Provider value={permissions}>
+                    <ImagesAtMostRisk />
+                </UserPermissionContext.Provider>
+            </FeatureFlagsContext.Provider>
         </ComponentTestProvider>
     );
 }
@@ -94,20 +119,56 @@ describe(Cypress.spec.relative, () => {
         cy.findAllByText(`${totalImportant} CVEs`).should('have.length', mockImages.length);
     });
 
-    it('should link to the appropriate pages in VulnMgmt', () => {
-        setup();
+    it('opens the image Vulnerabilities tab and preserves Dashboard scope on the results list', () => {
+        setup({
+            search: '?s[Cluster][0]=production&s[Namespace%20ID][0]=ns-123&s[Severity][0]=Critical',
+        });
 
-        cy.findByText('Images at most risk');
+        cy.findByRole('heading', { name: 'Active images at most risk' });
+        const secondImageInList = mockImages[1];
+        cy.findByRole('link', { name: secondImageInList.name.remote }).click();
 
-        // Click on the link matching the second image
-        const secondImageInList = mockImages.at(1);
-        cy.findByText(secondImageInList.name.remote).click();
+        cy.location('pathname').should(
+            'eq',
+            `${vulnerabilitiesAllImagesPath}/images/${secondImageInList.id}`
+        );
+        cy.location('search').should((search) => {
+            expect(getQueryObject(search)).to.deep.equal({
+                vulnerabilityState: 'OBSERVED',
+                detailsTab: 'Vulnerabilities',
+            });
+        });
 
-        cy.location('pathname').should('eq', `${vulnManagementPath}/image/${secondImageInList.id}`);
+        cy.go('back');
+        cy.findByRole('link', { name: 'View all vulnerable images' }).click();
+        cy.location('pathname').should('eq', vulnerabilitiesAllImagesPath);
+        cy.location('search').should((search) => {
+            expect(getQueryObject(search)).to.deep.equal({
+                vulnerabilityState: 'OBSERVED',
+                entityTab: 'Image',
+                s: { Cluster: ['"production"'], 'Namespace ID': ['"ns-123"'] },
+            });
+        });
+    });
+
+    it('keeps working image links when the flattened image data model is disabled', () => {
+        setup({ flattenImageData: false });
+
+        const firstImage = mockImages[0];
+        cy.findByRole('link', { name: firstImage.name.remote }).click();
+        cy.location('pathname').should('eq', `${vulnManagementPath}/image/${firstImage.id}`);
         cy.location('hash').should('eq', '#image-findings');
 
-        cy.findByText('View all').click();
-        cy.location('pathname').should('eq', `${vulnManagementImagesPath}`);
+        cy.findByRole('link', { name: 'View all images' }).click();
+        cy.location('pathname').should('eq', vulnManagementImagesPath);
+    });
+
+    it('keeps image risk visible for users without access to vulnerability results', () => {
+        setup({ canReadDeployments: false });
+
+        cy.findByText(mockImages[0].name.remote).should('be.visible');
+        cy.findByRole('link', { name: mockImages[0].name.remote }).should('not.exist');
+        cy.findByRole('link', { name: 'View all vulnerable images' }).should('not.exist');
     });
 
     it('should contain a button that resets the widget options to default', () => {

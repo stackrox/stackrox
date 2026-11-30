@@ -11,12 +11,23 @@ import {
 } from '@patternfly/react-core';
 import isEqual from 'lodash/isEqual';
 
-import { vulnManagementImagesPath } from 'routePaths';
+import {
+    vulnManagementImagesPath,
+    vulnManagementPath,
+    vulnerabilitiesAllImagesPath,
+} from 'routePaths';
+import { getWorkloadEntityPagePath } from 'Containers/Vulnerabilities/utils/searchUtils';
+import useFeatureFlags from 'hooks/useFeatureFlags';
+import useIsRouteEnabled from 'hooks/useIsRouteEnabled';
 import useURLSearch from 'hooks/useURLSearch';
 import useWidgetConfig from 'hooks/useWidgetConfig';
 import type { SearchFilter } from 'types/search';
 import { getQueryString } from 'utils/queryStringUtils';
-import { getRequestQueryStringForSearchFilter } from 'utils/searchUtils';
+import {
+    getRequestQueryStringForSearchFilter,
+    searchValueAsArray,
+    wrapInQuotes,
+} from 'utils/searchUtils';
 import WidgetCard from 'Components/PatternFly/WidgetCard';
 
 import ImagesAtMostRiskTable from './ImagesAtMostRiskTable';
@@ -32,12 +43,40 @@ function getTitle(searchFilter: SearchFilter, imageStatusOption: ImageStatusOpti
         : 'Images at most risk';
 }
 
-function getViewAllLink(searchFilter: SearchFilter) {
+function getViewAllLink(searchFilter: SearchFilter, useVulnerabilityResults: boolean) {
+    if (useVulnerabilityResults) {
+        const queryString = getQueryString(
+            {
+                vulnerabilityState: 'OBSERVED',
+                entityTab: 'Image',
+                s: {
+                    Cluster: searchValueAsArray(searchFilter.Cluster).map(wrapInQuotes),
+                    'Namespace ID': searchValueAsArray(searchFilter['Namespace ID']).map(
+                        wrapInQuotes
+                    ),
+                },
+            },
+            { encode: true }
+        );
+        return `${vulnerabilitiesAllImagesPath}${queryString}`;
+    }
+
     const queryString = getQueryString({
         s: searchFilter,
         sort: [{ id: 'Image Risk Priority', desc: 'false' }],
     });
     return `${vulnManagementImagesPath}${queryString}`;
+}
+
+function getResultsImageLink(id: string) {
+    const imagePath = getWorkloadEntityPagePath('Image', id, 'OBSERVED', {
+        detailsTab: 'Vulnerabilities',
+    });
+    return `${vulnerabilitiesAllImagesPath}/${imagePath}`;
+}
+
+function getLegacyImageLink(id: string) {
+    return `${vulnManagementPath}/image/${id}#image-findings`;
 }
 
 export const imagesAtMostRiskQuery = gql`
@@ -93,6 +132,15 @@ const defaultConfig: Config = {
 function ImagesAtMostRisk() {
     const { searchFilter } = useURLSearch();
     const { pathname } = useLocation();
+    const { isFeatureFlagEnabled } = useFeatureFlags();
+    const isRouteEnabled = useIsRouteEnabled();
+    // VM 2.0's image list and detail queries require the flattened image datastore.
+    const useVulnerabilityResults = isFeatureFlagEnabled('ROX_FLATTEN_IMAGE_DATA');
+    const canOpenImageLinks = isRouteEnabled(
+        useVulnerabilityResults ? 'vulnerabilities/all-images' : 'vulnerability-management'
+    );
+    const getImageLink = useVulnerabilityResults ? getResultsImageLink : getLegacyImageLink;
+    const viewAllLabel = useVulnerabilityResults ? 'View all vulnerable images' : 'View all images';
 
     const [config, updateConfig] = useWidgetConfig<Config>(
         'ImagesAtMostRisk',
@@ -127,9 +175,13 @@ function ImagesAtMostRisk() {
                         direction={{ default: 'row' }}
                         alignItems={{ default: 'alignItemsCenter' }}
                     >
-                        <FlexItem>
-                            <Link to={getViewAllLink(searchFilter)}>View all</Link>
-                        </FlexItem>
+                        {canOpenImageLinks && (
+                            <FlexItem>
+                                <Link to={getViewAllLink(searchFilter, useVulnerabilityResults)}>
+                                    {viewAllLabel}
+                                </Link>
+                            </FlexItem>
+                        )}
                         <FlexItem>
                             {isOptionsChanged && (
                                 <WidgetOptionsResetButton
@@ -200,7 +252,11 @@ function ImagesAtMostRisk() {
             }
         >
             {imageData && imageData.images.length > 0 ? (
-                <ImagesAtMostRiskTable imageData={imageData} cveStatusOption={cveStatus} />
+                <ImagesAtMostRiskTable
+                    imageData={imageData}
+                    cveStatusOption={cveStatus}
+                    getImageLink={canOpenImageLinks ? getImageLink : undefined}
+                />
             ) : (
                 <NoDataEmptyState />
             )}
