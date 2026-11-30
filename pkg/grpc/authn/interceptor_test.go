@@ -11,27 +11,14 @@ import (
 	permissionMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
-	"github.com/stackrox/rox/pkg/grpc/requestinfo"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
 
-// fakeExtractor is an IdentityExtractor that returns predetermined values and
-// records how often it was consulted.
-type fakeExtractor struct {
-	identity Identity
-	err      *ExtractorError
-	calls    int
-}
-
-func (f *fakeExtractor) IdentityForRequest(_ context.Context, _ requestinfo.RequestInfo) (Identity, *ExtractorError) {
-	f.calls++
-	return f.identity, f.err
-}
-
-var _ IdentityExtractor = (*fakeExtractor)(nil)
-
 // newMockIdentity returns a mock identity exposing the given roles and service.
+// The mock's controller is finished when the test/subtest bound to it completes,
+// so the returned identity must not be used (stored or called) beyond that
+// test/subtest's lifetime.
 func newMockIdentity(it *testing.T, roles []permissions.ResolvedRole, service *storage.ServiceIdentity) Identity {
 	ctrl := gomock.NewController(it)
 	id := mocks.NewMockIdentity(ctrl)
@@ -93,7 +80,7 @@ func TestContextUpdater(t *testing.T) {
 			updater := ContextUpdater(&fakeExtractor{identity: id, err: extractorErr})
 
 			type contextKey string
-			origCtx := context.WithValue(context.Background(), contextKey("key"), "value")
+			origCtx := context.WithValue(it.Context(), contextKey("key"), "value")
 
 			newCtx, err := updater(origCtx)
 			// Extraction errors are communicated via the context, not the return value.
@@ -123,7 +110,7 @@ func TestContextUpdaterPreservesExtractorErrorAsCause(t *testing.T) {
 	cause := NewExtractorError("test", "test msg", errors.New("root cause"))
 	updater := ContextUpdater(&fakeExtractor{err: cause})
 
-	newCtx, err := updater(context.Background())
+	newCtx, err := updater(t.Context())
 	assert.NoError(t, err)
 
 	id, ctxErr := IdentityFromContext(newCtx)
@@ -139,7 +126,7 @@ func TestContextUpdaterWithMultipleExtractors(t *testing.T) {
 		none := &fakeExtractor{}
 		hit := &fakeExtractor{identity: newMockIdentity(it, []permissions.ResolvedRole{role}, nil)}
 
-		newCtx, err := ContextUpdater(none, hit)(context.Background())
+		newCtx, err := ContextUpdater(none, hit)(it.Context())
 		assert.NoError(it, err)
 
 		assert.Equal(it, 1, none.calls)
@@ -153,7 +140,7 @@ func TestContextUpdaterWithMultipleExtractors(t *testing.T) {
 		first := &fakeExtractor{identity: newMockIdentity(it, []permissions.ResolvedRole{role}, nil)}
 		second := &fakeExtractor{identity: newMockIdentity(it, []permissions.ResolvedRole{role}, nil)}
 
-		newCtx, err := ContextUpdater(first, second)(context.Background())
+		newCtx, err := ContextUpdater(first, second)(it.Context())
 		assert.NoError(it, err)
 
 		assert.Equal(it, 1, first.calls)
@@ -167,7 +154,7 @@ func TestContextUpdaterWithMultipleExtractors(t *testing.T) {
 		failing := &fakeExtractor{err: NewExtractorError("test", "test msg", errors.New("root cause"))}
 		succeeding := &fakeExtractor{identity: newMockIdentity(it, []permissions.ResolvedRole{role}, nil)}
 
-		newCtx, err := ContextUpdater(failing, succeeding)(context.Background())
+		newCtx, err := ContextUpdater(failing, succeeding)(it.Context())
 		assert.NoError(it, err)
 
 		assert.Equal(it, 1, failing.calls)
@@ -178,7 +165,7 @@ func TestContextUpdaterWithMultipleExtractors(t *testing.T) {
 	})
 
 	t.Run("No extractors yields no identity in the context", func(it *testing.T) {
-		newCtx, err := ContextUpdater()(context.Background())
+		newCtx, err := ContextUpdater()(it.Context())
 		assert.NoError(it, err)
 
 		id, ctxErr := IdentityFromContext(newCtx)
@@ -192,7 +179,7 @@ func TestContextUpdaterWithMultipleExtractors(t *testing.T) {
 		roleLess := &fakeExtractor{identity: newMockIdentity(it, nil, nil)}
 		service := &fakeExtractor{identity: newMockIdentity(it, nil, &storage.ServiceIdentity{})}
 
-		newCtx, err := ContextUpdater(roleLess, service)(context.Background())
+		newCtx, err := ContextUpdater(roleLess, service)(it.Context())
 		assert.NoError(it, err)
 
 		assert.Equal(it, 1, roleLess.calls)
