@@ -71,11 +71,20 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.listImages(w, r)
 	case r.URL.Path == basePath+"deployments" || r.URL.Path == basePath+"deployments/":
 		h.listDeployments(w, r)
-	case r.URL.Path == basePath+"counts" || r.URL.Path == basePath+"counts/":
-		h.getCounts(w, r)
+	case isCountPath(r.URL.Path, "counts/cves"):
+		h.getCVECount(w, r)
+	case isCountPath(r.URL.Path, "counts/images"):
+		h.getImageCount(w, r)
+	case isCountPath(r.URL.Path, "counts/deployments"):
+		h.getDeploymentCount(w, r)
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// isCountPath matches an exact count route with or without a trailing slash.
+func isCountPath(path, suffix string) bool {
+	return path == basePath+suffix || path == basePath+suffix+"/"
 }
 
 func parseSearchQuery(r *http.Request) (*v1.Query, error) {

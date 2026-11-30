@@ -93,19 +93,3 @@ type DeploymentListResponse struct {
 	Items []DeploymentListItem `json:"items"`
 }
 
-// SeverityCounts holds CVE counts per severity.
-type SeverityCounts struct {
-	Critical  int `json:"critical"`
-	Important int `json:"important"`
-	Moderate  int `json:"moderate"`
-	Low       int `json:"low"`
-	Unknown   int `json:"unknown"`
-}
-
-// CountsResponse holds the entity and severity tab counts.
-type CountsResponse struct {
-	CVE        int            `json:"cve"`
-	Image      int            `json:"image"`
-	Deployment int            `json:"deployment"`
-	Severity   SeverityCounts `json:"severity"`
-}

@@ -263,21 +263,40 @@ func (s *HandlerTestSuite) TestListDeploymentsWithSeverityFilter() {
 	}
 }
 
-func (s *HandlerTestSuite) TestCounts() {
-	resp := decodeResponse[CountsResponse](s, s.get("/api/v2/vulnmgmt/counts", nil))
-	s.Equal(3, resp.CVE)
-	s.Equal(3, resp.Image)
-	s.Equal(3, resp.Deployment)
-	s.Equal(SeverityCounts{Critical: 1, Moderate: 1, Low: 1}, resp.Severity)
+func (s *HandlerTestSuite) TestCVECount() {
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/cves", nil))
+	s.Equal(3, resp.Count)
 }
 
-func (s *HandlerTestSuite) TestCountsWithSeverityFilter() {
+func (s *HandlerTestSuite) TestCVECountWithSeverityFilter() {
 	params := url.Values{}
 	params.Set("query", "Severity:CRITICAL_VULNERABILITY_SEVERITY")
-	resp := decodeResponse[CountsResponse](s, s.get("/api/v2/vulnmgmt/counts", params))
-	s.Equal(1, resp.CVE)
-	s.Equal(2, resp.Image)
-	s.Equal(2, resp.Deployment)
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/cves", params))
+	s.Equal(1, resp.Count)
+}
+
+func (s *HandlerTestSuite) TestImageCount() {
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/images", nil))
+	s.Equal(3, resp.Count)
+}
+
+func (s *HandlerTestSuite) TestImageCountWithSeverityFilter() {
+	params := url.Values{}
+	params.Set("query", "Severity:CRITICAL_VULNERABILITY_SEVERITY")
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/images", params))
+	s.Equal(2, resp.Count)
+}
+
+func (s *HandlerTestSuite) TestDeploymentCount() {
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/deployments", nil))
+	s.Equal(3, resp.Count)
+}
+
+func (s *HandlerTestSuite) TestDeploymentCountWithSeverityFilter() {
+	params := url.Values{}
+	params.Set("query", "Severity:CRITICAL_VULNERABILITY_SEVERITY")
+	resp := decodeResponse[CountResponse](s, s.get("/api/v2/vulnmgmt/counts/deployments", params))
+	s.Equal(2, resp.Count)
 }
 
 func (s *HandlerTestSuite) TestMethodNotAllowed() {
