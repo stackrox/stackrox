@@ -74,6 +74,16 @@ func TestContextUpdater(t *testing.T) {
 			expectID:    false,
 			expectedErr: errox.NoCredentials,
 		},
+		"The combination of identity and extractor error is translated to NoCredentials in the context": {
+			// Extractor error takes precedence over identity
+			setup: func(it *testing.T) (Identity, *ExtractorError) {
+				identity := newMockIdentity(it, nil, &storage.ServiceIdentity{})
+				extractorError := NewExtractorError("test", "test msg", errors.New("root cause"))
+				return identity, extractorError
+			},
+			expectID:    false,
+			expectedErr: errox.NoCredentials,
+		},
 	} {
 		t.Run(name, func(it *testing.T) {
 			id, extractorErr := tc.setup(it)
