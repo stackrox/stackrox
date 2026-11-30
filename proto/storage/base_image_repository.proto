@@ -66,7 +66,7 @@ message BaseImageRepository {
 // os, architecture and variant identify the platform; variant distinguishes platforms
 // that share an os/architecture (e.g. arm v6/v7/v8), so os/architecture alone is not a
 // unique key.
-// Next tag: 7
+// Next tag: 8
 message BaseImagePlatform {
   string os = 1;
   string architecture = 2;
@@ -77,6 +77,8 @@ message BaseImagePlatform {
   repeated string layer_digests = 5;
   // Config history, including empty lines, stored for promotion to base_images.
   repeated BaseImageHistoryEntry history = 6;
+  // Image creation timestamp from this platform's config blob.
+  google.protobuf.Timestamp created = 7;
 }
 
 // BaseImageTag stores cached base image tag metadata.
@@ -108,10 +110,14 @@ message BaseImageTag {
   // to only refetch platforms whose digest changed.
   map<string, string> list_digests = 7;
 
-  // Layer digests for this tag, stored for promotion to base_images.
+  // Superseded by platforms: this is a copy of the primary platform's layer
+  // digests. Retained only for the current single-image promotion path; do not
+  // add new readers. Removed once promotion is per-platform (ROX-32382 stack).
   repeated string layer_digests = 8;
 
-  // Config history, including empty lines, stored for promotion to base_images.
+  // Superseded by platforms: this is a copy of the primary platform's history.
+  // Retained only for the current single-image promotion path; do not add new
+  // readers. Removed once promotion is per-platform (ROX-32382 stack).
   repeated BaseImageHistoryEntry history = 9;
 
   // Version of the cached tag produced by tagfetcher (see
