@@ -92,4 +92,3 @@ type DeploymentListItem struct {
 type DeploymentListResponse struct {
 	Items []DeploymentListItem `json:"items"`
 }
-
