@@ -10,7 +10,7 @@ import { useVulnMgmtCacheVersion } from './useVulnMgmtCacheVersion';
 
 export type SeverityCounts = Partial<Record<SeverityTab, number>>;
 
-function severityScopedQuery(query: string, severity: SeverityTab): string {
+export function severityScopedQuery(query: string, severity: SeverityTab): string {
     const severityFilter = `Severity:${severityLabelToSeverity(severity)}`;
     return query ? `${query}+${severityFilter}` : severityFilter;
 }

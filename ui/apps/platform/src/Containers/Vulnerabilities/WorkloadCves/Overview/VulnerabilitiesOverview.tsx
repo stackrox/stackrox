@@ -14,7 +14,6 @@ import { createFilterTracker } from 'utils/analyticsEventTracking';
 import { getHasSearchApplied } from 'utils/searchUtils';
 import { ensureExhaustive } from 'utils/type.utils';
 
-import { severityTabValues } from '../../types';
 import type {
     DefaultFilters,
     QuerySearchFilter,
@@ -22,7 +21,11 @@ import type {
     WorkloadEntityTab,
 } from '../../types';
 import SeverityTabs from '../components/SeverityTabs';
-import { useVulnMgmtEntityCounts, useVulnMgmtSeverityCounts } from './useVulnMgmtCounts';
+import {
+    severityScopedQuery,
+    useVulnMgmtEntityCounts,
+    useVulnMgmtSeverityCounts,
+} from './useVulnMgmtCounts';
 import CVEsTableContainer from './CVEsTableContainer';
 import DeploymentsTableContainer from './DeploymentsTableContainer';
 import ImagesTableContainer from './ImagesTableContainer';
@@ -121,20 +124,19 @@ function VulnerabilitiesOverview({
         const timer = setTimeout(() => setEntityCountsEnabled(true), 2000);
         return () => clearTimeout(timer);
     }, []);
+    // Entity tab counts and table paging must match the severity-filtered table.
+    // The badge counts intentionally span all severities; the entity counts scope
+    // to the active tab just like the list query does.
+    const entityCountsQueryString = useSeverityTabs
+        ? severityScopedQuery(countsQueryString, severityTab)
+        : countsQueryString;
     const { imageCount, deploymentCount } = useVulnMgmtEntityCounts(
-        countsQueryString,
+        entityCountsQueryString,
         entityCountsEnabled
     );
 
-    // The all-severity CVE count is the sum of the per-severity counts. Only
-    // surface it once every severity count has arrived so the total is never
-    // shown partially computed.
-    const cveCount = severityTabValues.every((severity) => severityCounts[severity] !== undefined)
-        ? severityTabValues.reduce((total, severity) => total + (severityCounts[severity] ?? 0), 0)
-        : undefined;
-
     const entityCounts: Partial<Record<WorkloadEntityTab, number>> = {
-        CVE: cveCount,
+        CVE: useSeverityTabs ? severityCounts[severityTab] : undefined,
         Image: imageCount,
         Deployment: deploymentCount,
     };
