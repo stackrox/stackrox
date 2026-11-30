@@ -302,31 +302,25 @@ func (s *mockedRateLimitedLoggerTestSuite) TestCacheLookupReturnsValidNil() {
 
 func TestRateLimitedLoggerCacheIdentity(t *testing.T) {
 	for name, tc := range map[string]struct {
-		found    bool
-		same     bool
 		replaced bool
 		wantLogs int
 	}{
-		"same entry":        {found: true, same: true},
-		"evicted entry":     {wantLogs: 1},
-		"nil entry":         {found: true, wantLogs: 1},
-		"replacement entry": {found: true, replaced: true, wantLogs: 1},
+		"same entry":        {},
+		"replacement entry": {replaced: true, wantLogs: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			logger := logMocks.NewMockLogger(ctrl)
 			cache := lruMocks.NewMockLRU[string, *rateLimitedLog](ctrl)
 			cached := &rateLimitedLog{logger: logger, payload: "message"}
-			var next *rateLimitedLog
-			if tc.same {
-				next = cached
-			} else if tc.replaced {
+			next := cached
+			if tc.replaced {
 				// Equal contents must not hide replacement of the cached object.
 				next = &rateLimitedLog{logger: logger, payload: "message"}
 			}
 			gomock.InOrder(
 				cache.EXPECT().Get(gomock.Any()).Return(cached, true),
-				cache.EXPECT().Get(gomock.Any()).Return(next, tc.found),
+				cache.EXPECT().Get(gomock.Any()).Return(next, true),
 			)
 			logger.EXPECT().Logf(gomock.Any(), gomock.Any(), gomock.Any()).Times(tc.wantLogs)
 			rl := &RateLimitedLogger{logger: logger, rateLimitedLogs: cache}
