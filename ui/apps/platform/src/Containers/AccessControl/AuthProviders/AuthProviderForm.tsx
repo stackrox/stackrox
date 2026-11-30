@@ -621,9 +621,7 @@ function AuthProviderForm({
                                                     <Button
                                                         variant="link"
                                                         isInline
-                                                        icon={
-                                                            <PlusCircleIcon className="pf-v6-u-mr-sm" />
-                                                        }
+                                                        icon={<PlusCircleIcon />}
                                                         onClick={() =>
                                                             arrayHelpers.push({
                                                                 attributeKey: '',
@@ -732,9 +730,7 @@ function AuthProviderForm({
                                                     <Button
                                                         variant="link"
                                                         isInline
-                                                        icon={
-                                                            <PlusCircleIcon className="pf-v6-u-mr-sm" />
-                                                        }
+                                                        icon={<PlusCircleIcon />}
                                                         onClick={() => arrayHelpers.push(['', ''])}
                                                     >
                                                         Add claim mapping

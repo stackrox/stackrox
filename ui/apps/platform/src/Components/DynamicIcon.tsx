@@ -11,6 +11,7 @@ export function DynamicIcon(props: SVGIconProps) {
 }
 
 export function DynamicColumnIcon() {
+    // eslint-disable-next-line patternfly/no-Icon-className
     return <DynamicIcon className="pf-v6-u-display-inline pf-v6-u-ml-sm" />;
 }
 
