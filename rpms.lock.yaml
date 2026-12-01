@@ -956,13 +956,13 @@ arches:
     name: shadow-utils
     evr: 2:4.9-17.el9
     sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/sqlite-libs-3.34.1-11.el9_8.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
-    size: 660770
-    checksum: sha256:0fbb8043f9c02870c831da433f69b856a6674d02b60306d9cc01149ec89ed239
+    size: 660781
+    checksum: sha256:0ba39a53b41a3d55359f92bda9f01ec76d725684ee17416afd174bc6bd1e7a5b
     name: sqlite-libs
-    evr: 3.34.1-11.el9_8
-    sourcerpm: sqlite-3.34.1-11.el9_8.src.rpm
+    evr: 3.34.1-12.el9_9
+    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/s/systemd-252-79.el9_9.1.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 4147496
@@ -1586,12 +1586,12 @@ arches:
     checksum: sha256:96aaea75354d0c85176f47e96f2107de88db093bf31b4baf0abe73c36976526d
     name: shadow-utils
     evr: 2:4.9-17.el9
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-11.el9_8.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-12.el9_9.src.rpm
     repoid: rhel-9-for-aarch64-baseos-source-rpms
-    size: 25117596
-    checksum: sha256:4efcc956008f0468362b41bdba79111c41027b682bcdea3ecca3744cf50ebfd7
+    size: 25131932
+    checksum: sha256:e12cdbf54fd62d3b91b49a0ce753a5e23b520393a80f76b49fc8f036c031468d
     name: sqlite
-    evr: 3.34.1-11.el9_8
+    evr: 3.34.1-12.el9_9
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/s/systemd-252-79.el9_9.1.src.rpm
     repoid: rhel-9-for-aarch64-baseos-source-rpms
     size: 45069139
@@ -1635,10 +1635,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/repodata/3b9477de6e79e48d0c0332b3ba159b57600a873b90b1c2fe3d04861bd2adb8a1-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/repodata/d951244e3737307e27edf50bc40be35776ab0159caffcce83b85ce418ce1565f-modules.yaml.gz
     repoid: rhel-9-for-aarch64-appstream-rpms
-    size: 84690
-    checksum: sha256:3b9477de6e79e48d0c0332b3ba159b57600a873b90b1c2fe3d04861bd2adb8a1
+    size: 87325
+    checksum: sha256:d951244e3737307e27edf50bc40be35776ab0159caffcce83b85ce418ce1565f
 - arch: ppc64le
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.ppc64le.rpm
@@ -2600,13 +2600,13 @@ arches:
     name: shadow-utils
     evr: 2:4.9-17.el9
     sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/s/sqlite-libs-3.34.1-11.el9_8.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.ppc64le.rpm
     repoid: rhel-9-for-ppc64le-baseos-rpms
-    size: 758085
-    checksum: sha256:f51af80eda44e36b51b315a90e44a0bfd2c6c7d4ce4aadd40bac23af3fc43cb8
+    size: 758940
+    checksum: sha256:7a83579e2278bf45cb793a7c188aec4cc2f4ef08cdb1e1e7b09366258edc3573
     name: sqlite-libs
-    evr: 3.34.1-11.el9_8
-    sourcerpm: sqlite-3.34.1-11.el9_8.src.rpm
+    evr: 3.34.1-12.el9_9
+    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/s/systemd-252-79.el9_9.1.ppc64le.rpm
     repoid: rhel-9-for-ppc64le-baseos-rpms
     size: 4430504
@@ -3236,12 +3236,12 @@ arches:
     checksum: sha256:96aaea75354d0c85176f47e96f2107de88db093bf31b4baf0abe73c36976526d
     name: shadow-utils
     evr: 2:4.9-17.el9
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-11.el9_8.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-12.el9_9.src.rpm
     repoid: rhel-9-for-ppc64le-baseos-source-rpms
-    size: 25117596
-    checksum: sha256:4efcc956008f0468362b41bdba79111c41027b682bcdea3ecca3744cf50ebfd7
+    size: 25131932
+    checksum: sha256:e12cdbf54fd62d3b91b49a0ce753a5e23b520393a80f76b49fc8f036c031468d
     name: sqlite
-    evr: 3.34.1-11.el9_8
+    evr: 3.34.1-12.el9_9
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/s/systemd-252-79.el9_9.1.src.rpm
     repoid: rhel-9-for-ppc64le-baseos-source-rpms
     size: 45069139
@@ -3285,10 +3285,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/repodata/582382983d4532717d530c7014df684419c3f9c267a474892a10f57d3a4a1694-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/repodata/6c2063f8faea1434fc618fdf5f17f3dfaa934541c8f2ace1835aa9aa4500fc04-modules.yaml.gz
     repoid: rhel-9-for-ppc64le-appstream-rpms
-    size: 81679
-    checksum: sha256:582382983d4532717d530c7014df684419c3f9c267a474892a10f57d3a4a1694
+    size: 84530
+    checksum: sha256:6c2063f8faea1434fc618fdf5f17f3dfaa934541c8f2ace1835aa9aa4500fc04
 - arch: s390x
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.s390x.rpm
@@ -4243,13 +4243,13 @@ arches:
     name: shadow-utils
     evr: 2:4.9-17.el9
     sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/s/sqlite-libs-3.34.1-11.el9_8.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.s390x.rpm
     repoid: rhel-9-for-s390x-baseos-rpms
-    size: 653093
-    checksum: sha256:5897571d31b7cc9d3e8ef0e7dc9dbf8230bea207c9e926d4fef9fb635ab16f64
+    size: 654657
+    checksum: sha256:89da293ac0fe4afe7ae2d993b91d58cbd09f2f7d7e787fe614c4b3d59254c2d6
     name: sqlite-libs
-    evr: 3.34.1-11.el9_8
-    sourcerpm: sqlite-3.34.1-11.el9_8.src.rpm
+    evr: 3.34.1-12.el9_9
+    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/s/systemd-252-79.el9_9.1.s390x.rpm
     repoid: rhel-9-for-s390x-baseos-rpms
     size: 4162569
@@ -4867,12 +4867,12 @@ arches:
     checksum: sha256:96aaea75354d0c85176f47e96f2107de88db093bf31b4baf0abe73c36976526d
     name: shadow-utils
     evr: 2:4.9-17.el9
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-11.el9_8.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-12.el9_9.src.rpm
     repoid: rhel-9-for-s390x-baseos-source-rpms
-    size: 25117596
-    checksum: sha256:4efcc956008f0468362b41bdba79111c41027b682bcdea3ecca3744cf50ebfd7
+    size: 25131932
+    checksum: sha256:e12cdbf54fd62d3b91b49a0ce753a5e23b520393a80f76b49fc8f036c031468d
     name: sqlite
-    evr: 3.34.1-11.el9_8
+    evr: 3.34.1-12.el9_9
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/s/systemd-252-79.el9_9.1.src.rpm
     repoid: rhel-9-for-s390x-baseos-source-rpms
     size: 45069139
@@ -4916,10 +4916,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/repodata/63c4bee988a0a049845873b3d3828dbd22a7bb077998971b012ff0ed6a5a335e-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/repodata/cabfe776ea58e71e5b23cf62d6789956b41753b0cfd18997e246ddae53e54134-modules.yaml.gz
     repoid: rhel-9-for-s390x-appstream-rpms
-    size: 78402
-    checksum: sha256:63c4bee988a0a049845873b3d3828dbd22a7bb077998971b012ff0ed6a5a335e
+    size: 81235
+    checksum: sha256:cabfe776ea58e71e5b23cf62d6789956b41753b0cfd18997e246ddae53e54134
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.x86_64.rpm
@@ -5860,13 +5860,13 @@ arches:
     name: shadow-utils
     evr: 2:4.9-17.el9
     sourcerpm: shadow-utils-4.9-17.el9.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/sqlite-libs-3.34.1-11.el9_8.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/sqlite-libs-3.34.1-12.el9_9.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
-    size: 665095
-    checksum: sha256:e5c20e933ec01f746a6c59a94cb99f46c6138dab3f387f0d02dab47f356e2e98
+    size: 665692
+    checksum: sha256:05db28a5bed8569e71f3a9259451c59f4c224238708e440ee7b93f06425d2529
     name: sqlite-libs
-    evr: 3.34.1-11.el9_8
-    sourcerpm: sqlite-3.34.1-11.el9_8.src.rpm
+    evr: 3.34.1-12.el9_9
+    sourcerpm: sqlite-3.34.1-12.el9_9.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/s/systemd-252-79.el9_9.1.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 4396903
@@ -6490,12 +6490,12 @@ arches:
     checksum: sha256:96aaea75354d0c85176f47e96f2107de88db093bf31b4baf0abe73c36976526d
     name: shadow-utils
     evr: 2:4.9-17.el9
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-11.el9_8.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/s/sqlite-3.34.1-12.el9_9.src.rpm
     repoid: rhel-9-for-x86_64-baseos-source-rpms
-    size: 25117596
-    checksum: sha256:4efcc956008f0468362b41bdba79111c41027b682bcdea3ecca3744cf50ebfd7
+    size: 25131932
+    checksum: sha256:e12cdbf54fd62d3b91b49a0ce753a5e23b520393a80f76b49fc8f036c031468d
     name: sqlite
-    evr: 3.34.1-11.el9_8
+    evr: 3.34.1-12.el9_9
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/s/systemd-252-79.el9_9.1.src.rpm
     repoid: rhel-9-for-x86_64-baseos-source-rpms
     size: 45069139
@@ -6539,7 +6539,7 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/repodata/6e4a0566b631bfb68db0c3c52f4d5c9fc0630597b48f79d1f9b6de06b540a8a6-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/repodata/5a86ad50a0c741f552165da2d4c0e2d69646f4f1502e940f92f15b127d29ddd5-modules.yaml.gz
     repoid: rhel-9-for-x86_64-appstream-rpms
-    size: 85446
-    checksum: sha256:6e4a0566b631bfb68db0c3c52f4d5c9fc0630597b48f79d1f9b6de06b540a8a6
+    size: 88809
+    checksum: sha256:5a86ad50a0c741f552165da2d4c0e2d69646f4f1502e940f92f15b127d29ddd5
