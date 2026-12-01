@@ -17,8 +17,8 @@ import (
 func init() {
 	CreateTableImageCvesV2Stmt.Indexes = append(CreateTableImageCvesV2Stmt.Indexes,
 		&postgres.IndexDefinition{
-			Name:      "imagecvesv2_severity_state_isfixable_cve",
-			CreateSQL: "CREATE INDEX CONCURRENTLY IF NOT EXISTS imagecvesv2_severity_state_isfixable_cve ON image_cves_v2 USING btree (severity, state, isfixable, cvebaseinfo_cve)",
+			Name:      "imagecvesv2_severity_state_isfixable_cve_imageidv2",
+			CreateSQL: "CREATE INDEX CONCURRENTLY IF NOT EXISTS imagecvesv2_severity_state_isfixable_cve_imageidv2 ON image_cves_v2 USING btree (severity, state, isfixable, cvebaseinfo_cve, imageidv2)",
 		},
 	)
 }

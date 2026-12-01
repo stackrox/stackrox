@@ -8,11 +8,11 @@ import (
 )
 
 func TestImageCvesV2CoveringIndexIsRegistered(t *testing.T) {
-	const indexName = "imagecvesv2_severity_state_isfixable_cve"
+	const indexName = "imagecvesv2_severity_state_isfixable_cve_imageidv2"
 	for _, idx := range GetAllIndexDefinitions() {
 		if idx.Name == indexName {
 			require.NotNil(t, idx)
-			assert.Contains(t, idx.CreateSQL, "(severity, state, isfixable, cvebaseinfo_cve)")
+			assert.Contains(t, idx.CreateSQL, "(severity, state, isfixable, cvebaseinfo_cve, imageidv2)")
 			return
 		}
 	}
