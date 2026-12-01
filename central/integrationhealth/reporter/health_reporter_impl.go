@@ -55,7 +55,7 @@ func New(datastore datastore.DataStore) *DatastoreBasedIntegrationHealthReporter
 
 // Register registers the integration health for an integration, if it doesn't exist
 func (d *DatastoreBasedIntegrationHealthReporter) Register(id, name string, typ storage.IntegrationHealth_Type) error {
-	exists, err := d.integrationDS.Exists(integrationWriteCtx, id)
+	exists, err := d.integrationDS.IntegrationHealthExists(integrationWriteCtx, id)
 	if err != nil {
 		log.Errorf("Error getting health for integration %s (%s): %v", name, id, err)
 		return err
@@ -122,7 +122,29 @@ func (d *DatastoreBasedIntegrationHealthReporter) processIntegrationHealthUpdate
 	for {
 		select {
 		case health := <-d.healthUpdates:
-			d.processIntegrationHealthUpdate(health)
+			healthLastTime := protocompat.ConvertTimestampToTimeOrNil(health.GetLastTimestamp())
+			if health.GetStatus() == storage.IntegrationHealth_UNINITIALIZED {
+				if err := d.integrationDS.UpsertIntegrationHealth(integrationWriteCtx, health); err != nil {
+					log.Errorf("Error updating health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
+				} else {
+					d.latestDBTimestampMap[health.GetId()] = healthLastTime
+				}
+			} else if protocompat.CompareTimestampToTime(health.GetLastTimestamp(), d.latestDBTimestampMap[health.GetId()]) > 0 {
+				exists, err := d.integrationDS.IntegrationHealthExists(integrationWriteCtx, health.GetId())
+				if err != nil {
+					log.Errorf("Error reading health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
+					continue
+				} else if !exists {
+					// Ignore health update since integration has possibly been deleted.
+					continue
+				}
+				if err := d.integrationDS.UpsertIntegrationHealth(integrationWriteCtx, health); err != nil {
+					log.Errorf("Error updating health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
+				} else {
+					// Only record the timestamp after the write succeeds, so a failed update is retried.
+					d.latestDBTimestampMap[health.GetId()] = healthLastTime
+				}
+			}
 		case id := <-d.healthRemoval:
 			delete(d.latestDBTimestampMap, id)
 
@@ -130,43 +152,6 @@ func (d *DatastoreBasedIntegrationHealthReporter) processIntegrationHealthUpdate
 			return
 		}
 	}
-}
-
-// processIntegrationHealthUpdate persists a single queued health update, if appropriate.
-//
-// The in-memory timestamp is only advanced after a successful database write, so a failed
-// update is not suppressed by the timestamp ordering check; a later, newer event retries it.
-func (d *DatastoreBasedIntegrationHealthReporter) processIntegrationHealthUpdate(health *storage.IntegrationHealth) {
-	healthLastTime := protocompat.ConvertTimestampToTimeOrNil(health.GetLastTimestamp())
-	if health.GetStatus() == storage.IntegrationHealth_UNINITIALIZED {
-		// Initial registration is the only case allowed to create the row.
-		if err := d.integrationDS.UpsertIntegrationHealth(integrationWriteCtx, health); err != nil {
-			log.Errorf("Error updating health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
-			return
-		}
-		d.latestDBTimestampMap[health.GetId()] = healthLastTime
-		return
-	}
-
-	if protocompat.CompareTimestampToTime(health.GetLastTimestamp(), d.latestDBTimestampMap[health.GetId()]) <= 0 {
-		return
-	}
-
-	exists, err := d.integrationDS.Exists(integrationWriteCtx, health.GetId())
-	if err != nil {
-		log.Errorf("Error reading health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
-		return
-	}
-	if !exists {
-		// Ignore health update since integration has possibly been deleted.
-		return
-	}
-
-	if err := d.integrationDS.UpsertIntegrationHealth(integrationWriteCtx, health); err != nil {
-		log.Errorf("Error updating health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
-		return
-	}
-	d.latestDBTimestampMap[health.GetId()] = healthLastTime
 }
 
 // Singleton returns an instance of the integration health reporter

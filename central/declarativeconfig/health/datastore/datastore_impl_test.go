@@ -148,17 +148,17 @@ func (s *declarativeConfigHealthDatastoreSuite) TestRemoveConfigHealth() {
 	s.ErrorIs(err, errox.NotFound)
 }
 
-func (s *declarativeConfigHealthDatastoreSuite) TestExists() {
+func (s *declarativeConfigHealthDatastoreSuite) TestDeclarativeConfigHealthExists() {
 	configHealth := newConfigHealth()
 
-	exists, err := s.datastore.Exists(s.hasReadCtx, configHealth.GetId())
+	exists, err := s.datastore.DeclarativeConfigHealthExists(s.hasReadCtx, configHealth.GetId())
 	s.NoError(err)
 	s.False(exists)
 
 	err = s.datastore.UpsertDeclarativeConfig(s.hasWriteDeclarativeCtx, configHealth)
 	s.NoError(err)
 
-	exists, err = s.datastore.Exists(s.hasReadCtx, configHealth.GetId())
+	exists, err = s.datastore.DeclarativeConfigHealthExists(s.hasReadCtx, configHealth.GetId())
 	s.NoError(err)
 	s.True(exists)
 }

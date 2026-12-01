@@ -421,7 +421,7 @@ func (m *managerImpl) updateDeclarativeConfigHealth(healthStatus *storage.Declar
 }
 
 func (m *managerImpl) registerDeclarativeConfigHealth(healthStatus *storage.DeclarativeConfigHealth) {
-	exists, err := m.declarativeConfigHealthDS.Exists(m.reconciliationCtx, healthStatus.GetId())
+	exists, err := m.declarativeConfigHealthDS.DeclarativeConfigHealthExists(m.reconciliationCtx, healthStatus.GetId())
 	// No-op. We do not want to upsert existing health status, as this might override the status and error messages.
 	if exists {
 		return

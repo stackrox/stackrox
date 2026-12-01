@@ -505,7 +505,7 @@ func TestUpdateDeclarativeConfigContents_RegisterHealthStatus(t *testing.T) {
 		},
 	}, nil)
 
-	mockHealthDS.EXPECT().Exists(gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
+	mockHealthDS.EXPECT().DeclarativeConfigHealthExists(gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
 
 	mockHealthDS.EXPECT().UpsertDeclarativeConfig(gomock.Any(), matchDeclarativeConfigHealth(&storage.DeclarativeConfigHealth{
 		Id:           "04a87e34-b568-5e14-90ac-380d25c8689b",
@@ -650,7 +650,7 @@ func TestRegisterDeclarativeConfigHealth(t *testing.T) {
 			m := newTestManager(t)
 			m.declarativeConfigHealthDS = mockHealthDS
 
-			mockHealthDS.EXPECT().Exists(gomock.Any(), health.GetId()).
+			mockHealthDS.EXPECT().DeclarativeConfigHealthExists(gomock.Any(), health.GetId()).
 				Return(testCase.existsReturn, testCase.existsErr)
 			if testCase.expectUpsert {
 				mockHealthDS.EXPECT().UpsertDeclarativeConfig(gomock.Any(), matchDeclarativeConfigHealth(health))

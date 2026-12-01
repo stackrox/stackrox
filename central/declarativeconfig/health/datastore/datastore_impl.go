@@ -55,8 +55,8 @@ func (ds *datastoreImpl) RemoveDeclarativeConfig(ctx context.Context, id string)
 	return ds.store.Delete(ctx, id)
 }
 
-// Exists returns whether health exists for the given declarative config ID.
-func (ds *datastoreImpl) Exists(ctx context.Context, id string) (bool, error) {
+// DeclarativeConfigHealthExists returns whether health exists for the given declarative config ID.
+func (ds *datastoreImpl) DeclarativeConfigHealthExists(ctx context.Context, id string) (bool, error) {
 	return ds.store.Exists(ctx, id)
 }
 

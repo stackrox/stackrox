@@ -78,7 +78,7 @@ func (ds *datastoreImpl) RemoveIntegrationHealth(ctx context.Context, id string)
 	if err := sac.VerifyAuthzOK(integrationSAC.WriteAllowed(ctx)); err != nil {
 		return errors.Wrapf(err, "failed to remove health for integration %s", id)
 	}
-	exists, err := ds.Exists(ctx, id)
+	exists, err := ds.IntegrationHealthExists(ctx, id)
 	if err != nil {
 		return errors.Errorf("failed to retrieve integration health %q", id)
 	}
@@ -89,8 +89,8 @@ func (ds *datastoreImpl) RemoveIntegrationHealth(ctx context.Context, id string)
 	return ds.store.Delete(ctx, id)
 }
 
-// Exists returns whether integration health exists for the given integration ID.
-func (ds *datastoreImpl) Exists(ctx context.Context, id string) (bool, error) {
+// IntegrationHealthExists returns whether integration health exists for the given integration ID.
+func (ds *datastoreImpl) IntegrationHealthExists(ctx context.Context, id string) (bool, error) {
 	if ok, err := integrationSAC.ReadAllowed(ctx); err != nil {
 		return false, errors.Errorf("Failed to get health for integration %s: %v", id, err)
 	} else if !ok {

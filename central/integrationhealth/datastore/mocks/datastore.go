@@ -41,21 +41,6 @@ func (m *MockDataStore) EXPECT() *MockDataStoreMockRecorder {
 	return m.recorder
 }
 
-// Exists mocks base method.
-func (m *MockDataStore) Exists(ctx context.Context, id string) (bool, error) {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Exists", ctx, id)
-	ret0, _ := ret[0].(bool)
-	ret1, _ := ret[1].(error)
-	return ret0, ret1
-}
-
-// Exists indicates an expected call of Exists.
-func (mr *MockDataStoreMockRecorder) Exists(ctx, id any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exists", reflect.TypeOf((*MockDataStore)(nil).Exists), ctx, id)
-}
-
 // GetBackupPlugins mocks base method.
 func (m *MockDataStore) GetBackupPlugins(ctx context.Context) ([]*storage.IntegrationHealth, error) {
 	m.ctrl.T.Helper()
@@ -130,6 +115,21 @@ func (m *MockDataStore) GetRegistriesAndScanners(ctx context.Context) ([]*storag
 func (mr *MockDataStoreMockRecorder) GetRegistriesAndScanners(ctx any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRegistriesAndScanners", reflect.TypeOf((*MockDataStore)(nil).GetRegistriesAndScanners), ctx)
+}
+
+// IntegrationHealthExists mocks base method.
+func (m *MockDataStore) IntegrationHealthExists(ctx context.Context, id string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "IntegrationHealthExists", ctx, id)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// IntegrationHealthExists indicates an expected call of IntegrationHealthExists.
+func (mr *MockDataStoreMockRecorder) IntegrationHealthExists(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "IntegrationHealthExists", reflect.TypeOf((*MockDataStore)(nil).IntegrationHealthExists), ctx, id)
 }
 
 // RemoveIntegrationHealth mocks base method.

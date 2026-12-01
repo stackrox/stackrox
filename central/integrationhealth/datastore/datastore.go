@@ -19,7 +19,7 @@ type DataStore interface {
 	UpsertIntegrationHealth(ctx context.Context, integrationHealth *storage.IntegrationHealth) error
 	RemoveIntegrationHealth(ctx context.Context, id string) error
 	GetIntegrationHealth(ctx context.Context, id string) (*storage.IntegrationHealth, bool, error)
-	Exists(ctx context.Context, id string) (bool, error)
+	IntegrationHealthExists(ctx context.Context, id string) (bool, error)
 }
 
 // New returns an instance of DataStore.

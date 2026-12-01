@@ -1,6 +1,7 @@
 package reporter
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -17,17 +18,6 @@ import (
 
 const testIntegrationID = "integration-id"
 
-func newTestReporter(t *testing.T, ds healthDS.DataStore) *DatastoreBasedIntegrationHealthReporter {
-	t.Helper()
-	return &DatastoreBasedIntegrationHealthReporter{
-		healthUpdates:        make(chan *storage.IntegrationHealth, 5),
-		healthRemoval:        make(chan string, 5),
-		stopSig:              concurrency.NewSignal(),
-		latestDBTimestampMap: make(map[string]*time.Time),
-		integrationDS:        ds,
-	}
-}
-
 func newHealth(status storage.IntegrationHealth_Status, lastTimestamp time.Time) *storage.IntegrationHealth {
 	return &storage.IntegrationHealth{
 		Id:            testIntegrationID,
@@ -37,69 +27,109 @@ func newHealth(status storage.IntegrationHealth_Status, lastTimestamp time.Time)
 	}
 }
 
-func TestProcessIntegrationHealthUpdate(t *testing.T) {
+func existsCall(calls chan<- struct{}, exists bool, err error) func(context.Context, string) (bool, error) {
+	return func(context.Context, string) (bool, error) {
+		calls <- struct{}{}
+		return exists, err
+	}
+}
+
+func upsertCall(calls chan<- struct{}, err error) func(context.Context, *storage.IntegrationHealth) error {
+	return func(context.Context, *storage.IntegrationHealth) error {
+		calls <- struct{}{}
+		return err
+	}
+}
+
+// TestProcessIntegrationHealthUpdates verifies timestamp bookkeeping through the reporter's
+// queued update path: the in-memory timestamp only advances after a successful write, so failed
+// updates are retried rather than suppressed by the ordering check.
+func TestProcessIntegrationHealthUpdates(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	earlier := now.Add(-time.Minute)
 
 	testCases := map[string]struct {
-		health         *storage.IntegrationHealth
-		existingDBTime *time.Time
-		setupMocks     func(*mocks.MockDataStore)
-		wantDBTime     *time.Time
+		updates    []*storage.IntegrationHealth
+		setupMocks func(*mocks.MockDataStore, chan<- struct{})
+		wantCalls  int
 	}{
-		"initial registration upserts and records the timestamp": {
-			health: newHealth(storage.IntegrationHealth_UNINITIALIZED, now),
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Return(nil)
+		"failed update is retried by an older update": {
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_HEALTHY, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
 			},
-			wantDBTime: &now,
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).Times(2).
+					DoAndReturn(existsCall(calls, true, nil))
+				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Times(2).
+					DoAndReturn(upsertCall(calls, errors.New("write failed")))
+			},
+			wantCalls: 4,
 		},
-		"failed initial registration keeps the timestamp retryable": {
-			health: newHealth(storage.IntegrationHealth_UNINITIALIZED, now),
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Return(errors.New("db unavailable"))
+		"successful update suppresses a stale update": {
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_HEALTHY, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
+				newHealth(storage.IntegrationHealth_HEALTHY, now.Add(time.Minute)),
 			},
-			wantDBTime: nil,
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).Times(2).
+					DoAndReturn(existsCall(calls, true, nil))
+				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Times(2).
+					DoAndReturn(upsertCall(calls, nil))
+			},
+			wantCalls: 4,
 		},
-		"present row update upserts and records the timestamp": {
-			health:         newHealth(storage.IntegrationHealth_HEALTHY, now),
-			existingDBTime: &earlier,
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().Exists(gomock.Any(), testIntegrationID).Return(true, nil)
-				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Return(nil)
+		"missing row update does not advance the timestamp": {
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_HEALTHY, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
 			},
-			wantDBTime: &now,
-		},
-		"missing row update is a no-op": {
-			health:         newHealth(storage.IntegrationHealth_HEALTHY, now),
-			existingDBTime: &earlier,
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().Exists(gomock.Any(), testIntegrationID).Return(false, nil)
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).Times(2).
+					DoAndReturn(existsCall(calls, false, nil))
 			},
-			wantDBTime: &earlier,
+			wantCalls: 2,
 		},
 		"existence check failure does not advance the timestamp": {
-			health:         newHealth(storage.IntegrationHealth_HEALTHY, now),
-			existingDBTime: &earlier,
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().Exists(gomock.Any(), testIntegrationID).Return(false, errors.New("read failed"))
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_HEALTHY, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
 			},
-			wantDBTime: &earlier,
-		},
-		"failed update does not advance the timestamp": {
-			health:         newHealth(storage.IntegrationHealth_HEALTHY, now),
-			existingDBTime: &earlier,
-			setupMocks: func(ds *mocks.MockDataStore) {
-				ds.EXPECT().Exists(gomock.Any(), testIntegrationID).Return(true, nil)
-				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Return(errors.New("write failed"))
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).
+					DoAndReturn(existsCall(calls, false, errors.New("read failed")))
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).
+					DoAndReturn(existsCall(calls, false, nil))
 			},
-			wantDBTime: &earlier,
+			wantCalls: 2,
 		},
-		"stale update is ignored without a database call": {
-			health:         newHealth(storage.IntegrationHealth_HEALTHY, earlier),
-			existingDBTime: &now,
-			setupMocks:     func(*mocks.MockDataStore) {},
-			wantDBTime:     &now,
+		"failed initial registration is retried by a later update": {
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_UNINITIALIZED, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
+			},
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).
+					DoAndReturn(upsertCall(calls, errors.New("write failed")))
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).
+					DoAndReturn(existsCall(calls, false, nil))
+			},
+			wantCalls: 2,
+		},
+		"successful initial registration suppresses a stale update": {
+			updates: []*storage.IntegrationHealth{
+				newHealth(storage.IntegrationHealth_UNINITIALIZED, now),
+				newHealth(storage.IntegrationHealth_HEALTHY, earlier),
+				newHealth(storage.IntegrationHealth_HEALTHY, now.Add(time.Minute)),
+			},
+			setupMocks: func(ds *mocks.MockDataStore, calls chan<- struct{}) {
+				ds.EXPECT().UpsertIntegrationHealth(gomock.Any(), gomock.Any()).Times(2).
+					DoAndReturn(upsertCall(calls, nil))
+				ds.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).
+					DoAndReturn(existsCall(calls, true, nil))
+			},
+			wantCalls: 3,
 		},
 	}
 
@@ -107,21 +137,22 @@ func TestProcessIntegrationHealthUpdate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			mockDS := mocks.NewMockDataStore(ctrl)
-			testCase.setupMocks(mockDS)
+			calls := make(chan struct{}, 16)
+			testCase.setupMocks(mockDS, calls)
 
-			reporter := newTestReporter(t, mockDS)
-			if testCase.existingDBTime != nil {
-				reporter.latestDBTimestampMap[testIntegrationID] = testCase.existingDBTime
+			reporter := New(mockDS)
+			defer reporter.stopSig.Signal()
+
+			for _, update := range testCase.updates {
+				reporter.UpdateIntegrationHealthAsync(update)
 			}
 
-			reporter.processIntegrationHealthUpdate(testCase.health)
-
-			got := reporter.latestDBTimestampMap[testIntegrationID]
-			if testCase.wantDBTime == nil {
-				assert.Nil(t, got)
-			} else {
-				require.NotNil(t, got)
-				assert.True(t, testCase.wantDBTime.Equal(*got), "want %v, got %v", *testCase.wantDBTime, *got)
+			for i := 0; i < testCase.wantCalls; i++ {
+				select {
+				case <-calls:
+				case <-time.After(5 * time.Second):
+					t.Fatalf("timed out waiting for call %d/%d (a skipped or extra call indicates wrong timestamp bookkeeping)", i+1, testCase.wantCalls)
+				}
 			}
 		})
 	}
@@ -151,9 +182,16 @@ func TestRegister(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			mockDS := mocks.NewMockDataStore(ctrl)
-			mockDS.EXPECT().Exists(gomock.Any(), testIntegrationID).Return(testCase.existsReturn, testCase.existsErr)
+			mockDS.EXPECT().IntegrationHealthExists(gomock.Any(), testIntegrationID).
+				Return(testCase.existsReturn, testCase.existsErr)
 
-			reporter := newTestReporter(t, mockDS)
+			reporter := &DatastoreBasedIntegrationHealthReporter{
+				healthUpdates:        make(chan *storage.IntegrationHealth, 5),
+				stopSig:              concurrency.NewSignal(),
+				latestDBTimestampMap: make(map[string]*time.Time),
+				integrationDS:        mockDS,
+			}
+
 			err := reporter.Register(testIntegrationID, "integration", storage.IntegrationHealth_IMAGE_INTEGRATION)
 			if testCase.wantErr {
 				assert.Error(t, err)
@@ -172,3 +210,5 @@ func TestRegister(t *testing.T) {
 		})
 	}
 }
+
+var _ healthDS.DataStore = (*mocks.MockDataStore)(nil)
