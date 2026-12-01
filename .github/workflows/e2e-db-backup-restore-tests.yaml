@@ -3,6 +3,10 @@ name: e2e-db-backup-restore-tests
 on:
   workflow_call:
     inputs:
+      use-spot:
+        description: Run the GKE Spot pilot in us-west3.
+        type: boolean
+        default: false
       tag:
         description: Image tag to test.
         type: string
@@ -81,7 +85,8 @@ jobs:
       env:
         MACHINE_TYPE: e2-standard-8
         NUM_NODES: "1"
-        GKE_SPOT: "false"
+        GKE_SPOT: ${{ inputs.use-spot && 'true' || 'false' }}
+        GKE_REGION: ${{ inputs.use-spot && 'us-west3' || 'us-east4' }}
       timeout-minutes: 20
       run: |
         scripts/ci/gke.sh provision_gke_cluster "${CLUSTER_NAME_PREFIX}"
