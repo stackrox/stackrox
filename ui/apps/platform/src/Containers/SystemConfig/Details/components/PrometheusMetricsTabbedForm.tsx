@@ -22,7 +22,10 @@ import {
     PrometheusMetricsTable,
     categoryTitles,
     getMetricCount,
+    isAlwaysOnCategory,
+    predefinedMetrics,
 } from './PrometheusMetricsTabbedCard';
+import type { MetricsCategory } from './PrometheusMetricsTabbedCard';
 
 type PrometheusMetricsPeriodFormProps = {
     privateConfig: PrivateConfig;
@@ -68,19 +71,21 @@ export default function PrometheusMetricsTabbedForm({
     onChange,
     onCustomChange,
 }: PrometheusMetricsTabbedFormProps): ReactElement {
-    const categories = Object.keys(categoryTitles) as PrometheusMetricsCategory[];
-    const [activeTab, setActiveTab] = useState<PrometheusMetricsCategory>(categories[0]);
+    const categories = Object.keys(categoryTitles) as MetricsCategory[];
+    const [activeTab, setActiveTab] = useState<MetricsCategory>(categories[0]);
 
     return (
         <Card data-testid="prometheus-metrics-config">
             <Tabs
                 activeKey={activeTab}
-                onSelect={(_event, tabKey) => setActiveTab(tabKey as PrometheusMetricsCategory)}
+                onSelect={(_event, tabKey) => setActiveTab(tabKey as MetricsCategory)}
             >
                 {categories.map((category) => {
-                    const metricCount = getMetricCount(
-                        privateConfig?.metrics?.[category]?.descriptors
-                    );
+                    const alwaysOn = isAlwaysOnCategory(category);
+                    const descriptors = alwaysOn
+                        ? predefinedMetrics[category]
+                        : privateConfig?.metrics?.[category]?.descriptors;
+                    const metricCount = getMetricCount(descriptors);
 
                     return (
                         <Tab
@@ -98,22 +103,23 @@ export default function PrometheusMetricsTabbedForm({
                             <CardBody>
                                 <FormSection>
                                     <Grid hasGutter>
-                                        <GridItem md={12}>
-                                            <PrometheusMetricsPeriodForm
-                                                privateConfig={privateConfig}
-                                                category={category}
-                                                onChange={onChange}
-                                            />
-                                        </GridItem>
+                                        {!alwaysOn && (
+                                            <GridItem md={12}>
+                                                <PrometheusMetricsPeriodForm
+                                                    privateConfig={privateConfig}
+                                                    category={category}
+                                                    onChange={onChange}
+                                                />
+                                            </GridItem>
+                                        )}
                                         <GridItem md={12}>
                                             <FormGroup label="Metrics configuration" role="group">
                                                 <PrometheusMetricsTable
-                                                    descriptors={
-                                                        privateConfig?.metrics?.[category]
-                                                            ?.descriptors
-                                                    }
+                                                    descriptors={descriptors}
                                                     category={category}
-                                                    onCustomChange={onCustomChange}
+                                                    onCustomChange={
+                                                        alwaysOn ? undefined : onCustomChange
+                                                    }
                                                 />
                                             </FormGroup>
                                         </GridItem>
