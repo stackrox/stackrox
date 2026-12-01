@@ -6,7 +6,8 @@ load "../../test_helpers.bats"
 function setup() {
     unset OPENSHIFT_CI
     export GITHUB_ACTION="test"
-    export GITHUB_ENV="$(mktemp)"
+    GITHUB_ENV="$(mktemp)"
+    export GITHUB_ENV
     source "${BATS_TEST_DIRNAME}/../lib.sh"
 }
 
