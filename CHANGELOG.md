@@ -41,6 +41,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 ### Deprecated Features
 
 - ROX-39905: The `roxctl central migrate-to-operator` and `roxctl sensor migrate-to-operator` commands are now deprecated and will be removed in a future release.
+- ROX-37648: The `MANAGER_TYPE_MANUAL` and `MANAGER_TYPE_HELM_CHART` values of the `ManagerType` enum (field `managedBy` of `storage.Cluster`) are deprecated. They identify clusters installed using the deprecated manifest-based and Helm-based installation methods.
 
 ### Technical Changes
 
