@@ -10,7 +10,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
-	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
@@ -56,44 +55,16 @@ func TestServiceImpl_ListAllowedRoles_SortsRoleAlphabetically(t *testing.T) {
 	assert.Equal(t, expected, actual.GetRoleNames())
 }
 
-// newMockIdentity returns a mock identity with the given roles that can be
-// passed through authn.ContextWithIdentity. The methods required for token
-// creation logging are stubbed out as well.
-func newMockIdentity(ctrl *gomock.Controller, roles ...permissions.ResolvedRole) *mocks.MockIdentity {
-	mockIdentity := mocks.NewMockIdentity(ctrl)
-	mockIdentity.EXPECT().Roles().Return(roles).AnyTimes()
-	mockIdentity.EXPECT().UID().Return("sso:0000-0000:admin").AnyTimes()
-	mockIdentity.EXPECT().ExternalAuthProvider().Return(nil).AnyTimes()
-	return mockIdentity
-}
-
 func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
-	writeRole := roletest.NewResolvedRole("Admin",
-		map[string]storage.Access{
-			"Image":      storage.Access_READ_WRITE_ACCESS,
-			"Deployment": storage.Access_READ_WRITE_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
-	readRole := roletest.NewResolvedRole("Analyst",
-		map[string]storage.Access{
-			"Image":      storage.Access_READ_ACCESS,
-			"Deployment": storage.Access_READ_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
-
 	testCases := map[string]struct {
-		req        *v1.GenerateTokenRequest
-		userRoles  []permissions.ResolvedRole
-		prepareDS  func(ds *roleMock.MockDataStore)
-		assertErr  require.ErrorAssertionFunc
-		errorIsErr error
+		req           *v1.GenerateTokenRequest
+		userRoles     []permissions.ResolvedRole
+		prepareDS     func(ds *roleMock.MockDataStore)
+		expectedError error
 	}{
 		"token name cannot be empty": {
-			req:        &v1.GenerateTokenRequest{},
-			assertErr:  require.Error,
-			errorIsErr: errox.InvalidArgs,
+			req:           &v1.GenerateTokenRequest{},
+			expectedError: errox.InvalidArgs,
 		},
 		"must use either role or roles, but not both": {
 			req: &v1.GenerateTokenRequest{
@@ -101,8 +72,7 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 				Role:  "Analyst",
 				Roles: []string{"Analyst"},
 			},
-			assertErr:  require.Error,
-			errorIsErr: errox.InvalidArgs,
+			expectedError: errox.InvalidArgs,
 		},
 		"requested role does not exist": {
 			req: &v1.GenerateTokenRequest{
@@ -112,8 +82,7 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 			prepareDS: func(ds *roleMock.MockDataStore) {
 				ds.EXPECT().GetAndResolveRole(gomock.Any(), "DoesNotExist").Return(nil, nil)
 			},
-			assertErr:  require.Error,
-			errorIsErr: errox.InvalidArgs,
+			expectedError: errox.InvalidArgs,
 		},
 		"role retrieval fails": {
 			req: &v1.GenerateTokenRequest{
@@ -123,7 +92,7 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 			prepareDS: func(ds *roleMock.MockDataStore) {
 				ds.EXPECT().GetAndResolveRole(gomock.Any(), "Analyst").Return(nil, assert.AnError)
 			},
-			assertErr: require.Error,
+			expectedError: assert.AnError,
 		},
 		"privilege escalation is rejected": {
 			req: &v1.GenerateTokenRequest{
@@ -134,8 +103,7 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 			prepareDS: func(ds *roleMock.MockDataStore) {
 				ds.EXPECT().GetAndResolveRole(gomock.Any(), "Admin").Return(writeRole, nil)
 			},
-			assertErr:  require.Error,
-			errorIsErr: errox.NotAuthorized,
+			expectedError: errox.NotAuthorized,
 		},
 		"no identity in context": {
 			req: &v1.GenerateTokenRequest{
@@ -145,14 +113,13 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 			prepareDS: func(ds *roleMock.MockDataStore) {
 				ds.EXPECT().GetAndResolveRole(gomock.Any(), "Analyst").Return(readRole, nil)
 			},
-			assertErr:  require.Error,
-			errorIsErr: errox.NoCredentials,
+			expectedError: errox.NoCredentials,
 		},
 	}
 
 	for name, tc := range testCases {
-		t.Run(name, func(t *testing.T) {
-			mockCtrl := gomock.NewController(t)
+		t.Run(name, func(it *testing.T) {
+			mockCtrl := gomock.NewController(it)
 			defer mockCtrl.Finish()
 
 			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
@@ -165,35 +132,21 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 				roles:   mockDatastore,
 			}
 
-			ctx := context.Background()
+			ctx := it.Context()
 			// The "no identity in context" case deliberately keeps a plain context.
 			if name != "no identity in context" {
-				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, tc.userRoles...), t)
+				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, tc.userRoles...), it)
 			}
 
 			resp, err := s.GenerateToken(ctx, tc.req)
-			tc.assertErr(t, err)
-			assert.Nil(t, resp)
-			if tc.errorIsErr != nil {
-				require.ErrorIs(t, err, tc.errorIsErr)
-			}
+			require.Error(it, err)
+			assert.Nil(it, resp)
+			require.ErrorIs(it, err, tc.expectedError)
 		})
 	}
 }
 
 func TestServiceImpl_GenerateToken_IssuesToken(t *testing.T) {
-	writeRole := roletest.NewResolvedRole("Admin",
-		map[string]storage.Access{
-			"Image": storage.Access_READ_WRITE_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
-	readRole := roletest.NewResolvedRole("Analyst",
-		map[string]storage.Access{
-			"Image": storage.Access_READ_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
 	expiration := timestamppb.Now()
 
 	expectedMetadata := &storage.TokenMetadata{
@@ -238,8 +191,8 @@ func TestServiceImpl_GenerateToken_IssuesToken(t *testing.T) {
 	}
 
 	for name, tc := range testCases {
-		t.Run(name, func(t *testing.T) {
-			mockCtrl := gomock.NewController(t)
+		t.Run(name, func(it *testing.T) {
+			mockCtrl := gomock.NewController(it)
 			defer mockCtrl.Finish()
 
 			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
@@ -260,36 +213,19 @@ func TestServiceImpl_GenerateToken_IssuesToken(t *testing.T) {
 				roles:   mockDatastore,
 			}
 
-			ctx := authn.ContextWithIdentity(context.Background(), newMockIdentity(mockCtrl, writeRole), t)
+			ctx := authn.ContextWithIdentity(it.Context(), newMockIdentity(mockCtrl, writeRole), it)
 
 			resp, err := s.GenerateToken(ctx, tc.req)
 
-			require.NoError(t, err)
-			require.NotNil(t, resp)
-			assert.Equal(t, "issued-token", resp.GetToken())
-			assert.Equal(t, expectedMetadata, resp.GetMetadata())
+			require.NoError(it, err)
+			require.NotNil(it, resp)
+			assert.Equal(it, "issued-token", resp.GetToken())
+			assert.Equal(it, expectedMetadata, resp.GetMetadata())
 		})
 	}
 }
 
 func TestServiceImpl_ListAllowedTokenRoles_FiltersUnassignableRoles(t *testing.T) {
-	readRole := roletest.NewResolvedRole("Analyst",
-		map[string]storage.Access{
-			"Image": storage.Access_READ_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
-	writeRole := roletest.NewResolvedRole("Admin",
-		map[string]storage.Access{
-			"Image": storage.Access_READ_WRITE_ACCESS,
-		},
-		role.AccessScopeIncludeAll,
-	)
-	noneRole := roletest.NewResolvedRole(accesscontrol.None,
-		map[string]storage.Access{},
-		role.AccessScopeIncludeAll,
-	)
-
 	mockCtrl := gomock.NewController(t)
 	defer mockCtrl.Finish()
 
@@ -311,20 +247,20 @@ func TestServiceImpl_ListAllowedTokenRoles_FiltersUnassignableRoles(t *testing.T
 
 func TestServiceImpl_ListAllowedTokenRoles_ErrorCases(t *testing.T) {
 	testCases := map[string]struct {
-		prepareDS func(ds *roleMock.MockDataStore)
-		withID    bool
-		errorIs   error
+		prepareDS     func(ds *roleMock.MockDataStore)
+		withID        bool
+		expectedError error
 	}{
 		"role retrieval fails": {
 			prepareDS: func(ds *roleMock.MockDataStore) {
 				ds.EXPECT().GetAllResolvedRoles(gomock.Any()).Return(nil, assert.AnError)
 			},
-			withID:  true,
-			errorIs: assert.AnError,
+			withID:        true,
+			expectedError: assert.AnError,
 		},
 		"no identity in context": {
-			withID:  false,
-			errorIs: errox.NoCredentials,
+			withID:        false,
+			expectedError: errox.NoCredentials,
 		},
 	}
 
@@ -347,7 +283,7 @@ func TestServiceImpl_ListAllowedTokenRoles_ErrorCases(t *testing.T) {
 
 			resp, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
 
-			require.ErrorIs(t, err, tc.errorIs)
+			require.ErrorIs(t, err, tc.expectedError)
 			assert.Nil(t, resp)
 		})
 	}

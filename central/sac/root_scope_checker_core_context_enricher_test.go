@@ -157,96 +157,95 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 	deploymentViewer := roletest.NewResolvedRole("SmokeDeploymentViewer", deploymentReadPermissions(), firstNamespaceAccessScope())
 	unrestrictedViewer := roletest.NewResolvedRole("SmokeUnrestrictedViewer", deploymentReadPermissions(), rolePkg.AccessScopeIncludeAll)
 
+	const (
+		allowed = true
+		denied = false
+		readAccess = storage.Access_READ_ACCESS
+		writeAccess = storage.Access_READ_WRITE_ACCESS
+	)
+	denyAllScopeChecks := []scopeCheck{
+		newScopeCheck("deny deployment read in namespace", resources.Deployment, readAccess, denied,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("deny deployment write in namespace", resources.Deployment, writeAccess, denied,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("deny administration read globally", resources.Administration, readAccess, denied),
+	}
+	allowAllScopeChecks := []scopeCheck{
+		newScopeCheck("allow deployment read in namespace", resources.Deployment, readAccess, allowed,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("allow deployment write in namespace", resources.Deployment, writeAccess, allowed,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("allow deployment read in unknown cluster", resources.Deployment, readAccess, allowed,
+			inNamespace("unknown-cluster-id", "UnknownNamespace")...),
+		newScopeCheck("allow administration write globally", resources.Administration, writeAccess, allowed),
+	}
+	namespaceScopedChecks := []scopeCheck{
+		newScopeCheck("allow deployment read in included namespace", resources.Deployment, readAccess, allowed,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("deny deployment read in other namespace of same cluster", resources.Deployment, readAccess, denied,
+			inNamespace(firstClusterID, secondNamespaceName)...),
+		newScopeCheck("deny deployment read in other cluster", resources.Deployment, readAccess, denied,
+			inNamespace(secondClusterID, firstNamespaceName)...),
+		newScopeCheck("deny deployment write in included namespace", resources.Deployment, writeAccess, denied,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("deny cluster read without permission", resources.Cluster, readAccess, denied,
+			sac.ClusterScopeKey(firstClusterID)),
+		newScopeCheck("deny deployment read on global level", resources.Deployment, readAccess, denied),
+	}
+	readOnlyChecks := []scopeCheck{
+		newScopeCheck("allow deployment read in first namespace", resources.Deployment, readAccess, allowed,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+		newScopeCheck("allow deployment read in other cluster", resources.Deployment, readAccess, allowed,
+			inNamespace(secondClusterID, firstNamespaceName)...),
+		newScopeCheck("allow deployment read on global level", resources.Deployment, readAccess, allowed),
+		newScopeCheck("deny deployment write in first namespace", resources.Deployment, writeAccess, denied,
+			inNamespace(firstClusterID, firstNamespaceName)...),
+	}
+
 	tests := map[string]struct {
 		ctx    context.Context
 		checks []scopeCheck
 	}{
 		"context without identity yields a deny-all scope checker": {
 			ctx: context.Background(),
-			checks: []scopeCheck{
-				newScopeCheck("deny deployment read in namespace", resources.Deployment, storage.Access_READ_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny deployment write in namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny administration read globally", resources.Administration, storage.Access_READ_ACCESS, false),
-			},
+			checks: denyAllScopeChecks,
 		},
 		"service identity yields an allow-all scope checker": {
 			ctx: authn.ContextWithIdentity(context.Background(), newServiceIdentity(), s.T()),
-			checks: []scopeCheck{
-				newScopeCheck("allow deployment read in namespace", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("allow deployment write in namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("allow deployment read in unknown cluster", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace("unknown-cluster-id", "UnknownNamespace")...),
-				newScopeCheck("allow administration write globally", resources.Administration, storage.Access_READ_WRITE_ACCESS, true),
-			},
+			checks: allowAllScopeChecks,
 		},
 		"basic auth identity (local admin) yields an allow-all scope checker": {
 			ctx: basic.ContextWithAdminIdentity(s.T(), s.authProvider),
-			checks: []scopeCheck{
-				newScopeCheck("allow deployment read in namespace", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("allow deployment write in namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("allow administration write globally", resources.Administration, storage.Access_READ_WRITE_ACCESS, true),
-			},
+			checks: allowAllScopeChecks,
 		},
 		"user identity without roles yields a deny-all scope checker": {
 			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{}, s.T()),
-			checks: []scopeCheck{
-				newScopeCheck("deny deployment read in namespace", resources.Deployment, storage.Access_READ_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny deployment write in namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny administration read globally", resources.Administration, storage.Access_READ_ACCESS, false),
-			},
+			checks: denyAllScopeChecks,
 		},
 		"user identity with namespace-scoped role is restricted to the role": {
 			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{
 				roles: []permissions.ResolvedRole{deploymentViewer},
 			}, s.T()),
-			checks: []scopeCheck{
-				newScopeCheck("allow deployment read in included namespace", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny deployment read in other namespace of same cluster", resources.Deployment, storage.Access_READ_ACCESS, false,
-					inNamespace(firstClusterID, secondNamespaceName)...),
-				newScopeCheck("deny deployment read in other cluster", resources.Deployment, storage.Access_READ_ACCESS, false,
-					inNamespace(secondClusterID, firstNamespaceName)...),
-				newScopeCheck("deny deployment write in included namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("deny cluster read without permission", resources.Cluster, storage.Access_READ_ACCESS, false,
-					sac.ClusterScopeKey(firstClusterID)),
-				newScopeCheck("deny deployment read on global level", resources.Deployment, storage.Access_READ_ACCESS, false),
-			},
+			checks: namespaceScopedChecks,
 		},
 		"user identity with unrestricted role can read anywhere but not write": {
 			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{
 				roles: []permissions.ResolvedRole{unrestrictedViewer},
 			}, s.T()),
-			checks: []scopeCheck{
-				newScopeCheck("allow deployment read in first namespace", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-				newScopeCheck("allow deployment read in other cluster", resources.Deployment, storage.Access_READ_ACCESS, true,
-					inNamespace(secondClusterID, firstNamespaceName)...),
-				newScopeCheck("allow deployment read on global level", resources.Deployment, storage.Access_READ_ACCESS, true),
-				newScopeCheck("deny deployment write in first namespace", resources.Deployment, storage.Access_READ_WRITE_ACCESS, false,
-					inNamespace(firstClusterID, firstNamespaceName)...),
-			},
+			checks: readOnlyChecks,
 		},
 	}
 	for name, tc := range tests {
 		s.Run(name, func() {
-			enricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
-			enrichedCtx, err := enricher(tc.ctx)
+			contextEnricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+			enrichedCtx, err := contextEnricher(tc.ctx)
 			s.Require().NoError(err)
 
 			for _, check := range tc.checks {
 				s.Run(check.name, func() {
-					allowed, err := sac.ForResource(check.resource).AccessAllowed(enrichedCtx, check.access, check.keys...)
+					actionAllowed, err := sac.ForResource(check.resource).AccessAllowed(enrichedCtx, check.access, check.keys...)
 					s.NoError(err)
-					s.Equal(check.allowed, allowed)
+					s.Equal(check.allowed, actionAllowed)
 				})
 			}
 		})
@@ -254,17 +253,17 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 }
 
 func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestAuthzTraceAddedOnlyForActiveSink() {
-	enricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+	contextEnricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
 	ctx := basic.ContextWithAdminIdentity(s.T(), s.authProvider)
 
-	enrichedCtx, err := enricher(ctx)
+	enrichedCtx, err := contextEnricher(ctx)
 	s.Require().NoError(err)
 	s.Nil(observe.AuthzTraceFromContext(enrichedCtx), "expected no authz trace while the sink has no subscribers")
 
 	sink := observe.NewAuthzTraceSink()
 	_ = sink.Subscribe(context.Background())
-	enricher = GetEnricher().GetPreAuthContextEnricher(sink)
-	enrichedCtx, err = enricher(ctx)
+	contextEnricher = GetEnricher().GetPreAuthContextEnricher(sink)
+	enrichedCtx, err = contextEnricher(ctx)
 	s.Require().NoError(err)
 	s.NotNil(observe.AuthzTraceFromContext(enrichedCtx), "expected an authz trace while the sink is active")
 }
