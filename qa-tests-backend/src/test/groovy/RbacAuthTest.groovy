@@ -50,8 +50,7 @@ spec:
             "Cluster": [(RoleOuterClass.Access.READ_ACCESS): ( { ClusterService.getClusterId() }),
                         (RoleOuterClass.Access.READ_WRITE_ACCESS): ( {
                                     // Deleting a non-existent cluster requires write access on Cluster but has no
-                                    // side effects (it replaces creating a dummy cluster via the removed
-                                    // PostCluster API). Central checks authorization before looking up the
+                                    // side effects. Central checks authorization before looking up the
                                     // cluster, so any error other than PERMISSION_DENIED (here: "unable to find
                                     // cluster") proves the call was authorized. Such errors are swallowed so that
                                     // canDo reports "permitted" instead of failing on an unexpected error;
