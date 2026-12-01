@@ -30,6 +30,7 @@ fi
 
 echo "Adding the stackrox/helm-charts/opensource repository to Helm."
 helm repo add stackrox https://raw.githubusercontent.com/stackrox/helm-charts/main/opensource/
+helm repo update stackrox
 
 echo "Installing the StackRox operator."
 helm install --wait --namespace stackrox-operator-system --create-namespace \
