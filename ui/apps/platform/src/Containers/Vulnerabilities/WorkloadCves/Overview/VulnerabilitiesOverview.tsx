@@ -38,10 +38,23 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
     }
 }
 
-export const entityTypeCountsQuery = gql`
-    query getEntityTypeCounts($query: String) {
+// The entity toggle buttons no longer display counts, so only the count for the
+// active entity tab is fetched (it is still needed to drive pagination). This
+// avoids firing three expensive count aggregations on every page load.
+export const imageCountQuery = gql`
+    query getImageCount($query: String) {
         imageCount(query: $query)
+    }
+`;
+
+export const deploymentCountQuery = gql`
+    query getDeploymentCount($query: String) {
         deploymentCount(query: $query)
+    }
+`;
+
+export const imageCVECountQuery = gql`
+    query getImageCVECount($query: String) {
         imageCVECount(query: $query)
     }
 `;
@@ -103,21 +116,29 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
-    const { data } = useQuery<{
-        imageCount: number;
-        imageCVECount: number;
-        deploymentCount: number;
-    }>(entityTypeCountsQuery, {
-        variables: {
-            query: workloadCvesScopedQueryString,
-        },
+    const { data: cveCountData } = useQuery<{ imageCVECount: number }>(imageCVECountQuery, {
+        variables: { query: workloadCvesScopedQueryString },
+        skip: activeEntityTabKey !== 'CVE',
     });
+    const { data: imageCountData } = useQuery<{ imageCount: number }>(imageCountQuery, {
+        variables: { query: workloadCvesScopedQueryString },
+        skip: activeEntityTabKey !== 'Image',
+    });
+    const { data: deploymentCountData } = useQuery<{ deploymentCount: number }>(
+        deploymentCountQuery,
+        {
+            variables: { query: workloadCvesScopedQueryString },
+            skip: activeEntityTabKey !== 'Deployment',
+        }
+    );
 
-    const entityCounts = {
-        CVE: data?.imageCVECount ?? 0,
-        Image: data?.imageCount ?? 0,
-        Deployment: data?.deploymentCount ?? 0,
-    };
+    // Row count for the active entity tab only; drives pagination.
+    const activeRowCount =
+        activeEntityTabKey === 'CVE'
+            ? (cveCountData?.imageCVECount ?? 0)
+            : activeEntityTabKey === 'Image'
+              ? (imageCountData?.imageCount ?? 0)
+              : (deploymentCountData?.deploymentCount ?? 0);
 
     const filterToolbar = (
         <AdvancedFiltersToolbar
@@ -142,11 +163,7 @@ function VulnerabilitiesOverview({
     );
 
     const entityToggleGroup = (
-        <EntityTypeToggleGroup
-            entityTabs={overviewEntityTabs}
-            entityCounts={entityCounts}
-            onChange={onEntityTabChange}
-        />
+        <EntityTypeToggleGroup entityTabs={overviewEntityTabs} onChange={onEntityTabChange} />
     );
 
     return (
@@ -166,7 +183,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.CVE}
+                    rowCount={activeRowCount}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
@@ -182,7 +199,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Image}
+                    rowCount={activeRowCount}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
                     isFiltered={isFiltered}
@@ -199,7 +216,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Deployment}
+                    rowCount={activeRowCount}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
