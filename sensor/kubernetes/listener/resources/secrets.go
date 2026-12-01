@@ -236,11 +236,12 @@ func getDockerConfigFromSecret(secret *v1.Secret) config.DockerConfig {
 	return dockerConfig
 }
 
-func imageIntegationIDSetFromSecret(secret *v1.Secret) (set.StringSet, error) {
+// imageIntegationIDSetFromSecret returns the set of image integration IDs derived from
+// the given secret and its (already parsed) docker config.
+func imageIntegationIDSetFromSecret(secret *v1.Secret, dockerConfig config.DockerConfig) (set.StringSet, error) {
 	if secret == nil {
 		return nil, nil
 	}
-	dockerConfig := getDockerConfigFromSecret(secret)
 	if len(dockerConfig) == 0 {
 		return nil, nil
 	}
@@ -285,6 +286,13 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	registries := make([]*storage.ImagePullSecret_Registry, 0, len(dockerConfig))
 
 	ocpServiceAccountName := serviceAccountAnnotation(secret)
+
+	// Parse the old secret's config once, for updates of the same secret type; updates
+	// from another type are treated as a change (see deploymentReprocessingRequired).
+	var oldDockerConfig config.DockerConfig
+	if oldSecret != nil && oldSecret.Type == secret.Type {
+		oldDockerConfig = getDockerConfigFromSecret(oldSecret)
+	}
 
 	s.processSecretForLocalScanning(secret, action, dockerConfig, ocpServiceAccountName)
 
@@ -353,7 +361,7 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 
 	if sourcedIntegration {
 		// Compute diff between old and new secret to automatically clean up delete secrets
-		oldIntegrations, err := imageIntegationIDSetFromSecret(oldSecret)
+		oldIntegrations, err := imageIntegationIDSetFromSecret(oldSecret, oldDockerConfig)
 		if err != nil {
 			log.Errorf("error getting ids from old secret %q: %v", string(oldSecret.UID), err)
 		} else {
@@ -403,7 +411,7 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	events := component.NewEvent(sensorEvents...)
 	events.AddSensorEvent(secretToSensorEvent(action, protoSecret))
 
-	if deploymentReprocessingRequired(secret, oldSecret, dockerConfig) {
+	if deploymentReprocessingRequired(secret, oldSecret, dockerConfig, oldDockerConfig) {
 		// When the set of registries reachable through docker config secrets changes we need to
 		// reprocess every deployment in this cluster. This is because the field `IsClusterLocal`
 		// could be updated and hence new image scan results will appear.
@@ -454,14 +462,13 @@ func serviceAccountAnnotation(secret *v1.Secret) string {
 // Skipping them keeps the event pipeline from saturating on clusters with a high volume
 // of (credential-rotating) docker config secret updates, which previously led to
 // Sensor being OOMKilled (ROX-40034).
-func deploymentReprocessingRequired(secret, oldSecret *v1.Secret, newConfig config.DockerConfig) bool {
+func deploymentReprocessingRequired(secret, oldSecret *v1.Secret, newConfig, oldConfig config.DockerConfig) bool {
 	if oldSecret == nil || oldSecret.Type != secret.Type {
 		return true
 	}
 	if serviceAccountAnnotation(secret) != serviceAccountAnnotation(oldSecret) {
 		return true
 	}
-	oldConfig := getDockerConfigFromSecret(oldSecret)
 	if !hasValidRegistryEntry(oldConfig) {
 		// The previous update of this secret early-returned before reprocessing the
 		// cluster (no valid registry entry, e.g. malformed data or invalid credentials),

@@ -604,6 +604,8 @@ func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
 func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, false)
 	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
+	// Pin delegated scanning so registry lookups do not depend on the ambient environment.
+	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
 
 	regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
 	s := newSecretDispatcher(clusterID, regStore)
