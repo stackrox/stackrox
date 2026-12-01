@@ -104,3 +104,44 @@ func TestWithBaseImageNames(t *testing.T) {
 		})
 	}
 }
+
+func TestWithBaseImageNamesV2NamesSharingSHA(t *testing.T) {
+	t.Setenv(features.FlattenImageData.EnvVar(), "true")
+	ctrl := gomock.NewController(t)
+	imageStore := imageDSMocks.NewMockDataStore(ctrl)
+	rg := &reportGeneratorImpl{imageDatastore: imageStore}
+
+	digest := "sha256:shared"
+	firstName := "registry.example.com/app:first"
+	secondName := "registry.example.com/app:second"
+	firstID := imageUtils.NewImageV2ID(&storage.ImageName{FullName: firstName}, digest)
+	secondID := imageUtils.NewImageV2ID(&storage.ImageName{FullName: secondName}, digest)
+	imageStore.EXPECT().GetManyImageMetadata(gomock.Any(), gomock.Any()).DoAndReturn(
+		func(_ context.Context, ids []string) ([]*storage.Image, error) {
+			assert.ElementsMatch(t, []string{firstID, secondID}, ids)
+			return []*storage.Image{
+				{Id: digest, Name: &storage.ImageName{FullName: firstName}, BaseImageInfo: []*storage.BaseImageInfo{
+					{BaseImageDigest: "sha256:base-a", BaseImageFullName: "registry.example.com/base:a"},
+				}},
+				{Id: digest, Name: &storage.ImageName{FullName: secondName}, BaseImageInfo: []*storage.BaseImageInfo{
+					{BaseImageDigest: "sha256:base-b", BaseImageFullName: "registry.example.com/base:b"},
+				}},
+			}, nil
+		},
+	).Times(1)
+
+	cache := &baseImageNameCache{}
+	for _, rows := range [][]*ImageCVEQueryResponse{
+		{{Image: &firstName, ImageSHA: &digest}, {Image: &secondName, ImageSHA: &digest}},
+		{{Image: &secondName, ImageSHA: &digest}, {Image: &firstName, ImageSHA: &digest}},
+	} {
+		require.NoError(t, rg.withBaseImageNames(context.Background(), rows, cache))
+		for _, row := range rows {
+			expected := "registry.example.com/base:a"
+			if row.GetImage() == secondName {
+				expected = "registry.example.com/base:b"
+			}
+			assert.Equal(t, expected, row.BaseImage)
+		}
+	}
+}
