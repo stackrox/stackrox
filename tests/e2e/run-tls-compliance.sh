@@ -154,6 +154,30 @@ run_tls_scanner() {
     popd > /dev/null
 }
 
+snapshot_workload_pods() {
+    local ns
+    for ns in "$ACS_NS" "$OPERATOR_NS"; do
+        oc get pods -n "$ns" -l 'batch.kubernetes.io/job-name!=tls-scanner-job' -o json || return 1
+    done | jq -cS '
+        .items[]
+        | {
+            uid: .metadata.uid,
+            pod: "\(.metadata.namespace)/\(.metadata.name)",
+            restarts: ([.status.containerStatuses[]? | {key: .name, value: .restartCount}] | from_entries)
+        }
+    ' | LC_ALL=C sort
+}
+
+check_workload_pod_stability() {
+    local before="$1" after changes
+    after=$(snapshot_workload_pods)
+    if ! changes=$(diff -u -L 'Before TLS scan' -L 'After TLS scan' \
+        <(printf '%s\n' "$before") <(printf '%s\n' "$after")); then
+        fail "Workloads changed during the scan; TLS coverage is inconclusive."
+        printf '%s\n' "$changes"
+    fi
+}
+
 check_pod_logs_for_tls_errors() {
     local ns
     for ns in "$ACS_NS" "$OPERATOR_NS"; do
@@ -366,7 +390,9 @@ set_tls_profile
 deploy_acs
 trap on_exit EXIT
 check_pod_logs_for_tls_errors
+workload_pods_before=$(snapshot_workload_pods)
 run_tls_scanner
+check_workload_pod_stability "$workload_pods_before"
 validate_scan_results
 
 if (( FAILED )); then
