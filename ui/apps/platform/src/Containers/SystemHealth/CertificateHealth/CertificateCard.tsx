@@ -109,7 +109,7 @@ function CertificateCard({
     return (
         <Card isCompact isDisabled={disabled ? true : undefined}>
             <CardHeader>
-                <Flex className="pf-v6-u-flex-grow-1">
+                <Flex>
                     <FlexItem>{icon}</FlexItem>
                     <FlexItem>
                         <CardTitle component="h2">{title}</CardTitle>
