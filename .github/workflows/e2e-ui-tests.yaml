@@ -19,6 +19,14 @@ on:
         description: "Used as prefix in provisioned cluster names. Maximum 20 characters."
         required: true
         type: string
+      num-nodes:
+        description: Number of GKE workers.
+        type: number
+        default: 3
+      machine-type:
+        description: GKE worker machine type.
+        type: string
+        default: e2-standard-8
       extra-env-vars:
         description: "Environment variables for this flavor of UI E2E tests, as multi-line KEY=VALUE pairs"
         required: false
@@ -83,8 +91,8 @@ jobs:
 
     - name: Create GKE cluster
       env:
-        MACHINE_TYPE: e2-standard-8
-        NUM_NODES: "3"
+        MACHINE_TYPE: ${{ inputs.machine-type }}
+        NUM_NODES: ${{ inputs.num-nodes }}
         GKE_SPOT: "false"
       timeout-minutes: 20
       run: |

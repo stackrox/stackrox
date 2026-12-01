@@ -25,5 +25,7 @@ jobs:
       should-run: ${{ github.event_name == 'workflow_dispatch' || inputs.should-run }}
       tag: ${{ inputs.tag }}
       ci-job-name: gke-ui-e2e-tests
+      num-nodes: 1
+      machine-type: e2-standard-4
       cluster-name-prefix: e2e-ui-gke
     secrets: inherit
