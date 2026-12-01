@@ -1,8 +1,6 @@
 package centralproxy
 
 import (
-	"slices"
-
 	centralv1 "github.com/stackrox/rox/generated/internalapi/central/v1"
 	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
 )
@@ -24,12 +22,6 @@ type ClientPolicyGrant struct {
 	// routes cannot widen the permissions carried by the current request. The list
 	// is empty when the request matched only authentication-only grants.
 	AllowedPermissionSets []*centralv1.PermissionSetSelection
-}
-
-// hasConsolePermissionSet reports whether any configured grant of the client
-// selects the console permission set. The console feature flag gates these clients.
-func (g *ClientPolicyGrant) hasConsolePermissionSet() bool {
-	return slices.ContainsFunc(g.PermissionSets, isConsolePermissionSet)
 }
 
 // legacyEligible reports whether the request can use the token forms of older
