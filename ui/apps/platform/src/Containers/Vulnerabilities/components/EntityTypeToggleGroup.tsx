@@ -7,7 +7,7 @@ import type { EntityTab } from '../types';
 type EntityTypeToggleGroupProps<EntityTabType extends EntityTab> = {
     className?: string;
     entityTabs: Readonly<NonEmptyArray<EntityTabType>>;
-    entityCounts: Record<EntityTabType, number>;
+    entityCounts: Partial<Record<EntityTabType, number>>;
     onChange: (entityTab: EntityTabType) => void;
 };
 
@@ -26,15 +26,18 @@ export function EntityTypeToggleGroup<EntityTabType extends EntityTab>({
 
     return (
         <ToggleGroup className={className} aria-label="Entity type toggle items">
-            {entityTabs.map((tab) => (
-                <ToggleGroupItem
-                    key={tab}
-                    text={`${pluralize(entityCounts[tab], tab)}`}
-                    buttonId={tab}
-                    isSelected={activeEntityTabKey === tab}
-                    onChange={() => handleEntityTabChange(tab)}
-                />
-            ))}
+            {entityTabs.map((tab) => {
+                const count = entityCounts[tab];
+                return (
+                    <ToggleGroupItem
+                        key={tab}
+                        text={count === undefined ? tab : pluralize(count, tab)}
+                        buttonId={tab}
+                        isSelected={activeEntityTabKey === tab}
+                        onChange={() => handleEntityTabChange(tab)}
+                    />
+                );
+            })}
         </ToggleGroup>
     );
 }

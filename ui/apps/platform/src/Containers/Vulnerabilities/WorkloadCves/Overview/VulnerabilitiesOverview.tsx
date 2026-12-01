@@ -1,5 +1,5 @@
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { gql, useQuery } from '@apollo/client';
 import { Flex } from '@patternfly/react-core';
 
 import type { CompoundSearchFilterConfig } from 'Components/CompoundSearchFilter/types';
@@ -14,7 +14,18 @@ import { createFilterTracker } from 'utils/analyticsEventTracking';
 import { getHasSearchApplied } from 'utils/searchUtils';
 import { ensureExhaustive } from 'utils/type.utils';
 
-import type { DefaultFilters, QuerySearchFilter, WorkloadEntityTab } from '../../types';
+import type {
+    DefaultFilters,
+    QuerySearchFilter,
+    SeverityTab,
+    WorkloadEntityTab,
+} from '../../types';
+import SeverityTabs from '../components/SeverityTabs';
+import {
+    severityScopedQuery,
+    useVulnMgmtEntityCounts,
+    useVulnMgmtSeverityCounts,
+} from './useVulnMgmtCounts';
 import CVEsTableContainer from './CVEsTableContainer';
 import DeploymentsTableContainer from './DeploymentsTableContainer';
 import ImagesTableContainer from './ImagesTableContainer';
@@ -38,14 +49,6 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
     }
 }
 
-export const entityTypeCountsQuery = gql`
-    query getEntityTypeCounts($query: String) {
-        imageCount(query: $query)
-        deploymentCount(query: $query)
-        imageCVECount(query: $query)
-    }
-`;
-
 type VulnerabilitiesOverviewProps = {
     defaultFilters: DefaultFilters;
     searchFilter: SearchFilter;
@@ -64,6 +67,10 @@ type VulnerabilitiesOverviewProps = {
     additionalToolbarItems: ReactNode;
     additionalHeaderItems: ReactNode;
     showDeferralUI: boolean;
+    countsQueryString: string;
+    useSeverityTabs: boolean;
+    severityTab: SeverityTab;
+    onSeverityTabChange: (severity: SeverityTab) => void;
     cveTableColumnOverrides: ColumnConfigOverrides<keyof typeof cveDefaultColumns>;
     imageTableColumnOverrides: ColumnConfigOverrides<keyof typeof imageDefaultColumns>;
     deploymentTableColumnOverrides: ColumnConfigOverrides<keyof typeof deploymentDefaultColumns>;
@@ -87,6 +94,10 @@ function VulnerabilitiesOverview({
     additionalToolbarItems,
     additionalHeaderItems,
     showDeferralUI,
+    countsQueryString,
+    useSeverityTabs,
+    severityTab,
+    onSeverityTabChange,
     cveTableColumnOverrides,
     imageTableColumnOverrides,
     deploymentTableColumnOverrides,
@@ -103,20 +114,31 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
-    const { data } = useQuery<{
-        imageCount: number;
-        imageCVECount: number;
-        deploymentCount: number;
-    }>(entityTypeCountsQuery, {
-        variables: {
-            query: workloadCvesScopedQueryString,
-        },
-    });
+    const { counts: severityCounts } = useVulnMgmtSeverityCounts(countsQueryString);
 
-    const entityCounts = {
-        CVE: data?.imageCVECount ?? 0,
-        Image: data?.imageCount ?? 0,
-        Deployment: data?.deploymentCount ?? 0,
+    // Image and deployment counts are considerably more expensive than the CVE
+    // counts. Request them after the first paint so the tabs and table render
+    // without waiting for them.
+    const [entityCountsEnabled, setEntityCountsEnabled] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setEntityCountsEnabled(true), 2000);
+        return () => clearTimeout(timer);
+    }, []);
+    // Entity tab counts and table paging must match the severity-filtered table.
+    // The badge counts intentionally span all severities; the entity counts scope
+    // to the active tab just like the list query does.
+    const entityCountsQueryString = useSeverityTabs
+        ? severityScopedQuery(countsQueryString, severityTab)
+        : countsQueryString;
+    const { imageCount, deploymentCount } = useVulnMgmtEntityCounts(
+        entityCountsQueryString,
+        entityCountsEnabled
+    );
+
+    const entityCounts: Partial<Record<WorkloadEntityTab, number>> = {
+        CVE: useSeverityTabs ? severityCounts[severityTab] : undefined,
+        Image: imageCount,
+        Deployment: deploymentCount,
     };
 
     const filterToolbar = (
@@ -133,7 +155,7 @@ function VulnerabilitiesOverview({
                 pagination.setPage(1);
                 trackAppliedFilter(WORKLOAD_CVE_FILTER_APPLIED, searchPayload);
             }}
-            includeCveSeverityFilters={isViewingWithCves}
+            includeCveSeverityFilters={isViewingWithCves && !useSeverityTabs}
             includeCveStatusFilters={isViewingWithCves}
             defaultSearchFilterEntity={defaultSearchFilterEntity}
         >
@@ -160,13 +182,20 @@ function VulnerabilitiesOverview({
                     {additionalHeaderItems}
                 </Flex>
             )}
+            {useSeverityTabs && (
+                <SeverityTabs
+                    activeKey={severityTab}
+                    counts={severityCounts}
+                    onChange={onSeverityTabChange}
+                />
+            )}
             {activeEntityTabKey === 'CVE' && (
                 <CVEsTableContainer
                     searchFilter={searchFilter}
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.CVE}
+                    rowCount={entityCounts.CVE ?? 0}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
@@ -182,7 +211,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Image}
+                    rowCount={entityCounts.Image ?? 0}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
                     isFiltered={isFiltered}
@@ -199,7 +228,7 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Deployment}
+                    rowCount={entityCounts.Deployment ?? 0}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
