@@ -9,6 +9,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protoassert"
+	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stackrox/rox/sensor/common/selector"
 	"github.com/stackrox/rox/sensor/common/service"
@@ -149,6 +150,24 @@ func indexDeploymentsByID(deployments []*storage.Deployment) map[string]*storage
 		indexed[deployment.GetId()] = deployment
 	}
 	return indexed
+}
+
+// Test_GetAllIDs_ParityWithGetAll ensures GetAllIDs returns exactly the IDs of the
+// deployments returned by GetAll, without cloning them.
+func (s *deploymentStoreSuite) Test_GetAllIDs_ParityWithGetAll() {
+	s.Assert().Empty(s.deploymentStore.GetAllIDs())
+
+	s.deploymentStore.addOrUpdateDeployment(s.createDeploymentWrap(makeDeploymentObject("d-1", "test-ns", types.UID("uuid-1"))))
+	s.deploymentStore.addOrUpdateDeployment(s.createDeploymentWrap(makeDeploymentObject("d-2", "other-ns", types.UID("uuid-2"))))
+
+	all := s.deploymentStore.GetAll()
+	s.Require().Len(all, 2)
+	expectedIDs := set.NewStringSet()
+	for _, deployment := range all {
+		expectedIDs.Add(deployment.GetId())
+	}
+
+	s.Assert().ElementsMatch(expectedIDs.AsSlice(), s.deploymentStore.GetAllIDs())
 }
 
 func (s *deploymentStoreSuite) Test_BuildDeployments_CachedDependencies() {
