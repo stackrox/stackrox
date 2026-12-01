@@ -25,7 +25,13 @@ import (
 )
 
 var (
-	excludeFiles = set.NewStringSet("all.go", "schema_test.go")
+	// Non-generated support files that do not correspond to a table binding.
+	excludeFiles = set.NewStringSet(
+		"all.go",
+		"schema_test.go",
+		"image_cves_v2_extra_indexes.go",
+		"image_cves_v2_extra_indexes_test.go",
+	)
 )
 
 type SchemaTestSuite struct {
