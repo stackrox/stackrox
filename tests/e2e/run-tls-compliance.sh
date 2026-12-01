@@ -189,6 +189,7 @@ check_pod_logs_for_tls_errors_in_ns() {
             log_retrieval_failed=1
             continue
         fi
+        logs+=$'\n'"$(oc logs "$pod" -n "$ns" --all-containers --previous --ignore-errors || true)"
         pod_errors=$(printf '%s\n' "$logs" | grep -iE "$TLS_ERROR_PATTERN" || true)
         if [[ -n "$pod_errors" ]]; then
             info "TLS errors in ${ns}/${pod}:"
@@ -334,13 +335,10 @@ cleanup_tls_scanner() {
 # validate_scan_results exits before the normal collection call when results are missing.
 on_exit() {
     local exit_status=$?
-    local original_dir
 
     set +e
-    original_dir="$(pwd)"
     collect_artifacts
     cleanup_tls_scanner
-    cd "$original_dir"
     exit "$exit_status"
 }
 
