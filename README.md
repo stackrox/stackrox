@@ -53,37 +53,40 @@ To [report a vulnerability or bug](https://github.com/stackrox/stackrox/security
 
 ### Installation using the Operator
 
-[Install StackRox using the operator](operator/install).
+For a quick start, run the installation script:
+
+```sh
+/bin/bash <(curl -fsSL https://raw.githubusercontent.com/stackrox/stackrox/master/scripts/quick-install.sh)
+```
+
+For clusters with limited resources, use the `--small` option (not recommended for production):
+
+```sh
+/bin/bash <(curl -fsSL https://raw.githubusercontent.com/stackrox/stackrox/master/scripts/quick-install.sh) --small
+```
+
+For manual installation and customization options, follow the [operator installation guide](operator/install).
 
 ### Accessing the StackRox User Interface (UI)
 
 <details><summary>Click to expand</summary>
 
-After the deployment has completed, the deployment tool (`roxie`) either exposes central (for on-cloud clusters)
-or creates a port-forward (for local deployments), for example:
+If you used the quick-install script, it sets up a port-forward to Central and prints the admin password at the end. Go to <https://localhost:8000/main/dashboard> in your browser.
 
-```text
-02:24 ✓ Central is ready at: 34.70.21.23:443
-[...]
-04:07 ⏳ Waiting for Central to be ready at 34.70.21.23:443 (timeout: 5m0s)
-04:07 ✓ Central is ready and responding!
-[...]
-[roxie] Central UI: https://34.70.21.23:443
+For a manual operator installation, set up port-forwarding and retrieve the admin password:
+
+```sh
+kubectl -n stackrox port-forward deploy/central 8000:8443
 ```
 
-or
-
-```text
-02:20 ✓ Port-forward active at https://127.0.0.1:34693
-[...]
-02:42 ⏳ Waiting for Central to be ready at 127.0.0.1:34693 (timeout: 5m0s)
-02:42 ✓ Central is ready and responding!
+```sh
+kubectl -n stackrox get secrets central-htpasswd --template='{{.data.password | base64decode}}'
 ```
 
-Then go to that address in your web browser.
+Then go to <https://localhost:8000> in your web browser.
 
-- **Username** = The default user is `admin`
-- **Password** = The password is in `$ROX_ADMIN_PASSWORD` after installation.
+- **Username**: `admin`
+- **Password**: as printed by the script, or retrieved from the secret above.
 
 </details>
 
