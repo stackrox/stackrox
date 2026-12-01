@@ -204,6 +204,7 @@ include $(PROJECT_DIR)/../make/goproxy.mk
 include $(PROJECT_DIR)/../make/gotools.mk
 
 $(call go-tool, CONTROLLER_GEN, sigs.k8s.io/controller-tools/cmd/controller-gen, tools/controller-gen)
+$(call go-tool, CRD_SCHEMA_CHECKER, github.com/openshift/crd-schema-checker/cmd/crd-schema-checker, tools/crd-schema-checker)
 $(call go-tool, ENVTEST, sigs.k8s.io/controller-runtime/tools/setup-envtest, tools/envtest)
 $(call go-tool, KUSTOMIZE, sigs.k8s.io/kustomize/kustomize/v5, tools/kustomize)
 $(call go-tool, KUBEBUILDER, sigs.k8s.io/kubebuilder/v4, tools/kubebuilder)

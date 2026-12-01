@@ -38,19 +38,13 @@ jobs:
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
-    - name: Checkout crd-schema-checker
-      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
-      with:
-        repository: openshift/crd-schema-checker
-        path: .crd-schema-checker
-        ref: a406d10144440895bdc7b73cf1d01582354a69a1 # 2026-05-20
-
     - name: Cache Go build artifacts
       uses: ./.github/actions/cache-go-dependencies
 
     - name: Build crd-schema-checker
-      working-directory: .crd-schema-checker
-      run: go build -mod=vendor ./cmd/crd-schema-checker
+      run: |
+        checker="$(make --no-print-directory -C operator which-crd-schema-checker)"
+        echo "CRD_SCHEMA_CHECKER=$checker" >> "$GITHUB_ENV"
 
     - name: Get previous released version
       id: get_previous_released_version
@@ -75,8 +69,8 @@ jobs:
         central_file=platform.stackrox.io_centrals.yaml
         args="--disabled-validators=ConditionsMustHaveProperSSATags,ListsMustHaveSSATags,NoBools,NoMaps"
         set -x
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$sc_file --new-crd-filename=$new_path/$sc_file
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$central_file --new-crd-filename=$new_path/$central_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$sc_file --new-crd-filename=$new_path/$sc_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$central_file --new-crd-filename=$new_path/$central_file
 
     - name: Run crd-schema-checker for config operator
       run: |
@@ -86,7 +80,7 @@ jobs:
         policy_file=config.stackrox.io_securitypolicies.yaml
         args="--disabled-validators=ConditionsMustHaveProperSSATags,ListsMustHaveSSATags,NoBools,NoMaps"
         set -x
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$policy_file --new-crd-filename=$new_path/$policy_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$policy_file --new-crd-filename=$new_path/$policy_file
 
     - name: Run crdify for platform operator
       run: |
