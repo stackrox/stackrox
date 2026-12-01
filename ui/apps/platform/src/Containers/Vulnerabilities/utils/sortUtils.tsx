@@ -100,11 +100,12 @@ export function getWorkloadCveOverviewDefaultSortOption(
     switch (entityTab) {
         case 'CVE':
             if (useSeverityTabs) {
-                // Sorting by affected images requires count(DISTINCT image digest) across
-                // every CVE matching the tab, which is a full aggregation over the
-                // observed set. Sort by CVE name instead; the affected-image count is
-                // still computed for the displayed page and remains available as a sort.
-                return { field: 'CVE', direction: 'asc' };
+                // Within a severity tab, rank CVEs by how many images they affect.
+                return {
+                    field: 'Image Sha',
+                    direction: 'desc',
+                    aggregateBy: { aggregateFunc: 'count', distinct: 'true' },
+                };
             }
             return appliedSeveritySortOptions;
         case 'Deployment':

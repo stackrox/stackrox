@@ -276,13 +276,14 @@ describe('Workload CVE overview page tests', () => {
             assertCveElementsAreNotPresent();
         });
 
-        it('should use the CVE name sort by default and reset it on severity tab change', () => {
+        it('should use the affected-images sort by default and reset it on severity tab change', () => {
             interceptAndWatchRequests(getRouteMatcherMapForVulnMgmt()).then(
                 ({ waitAndYieldRequestSort }) => {
                     const basePath = '/main/vulnerabilities/platform/';
                     const defaultSort = {
-                        field: 'CVE',
-                        reversed: false,
+                        field: 'Image Sha',
+                        reversed: true,
+                        aggregateBy: { aggregateFunc: 'count', distinct: true },
                     };
 
                     visit(basePath);
