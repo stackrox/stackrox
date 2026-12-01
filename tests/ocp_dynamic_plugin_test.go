@@ -176,6 +176,10 @@ func (s *OCPPluginSuite) SetupSuite() {
 // (a raw K8s token would be rejected by Central).
 func (s *OCPPluginSuite) TestProxyPathEnforcement() {
 	authHeader := map[string]string{"Authorization": "Bearer " + s.noScopeToken}
+	nsAuthHeader := map[string]string{
+		"Authorization":            "Bearer " + s.nsScopeToken,
+		"ACS-AUTH-NAMESPACE-SCOPE": testNamespace,
+	}
 
 	testCases := []struct {
 		name   string
@@ -187,24 +191,45 @@ func (s *OCPPluginSuite) TestProxyPathEnforcement() {
 		headers    map[string]string
 		wantStatus int
 	}{
-		// Allowed paths — expect 200.
+		// Allowed authentication-only paths — expect 200 without a namespace scope.
 		{name: "Metadata", method: http.MethodGet, path: "/v1/metadata", headers: authHeader, wantStatus: http.StatusOK},
 		{name: "FeatureFlags", method: http.MethodGet, path: "/v1/featureflags", headers: authHeader, wantStatus: http.StatusOK},
 		{name: "PublicConfig", method: http.MethodGet, path: "/v1/config/public", headers: authHeader, wantStatus: http.StatusOK},
+		{name: "StaticPlugin", method: http.MethodGet, path: "/static/ocp-plugin/plugin-manifest.json", headers: authHeader, wantStatus: http.StatusOK},
+		// Permission discovery stays usable without a namespace scope: plugin
+		// bundles that predate scoped permission responses request it headerless.
 		{name: "MyPermissions", method: http.MethodGet, path: "/v1/mypermissions", headers: authHeader, wantStatus: http.StatusOK},
-		{name: "Deployments", method: http.MethodGet, path: "/v1/deployments", headers: authHeader, wantStatus: http.StatusOK},
+		{name: "MyPermissionsNoScopeHeader", method: http.MethodGet, path: "/v1/mypermissions", headers: map[string]string{"Authorization": "Bearer " + s.nsScopeToken}, wantStatus: http.StatusOK},
+		// Data routes require the namespace-authorized service account and header.
+		{name: "MyPermissionsScoped", method: http.MethodGet, path: "/v1/mypermissions", headers: nsAuthHeader, wantStatus: http.StatusOK},
+		{name: "Deployments", method: http.MethodGet, path: "/v1/deployments", headers: nsAuthHeader, wantStatus: http.StatusOK},
 		{
 			name:    "GraphQL",
 			method:  http.MethodPost,
 			path:    "/api/graphql",
 			getBody: func() io.Reader { return strings.NewReader(`{"query":"{metadata{version}}"}`) },
 			headers: map[string]string{
-				"Authorization": "Bearer " + s.noScopeToken,
-				"Content-Type":  "application/json",
+				"Authorization":            "Bearer " + s.nsScopeToken,
+				"ACS-AUTH-NAMESPACE-SCOPE": testNamespace,
+				"Content-Type":             "application/json",
 			},
 			wantStatus: http.StatusOK,
 		},
-		{name: "StaticPlugin", method: http.MethodGet, path: "/static/ocp-plugin/plugin-manifest.json", headers: authHeader, wantStatus: http.StatusOK},
+		// Data routes without a namespace header are rejected before a token is requested.
+		{name: "DeploymentsNoScopeHeader", method: http.MethodGet, path: "/v1/deployments", headers: map[string]string{"Authorization": "Bearer " + s.nsScopeToken}, wantStatus: http.StatusForbidden},
+		{
+			name:   "GraphQLNoScopeHeader",
+			method: http.MethodPost,
+			path:   "/api/graphql",
+			getBody: func() io.Reader {
+				return strings.NewReader(`{"query":"{metadata{version}}"}`)
+			},
+			headers: map[string]string{
+				"Authorization": "Bearer " + s.nsScopeToken,
+				"Content-Type":  "application/json",
+			},
+			wantStatus: http.StatusForbidden,
+		},
 		// Disallowed paths — the proxy must block these before reaching Central.
 		{name: "Alerts", method: http.MethodGet, path: "/v1/alerts", headers: authHeader, wantStatus: http.StatusForbidden},
 		{name: "Policies", method: http.MethodGet, path: "/v1/policies", headers: authHeader, wantStatus: http.StatusForbidden},
@@ -279,22 +304,22 @@ func (s *OCPPluginSuite) TestProxyRequiresAuthentication() {
 // the request, restricting access to users with permissions in the specified namespace.
 func (s *OCPPluginSuite) TestProxyNamespaceScoping() {
 	s.T().Run("NoScope", func(t *testing.T) {
-		// Without ACS-AUTH-NAMESPACE-SCOPE, no SubjectAccessReview is triggered and the proxy
-		// returns zero deployments.
+		// Data requests without ACS-AUTH-NAMESPACE-SCOPE are rejected before a
+		// token is requested, instead of being forwarded with an empty-scope token.
 		headers := map[string]string{
-			"Authorization": "Bearer " + s.noScopeToken,
+			"Authorization": "Bearer " + s.nsScopeToken,
 			"Content-Type":  "application/json",
 		}
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
 			body := strings.NewReader(deploymentsGraphQLQuery)
 			resp := doHTTPRequest(c, s.ctx, s.client, http.MethodPost, s.proxyBaseURL+"/api/graphql", headers, body)
 			defer utils.IgnoreError(resp.Body.Close)
-			require.Equal(c, http.StatusOK, resp.StatusCode,
-				"proxy should forward request without SAR when ACS-AUTH-NAMESPACE-SCOPE header is absent")
-			var result graphQLDeploymentsResponse
-			require.NoError(c, json.NewDecoder(resp.Body).Decode(&result), "decoding GraphQL response")
-			assert.Empty(c, result.Data.Deployments,
-				"proxy should return no deployments when ACS-AUTH-NAMESPACE-SCOPE header is absent")
+			require.Equal(c, http.StatusForbidden, resp.StatusCode,
+				"proxy should reject headerless data requests that match permission-set grants")
+			bodyBytes, err := io.ReadAll(resp.Body)
+			assert.NoError(c, err, "reading forbidden response body")
+			assert.NotContains(c, string(bodyBytes), `"deployments"`,
+				"headerless data request must not return deployments data")
 		}, retryTimeout, retryInterval)
 	})
 
