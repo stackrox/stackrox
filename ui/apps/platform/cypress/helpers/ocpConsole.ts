@@ -9,9 +9,12 @@ export function selectProject(project: string) {
 }
 
 export function filterByField(field: string, value: string) {
-    // OCP 4.19 uses a PF6 Dropdown (data-test-id), 4.21+ uses a DataViewFilters MenuToggle (OUIA)
+    // OCP 4.19 uses a PF6 Dropdown (data-test-id), 4.21+ uses a DataViewFilters MenuToggle (OUIA).
+    // The toolbar holding the toggle renders only after the page data has loaded, so allow slow
+    // console loads on CI clusters, as in withOcpAuth.
     cy.get(
-        `[data-test-id="dropdown-button"], [data-ouia-component-id="DataViewFilters"] ${pf6.menuToggle}`
+        `[data-test-id="dropdown-button"], [data-ouia-component-id="DataViewFilters"] ${pf6.menuToggle}`,
+        { timeout: 30000 }
     )
         .first()
         .click();
