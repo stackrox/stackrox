@@ -196,7 +196,7 @@ $ export SKIP_CLI_BUILD=1
 $ roxkubectx
 
 # To deploy locally using roxie (recommended):
-$ ./scripts/roxie.sh deploy
+$ ./scripts/roxie.sh deploy --config deploy/roxie-config-local-dev.yaml
 
 # Now you can access StackRox dashboard at https://localhost:8000
 # or simply call another workflow script:
