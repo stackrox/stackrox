@@ -962,7 +962,7 @@ describe('policies.utils', () => {
                 value: annotationValue,
             });
 
-            const clientPolicy = {
+            const clientPolicy: ClientPolicy = {
                 ...initialPolicy,
                 lifecycleStages: ['DEPLOY'],
                 policySections: [
