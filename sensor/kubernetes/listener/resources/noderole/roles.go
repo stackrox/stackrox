@@ -31,9 +31,19 @@ const (
 // label are included as well, so pools whose nodeSelector references no node
 // role label (e.g. an empty catch-all selector) still contribute a role.
 // Both matchLabels and matchExpressions are considered.
+//
+// Pools without machines are skipped: they cannot select any nodes, and roles
+// derived from them only produce NOT-APPLICABLE compliance scans (and, through
+// the suite result aggregation, a not-applicable suite error) on every run.
+// A freshly created pool reports zero machines until the Machine Config
+// Operator writes its status; its roles are picked up on the next status
+// update.
 func RolesFromMachineConfigPool(mcp *mcpv1.MachineConfigPool) set.StringSet {
 	roles := set.NewStringSet()
 	if mcp == nil {
+		return roles
+	}
+	if mcp.Status.MachineCount == 0 {
 		return roles
 	}
 	addNodeSelectorRoles(roles, mcp.Spec.NodeSelector)
