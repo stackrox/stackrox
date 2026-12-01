@@ -138,11 +138,14 @@ func TestConsoleSelectedClientsRetainRestrictions(t *testing.T) {
 				"unlisted route":                          {method: http.MethodGet, path: "/custom", want: http.StatusForbidden},
 				"data route requires namespace scope":     {method: http.MethodGet, path: "/v1/deployments", want: http.StatusForbidden},
 				"data route with scope":                   {method: http.MethodGet, path: "/v1/deployments", namespace: "prod", want: http.StatusOK, wantSets: 1},
-				"permissions route requires namespace scope": {method: http.MethodGet, path: "/v1/mypermissions", want: http.StatusForbidden},
-				"permissions route with scope":               {method: http.MethodGet, path: "/v1/mypermissions", namespace: "prod", want: http.StatusOK, wantSets: 1},
-				"legacy authentication-only route":           {method: http.MethodGet, path: "/v1/metadata", legacy: true, want: http.StatusOK},
-				"legacy data route":                          {method: http.MethodGet, path: "/v1/deployments", namespace: "prod", legacy: true, want: http.StatusOK, wantPermissions: tokenPermissions},
-				"legacy permissions route":                   {method: http.MethodGet, path: "/v1/mypermissions", namespace: "prod", legacy: true, want: http.StatusOK, wantPermissions: tokenPermissions},
+				// Older plugin bundles request permission discovery without a namespace
+				// header; the response must keep flowing so their views stay usable.
+				"permissions route without scope serves older plugins": {method: http.MethodGet, path: "/v1/mypermissions", want: http.StatusOK, wantSets: 1},
+				"permissions route with scope":                         {method: http.MethodGet, path: "/v1/mypermissions", namespace: "prod", want: http.StatusOK, wantSets: 1},
+				"legacy authentication-only route":                     {method: http.MethodGet, path: "/v1/metadata", legacy: true, want: http.StatusOK},
+				"legacy data route":                                    {method: http.MethodGet, path: "/v1/deployments", namespace: "prod", legacy: true, want: http.StatusOK, wantPermissions: tokenPermissions},
+				"legacy permissions route without scope":               {method: http.MethodGet, path: "/v1/mypermissions", legacy: true, want: http.StatusOK, wantPermissions: tokenPermissions},
+				"legacy permissions route with scope":                  {method: http.MethodGet, path: "/v1/mypermissions", namespace: "prod", legacy: true, want: http.StatusOK, wantPermissions: tokenPermissions},
 			} {
 				t.Run(name, func(t *testing.T) {
 					entry := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
@@ -167,7 +170,8 @@ func TestConsoleSelectedClientsRetainRestrictions(t *testing.T) {
 					if tc.want == http.StatusOK {
 						require.NotNil(t, client.lastRequest)
 						if tc.namespace == "" {
-							assert.Empty(t, client.lastRequest.GetClusterScopes(), "authentication-only bootstrap must keep an empty scope")
+							assert.Empty(t, client.lastRequest.GetClusterScopes(),
+								"requests without a namespace header must mint an empty-scope token")
 						} else {
 							require.Len(t, client.lastRequest.GetClusterScopes(), 1)
 							assert.Equal(t, []string{tc.namespace}, client.lastRequest.GetClusterScopes()[0].GetNamespaces())
