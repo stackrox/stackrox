@@ -655,6 +655,12 @@ func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.Sca
 	// Update ReportData. Suite statuses are typically still mid-run when the last check
 	// result arrives, so wait briefly for them to settle before freezing them in the snapshot.
 	snapshot.ReportData = m.getReportDataAfterSuitesSettle(result.ScanConfig)
+	// Persist the refreshed report data: the generator re-loads the snapshot from the
+	// store by ID, so without this upsert the stored snapshot would keep the suite
+	// statuses from before the settle wait.
+	if err := m.snapshotDataStore.UpsertSnapshot(m.automaticReportingCtx, snapshot); err != nil {
+		return errors.Wrap(err, "unable to upsert the snapshot with the refreshed report data")
+	}
 	// Populate ClusterData
 	clusterData, err := helpers.GetClusterData(m.automaticReportingCtx, snapshot.GetReportData(), failedClusters, m.scanDataStore)
 	if err != nil {

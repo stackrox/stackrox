@@ -202,6 +202,9 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 		m.scanDataStore.EXPECT().SearchScans(gomock.Any(), gomock.Any()).
 			Times(len(scanConfig.GetClusters())).
 			Return(getScans(len(scanConfig.GetProfiles())), nil)
+		// One upsert persists the refreshed report data; the failed-cluster upsert does
+		// not run on the happy path.
+		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(1).Return(nil)
 		done := make(chan struct{})
 		m.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).Times(1).
 			DoAndReturn(func(_ any) error {
@@ -243,7 +246,7 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 		m.scanDataStore.EXPECT().SearchScans(gomock.Any(), gomock.Any()).
 			Times(len(scanConfig.GetClusters())).
 			Return(getScans(len(scanConfig.GetProfiles())), nil)
-		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(1).Return(nil)
+		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(2).Return(nil)
 		done := make(chan struct{})
 		m.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).Times(1).
 			DoAndReturn(func(_ any) error {
