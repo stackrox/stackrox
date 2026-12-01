@@ -34,7 +34,7 @@ type contextCapturingTracker struct {
 	contexts chan context.Context
 }
 
-func (tr contextCapturingTracker) Gather(ctx context.Context) {
+func (tr contextCapturingTracker) Gather(ctx context.Context, _ string) {
 	tr.contexts <- ctx
 }
 

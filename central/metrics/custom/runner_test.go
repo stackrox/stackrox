@@ -201,7 +201,6 @@ func TestRunner_GlobalMetricsCheckCurrentPermissions(t *testing.T) {
 		"WorkflowAdministration": storage.Access_READ_ACCESS,
 	}
 	workflowIdentity := identityMocks.NewMockIdentity(gomock.NewController(t))
-	workflowIdentity.EXPECT().Roles().AnyTimes().Return(nil)
 	workflowIdentity.EXPECT().UID().AnyTimes().Return("workflow-authz-test")
 	workflowIdentity.EXPECT().Service().AnyTimes().Return(nil)
 	workflowIdentity.EXPECT().ExternalAuthProvider().AnyTimes().Return(nil)
@@ -212,11 +211,16 @@ func TestRunner_GlobalMetricsCheckCurrentPermissions(t *testing.T) {
 	workflowCtx := authn.ContextWithIdentity(context.Background(), workflowIdentity, t)
 	t.Cleanup(func() { metrics.DeleteCustomRegistry("workflow-authz-test") })
 	scopedIdentity := identityMocks.NewMockIdentity(gomock.NewController(t))
-	scopedIdentity.EXPECT().Roles().AnyTimes().Return(nil)
 	scopedIdentity.EXPECT().UID().AnyTimes().Return("scoped-only-authz-test")
-	scopedIdentity.EXPECT().Permissions().AnyTimes().Return(map[string]storage.Access{
+	scopedIdentity.EXPECT().Service().AnyTimes().Return(nil)
+	scopedIdentity.EXPECT().ExternalAuthProvider().AnyTimes().Return(nil)
+	scopedPermissions := map[string]storage.Access{
 		"Deployment": storage.Access_READ_ACCESS,
+	}
+	scopedIdentity.EXPECT().Roles().AnyTimes().Return([]permissions.ResolvedRole{
+		roletest.NewResolvedRoleWithDenyAll("scoped-only-authz-test", scopedPermissions),
 	})
+	scopedIdentity.EXPECT().Permissions().AnyTimes().Return(scopedPermissions)
 	scopedCtx := authn.ContextWithIdentity(context.Background(), scopedIdentity, t)
 	scopedRegistry, err := metrics.GetCustomRegistry("scoped-only-authz-test")
 	require.NoError(t, err)
