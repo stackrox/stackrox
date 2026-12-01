@@ -99,7 +99,6 @@ func TestTagFetcher_SingleTag(t *testing.T) {
 	assert.False(t, got.IsManifestList)
 	assert.NotNil(t, got.Created)
 	assert.Equal(t, createdTime, *got.Created)
-	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2"}, got.LayerDigests)
 	require.Len(t, got.Platforms, 1)
 	assert.Equal(t, "linux", got.Platforms[0].OS)
 	assert.Equal(t, "amd64", got.Platforms[0].Architecture)
@@ -368,17 +367,16 @@ func Test_tagMetadata_FullMetadata(t *testing.T) {
 	assert.Equal(t, "sha256:abc123", result.ManifestDigest)
 	assert.NotNil(t, result.Created)
 	assert.Equal(t, createdTime, *result.Created)
-	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2", "sha256:layer3"}, result.LayerDigests)
-	require.Len(t, result.History, 2)
-	assert.Equal(t, "ADD", result.History[0].GetInstruction())
-	assert.Equal(t, "rootfs", result.History[0].GetValue())
-	assert.False(t, result.History[0].GetEmpty())
-	assert.Equal(t, "USER", result.History[1].GetInstruction())
-	assert.Equal(t, "1001", result.History[1].GetValue())
-	assert.True(t, result.History[1].GetEmpty())
 
 	require.Len(t, result.Platforms, 1)
 	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2", "sha256:layer3"}, result.Platforms[0].LayerDigests)
+	require.Len(t, result.Platforms[0].History, 2)
+	assert.Equal(t, "ADD", result.Platforms[0].History[0].GetInstruction())
+	assert.Equal(t, "rootfs", result.Platforms[0].History[0].GetValue())
+	assert.False(t, result.Platforms[0].History[0].GetEmpty())
+	assert.Equal(t, "USER", result.Platforms[0].History[1].GetInstruction())
+	assert.Equal(t, "1001", result.Platforms[0].History[1].GetValue())
+	assert.True(t, result.Platforms[0].History[1].GetEmpty())
 	assert.Equal(t, map[string]string{"linux/amd64": "sha256:abc123"}, result.ListDigests)
 	assert.Nil(t, result.Error)
 }
@@ -423,8 +421,8 @@ func Test_tagMetadata_MultiPlatformDistinguishesVariants(t *testing.T) {
 		"linux/arm/v7": "sha256:armv7",
 	}, result.ListDigests)
 
-	// Primary platform (first) feeds the top-level fields.
-	assert.Equal(t, []string{"sha256:amd-l1"}, result.LayerDigests)
+	// Primary platform (first) is amd64.
+	assert.Equal(t, []string{"sha256:amd-l1"}, result.Platforms[0].LayerDigests)
 }
 
 func Test_tagMetadata_MissingTopLevelDigestFallsBackToPlatform(t *testing.T) {
@@ -447,111 +445,66 @@ func Test_tagMetadata_MissingTopLevelDigestFallsBackToPlatform(t *testing.T) {
 
 	assert.Equal(t, "sha256:v1-digest", result.ManifestDigest)
 	assert.NotNil(t, result.Created)
-	assert.Empty(t, result.LayerDigests)
+	assert.Empty(t, result.Platforms[0].LayerDigests)
 	assert.Nil(t, result.Error)
 }
 
-// Test_tagMetadata_PrimaryPlatformPrefersHostArchitecture verifies that the
-// legacy top-level fields mirror the platform matching this host's
-// architecture, not simply whichever platform the registry listed first.
-func Test_tagMetadata_PrimaryPlatformPrefersHostArchitecture(t *testing.T) {
-	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
-	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
-
-	platform := func(arch, digest string, layers ...string) *types.PlatformMetadata {
-		return &types.PlatformMetadata{
-			OS:           "linux",
-			Architecture: arch,
-			Metadata: &storage.ImageMetadata{
-				V1:        &storage.V1Metadata{Created: protoTime},
-				V2:        &storage.V2Metadata{Digest: digest},
-				LayerShas: layers,
-			},
-		}
-	}
-
+// Test_getPrimaryPlatform_PrefersHostArchitecture verifies that the platform
+// matching this host's architecture is selected, not simply whichever platform
+// is listed first.
+func Test_getPrimaryPlatform_PrefersHostArchitecture(t *testing.T) {
 	// The host's architecture is listed second, so a naive "first platform"
 	// selection would pick the wrong one.
-	metadata := &types.AllPlatformsMetadata{
-		ManifestDigest: "sha256:list",
-		IsManifestList: true,
-		Platforms: []*types.PlatformMetadata{
-			platform("not-a-real-arch", "sha256:other", "sha256:other-l1"),
-			platform(runtime.GOARCH, "sha256:host", "sha256:host-l1"),
-		},
+	platforms := []PlatformTagMetadata{
+		{Architecture: "not-a-real-arch", ManifestDigest: "sha256:other"},
+		{Architecture: runtime.GOARCH, ManifestDigest: "sha256:host"},
 	}
 
-	result := tagMetadata("8.10", metadata)
+	result, err := getPrimaryPlatform(platforms)
 
-	assert.Equal(t, []string{"sha256:host-l1"}, result.LayerDigests)
+	require.NoError(t, err)
+	assert.Equal(t, "sha256:host", result.ManifestDigest)
 }
 
-// Test_tagMetadata_PrimaryPlatformFallsBackToFirstPlatform verifies that when
-// no platform matches this host's architecture, the first platform is used,
-// per the documented fallback.
-func Test_tagMetadata_PrimaryPlatformFallsBackToFirstPlatform(t *testing.T) {
-	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
-	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
-
-	platform := func(arch, digest string, layers ...string) *types.PlatformMetadata {
-		return &types.PlatformMetadata{
-			OS:           "linux",
-			Architecture: arch,
-			Metadata: &storage.ImageMetadata{
-				V1:        &storage.V1Metadata{Created: protoTime},
-				V2:        &storage.V2Metadata{Digest: digest},
-				LayerShas: layers,
-			},
-		}
+// Test_getPrimaryPlatform_FallsBackToFirstPlatform verifies that when no
+// platform matches this host's architecture, the first platform is used, per
+// the documented fallback.
+func Test_getPrimaryPlatform_FallsBackToFirstPlatform(t *testing.T) {
+	platforms := []PlatformTagMetadata{
+		{Architecture: "not-a-real-arch-1", ManifestDigest: "sha256:first"},
+		{Architecture: "not-a-real-arch-2", ManifestDigest: "sha256:second"},
 	}
 
-	metadata := &types.AllPlatformsMetadata{
-		ManifestDigest: "sha256:list",
-		IsManifestList: true,
-		Platforms: []*types.PlatformMetadata{
-			platform("not-a-real-arch-1", "sha256:first", "sha256:first-l1"),
-			platform("not-a-real-arch-2", "sha256:second", "sha256:second-l1"),
-		},
-	}
+	result, err := getPrimaryPlatform(platforms)
 
-	result := tagMetadata("8.10", metadata)
-
-	assert.Equal(t, []string{"sha256:first-l1"}, result.LayerDigests)
+	require.NoError(t, err)
+	assert.Equal(t, "sha256:first", result.ManifestDigest)
 }
 
-// Test_tagMetadata_PrimaryPlatformPrefersNoVariantAmongMatchingArchitecture
-// verifies that when multiple platforms share the host's architecture (e.g. two
-// arm64 entries with different variants), the one with no variant is preferred,
+// Test_getPrimaryPlatform_PrefersNoVariantAmongMatchingArchitecture verifies
+// that when multiple platforms share the host's architecture (e.g. two arm64
+// entries with different variants), the one with no variant is preferred,
 // since Go cannot detect which variant the host actually is.
-func Test_tagMetadata_PrimaryPlatformPrefersNoVariantAmongMatchingArchitecture(t *testing.T) {
-	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
-	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
-
-	platform := func(arch, variant, digest string, layers ...string) *types.PlatformMetadata {
-		return &types.PlatformMetadata{
-			OS:           "linux",
-			Architecture: arch,
-			Variant:      variant,
-			Metadata: &storage.ImageMetadata{
-				V1:        &storage.V1Metadata{Created: protoTime},
-				V2:        &storage.V2Metadata{Digest: digest},
-				LayerShas: layers,
-			},
-		}
-	}
-
+func Test_getPrimaryPlatform_PrefersNoVariantAmongMatchingArchitecture(t *testing.T) {
 	// The no-variant match is listed after a variant match for the same
 	// architecture, so a naive "first match" selection would pick the wrong one.
-	metadata := &types.AllPlatformsMetadata{
-		ManifestDigest: "sha256:list",
-		IsManifestList: true,
-		Platforms: []*types.PlatformMetadata{
-			platform(runtime.GOARCH, "custom-variant", "sha256:variant", "sha256:variant-l1"),
-			platform(runtime.GOARCH, "", "sha256:no-variant", "sha256:no-variant-l1"),
-		},
+	platforms := []PlatformTagMetadata{
+		{Architecture: runtime.GOARCH, Variant: "custom-variant", ManifestDigest: "sha256:variant"},
+		{Architecture: runtime.GOARCH, Variant: "", ManifestDigest: "sha256:no-variant"},
 	}
 
-	result := tagMetadata("8.10", metadata)
+	result, err := getPrimaryPlatform(platforms)
 
-	assert.Equal(t, []string{"sha256:no-variant-l1"}, result.LayerDigests)
+	require.NoError(t, err)
+	assert.Equal(t, "sha256:no-variant", result.ManifestDigest)
+}
+
+// Test_getPrimaryPlatform_EmptyPlatformsErrors verifies that an empty platforms
+// slice is rejected rather than silently indexing out of bounds.
+func Test_getPrimaryPlatform_EmptyPlatformsErrors(t *testing.T) {
+	_, err := getPrimaryPlatform([]PlatformTagMetadata{})
+	assert.Error(t, err)
+
+	_, err = getPrimaryPlatform(nil)
+	assert.Error(t, err)
 }

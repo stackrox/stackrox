@@ -417,8 +417,6 @@ func (w *watcherImpl) doScan(ctx context.Context, repo *storage.BaseImageReposit
 				IsManifestList:        metadata.IsManifestList,
 				Created:               protocompat.ConvertTimeToTimestampOrNil(metadata.Created),
 				ListDigests:           metadata.ListDigests,
-				LayerDigests:          metadata.LayerDigests,
-				History:               metadata.History,
 				MetadataVersion:       metadata.MetadataVersion,
 				Platforms:             toStoragePlatforms(metadata.Platforms),
 			}
@@ -587,8 +585,8 @@ func validate(event reposcan.TagEvent) error {
 		if event.Metadata.ManifestDigest == "" {
 			return errors.New("metadata manifest digest is empty")
 		}
-		if len(event.Metadata.LayerDigests) == 0 {
-			return errors.New("metadata layers are empty")
+		if len(event.Metadata.Platforms) == 0 {
+			return errors.New("metadata platforms are empty")
 		}
 		if event.Metadata.Created == nil {
 			return errors.New("metadata created timestamp is empty")
