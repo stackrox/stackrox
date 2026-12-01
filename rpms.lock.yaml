@@ -39,13 +39,13 @@ arches:
     name: postgresql
     evr: 15.19-1.module+el8.10.0+24831+9c841e4e
     sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/postgresql-private-libs-15.19-1.module+el8.10.0+24831+9c841e4e.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/postgresql-private-libs-15.20-1.module+el8.10.0+25456+87ef3d09.aarch64.rpm
     repoid: rhel-8-for-aarch64-appstream-rpms
-    size: 130559
-    checksum: sha256:8bce5c03473cebd7d313a6d1c428689fae9e59a3fb3d88bc5439d847b0b6f77e
+    size: 131471
+    checksum: sha256:71a70ddf6b7c7a016ae547a3546a9caac49f1b61ddb24a6332cbfb4ca0a5d513
     name: postgresql-private-libs
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/python3.12-3.12.16-2.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-appstream-rpms
     size: 33212
@@ -529,13 +529,13 @@ arches:
     name: kpartx
     evr: 0.8.4-44.el8_10
     sourcerpm: device-mapper-multipath-0.8.4-44.el8_10.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.1.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 839896
-    checksum: sha256:3aa5d90fcded43ba4c5f25bb9f06abd2ed57d9eaccd1c6f349ca33ce6768370d
+    size: 846052
+    checksum: sha256:34bb1423d0e0c62eda3d968a11382c4f0f93686fd695255c0f2c5bf6447d976b
     name: krb5-libs
-    evr: 1.18.2-34.el8_10
-    sourcerpm: krb5-1.18.2-34.el8_10.src.rpm
+    evr: 1.18.2-34.el8_10.1
+    sourcerpm: krb5-1.18.2-34.el8_10.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/l/libacl-2.4.0-1.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 37388
@@ -1507,12 +1507,12 @@ arches:
     checksum: sha256:3df9490dc2b5146a1e0953d254540d64b7e0c304c52ebd64baf2eeb78eae70bd
     name: kmod
     evr: 25-20.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.1.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
-    size: 10405584
-    checksum: sha256:cc9462f847f21a7a8081cbb743031b43654fea48e3c8c2872b1e720256f3db95
+    size: 10490724
+    checksum: sha256:a268c5950fb943d937d7b95ef0388e4ef854f869d727d8facf889f7d745bc9a9
     name: krb5
-    evr: 1.18.2-34.el8_10
+    evr: 1.18.2-34.el8_10.1
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/l/libarchive-3.3.3-7.el8_10.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
     size: 6573792
@@ -1916,10 +1916,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/dda53601ef8891840aa6d551797e54fdd86dd894f36ae862817815a3f46b3c33-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/aaaf4fad402e5b8db9ecb0a3f108ce9c7e352e51cc00b899af43def6b95d5bff-modules.yaml.gz
     repoid: rhel-8-for-aarch64-appstream-rpms
-    size: 876729
-    checksum: sha256:dda53601ef8891840aa6d551797e54fdd86dd894f36ae862817815a3f46b3c33
+    size: 879401
+    checksum: sha256:aaaf4fad402e5b8db9ecb0a3f108ce9c7e352e51cc00b899af43def6b95d5bff
 - arch: ppc64le
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/j/jq-1.6-12.el8_10.ppc64le.rpm
@@ -2447,13 +2447,13 @@ arches:
     name: kpartx
     evr: 0.8.4-44.el8_10
     sourcerpm: device-mapper-multipath-0.8.4-44.el8_10.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.1.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
-    size: 932476
-    checksum: sha256:e68975140a8232becf3333e823c6bc49157131481c509b2d6865f3e278fc1aa2
+    size: 937308
+    checksum: sha256:761aefefd1823474f5fdf56c16c8227af1cf9e4138078159546fa504542c7fa2
     name: krb5-libs
-    evr: 1.18.2-34.el8_10
-    sourcerpm: krb5-1.18.2-34.el8_10.src.rpm
+    evr: 1.18.2-34.el8_10.1
+    sourcerpm: krb5-1.18.2-34.el8_10.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/l/libacl-2.4.0-1.el8_10.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
     size: 40524
@@ -3432,12 +3432,12 @@ arches:
     checksum: sha256:3df9490dc2b5146a1e0953d254540d64b7e0c304c52ebd64baf2eeb78eae70bd
     name: kmod
     evr: 25-20.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.1.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
-    size: 10405584
-    checksum: sha256:cc9462f847f21a7a8081cbb743031b43654fea48e3c8c2872b1e720256f3db95
+    size: 10490724
+    checksum: sha256:a268c5950fb943d937d7b95ef0388e4ef854f869d727d8facf889f7d745bc9a9
     name: krb5
-    evr: 1.18.2-34.el8_10
+    evr: 1.18.2-34.el8_10.1
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/l/libarchive-3.3.3-7.el8_10.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
     size: 6573792
@@ -3847,10 +3847,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/21369f71abfd8de09c035929799b2195ec82741f4e337983920979708f0c8ac2-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/6fd0f4aedc3954efeb2116e33eddfeb9cd43295169108636fcf1be5c96778a5a-modules.yaml.gz
     repoid: rhel-8-for-ppc64le-appstream-rpms
-    size: 873354
-    checksum: sha256:21369f71abfd8de09c035929799b2195ec82741f4e337983920979708f0c8ac2
+    size: 875668
+    checksum: sha256:6fd0f4aedc3954efeb2116e33eddfeb9cd43295169108636fcf1be5c96778a5a
 - arch: s390x
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/j/jq-1.6-12.el8_10.s390x.rpm
@@ -4357,13 +4357,13 @@ arches:
     name: kmod-libs
     evr: 25-20.el8
     sourcerpm: kmod-25-20.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.1.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
-    size: 830160
-    checksum: sha256:23d74b6fa91958065a76f2cc7e517e5296e0715b3d4ebf4f02a03b447ef495f5
+    size: 833612
+    checksum: sha256:219dd10222d9e287b07b6d10e41ee433a4e5e1b6e54c33ae36cc2494e9231268
     name: krb5-libs
-    evr: 1.18.2-34.el8_10
-    sourcerpm: krb5-1.18.2-34.el8_10.src.rpm
+    evr: 1.18.2-34.el8_10.1
+    sourcerpm: krb5-1.18.2-34.el8_10.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/l/libacl-2.4.0-1.el8_10.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
     size: 37576
@@ -5570,12 +5570,12 @@ arches:
     checksum: sha256:3df9490dc2b5146a1e0953d254540d64b7e0c304c52ebd64baf2eeb78eae70bd
     name: kmod
     evr: 25-20.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.1.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
-    size: 10405584
-    checksum: sha256:cc9462f847f21a7a8081cbb743031b43654fea48e3c8c2872b1e720256f3db95
+    size: 10490724
+    checksum: sha256:a268c5950fb943d937d7b95ef0388e4ef854f869d727d8facf889f7d745bc9a9
     name: krb5
-    evr: 1.18.2-34.el8_10
+    evr: 1.18.2-34.el8_10.1
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/l/libarchive-3.3.3-7.el8_10.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
     size: 6573792
@@ -6147,10 +6147,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/25c3719c6bdd9f1329a55552a89aa418c8dc31882e9c191fe0607c149de9de25-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/75fca448976775217d1430f56f31d013a73e19962cfbd20680c9cc2f8bc9baca-modules.yaml.gz
     repoid: rhel-8-for-s390x-appstream-rpms
-    size: 874270
-    checksum: sha256:25c3719c6bdd9f1329a55552a89aa418c8dc31882e9c191fe0607c149de9de25
+    size: 877383
+    checksum: sha256:75fca448976775217d1430f56f31d013a73e19962cfbd20680c9cc2f8bc9baca
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/j/jq-1.6-12.el8_10.x86_64.rpm
@@ -6678,13 +6678,13 @@ arches:
     name: kpartx
     evr: 0.8.4-44.el8_10
     sourcerpm: device-mapper-multipath-0.8.4-44.el8_10.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/k/krb5-libs-1.18.2-34.el8_10.1.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 863720
-    checksum: sha256:915e6ace44feb19da7128f56c10f357c2f6e6ac06e2c5f35d68cb1289b7ea53d
+    size: 869412
+    checksum: sha256:e49168e3c7121cc6b9eec86537fc8ff7f2ba25b9da5604e796917593fbf4b0d8
     name: krb5-libs
-    evr: 1.18.2-34.el8_10
-    sourcerpm: krb5-1.18.2-34.el8_10.src.rpm
+    evr: 1.18.2-34.el8_10.1
+    sourcerpm: krb5-1.18.2-34.el8_10.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/l/libacl-2.4.0-1.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 38396
@@ -7656,12 +7656,12 @@ arches:
     checksum: sha256:3df9490dc2b5146a1e0953d254540d64b7e0c304c52ebd64baf2eeb78eae70bd
     name: kmod
     evr: 25-20.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/k/krb5-1.18.2-34.el8_10.1.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
-    size: 10405584
-    checksum: sha256:cc9462f847f21a7a8081cbb743031b43654fea48e3c8c2872b1e720256f3db95
+    size: 10490724
+    checksum: sha256:a268c5950fb943d937d7b95ef0388e4ef854f869d727d8facf889f7d745bc9a9
     name: krb5
-    evr: 1.18.2-34.el8_10
+    evr: 1.18.2-34.el8_10.1
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/l/libarchive-3.3.3-7.el8_10.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
     size: 6573792
@@ -8065,7 +8065,7 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/b72ef6a7f4be6388becf10147db8c0f74439194f5e8755e7e1730012511a655b-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/b3703a7d3d6086b238ed855fc2315441178a04d58f60413f319e6017ffef23b8-modules.yaml.gz
     repoid: rhel-8-for-x86_64-appstream-rpms
-    size: 900049
-    checksum: sha256:b72ef6a7f4be6388becf10147db8c0f74439194f5e8755e7e1730012511a655b
+    size: 902709
+    checksum: sha256:b3703a7d3d6086b238ed855fc2315441178a04d58f60413f319e6017ffef23b8
