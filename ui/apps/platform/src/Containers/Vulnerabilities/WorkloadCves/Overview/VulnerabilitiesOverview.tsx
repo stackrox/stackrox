@@ -116,21 +116,26 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
-    const { data: cveCountData } = useQuery<{ imageCVECount: number }>(imageCVECountQuery, {
-        variables: { query: workloadCvesScopedQueryString },
-        skip: activeEntityTabKey !== 'CVE',
-    });
-    const { data: imageCountData } = useQuery<{ imageCount: number }>(imageCountQuery, {
-        variables: { query: workloadCvesScopedQueryString },
-        skip: activeEntityTabKey !== 'Image',
-    });
-    const { data: deploymentCountData } = useQuery<{ deploymentCount: number }>(
-        deploymentCountQuery,
+    const { data: cveCountData, loading: cveCountLoading } = useQuery<{ imageCVECount: number }>(
+        imageCVECountQuery,
         {
             variables: { query: workloadCvesScopedQueryString },
-            skip: activeEntityTabKey !== 'Deployment',
+            skip: activeEntityTabKey !== 'CVE',
         }
     );
+    const { data: imageCountData, loading: imageCountLoading } = useQuery<{ imageCount: number }>(
+        imageCountQuery,
+        {
+            variables: { query: workloadCvesScopedQueryString },
+            skip: activeEntityTabKey !== 'Image',
+        }
+    );
+    const { data: deploymentCountData, loading: deploymentCountLoading } = useQuery<{
+        deploymentCount: number;
+    }>(deploymentCountQuery, {
+        variables: { query: workloadCvesScopedQueryString },
+        skip: activeEntityTabKey !== 'Deployment',
+    });
 
     // Row count for the active entity tab only; drives pagination.
     const activeRowCount =
@@ -139,6 +144,15 @@ function VulnerabilitiesOverview({
             : activeEntityTabKey === 'Image'
               ? (imageCountData?.imageCount ?? 0)
               : (deploymentCountData?.deploymentCount ?? 0);
+
+    // Whether the active tab's count is still resolving; drives indeterminate pagination
+    // so a slow (or stalled) count does not block paging through the already-loaded list.
+    const activeRowCountPending =
+        activeEntityTabKey === 'CVE'
+            ? cveCountLoading
+            : activeEntityTabKey === 'Image'
+              ? imageCountLoading
+              : deploymentCountLoading;
 
     const filterToolbar = (
         <AdvancedFiltersToolbar
@@ -184,6 +198,7 @@ function VulnerabilitiesOverview({
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
                     rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
@@ -200,6 +215,7 @@ function VulnerabilitiesOverview({
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
                     rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
                     isFiltered={isFiltered}
@@ -217,6 +233,7 @@ function VulnerabilitiesOverview({
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
                     rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
