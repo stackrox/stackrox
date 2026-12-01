@@ -55,6 +55,9 @@ func TestValidateScanConfigResults(t *testing.T) {
 						Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
 					},
 				}
+				// The not-applicable scan completed, so it must not count as a missing
+				// result for the cluster.
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:not-applicable-scan")
 				return r
 			}(),
 			expectFn:                 withExpectCall(nil),
@@ -207,6 +210,30 @@ func TestValidateScanConfigResults(t *testing.T) {
 			}(),
 			expectFn:               withExpectCall(nil),
 			expectedFailedClusters: make(map[string]*report.FailedCluster),
+		},
+		"not-applicable scan that never reported still counts as missing": {
+			results: func() *ScanConfigWatcherResults {
+				r := getScanConfigResults(1, 0, 0, 1, nil)
+				r.ScanResults["cluster-0:not-applicable-scan"] = &ScanWatcherResults{
+					Scan: &storage.ComplianceOperatorScanV2{
+						ClusterId: "cluster-0",
+						ScanName:  "not-applicable-scan",
+						Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+					},
+				}
+				// The third expected scan never reported; the not-applicable one must
+				// not mask it.
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:not-applicable-scan", "cluster-0:never-reported-scan")
+				return r
+			}(),
+			expectFn: withExpectCall(nil),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId: "cluster-0",
+					Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, 1, 2)},
+				},
+			},
+			expectedError: true,
 		},
 		"partial coverage does not override scan failure reasons": {
 			results: func() *ScanConfigWatcherResults {

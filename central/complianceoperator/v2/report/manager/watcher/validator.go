@@ -23,6 +23,10 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		if IsScanNotApplicable(scanResult.Scan) {
 			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
 			delete(results.ScanResults, key)
+			// A completed not-applicable scan is a legitimate terminal outcome, not a
+			// missing result: drop it from the expected set so the partial-coverage check
+			// below does not flag a cluster with mixed successful/not-applicable scans.
+			results.ExpectedScans.Remove(key)
 			continue
 		}
 		clustersWithResults.Add(scanResult.Scan.GetClusterId())
