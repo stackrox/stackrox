@@ -12,7 +12,6 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/centralsensor"
-	"github.com/stackrox/rox/pkg/features"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/pkg/k8sutil"
 	"github.com/stackrox/rox/pkg/logging"
@@ -129,13 +128,6 @@ func (h *Handler) validateRequest(request *http.Request) error {
 	return nil
 }
 
-func validateClientRequest(grant *ClientPolicyGrant, request *http.Request) error {
-	if grant.hasConsolePermissionSet() && !features.OCPConsoleIntegration.Enabled() {
-		return pkghttputil.NewError(http.StatusForbidden, "console proxy is disabled")
-	}
-	return nil
-}
-
 // checkInternalTokenAPISupport checks if Central supports the internal token API capability.
 // The proxy requires this capability to function; all requests are rejected if unsupported.
 func checkInternalTokenAPISupport() error {
@@ -191,11 +183,6 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 				result = requestResultAuthnError
 			}
 		}
-		http.Error(writer, err.Error(), pkghttputil.StatusFromError(err))
-		return
-	}
-	if err := validateClientRequest(grant, request); err != nil {
-		result = requestResultValidationError
 		http.Error(writer, err.Error(), pkghttputil.StatusFromError(err))
 		return
 	}
