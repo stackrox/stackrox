@@ -7,6 +7,7 @@ import "google/protobuf/timestamp.proto";
 option go_package = "./storage;storage";
 option java_package = "io.stackrox.proto.storage";
 
+// Next tag: 15
 message BaseImage {
   string id = 1; // @gotags: search:"Base Image Id,store,hidden" sql:"pk,type(uuid)"
   string base_image_repository_id = 2; // @gotags: sql:"fk(BaseImageRepository:id),allow-null"
@@ -21,6 +22,12 @@ message BaseImage {
   // Config history in order, including empty lines.
   // Enrichment compares this with the workload image history.
   repeated BaseImageHistoryEntry history = 11;
+  // Platform of this base image. For a multi-arch tag there is one BaseImage per
+  // platform; variant distinguishes platforms sharing an os/architecture (e.g. arm
+  // v6/v7/v8), so os/architecture alone is not unique.
+  string os = 12;
+  string architecture = 13;
+  string variant = 14;
 }
 
 // BaseImageHistoryEntry is one config-history line from a base image.
