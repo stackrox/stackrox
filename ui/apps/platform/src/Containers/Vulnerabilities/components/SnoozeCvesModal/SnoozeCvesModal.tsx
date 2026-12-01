@@ -34,7 +34,7 @@ function SnoozeCvesModal({ action, cveType, cves, onSuccess, onClose }: SnoozeCv
         }
     );
 
-    const { values, setFieldValue, submitForm, isSubmitting } = useFormik({
+    const { values, setFieldValue, submitForm, isSubmitting } = useFormik<FormValues>({
         initialValues: {
             cves: cves.map(({ cve }) => cve),
             duration: durations.UNSET,
