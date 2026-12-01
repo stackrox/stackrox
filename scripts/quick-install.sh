@@ -40,8 +40,20 @@ echo "Creating the stackrox namespace and applying the Central custom resource."
 kubectl create namespace stackrox
 kubectl apply -f "${CENTRAL_CR}"
 
-echo "Waiting for Central to be ready."
-until kubectl -n stackrox get deployment central &>/dev/null; do sleep 5; done
+echo "Waiting for Central deployment to be created by the operator."
+DEADLINE=$(( $(date +%s) + 300 ))
+while true; do
+    ERR=$(kubectl -n stackrox get deployment central 2>&1) && break
+    if [[ $(date +%s) -ge $DEADLINE ]]; then
+        echo "Timed out waiting for Central deployment to be created." >&2
+        exit 1
+    fi
+    if ! echo "${ERR}" | grep -q "not found"; then
+        echo "Unexpected error waiting for Central deployment: ${ERR}" >&2
+        exit 1
+    fi
+    sleep 5
+done
 kubectl -n stackrox rollout status deployment central --timeout=5m
 
 echo "Setting up Central port-forward."
