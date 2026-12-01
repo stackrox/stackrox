@@ -391,13 +391,16 @@ type BaseImageTag struct {
 	// Map of "os/arch" to platform-specific manifest digest,
 	// to only refetch platforms whose digest changed.
 	ListDigests map[string]string `protobuf:"bytes,7,rep,name=list_digests,json=listDigests,proto3" json:"list_digests,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	// Superseded by platforms: this is a copy of the primary platform's layer
-	// digests. Retained only for the current single-image promotion path; do not
-	// add new readers. Removed once promotion is per-platform (ROX-32382 stack).
+	// Deprecated: superseded by platforms; no longer populated or read. The field
+	// numbers are kept (not reserved) so an older Central can still read tags written
+	// by this version on rollback. Reserve once no supported version reads them.
+	//
+	// Deprecated: Marked as deprecated in storage/base_image_repository.proto.
 	LayerDigests []string `protobuf:"bytes,8,rep,name=layer_digests,json=layerDigests,proto3" json:"layer_digests,omitempty"`
-	// Superseded by platforms: this is a copy of the primary platform's history.
-	// Retained only for the current single-image promotion path; do not add new
-	// readers. Removed once promotion is per-platform (ROX-32382 stack).
+	// Deprecated: superseded by platforms; no longer populated or read. See
+	// layer_digests above for the rollback rationale.
+	//
+	// Deprecated: Marked as deprecated in storage/base_image_repository.proto.
 	History []*BaseImageHistoryEntry `protobuf:"bytes,9,rep,name=history,proto3" json:"history,omitempty"`
 	// Version of the cached tag produced by tagfetcher (see
 	// tagfetcher.CurrentMetadataVersion). Rows stamped with any other version are
@@ -492,6 +495,7 @@ func (x *BaseImageTag) GetListDigests() map[string]string {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in storage/base_image_repository.proto.
 func (x *BaseImageTag) GetLayerDigests() []string {
 	if x != nil {
 		return x.LayerDigests
@@ -499,6 +503,7 @@ func (x *BaseImageTag) GetLayerDigests() []string {
 	return nil
 }
 
+// Deprecated: Marked as deprecated in storage/base_image_repository.proto.
 func (x *BaseImageTag) GetHistory() []*BaseImageHistoryEntry {
 	if x != nil {
 		return x.History
@@ -560,7 +565,7 @@ const file_storage_base_image_repository_proto_rawDesc = "" +
 	"\x0fmanifest_digest\x18\x04 \x01(\tR\x0emanifestDigest\x12#\n" +
 	"\rlayer_digests\x18\x05 \x03(\tR\flayerDigests\x128\n" +
 	"\ahistory\x18\x06 \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\x124\n" +
-	"\acreated\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\acreated\"\xc1\x04\n" +
+	"\acreated\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\acreated\"\xc9\x04\n" +
 	"\fBaseImageTag\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x18base_image_repository_id\x18\x02 \x01(\tR\x15baseImageRepositoryId\x12\x10\n" +
@@ -568,9 +573,9 @@ const file_storage_base_image_repository_proto_rawDesc = "" +
 	"\x0fmanifest_digest\x18\x04 \x01(\tR\x0emanifestDigest\x12(\n" +
 	"\x10is_manifest_list\x18\x05 \x01(\bR\x0eisManifestList\x124\n" +
 	"\acreated\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x12I\n" +
-	"\flist_digests\x18\a \x03(\v2&.storage.BaseImageTag.ListDigestsEntryR\vlistDigests\x12#\n" +
-	"\rlayer_digests\x18\b \x03(\tR\flayerDigests\x128\n" +
-	"\ahistory\x18\t \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\x12)\n" +
+	"\flist_digests\x18\a \x03(\v2&.storage.BaseImageTag.ListDigestsEntryR\vlistDigests\x12'\n" +
+	"\rlayer_digests\x18\b \x03(\tB\x02\x18\x01R\flayerDigests\x12<\n" +
+	"\ahistory\x18\t \x03(\v2\x1e.storage.BaseImageHistoryEntryB\x02\x18\x01R\ahistory\x12)\n" +
 	"\x10metadata_version\x18\n" +
 	" \x01(\rR\x0fmetadataVersion\x128\n" +
 	"\tplatforms\x18\v \x03(\v2\x1a.storage.BaseImagePlatformR\tplatforms\x1a>\n" +
