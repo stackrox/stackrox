@@ -191,6 +191,16 @@ func split(sum int) (x, y int) {
 - When you add the `go` keyword to a function call, check the function's
   concurrent correctness. 
 
+### Cryptographic randomness in synctest
+
+Generate cryptographic fixtures outside the synctest bubble. When verifying a
+certificate inside the bubble, set `x509.VerifyOptions.CurrentTime` to a time
+within the fixture's validity period.
+
+Use `testutils.PrepareRandomForSynctest(t)` only in serial tests with no parallel
+ancestors that tolerate deterministic randomness. Call it before starting workers
+and stop them before test cleanup.
+
 ### Error handling
  
 - Use `errors.Wrap[f]()` from `github.com/pkg/errors` to add a message when
