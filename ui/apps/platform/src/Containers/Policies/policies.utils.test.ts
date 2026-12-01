@@ -949,6 +949,45 @@ describe('policies.utils', () => {
         });
     });
 
+    describe('Disallowed Annotation policy values', () => {
+        it('keeps key and value ordered through server and client conversion', () => {
+            const annotationKey = 'admission.stackrox.io/break-glass';
+            const annotationValue = 'ticket-1234';
+
+            expect(formatValueStr({ key: annotationKey, value: annotationValue }, 'Disallowed Annotation')).toEqual(
+                `${annotationKey}=${annotationValue}`
+            );
+            expect(parseValueStr(`${annotationKey}=${annotationValue}`, 'Disallowed Annotation')).toEqual({
+                key: annotationKey,
+                value: annotationValue,
+            });
+
+            const clientPolicy = {
+                ...initialPolicy,
+                lifecycleStages: ['DEPLOY'],
+                policySections: [
+                    {
+                        sectionName: 'Policy Section 1',
+                        policyGroups: [
+                            {
+                                fieldName: 'Disallowed Annotation',
+                                booleanOperator: 'OR',
+                                negate: false,
+                                values: [{ key: annotationKey, value: annotationValue }],
+                            },
+                        ],
+                    },
+                ],
+            };
+
+            const roundTripped = getClientWizardPolicy(getServerPolicy(clientPolicy));
+            expect(roundTripped.policySections[0].policyGroups[0].values[0]).toEqual({
+                key: annotationKey,
+                value: annotationValue,
+            });
+        });
+    });
+
     describe('EPSS policy values', () => {
         it('parses and formats a percent comparison', () => {
             expect(parseValueStr('>=75', 'EPSS')).toEqual({ key: '>=', value: '75' });
