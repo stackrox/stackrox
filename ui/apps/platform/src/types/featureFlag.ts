@@ -1,11 +1,8 @@
 // Semicolon on separate line following the strings prevents an extra changed line to add a string at the end.
 // However, add strings in alphabetical order to minimize merge conflicts when multiple people add or delete strings.
-// prettier-ignore
-export type FeatureFlagEnvVar =
-    | 'ROX_COMPLIANCE_CUSTOM_NODE_ROLES'
+export /* prettier-ignore */ type FeatureFlagEnvVar =
     | 'ROX_COMPLIANCE_SURFACE_STALE_DATA'
     | 'ROX_IMAGE_LAYER_FILTER'
-    | 'ROX_LABEL_BASED_POLICY_SCOPING'
     | 'ROX_LIGHTSPEED_RISK_SUMMARY'
     | 'ROX_NODE_INDEX_ENABLED'
     | 'ROX_POLICY_WORKLOAD_KIND_EXCLUSION'
