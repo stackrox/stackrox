@@ -473,6 +473,11 @@ func TestGetIDFromScan(t *testing.T) {
 			return []*storage.ComplianceOperatorReportSnapshotV2{
 				{
 					ReportId: "report-1",
+					// A snapshot that already recorded this scan run at the same or a
+					// newer start time marks the scan as already handled.
+					Scans: []*storage.ComplianceOperatorReportSnapshotV2_Scan{
+						{ScanRefId: scan.GetScanRefId(), LastStartedTime: timeNow},
+					},
 				},
 			}, nil
 		})

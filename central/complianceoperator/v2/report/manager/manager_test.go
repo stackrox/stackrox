@@ -283,6 +283,113 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 	})
 }
 
+func (m *ManagerTestSuite) TestGetReportDataAfterSuitesSettle() {
+	scanConfig := getTestScanConfig()
+	m.T().Setenv(env.ComplianceReportSuiteSettleTimeout.EnvVar(), "2s")
+
+	runningSuite := &storage.ComplianceOperatorSuiteV2{
+		ClusterId: "cluster-1",
+		Status:    &storage.ComplianceOperatorStatus{Phase: "RUNNING"},
+	}
+	doneSuite := &storage.ComplianceOperatorSuiteV2{
+		ClusterId: "cluster-1",
+		Status:    &storage.ComplianceOperatorStatus{Phase: "DONE", Result: "COMPLIANT"},
+	}
+
+	setupReportDataMocks := func(suites []*storage.ComplianceOperatorSuiteV2, times int) {
+		m.scanConfigDataStore.EXPECT().GetScanConfigClusterStatus(gomock.Any(), gomock.Eq(scanConfig.GetId())).
+			Times(times).Return(getTestClusterStatusFromScanConfig(scanConfig), nil)
+		m.suiteDataStore.EXPECT().GetSuites(gomock.Any(), gomock.Any()).
+			Times(times).Return(suites, nil)
+		m.bindingsDataStore.EXPECT().GetScanSettingBindings(gomock.Any(), gomock.Any()).
+			Times(times*len(scanConfig.GetClusters())).Return(nil, nil)
+	}
+
+	m.Run("returns immediately when suites are done", func() {
+		setupReportDataMocks([]*storage.ComplianceOperatorSuiteV2{doneSuite}, 1)
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		reportData := impl.getReportDataAfterSuitesSettle(scanConfig)
+		m.Require().NotNil(reportData)
+		m.Assert().Equal("DONE", reportData.GetClusterStatus()[0].GetSuiteStatus().GetPhase())
+	})
+
+	m.Run("waits for a running suite to settle", func() {
+		// The first read sees a RUNNING suite, the second one the settled DONE suite.
+		suitesByCall := [][]*storage.ComplianceOperatorSuiteV2{{runningSuite}, {doneSuite}}
+		call := 0
+		m.scanConfigDataStore.EXPECT().GetScanConfigClusterStatus(gomock.Any(), gomock.Eq(scanConfig.GetId())).
+			Times(2).Return(getTestClusterStatusFromScanConfig(scanConfig), nil)
+		m.suiteDataStore.EXPECT().GetSuites(gomock.Any(), gomock.Any()).
+			Times(2).DoAndReturn(func(context.Context, any) ([]*storage.ComplianceOperatorSuiteV2, error) {
+			ret := suitesByCall[call]
+			call++
+			return ret, nil
+		})
+		m.bindingsDataStore.EXPECT().GetScanSettingBindings(gomock.Any(), gomock.Any()).
+			Times(2*len(scanConfig.GetClusters())).Return(nil, nil)
+
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		reportData := impl.getReportDataAfterSuitesSettle(scanConfig)
+		m.Require().NotNil(reportData)
+		m.Assert().Equal("DONE", reportData.GetClusterStatus()[0].GetSuiteStatus().GetPhase())
+	})
+
+	m.Run("gives up after the settle timeout", func() {
+		setupReportDataMocks([]*storage.ComplianceOperatorSuiteV2{runningSuite}, 2)
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		reportData := impl.getReportDataAfterSuitesSettle(scanConfig)
+		m.Require().NotNil(reportData)
+		m.Assert().Equal("RUNNING", reportData.GetClusterStatus()[0].GetSuiteStatus().GetPhase())
+	})
+}
+
+func TestAnySuiteInProgress(t *testing.T) {
+	clusterStatus := func(phase string) *storage.ComplianceOperatorReportData_ClusterStatus {
+		return &storage.ComplianceOperatorReportData_ClusterStatus{
+			SuiteStatus: &storage.ComplianceOperatorReportData_SuiteStatus{Phase: phase},
+		}
+	}
+	cases := map[string]struct {
+		reportData *storage.ComplianceOperatorReportData
+		expected   bool
+	}{
+		"no cluster statuses": {
+			reportData: &storage.ComplianceOperatorReportData{},
+			expected:   false,
+		},
+		"nil suite status": {
+			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{{}}},
+			expected:   false,
+		},
+		"all suites done": {
+			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
+				clusterStatus("DONE"), clusterStatus("DONE"),
+			}},
+			expected: false,
+		},
+		"a suite is running": {
+			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
+				clusterStatus("DONE"), clusterStatus("RUNNING"),
+			}},
+			expected: true,
+		},
+		"a suite is aggregating": {
+			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
+				clusterStatus("AGGREGATING"),
+			}},
+			expected: true,
+		},
+	}
+	for tName, tCase := range cases {
+		t.Run(tName, func(tt *testing.T) {
+			assert.Equal(tt, tCase.expected, anySuiteInProgress(tCase.reportData))
+		})
+	}
+}
+
 func (m *ManagerTestSuite) TestCreateAutomaticSnapshotAndSubscribe() {
 	scanConfig := getTestScanConfig()
 
