@@ -138,6 +138,20 @@ func checkInternalTokenAPISupport() error {
 	return nil
 }
 
+// permissionDiscoveryPath is the console plugin's permission-discovery route.
+// Plugin bundles that predate namespace-scoped permission responses request it
+// without the namespace header, so a new Sensor serving an older Central's
+// bundle must keep answering it: the request is served with an empty access
+// scope, which confines the token it mints to that single route.
+const permissionDiscoveryPath = "/v1/mypermissions"
+
+// isPermissionDiscoveryRequest reports whether the request is the console
+// plugin's permission-discovery request, which stays compatible with the
+// headerless form sent by older plugin bundles.
+func isPermissionDiscoveryRequest(r *http.Request) bool {
+	return r.Method == http.MethodGet && r.URL.Path == permissionDiscoveryPath
+}
+
 // ServeHTTP handles incoming HTTP requests and proxies them to Central.
 func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	start := time.Now()
@@ -202,7 +216,7 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		profile.clusterScope = FullClusterAccessScope
 	} else {
 		profile.clusterScope = request.Header.Get(stackroxNamespaceHeader)
-		if profile.clusterScope == "" && len(grant.AllowedPermissionSets) > 0 {
+		if profile.clusterScope == "" && len(grant.AllowedPermissionSets) > 0 && !isPermissionDiscoveryRequest(request) {
 			result = requestResultAuthzError
 			http.Error(writer, "namespace scope is required for requests with permission grants", http.StatusForbidden)
 			return
