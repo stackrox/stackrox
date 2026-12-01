@@ -732,7 +732,7 @@ class ImageScanningTest extends BaseSpecification {
                 imageDetails.scan.componentsList*.vulnsList.flatten().find { Vulnerability.EmbeddedVulnerability vuln ->
                     (0.0 > vuln.cvss || vuln.cvss > 10.0) ||
                     (vuln.cve.startsWith("CVE-") &&
-                    (vuln.link == null || vuln.link == ""))
+                     !vuln.link)
                 }.each { Vulnerability.EmbeddedVulnerability vuln ->
                     missingValues.containsKey(imageDetails.name) ?
                             missingValues.get(imageDetails.name).add(vuln) :
