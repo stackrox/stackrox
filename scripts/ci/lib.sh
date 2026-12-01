@@ -1821,7 +1821,7 @@ post_process_test_results() {
 
         csv_output="$(mktemp --suffix=.csv)"
         base_link="$(get_base_link)"
-        curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.30/junit2jira-linux-amd64 -o junit2jira && \
+        curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.31/junit2jira-linux-amd64 -o junit2jira && \
         chmod +x junit2jira && \
         ./junit2jira \
             --enable-auto-priority \
@@ -1872,7 +1872,7 @@ gate_flaky_tests() {
     fi
 
     # Prepare flakechecker
-    curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.30/flakechecker-linux-amd64 -o /tmp/flakechecker || exit "${exit_code}"
+    curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.31/flakechecker-linux-amd64 -o /tmp/flakechecker || exit "${exit_code}"
     chmod +x /tmp/flakechecker
     setup_gcp || echo "setup_gcp called"
 
@@ -2334,7 +2334,7 @@ junit_contains_failure() {
     # There should be few files in such dir, and they should have well-behaved names,
     # and "return" does not mix with piping to "while read", so we use a "for" over find.
     # shellcheck disable=SC2044
-    for f in $(find "$dir" -type f -iname '*.xml'); do
+    for f in $(find "$dir" -type f -iname '*.xml' ! -name 'junit-node-monitor.xml'); do
         # Match both <failure> and <failure ...> formats
         if grep -q '<failure[ >]' "$f"; then
             return 0
