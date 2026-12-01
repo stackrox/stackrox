@@ -505,7 +505,7 @@ func TestUpdateDeclarativeConfigContents_RegisterHealthStatus(t *testing.T) {
 		},
 	}, nil)
 
-	mockHealthDS.EXPECT().GetDeclarativeConfig(gomock.Any(), gomock.Any()).Return(nil, false, nil).AnyTimes()
+	mockHealthDS.EXPECT().Exists(gomock.Any(), gomock.Any()).Return(false, nil).AnyTimes()
 
 	mockHealthDS.EXPECT().UpsertDeclarativeConfig(gomock.Any(), matchDeclarativeConfigHealth(&storage.DeclarativeConfigHealth{
 		Id:           "04a87e34-b568-5e14-90ac-380d25c8689b",
@@ -614,6 +614,51 @@ func TestFillResourceUpdaters(t *testing.T) {
 	updaterMap := fillTypeResourceUpdaters(t, mockUpdater)
 	expectedLen := len(types.GetSupportedProtobufTypesInProcessingOrder())
 	assert.Len(t, updaterMap, expectedLen)
+}
+
+func TestRegisterDeclarativeConfigHealth(t *testing.T) {
+	health := &storage.DeclarativeConfigHealth{
+		Id:            "config-health-id",
+		Name:          "config-health",
+		ResourceType:  storage.DeclarativeConfigHealth_ROLE,
+		ResourceName:  "role",
+		LastTimestamp: protocompat.TimestampNow(),
+	}
+
+	testCases := map[string]struct {
+		existsReturn bool
+		existsErr    error
+		expectUpsert bool
+	}{
+		"existing health is not overwritten": {
+			existsReturn: true,
+		},
+		"missing health is created": {
+			existsReturn: false,
+			expectUpsert: true,
+		},
+		"existence failure still attempts creation": {
+			existsErr:    errors.New("read failed"),
+			expectUpsert: true,
+		},
+	}
+
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			controller := gomock.NewController(t)
+			mockHealthDS := declarativeConfigHealthMock.NewMockDataStore(controller)
+			m := newTestManager(t)
+			m.declarativeConfigHealthDS = mockHealthDS
+
+			mockHealthDS.EXPECT().Exists(gomock.Any(), health.GetId()).
+				Return(testCase.existsReturn, testCase.existsErr)
+			if testCase.expectUpsert {
+				mockHealthDS.EXPECT().UpsertDeclarativeConfig(gomock.Any(), matchDeclarativeConfigHealth(health))
+			}
+
+			m.registerDeclarativeConfigHealth(health)
+		})
+	}
 }
 
 func fillTypeResourceUpdaters(

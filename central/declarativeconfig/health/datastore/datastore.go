@@ -19,6 +19,7 @@ type DataStore interface {
 	UpdateStatusForDeclarativeConfig(ctx context.Context, id string, err error) error
 	RemoveDeclarativeConfig(ctx context.Context, id string) error
 	GetDeclarativeConfig(ctx context.Context, id string) (*storage.DeclarativeConfigHealth, bool, error)
+	Exists(ctx context.Context, id string) (bool, error)
 }
 
 // New returns new instance of declarative config health datastore.

@@ -148,6 +148,21 @@ func (s *declarativeConfigHealthDatastoreSuite) TestRemoveConfigHealth() {
 	s.ErrorIs(err, errox.NotFound)
 }
 
+func (s *declarativeConfigHealthDatastoreSuite) TestExists() {
+	configHealth := newConfigHealth()
+
+	exists, err := s.datastore.Exists(s.hasReadCtx, configHealth.GetId())
+	s.NoError(err)
+	s.False(exists)
+
+	err = s.datastore.UpsertDeclarativeConfig(s.hasWriteDeclarativeCtx, configHealth)
+	s.NoError(err)
+
+	exists, err = s.datastore.Exists(s.hasReadCtx, configHealth.GetId())
+	s.NoError(err)
+	s.True(exists)
+}
+
 func (s *declarativeConfigHealthDatastoreSuite) testGetConfigHealth(getConfigHealth func(ctx context.Context) ([]*storage.DeclarativeConfigHealth, error)) {
 	// 1. With no access should not return an error and no config health.
 	configHealth, err := getConfigHealth(s.hasNoAccessCtx)

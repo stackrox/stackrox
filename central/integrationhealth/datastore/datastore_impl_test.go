@@ -176,6 +176,26 @@ func (s *integrationHealthDatastoreTestSuite) TestRemoveIntegrationHealth() {
 	s.Error(err, errox.NotFound)
 }
 
+func (s *integrationHealthDatastoreTestSuite) TestExists() {
+	integrationHealth := newIntegrationHealth(storage.IntegrationHealth_IMAGE_INTEGRATION)
+
+	exists, err := s.datastore.Exists(s.hasReadCtx, integrationHealth.GetId())
+	s.NoError(err)
+	s.False(exists)
+
+	err = s.datastore.UpsertIntegrationHealth(s.hasWriteCtx, integrationHealth)
+	s.NoError(err)
+
+	exists, err = s.datastore.Exists(s.hasReadCtx, integrationHealth.GetId())
+	s.NoError(err)
+	s.True(exists)
+
+	// Denied read access is reported as absence, mirroring GetIntegrationHealth.
+	exists, err = s.datastore.Exists(s.hasNoAccessCtx, integrationHealth.GetId())
+	s.NoError(err)
+	s.False(exists)
+}
+
 func (s *integrationHealthDatastoreTestSuite) testGetIntegrationHealth(getIntegrationHealth func(ctx context.Context) ([]*storage.IntegrationHealth, error)) {
 	// 1. With no access should not return an error and no integration.
 	integration, err := getIntegrationHealth(s.hasNoAccessCtx)
