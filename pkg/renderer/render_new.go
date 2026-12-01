@@ -90,13 +90,9 @@ func renderNewBasicFiles(c Config, mode mode, imageFlavor defaults.ImageFlavor) 
 }
 
 func renderNew(c Config, mode mode, imageFlavor defaults.ImageFlavor) ([]*zip.File, error) {
-	var allFiles []*zip.File
-
 	basicFiles, err := renderNewBasicFiles(c, mode, imageFlavor)
 	if err != nil {
 		return nil, errors.Wrap(err, "rendering basic output files")
 	}
-	allFiles = append(allFiles, basicFiles...)
-
-	return allFiles, nil
+	return basicFiles, nil
 }
