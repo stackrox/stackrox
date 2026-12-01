@@ -169,9 +169,6 @@ function BaseImagesModal({
                     onSuccess: () => {
                         analyticsTrack(BASE_IMAGE_REFERENCE_ADD_SUCCESS);
                         formik.resetForm();
-                        // handleModalClose does not run when the parent closes the modal after
-                        // a save, so reset the request here too for the next open to start clean.
-                        addMutation.reset();
                         onSuccess();
                     },
                     onError: (error) => {
@@ -203,7 +200,6 @@ function BaseImagesModal({
                 {
                     onSuccess: () => {
                         editFormik.resetForm();
-                        updateMutation.reset();
                         onSuccess();
                     },
                     onSettled: () => setSubmitting(false),

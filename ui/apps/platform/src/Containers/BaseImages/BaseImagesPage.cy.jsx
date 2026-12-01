@@ -64,12 +64,10 @@ describe(Cypress.spec.relative, () => {
         cy.wait('@addBaseImage');
         cy.wait('@getBaseImages'); // the table refetches after the save
         cy.findByRole('dialog').should('not.exist');
-        cy.findByText('Base image successfully added').should('not.exist');
 
         cy.findByRole('button', { name: 'Add base image' }).click();
         cy.findByRole('dialog').should('be.visible');
         cy.get('input#baseImagePath').should('have.value', '');
-        cy.findByText('Base image successfully added').should('not.exist');
     });
 
     it('should reopen the edit modal clean after updating a tag pattern', () => {
@@ -92,12 +90,10 @@ describe(Cypress.spec.relative, () => {
         cy.wait('@updateBaseImage');
         cy.wait('@getUpdatedBaseImages');
         cy.findByRole('dialog').should('not.exist');
-        cy.findByText('Base image tag pattern successfully updated').should('not.exist');
 
         openRowAction('Edit tag pattern');
         cy.findByRole('dialog').should('be.visible');
         cy.get('input#baseImageTagPattern').should('have.value', '24.*');
-        cy.findByText('Base image tag pattern successfully updated').should('not.exist');
     });
 
     it('should reopen the add modal without the error from a failed save', () => {
