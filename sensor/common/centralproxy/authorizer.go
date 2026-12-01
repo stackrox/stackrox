@@ -31,9 +31,12 @@ const (
 )
 
 // authzCacheKey uniquely identifies an authorization check for caching.
-// It includes UID and groups to avoid over-permissive cache hits when different
-// tokens for the same username have different group memberships.
+// It includes username, UID, and groups to avoid over-permissive cache hits when
+// different tokens for the same username have different group memberships.
+// Kubernetes permits an empty UID, so the username is required to keep users with
+// identical groups from sharing an authorization decision.
 type authzCacheKey struct {
+	username   string
 	uid        string
 	userGroups string // Joined group names
 	namespace  string
@@ -41,7 +44,7 @@ type authzCacheKey struct {
 
 // String returns a string representation of the cache key for use with singleflight.
 func (k authzCacheKey) String() string {
-	return fmt.Sprintf("%s+%s+%s", k.uid, k.userGroups, k.namespace)
+	return fmt.Sprintf("%s+%s+%s+%s", k.username, k.uid, k.userGroups, k.namespace)
 }
 
 // authzResult wraps the authorization result for caching.
@@ -269,6 +272,7 @@ func (a *k8sAuthorizer) buildAuthzCacheKey(userInfo *authenticationv1.UserInfo, 
 	slices.Sort(sortedGroups)
 
 	return authzCacheKey{
+		username:   userInfo.Username,
 		uid:        userInfo.UID,
 		userGroups: strings.Join(sortedGroups, "|"),
 		namespace:  namespace,
