@@ -27,14 +27,12 @@ check_topology() {
     : > "$SHARED_DIR/shared_env"
     run env JOB_NAME="$job" bash "$BATS_TEST_TMPDIR/repo/.openshift-ci/begin.sh"
     [ "$status" -eq 0 ]
-    grep -qx "export WORKER_NODE_COUNT=$workers" "$SHARED_DIR/shared_env"
-    grep -qx "export WORKER_NODE_TYPE=$worker_type" "$SHARED_DIR/shared_env"
+    local expected=("export WORKER_NODE_COUNT=$workers" "export WORKER_NODE_TYPE=$worker_type")
     if [[ "$sno" == true ]]; then
-        grep -qx 'export MASTER_NODE_COUNT=1' "$SHARED_DIR/shared_env"
-        grep -qx 'export MASTER_NODE_TYPE=e2-standard-16' "$SHARED_DIR/shared_env"
-    else
-        ! grep -q 'export MASTER_NODE_' "$SHARED_DIR/shared_env"
+        expected+=('export MASTER_NODE_COUNT=1' 'export MASTER_NODE_TYPE=e2-standard-16')
     fi
+    diff -u <(printf '%s\n' "${expected[@]}" | sort) \
+        <(grep -E '^export (MASTER|WORKER)_NODE_' "$SHARED_DIR/shared_env" | sort)
 }
 
 @test "selected functional presubmits use SNO while postsubmits stay multi-node" {
@@ -47,6 +45,7 @@ check_topology() {
 }
 
 @test "other versions and specialized suites retain existing topology" {
+    check_topology branch-ci-stackrox-stackrox-master-ocp-4-22-qa-e2e-tests 2 e2-standard-8 false
     for version in 4-12 4-14 4-18 4-21 5-1; do
         for suite in operator-e2e-tests nongroovy-e2e-tests scanner-v4-install-tests qa-e2e-tests ui-e2e-tests; do
             check_topology "pull-ci-stackrox-stackrox-master-ocp-$version-$suite" 2 e2-standard-8 false
