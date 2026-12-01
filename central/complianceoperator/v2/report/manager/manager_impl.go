@@ -653,13 +653,20 @@ func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.Sca
 	}
 	log.Infof("Snapshot for ScanConfig %s: %+v -- %+v", result.ScanConfig.GetScanConfigName(), snapshot.GetReportStatus(), snapshot.GetFailedClusters())
 	// Update ReportData. Suite statuses are typically still mid-run when the last check
-	// result arrives, so wait briefly for them to settle before freezing them in the snapshot.
-	snapshot.ReportData = m.getReportDataAfterSuitesSettle(result.ScanConfig)
-	// Persist the refreshed report data: the generator re-loads the snapshot from the
-	// store by ID, so without this upsert the stored snapshot would keep the suite
-	// statuses from before the settle wait.
-	if err := m.snapshotDataStore.UpsertSnapshot(m.automaticReportingCtx, snapshot); err != nil {
-		return errors.Wrap(err, "unable to upsert the snapshot with the refreshed report data")
+	// result arrives, so wait briefly for them to settle before freezing them in the
+	// snapshot. A failed refresh keeps the report data persisted when the snapshot was
+	// created rather than overwriting it with an empty one.
+	if reportData := m.getReportDataAfterSuitesSettle(result.ScanConfig); reportData != nil {
+		snapshot.ReportData = reportData
+		// Persist the refreshed report data: the generator re-loads the snapshot from the
+		// store by ID, so without this upsert the stored snapshot would keep the suite
+		// statuses from before the settle wait.
+		if err := m.snapshotDataStore.UpsertSnapshot(m.automaticReportingCtx, snapshot); err != nil {
+			if dbErr := helpers.UpdateSnapshotOnError(m.automaticReportingCtx, snapshot, report.ErrReportGeneration, m.snapshotDataStore); dbErr != nil {
+				return errors.Wrap(dbErr, "unable to update snapshot on refreshed report data upsert error")
+			}
+			return errors.Wrap(err, "unable to upsert the snapshot with the refreshed report data")
+		}
 	}
 	// Populate ClusterData
 	clusterData, err := helpers.GetClusterData(m.automaticReportingCtx, snapshot.GetReportData(), failedClusters, m.scanDataStore)

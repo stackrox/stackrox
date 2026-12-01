@@ -284,6 +284,83 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 			m.FailNow("timeout waiting for ProcessReportRequest")
 		}
 	})
+
+	m.Run("Failed report data refresh keeps stored report data", func() {
+		// The refresh fails, so the report data persisted when the snapshot was created
+		// must be kept instead of being overwritten with an empty one.
+		m.scanConfigDataStore.EXPECT().GetScanConfigClusterStatus(gomock.Any(), gomock.Eq(scanConfig.GetId())).
+			Times(1).Return(nil, errors.New("some error"))
+		m.complianceIntegrationDataStore.EXPECT().
+			GetComplianceIntegrationByCluster(gomock.Any(), gomock.Any()).AnyTimes().Return(nil, nil)
+		done := make(chan struct{})
+		m.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).Times(1).
+			DoAndReturn(func(_ any) error {
+				close(done)
+				return nil
+			})
+
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		result := &watcher.ScanConfigWatcherResults{
+			WatcherID:  scanConfig.GetId(),
+			ScanConfig: scanConfig,
+			ScanResults: map[string]*watcher.ScanWatcherResults{
+				"cluster-1:scan-1": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-1", ClusterId: "cluster-1"}},
+				"cluster-2:scan-2": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-2", ClusterId: "cluster-2"}},
+			},
+		}
+		storedReportData := &storage.ComplianceOperatorReportData{
+			ScanConfiguration: &storage.ComplianceOperatorScanConfigurationV2{ScanConfigName: scanConfig.GetScanConfigName()},
+		}
+		snapshot := &storage.ComplianceOperatorReportSnapshotV2{
+			ReportId:   "report-1",
+			ReportData: storedReportData,
+			ReportStatus: &storage.ComplianceOperatorReportStatus{
+				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
+			},
+		}
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		m.Require().NoError(err)
+		m.Assert().Same(storedReportData, snapshot.GetReportData())
+
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			m.FailNow("timeout waiting for ProcessReportRequest")
+		}
+	})
+
+	m.Run("Refreshed report data upsert failure marks the snapshot failed", func() {
+		setupReportDataMocks()
+		m.complianceIntegrationDataStore.EXPECT().
+			GetComplianceIntegrationByCluster(gomock.Any(), gomock.Any()).AnyTimes().Return(nil, nil)
+		// The report data upsert fails; the failure handling upsert must follow.
+		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(1).
+			Return(errors.New("some error"))
+		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(1).Return(nil)
+
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		result := &watcher.ScanConfigWatcherResults{
+			WatcherID:  scanConfig.GetId(),
+			ScanConfig: scanConfig,
+			ScanResults: map[string]*watcher.ScanWatcherResults{
+				"cluster-1:scan-1": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-1", ClusterId: "cluster-1"}},
+				"cluster-2:scan-2": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-2", ClusterId: "cluster-2"}},
+			},
+		}
+		snapshot := &storage.ComplianceOperatorReportSnapshotV2{
+			ReportId: "report-1",
+			ReportStatus: &storage.ComplianceOperatorReportStatus{
+				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
+			},
+		}
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		m.Require().Error(err)
+		m.Assert().Equal(storage.ComplianceOperatorReportStatus_FAILURE, snapshot.GetReportStatus().GetRunState())
+		m.Assert().NotEmpty(snapshot.GetReportStatus().GetErrorMsg())
+		m.Assert().NotNil(snapshot.GetReportStatus().GetCompletedAt())
+	})
 }
 
 func (m *ManagerTestSuite) TestGetReportDataAfterSuitesSettle() {
