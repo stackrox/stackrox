@@ -762,10 +762,7 @@ const suiteSettleMaxPollInterval = 5 * time.Second
 // a stuck suite delays the report rather than blocking it forever.
 func (m *managerImpl) getReportDataAfterSuitesSettle(scanConfig *storage.ComplianceOperatorScanConfigurationV2) *storage.ComplianceOperatorReportData {
 	timeout := env.ComplianceReportSuiteSettleTimeout.DurationSetting()
-	pollInterval := suiteSettleMaxPollInterval
-	if timeout < pollInterval {
-		pollInterval = timeout
-	}
+	pollInterval := min(suiteSettleMaxPollInterval, timeout)
 	deadline := time.Now().Add(timeout)
 	for {
 		reportData := m.getReportData(scanConfig)
