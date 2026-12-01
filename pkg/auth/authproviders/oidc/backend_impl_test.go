@@ -116,6 +116,44 @@ type claims struct {
 	uid   string
 }
 
+type rawOIDCClaims string
+
+func (c rawOIDCClaims) Claims(v any) error {
+	return json.Unmarshal([]byte(c), v)
+}
+
+func TestMissingOIDCIdentifier(t *testing.T) {
+	user, err := (&backendImpl{}).extractExternalClaims(rawOIDCClaims(`{}`))
+	require.ErrorContains(t, err, "neither a subject nor an email")
+	assert.Nil(t, user)
+}
+
+func TestOIDCEmailFallback(t *testing.T) {
+	const email = "user@example.com"
+	f := NewFactory("/callback").(*factory)
+	backend := &backendImpl{
+		noncePool: f.noncePool, idTokenVerifier: mockVerifier{},
+		responseTypes: set.NewFrozenStringSet("id_token", "token"),
+		provider: &informedProvider{oidcProvider: &mockOIDCProvider{
+			t: t, userInfoAssertAccessToken: "mock-access-token",
+			claimsFromUserInfoEndpoint: claims{email: email},
+		}},
+	}
+	nonce, err := backend.noncePool.IssueNonce()
+	require.NoError(t, err)
+	for name, credential := range map[string]string{
+		"ID token only": claims{email: email}.serialize(nonce),
+		"UserInfo only": "#access_token=mock-access-token",
+	} {
+		t.Run(name, func(t *testing.T) {
+			response, _, err := backend.ExchangeToken(t.Context(), credential, "")
+			require.NoError(t, err)
+			assert.Equal(t, email, response.Claims.UserID)
+			assert.Equal(t, []string{email}, response.Claims.Attributes[authproviders.UseridAttribute])
+		})
+	}
+}
+
 func (c claims) serialize(nonce string) string {
 	return strings.Join([]string{c.name, c.email, c.uid, nonce}, ":")
 }
@@ -137,6 +175,80 @@ type literalValue struct {
 
 func (v literalValue) serialize(string) string {
 	return v.value
+}
+
+func TestHybridFlowCodeFallback(t *testing.T) {
+	const accessToken = "mock-access-token"
+	for name, tc := range map[string]struct {
+		code          string
+		exchangeErr   error
+		userInfoFails bool
+	}{
+		"missing code":           {},
+		"rejected code":          {code: "mock-code", exchangeErr: errors.New("invalid_grant")},
+		"token endpoint timeout": {code: "mock-code", exchangeErr: context.DeadlineExceeded},
+		"both credentials fail":  {code: "mock-code", exchangeErr: context.DeadlineExceeded, userInfoFails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			backend := &backendImpl{
+				responseTypes: set.NewFrozenStringSet("code", "token"),
+				provider: &informedProvider{oidcProvider: &mockOIDCProvider{
+					t: t, userInfoAssertAccessToken: accessToken, claimsFromUserInfoEndpoint: claims{uid: "user"},
+					userInfoShouldFail: tc.userInfoFails,
+				}},
+				oauthExchange: func(_ context.Context, _ *oauth2.Config, code string) (oauth2Token, error) {
+					require.NotEmpty(t, code)
+					return nil, tc.exchangeErr
+				},
+			}
+			resp, err := backend.processIDPResponse(t.Context(), url.Values{"code": {tc.code}, "access_token": {accessToken}})
+			if tc.userInfoFails {
+				require.ErrorIs(t, err, tc.exchangeErr)
+				assert.Nil(t, resp)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "user", resp.Claims.UserID)
+		})
+	}
+}
+
+func TestHybridFlowCodeNonceFailure(t *testing.T) {
+	backend := &backendImpl{
+		responseTypes:   set.NewFrozenStringSet("code", "token"),
+		idTokenVerifier: mockVerifier{},
+		noncePool:       NewFactory("/callback").(*factory).noncePool,
+		oauthExchange: func(context.Context, *oauth2.Config, string) (oauth2Token, error) {
+			return mockOAuth2Token{idToken: claims{uid: "user"}.serialize("unknown-nonce")}, nil
+		},
+		provider: &informedProvider{oidcProvider: &mockOIDCProvider{
+			t: t, userInfoAssertAccessToken: "mock-access-token", claimsFromUserInfoEndpoint: claims{uid: "user"},
+		}},
+	}
+	resp, err := backend.processIDPResponse(t.Context(), url.Values{"code": {"mock-code"}, "access_token": {"mock-access-token"}})
+	require.ErrorIs(t, err, errNonceVerificationFailed)
+	assert.Nil(t, resp)
+}
+
+func TestHybridFlowIDTokenAfterExchangeTimeout(t *testing.T) {
+	f := NewFactory("/callback").(*factory)
+	nonce, err := f.noncePool.IssueNonce()
+	require.NoError(t, err)
+	backend := &backendImpl{
+		responseTypes:   set.NewFrozenStringSet("code", "id_token"),
+		noncePool:       f.noncePool,
+		idTokenVerifier: mockVerifier{},
+		oauthExchange: func(context.Context, *oauth2.Config, string) (oauth2Token, error) {
+			return nil, context.DeadlineExceeded
+		},
+	}
+	values := url.Values{"code": {"mock-code"}, "id_token": {claims{uid: "user"}.serialize(nonce)}}
+	resp, err := backend.processIDPResponse(t.Context(), values)
+	require.NoError(t, err)
+	assert.Equal(t, "user", resp.Claims.UserID)
+	resp, err = backend.processIDPResponse(t.Context(), values)
+	require.ErrorIs(t, err, errNonceVerificationFailed)
+	assert.Nil(t, resp)
 }
 
 func TestBackend(t *testing.T) {

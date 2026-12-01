@@ -508,7 +508,6 @@ func (p *backendImpl) processIDPResponseForImplicitFlowWithAccessToken(ctx conte
 func (p *backendImpl) processIDPResponseForCodeFlow(ctx context.Context, responseData url.Values) (*authproviders.AuthResponse, error) {
 	code := responseData.Get("code")
 	if code == "" {
-		log.Debugf("Failed to locate 'code' field in IdP response. Response data: %+v", responseData)
 		return nil, errors.New("'code' field not found in response data")
 	}
 
@@ -560,11 +559,14 @@ func (p *backendImpl) processIDPResponse(ctx context.Context, responseData url.V
 	var combinedErr error
 	if p.responseTypes.Contains("code") {
 		authResp, err := p.processIDPResponseForCodeFlow(ctx, responseData)
-		if err != nil {
-			combinedErr = multierror.Append(combinedErr, err)
-		} else {
+		if err == nil {
 			return authResp, nil
 		}
+		combinedErr = multierror.Append(combinedErr, err)
+		if errors.Is(err, errNonceVerificationFailed) {
+			return nil, combinedErr
+		}
+		// If the code is missing or the exchange fails, try the other configured credentials.
 	}
 
 	// Try to authenticate with both the access and the ID token, such that if necessary, we can select the one
@@ -665,6 +667,10 @@ func (p *backendImpl) extractExternalClaims(extractor claimExtractor) (*tokens.E
 	var userInfo userInfoType
 	if err := extractor.Claims(&userInfo); err != nil {
 		return nil, errors.Wrap(err, "failed to extract userinfo claims")
+	}
+
+	if userInfo.UID == "" && userInfo.EMail == "" {
+		return nil, errors.New("OIDC claims contain neither a subject nor an email")
 	}
 
 	externalClaims := userInfoToExternalClaims(&userInfo)
