@@ -181,9 +181,6 @@ Development can either happen in GCP or locally with
 > Docker Desktop and Colima are more suited for macOS development, because the cluster will have access to images built with `make image` locally without additional configuration. Also, Collector has better support for these than minikube where drivers may not be available.
 
 ```bash
-# To keep the StackRox Central's Postgres DB state between database upgrades and restarts, set:
-$ export STORAGE=pvc
-
 # To save time on rebuilds by skipping UI builds, set:
 $ export SKIP_UI_BUILD=1
 
@@ -196,7 +193,7 @@ $ export SKIP_CLI_BUILD=1
 $ roxkubectx
 
 # To deploy locally using roxie (recommended):
-$ roxie deploy
+$ ./scripts/roxie.sh deploy
 
 # Now you can access StackRox dashboard at https://localhost:8000
 # or simply call another workflow script:
