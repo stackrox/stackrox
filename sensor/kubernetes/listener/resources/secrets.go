@@ -287,10 +287,12 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 
 	ocpServiceAccountName := serviceAccountAnnotation(secret)
 
-	// Parse the old secret's config once, for updates of the same secret type; updates
-	// from another type are treated as a change (see deploymentReprocessingRequired).
+	// Parse the old secret's config once, for the integration diff and the reprocessing
+	// check. Either docker config type is parseable, so integrations of a secret recreated
+	// as the other docker config type can still be cleaned up; other types never created
+	// integrations.
 	var oldDockerConfig config.DockerConfig
-	if oldSecret != nil && oldSecret.Type == secret.Type {
+	if isDockerConfigSecretType(oldSecret) {
 		oldDockerConfig = getDockerConfigFromSecret(oldSecret)
 	}
 
@@ -436,6 +438,19 @@ func skipIntegrationCreate(secret *v1.Secret) bool {
 		return true
 	}
 
+	return false
+}
+
+// isDockerConfigSecretType reports whether the secret is of a docker config type whose
+// data getDockerConfigFromSecret can parse. It is nil-safe.
+func isDockerConfigSecretType(secret *v1.Secret) bool {
+	if secret == nil {
+		return false
+	}
+	switch secret.Type {
+	case v1.SecretTypeDockerConfigJson, v1.SecretTypeDockercfg:
+		return true
+	}
 	return false
 }
 
