@@ -183,12 +183,9 @@ func tagMetadata(tag string, metadata *types.AllPlatformsMetadata) TagMetadata {
 		result.ManifestDigest = result.Platforms[0].ManifestDigest
 	}
 
-	// The primary platform (first) feeds the watcher's current single-image path until
-	// promotion becomes per-platform.
-	primary := result.Platforms[0]
-	result.Created = primary.Created
-	result.LayerDigests = primary.LayerDigests
-	result.History = primary.History
+	// The primary platform (first) provides the tag-level created used to order tags
+	// during promotion.
+	result.Created = result.Platforms[0].Created
 	result.MetadataVersion = CurrentMetadataVersion
 
 	return result

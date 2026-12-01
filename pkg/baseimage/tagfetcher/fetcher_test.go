@@ -98,7 +98,6 @@ func TestTagFetcher_SingleTag(t *testing.T) {
 	assert.False(t, got.IsManifestList)
 	assert.NotNil(t, got.Created)
 	assert.Equal(t, createdTime, *got.Created)
-	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2"}, got.LayerDigests)
 	require.Len(t, got.Platforms, 1)
 	assert.Equal(t, "linux", got.Platforms[0].OS)
 	assert.Equal(t, "amd64", got.Platforms[0].Architecture)
@@ -367,17 +366,16 @@ func Test_tagMetadata_FullMetadata(t *testing.T) {
 	assert.Equal(t, "sha256:abc123", result.ManifestDigest)
 	assert.NotNil(t, result.Created)
 	assert.Equal(t, createdTime, *result.Created)
-	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2", "sha256:layer3"}, result.LayerDigests)
-	require.Len(t, result.History, 2)
-	assert.Equal(t, "ADD", result.History[0].GetInstruction())
-	assert.Equal(t, "rootfs", result.History[0].GetValue())
-	assert.False(t, result.History[0].GetEmpty())
-	assert.Equal(t, "USER", result.History[1].GetInstruction())
-	assert.Equal(t, "1001", result.History[1].GetValue())
-	assert.True(t, result.History[1].GetEmpty())
 
 	require.Len(t, result.Platforms, 1)
 	assert.Equal(t, []string{"sha256:layer1", "sha256:layer2", "sha256:layer3"}, result.Platforms[0].LayerDigests)
+	require.Len(t, result.Platforms[0].History, 2)
+	assert.Equal(t, "ADD", result.Platforms[0].History[0].GetInstruction())
+	assert.Equal(t, "rootfs", result.Platforms[0].History[0].GetValue())
+	assert.False(t, result.Platforms[0].History[0].GetEmpty())
+	assert.Equal(t, "USER", result.Platforms[0].History[1].GetInstruction())
+	assert.Equal(t, "1001", result.Platforms[0].History[1].GetValue())
+	assert.True(t, result.Platforms[0].History[1].GetEmpty())
 	assert.Equal(t, map[string]string{"linux/amd64": "sha256:abc123"}, result.ListDigests)
 	assert.Nil(t, result.Error)
 }
@@ -422,8 +420,8 @@ func Test_tagMetadata_MultiPlatformDistinguishesVariants(t *testing.T) {
 		"linux/arm/v7": "sha256:armv7",
 	}, result.ListDigests)
 
-	// Primary platform (first) feeds the top-level fields.
-	assert.Equal(t, []string{"sha256:amd-l1"}, result.LayerDigests)
+	// Primary platform (first) is amd64.
+	assert.Equal(t, []string{"sha256:amd-l1"}, result.Platforms[0].LayerDigests)
 }
 
 func Test_tagMetadata_MissingTopLevelDigestFallsBackToPlatform(t *testing.T) {
@@ -446,6 +444,6 @@ func Test_tagMetadata_MissingTopLevelDigestFallsBackToPlatform(t *testing.T) {
 
 	assert.Equal(t, "sha256:v1-digest", result.ManifestDigest)
 	assert.NotNil(t, result.Created)
-	assert.Empty(t, result.LayerDigests)
+	assert.Empty(t, result.Platforms[0].LayerDigests)
 	assert.Nil(t, result.Error)
 }
