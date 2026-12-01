@@ -43,15 +43,14 @@ jobs:
       with:
         repository: openshift/crd-schema-checker
         path: .crd-schema-checker
-        ref: c313b6407231f6d1aabfb602f0823708f8c6b9fb # 2025-09-05
+        ref: a406d10144440895bdc7b73cf1d01582354a69a1 # 2026-05-20
 
     - name: Cache Go build artifacts
       uses: ./.github/actions/cache-go-dependencies
 
     - name: Build crd-schema-checker
-      run: |
-        # The included Go version check uses pipefail before the checker Makefile sets SHELL.
-        make -C .crd-schema-checker SHELL=/bin/bash
+      working-directory: .crd-schema-checker
+      run: go build -mod=vendor ./cmd/crd-schema-checker
 
     - name: Get previous released version
       id: get_previous_released_version
