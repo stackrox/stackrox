@@ -73,6 +73,15 @@ func runSchedulerPassAndWait(w Watcher) {
 	impl.wg.Wait()
 }
 
+// validTagPlatforms returns a minimal non-empty platforms slice for validate() tests.
+func validTagPlatforms() []tagfetcher.PlatformTagMetadata {
+	return []tagfetcher.PlatformTagMetadata{{
+		OS:           "linux",
+		Architecture: "amd64",
+		LayerDigests: []string{"sha256:layer1"},
+	}}
+}
+
 func TestPromoteTags_CopiesHistory(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockTagDS := tagDSMocks.NewMockDataStore(ctrl)
@@ -173,7 +182,7 @@ func TestDoScan_StampsMetadataVersion(t *testing.T) {
 				Tag:             "9.8",
 				ManifestDigest:  "sha256:new",
 				Created:         &created,
-				LayerDigests:    []string{"sha256:layer"},
+				Platforms:       validTagPlatforms(),
 				MetadataVersion: tagfetcher.CurrentMetadataVersion,
 			},
 		}}},
@@ -1429,7 +1438,7 @@ func TestValidate_TagEventError_WithMetadata(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1457,7 +1466,7 @@ func TestValidate_TagEventDeleted_WithMetadata(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1487,7 +1496,7 @@ func TestValidate_TagEventMetadata_Valid(t *testing.T) {
 			Tag:             "1.0",
 			ManifestDigest:  "sha256:abc123",
 			Created:         &now,
-			LayerDigests:    []string{"sha256:layer1", "sha256:layer2"},
+			Platforms:       validTagPlatforms(),
 			MetadataVersion: tagfetcher.CurrentMetadataVersion,
 		},
 	}
@@ -1505,7 +1514,7 @@ func TestValidate_TagEventMetadata_EmptyMetadataVersion(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc123",
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1524,7 +1533,7 @@ func TestValidate_TagEventMetadata_WithError(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1553,7 +1562,7 @@ func TestValidate_TagEventMetadata_TagMismatch(t *testing.T) {
 			Tag:            "2.0", // Different tag
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1571,7 +1580,7 @@ func TestValidate_TagEventMetadata_EmptyManifestDigest(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "", // Empty
 			Created:        &now,
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
@@ -1580,7 +1589,7 @@ func TestValidate_TagEventMetadata_EmptyManifestDigest(t *testing.T) {
 	assert.Contains(t, err.Error(), "manifest digest is empty")
 }
 
-func TestValidate_TagEventMetadata_EmptyLayerDigests(t *testing.T) {
+func TestValidate_TagEventMetadata_EmptyPlatforms(t *testing.T) {
 	now := time.Now()
 	event := reposcan.TagEvent{
 		Tag:  "1.0",
@@ -1589,16 +1598,16 @@ func TestValidate_TagEventMetadata_EmptyLayerDigests(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   []string{}, // Empty
+			Platforms:      []tagfetcher.PlatformTagMetadata{}, // Empty
 		},
 	}
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "layers are empty")
+	assert.Contains(t, err.Error(), "platforms are empty")
 }
 
-func TestValidate_TagEventMetadata_NilLayerDigests(t *testing.T) {
+func TestValidate_TagEventMetadata_NilPlatforms(t *testing.T) {
 	now := time.Now()
 	event := reposcan.TagEvent{
 		Tag:  "1.0",
@@ -1607,13 +1616,13 @@ func TestValidate_TagEventMetadata_NilLayerDigests(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        &now,
-			LayerDigests:   nil, // Nil
+			Platforms:      nil, // Nil
 		},
 	}
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "layers are empty")
+	assert.Contains(t, err.Error(), "platforms are empty")
 }
 
 func TestValidate_TagEventMetadata_NilCreated(t *testing.T) {
@@ -1624,7 +1633,7 @@ func TestValidate_TagEventMetadata_NilCreated(t *testing.T) {
 			Tag:            "1.0",
 			ManifestDigest: "sha256:abc",
 			Created:        nil, // Nil
-			LayerDigests:   []string{"sha256:layer1"},
+			Platforms:      validTagPlatforms(),
 		},
 	}
 
