@@ -51,13 +51,11 @@ type TagMetadata struct {
 	// single-platform image this has exactly one entry.
 	Platforms []PlatformTagMetadata
 
-	// Created, LayerDigests and History describe the primary platform (the caller's
-	// architecture when present, otherwise the first platform). They remain for the
-	// watcher's current single-image promotion path and are superseded by Platforms
-	// once promotion is per-platform.
-	Created      *time.Time
-	LayerDigests []string
-	History      []*storage.BaseImageHistoryEntry
+	// Created is the primary platform's image creation timestamp (the caller's
+	// architecture when present, otherwise the first platform). It is the tag-level
+	// created used for ordering tags during promotion. Per-platform created lives in
+	// Platforms.
+	Created *time.Time
 
 	// MetadataVersion is the tagfetcher version that produced this metadata.
 	// The watcher copies it onto the cached tag so stale rows can be detected.

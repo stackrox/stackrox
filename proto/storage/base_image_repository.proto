@@ -110,15 +110,14 @@ message BaseImageTag {
   // to only refetch platforms whose digest changed.
   map<string, string> list_digests = 7;
 
-  // Superseded by platforms: this is a copy of the primary platform's layer
-  // digests. Retained only for the current single-image promotion path; do not
-  // add new readers. Removed once promotion is per-platform (ROX-32382 stack).
-  repeated string layer_digests = 8;
+  // Deprecated: superseded by platforms; no longer populated or read. The field
+  // numbers are kept (not reserved) so an older Central can still read tags written
+  // by this version on rollback. Reserve once no supported version reads them.
+  repeated string layer_digests = 8 [deprecated = true];
 
-  // Superseded by platforms: this is a copy of the primary platform's history.
-  // Retained only for the current single-image promotion path; do not add new
-  // readers. Removed once promotion is per-platform (ROX-32382 stack).
-  repeated BaseImageHistoryEntry history = 9;
+  // Deprecated: superseded by platforms; no longer populated or read. See
+  // layer_digests above for the rollback rationale.
+  repeated BaseImageHistoryEntry history = 9 [deprecated = true];
 
   // Version of the cached tag produced by tagfetcher (see
   // tagfetcher.CurrentMetadataVersion). Rows stamped with any other version are
