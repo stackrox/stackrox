@@ -8,8 +8,10 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.fabric8.kubernetes.api.model.Container
 import io.fabric8.kubernetes.api.model.EnvVar
+import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.PodSpec
 import io.fabric8.kubernetes.api.model.Secret as K8sSecret
+import io.fabric8.kubernetes.api.model.apps.DaemonSet
 import io.fabric8.kubernetes.api.model.apps.Deployment as K8sDeployment
 import org.yaml.snakeyaml.Yaml
 
@@ -36,6 +38,8 @@ class ClusterService extends BaseService {
     private static final String HELM_CLUSTER_CONFIG_KEY = "config.yaml"
     private static final String HELM_CONFIG_FP_ENV = "ROX_HELM_CLUSTER_CONFIG_FP"
     private static final String SENSOR_DEPLOYMENT = "sensor"
+    private static final String ADMISSION_CONTROL_APP = "admission-control"
+    private static final String COLLECTOR_APP = "collector"
 
     static ClustersServiceGrpc.ClustersServiceBlockingStub getClusterServiceClient() {
         return ClustersServiceGrpc.newBlockingStub(getChannel())
@@ -126,7 +130,9 @@ class ClusterService extends BaseService {
             setSensorConfigFingerprint(k8s, fingerprint)
             log.info("Set ${HELM_CONFIG_FP_ENV} on Sensor deployment, waiting for new Sensor to connect")
 
-            return waitForConfigFingerprint(fingerprint)
+            return waitForConfigFingerprint(fingerprint) &&
+                    waitForSensorRollout(k8s) &&
+                    restartSensorClients(k8s)
         } catch (Exception e) {
             log.error("Error updating cluster", e)
             return false
@@ -168,6 +174,83 @@ class ClusterService extends BaseService {
         }
         log.error("Timed out waiting for Central to apply cluster config with fingerprint ${fingerprint}")
         return false
+    }
+
+    // Waits until the Sensor rollout has completed, i.e. only pods of the new revision are left and they are ready.
+    private static Boolean waitForSensorRollout(Kubernetes k8s, int retries = 90, int intervalSeconds = 2) {
+        Timer t = new Timer(retries, intervalSeconds)
+        while (t.IsValid()) {
+            K8sDeployment d = k8s.client.apps().deployments().inNamespace(SENSOR_NAMESPACE)
+                    .withName(SENSOR_DEPLOYMENT).get()
+            int desired = d?.spec?.replicas ?: 1
+            List<Pod> pods = k8s.client.pods().inNamespace(SENSOR_NAMESPACE)
+                    .withLabel("app", SENSOR_DEPLOYMENT).list().items
+            if (d && (d.status?.observedGeneration ?: 0) >= (d.metadata.generation ?: 0) &&
+                    d.status?.updatedReplicas == desired &&
+                    pods.size() == desired && pods.every { Pod p -> isPodReady(k8s, p) }) {
+                log.info("Sensor rollout completed")
+                return true
+            }
+        }
+        log.error("Timed out waiting for Sensor rollout to complete")
+        return false
+    }
+
+    // Components connected to Sensor (admission control, collector and compliance) only notice the Sensor restart
+    // once their streams to the old Sensor pod break, and then reconnect with a backoff. Until they have
+    // reconnected, the events they send to Sensor (e.g. kube events, audit log events, process signals) are lost.
+    // Restarting them makes them connect to the new Sensor right away.
+    // Note: readiness does not strictly imply an established Sensor connection (admission control becomes ready
+    // once it has settings, which may also come from its ConfigMap; collector has no readiness probe).
+    private static Boolean restartSensorClients(Kubernetes k8s) {
+        Map<String, Integer> desiredPods = [:]
+        K8sDeployment admissionControl = k8s.client.apps().deployments().inNamespace(SENSOR_NAMESPACE)
+                .withName(ADMISSION_CONTROL_APP).get()
+        if (admissionControl) {
+            desiredPods[ADMISSION_CONTROL_APP] = admissionControl.spec?.replicas ?: 0
+        }
+        DaemonSet collector = k8s.client.apps().daemonSets().inNamespace(SENSOR_NAMESPACE)
+                .withName(COLLECTOR_APP).get()
+        if (collector) {
+            desiredPods[COLLECTOR_APP] = collector.status?.desiredNumberScheduled ?: 0
+        }
+
+        Map<String, Set<String>> oldPodUIDs = [:]
+        desiredPods.keySet().each { String app ->
+            oldPodUIDs[app] = getPodsOfApp(k8s, app).collect { Pod p -> p.metadata.uid } as Set<String>
+            k8s.client.pods().inNamespace(SENSOR_NAMESPACE).withLabel("app", app).delete()
+            log.info("Deleted ${app} pods to make them reconnect to the new Sensor")
+        }
+
+        return desiredPods.every { String app, Integer desired ->
+            waitForPodsReplaced(k8s, app, oldPodUIDs[app], desired)
+        }
+    }
+
+    // Waits until the given number of ready pods of the given app exist and none of the old pods is left.
+    private static Boolean waitForPodsReplaced(Kubernetes k8s, String app, Set<String> oldPodUIDs, int desired,
+                                               int retries = 120, int intervalSeconds = 2) {
+        Timer t = new Timer(retries, intervalSeconds)
+        while (t.IsValid()) {
+            List<Pod> pods = getPodsOfApp(k8s, app)
+            if (pods.size() == desired && pods.every { Pod p ->
+                !oldPodUIDs.contains(p.metadata.uid) && isPodReady(k8s, p)
+            }) {
+                log.info("All ${desired} ${app} pods restarted and ready")
+                return true
+            }
+        }
+        log.error("Timed out waiting for ${app} pods to be restarted and ready")
+        return false
+    }
+
+    private static List<Pod> getPodsOfApp(Kubernetes k8s, String app) {
+        return k8s.client.pods().inNamespace(SENSOR_NAMESPACE).withLabel("app", app).list().items
+    }
+
+    private static boolean isPodReady(Kubernetes k8s, Pod pod) {
+        // podReady treats a pod without container statuses (i.e. not yet started) as ready.
+        return pod.status?.containerStatuses && k8s.podReady(pod)
     }
 
     private static Kubernetes getOrchestrator() {
