@@ -928,7 +928,7 @@ func (x *TolerationsConfig) GetDisabled() bool {
 }
 
 // The difference between Static and Dynamic cluster config is that Static values
-// are not sent over the Central to Sensor gRPC connection. They are *not* dynamically reloaded.
+// are not sent over from Central to Sensor gRPC connection. They are *not* dynamically reloaded.
 type StaticClusterConfig struct {
 	state                          protoimpl.MessageState `protogen:"open.v1"`
 	Type                           ClusterType            `protobuf:"varint,1,opt,name=type,proto3,enum=storage.ClusterType" json:"type,omitempty"`

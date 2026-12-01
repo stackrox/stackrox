@@ -102,6 +102,8 @@ class ClusterService extends BaseService {
     // cluster config at runtime) without invasive changes to the test suite: callers keep using this method
     // unchanged.
     //
+    // TODO(ROX-40083).
+    //
     // There is no API for modifying cluster configuration. Instead, this rewrites the dynamic config in the
     // helm-cluster-config secret (rendered by the operator), which Sensor sends to Central on connect. Central only
     // applies it if the config fingerprint changed, hence a fresh fingerprint is set. Sensor refuses to start unless
