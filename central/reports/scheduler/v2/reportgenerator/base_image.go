@@ -16,8 +16,14 @@ import (
 
 const imageMetadataBatchSize = 200
 
+type imageReference struct {
+	name   string
+	digest string
+}
+
 type baseImageNameCache struct {
 	byImageID           map[string]string
+	idsByReference      map[imageReference]string
 	configuredRepos     map[string][]string
 	configuredReposRead bool
 }
@@ -32,6 +38,16 @@ func reportImageID(name, digest string) string {
 	return digest
 }
 
+func (cache *baseImageNameCache) imageID(name, digest string) string {
+	ref := imageReference{name: name, digest: digest}
+	if id, found := cache.idsByReference[ref]; found {
+		return id
+	}
+	id := reportImageID(name, digest)
+	cache.idsByReference[ref] = id
+	return id
+}
+
 // BaseImageInfo lives in serialized image metadata, not in a report-queryable column.
 // Fetch and cache it per image so selecting base images does not multiply CVE rows.
 func (rg *reportGeneratorImpl) withBaseImageNames(ctx context.Context, rows []*ImageCVEQueryResponse, cache *baseImageNameCache) error {
@@ -41,10 +57,15 @@ func (rg *reportGeneratorImpl) withBaseImageNames(ctx context.Context, rows []*I
 	if cache.byImageID == nil {
 		cache.byImageID = make(map[string]string)
 	}
+	if cache.idsByReference == nil {
+		cache.idsByReference = make(map[imageReference]string)
+	}
 
 	unknownIDs := set.NewStringSet()
-	for _, row := range rows {
-		id := reportImageID(row.GetImage(), row.GetImageSHA())
+	rowIDs := make([]string, len(rows))
+	for i, row := range rows {
+		id := cache.imageID(row.GetImage(), row.GetImageSHA())
+		rowIDs[i] = id
 		if id == "" {
 			continue
 		}
@@ -64,15 +85,15 @@ func (rg *reportGeneratorImpl) withBaseImageNames(ctx context.Context, rows []*I
 			if !cache.configuredReposRead && needsConfiguredBaseImageReference(infos) {
 				rg.loadConfiguredBaseImageRepositories(ctx, cache)
 			}
-			id := reportImageID(image.GetName().GetFullName(), image.GetId())
+			id := cache.imageID(image.GetName().GetFullName(), image.GetId())
 			if _, requested := cache.byImageID[id]; requested {
 				cache.byImageID[id] = formatBaseImageNames(infos, cache.configuredRepos)
 			}
 		}
 	}
 
-	for _, row := range rows {
-		row.BaseImage = cache.byImageID[reportImageID(row.GetImage(), row.GetImageSHA())]
+	for i, row := range rows {
+		row.BaseImage = cache.byImageID[rowIDs[i]]
 	}
 	return nil
 }
