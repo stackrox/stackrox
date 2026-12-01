@@ -227,6 +227,16 @@ github-actions-lint: $(ACTIONLINT_BIN)
 	@echo "+ $@"
 	$(ACTIONLINT_BIN) -color -config-file .github/actionlint.yaml .github/workflows/*.yaml .github/workflows/*.yml
 
+.PHONY: github-actions-template-injection-check
+github-actions-template-injection-check:
+	@echo "+ $@"
+	$(SILENT)go run ./tools/gha-template-injection
+
+.PHONY: github-actions-template-injection-baseline
+github-actions-template-injection-baseline:
+	@echo "+ $@"
+	$(SILENT)go run ./tools/gha-template-injection -update-baseline
+
 .PHONY: github-actions-pin-check
 github-actions-pin-check: $(RATCHET_BIN)
 	@echo "+ $@"

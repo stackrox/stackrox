@@ -274,6 +274,9 @@ jobs:
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
       - name: Check workflow files
         run: make github-actions-lint
+      - name: Check for expressions spliced into run steps
+        if: (!cancelled())
+        run: make github-actions-template-injection-check
 
   github-actions-shellcheck:
     needs: detect-changes

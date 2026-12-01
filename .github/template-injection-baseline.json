@@ -1,0 +1,190 @@
+{
+  ".github/actions/cache-go-dependencies/action.yaml": {
+    "github.sha": 1,
+    "inputs.key-suffix": 1,
+    "steps.cache-paths.outputs.GOCACHE": 1
+  },
+  ".github/actions/job-preamble/action.yaml": {
+    "inputs.free-disk-space": 7
+  },
+  ".github/actions/notify-slack-on-failure/action.yaml": {
+    "github.action_path": 1
+  },
+  ".github/workflows/add-new-pr-to-oss-triaging.yml": {
+    "github.event.pull_request.number": 1
+  },
+  ".github/workflows/audit-backport-prs.yml": {
+    "github.repository": 1,
+    "github.run_id": 1,
+    "github.server_url": 1
+  },
+  ".github/workflows/build.yaml": {
+    "contains(github.event.pull_request.labels.*.name, 'ci-build-all-arch')": 1,
+    "env.BUILD_TAG": 4,
+    "env.ROX_PRODUCT_BRANDING": 6,
+    "github.event_name": 9,
+    "github.ref_name": 8,
+    "matrix.arch": 14,
+    "matrix.archs": 1,
+    "matrix.goos": 1,
+    "matrix.name": 6,
+    "matrix.registry": 2,
+    "needs.define-job-matrix.outputs.build-tag": 1,
+    "needs.define-job-matrix.outputs.short-commit": 1
+  },
+  ".github/workflows/ci-failures-report.yml": {
+    "github.event.inputs.test": 1,
+    "github.event_name": 1
+  },
+  ".github/workflows/cut-rc.yml": {
+    "env.main_branch": 2,
+    "env.script_url": 5,
+    "github.event.milestone.html_url": 1,
+    "github.event.sender.login": 1,
+    "github.event_name": 2,
+    "github.repository": 5,
+    "needs.properties.outputs.jira-project": 1,
+    "needs.variables.outputs.branch": 3,
+    "needs.variables.outputs.milestone": 5,
+    "needs.variables.outputs.named-release-patch": 3,
+    "needs.variables.outputs.next-milestone": 10,
+    "needs.variables.outputs.patch": 1,
+    "needs.variables.outputs.release": 1,
+    "toJSON(inputs)": 1
+  },
+  ".github/workflows/e2e-nongroovy-tests.yaml": {
+    "github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-release-build')": 1
+  },
+  ".github/workflows/e2e-qa-tests.yaml": {
+    "github.run_attempt": 1,
+    "github.run_id": 1,
+    "inputs.cluster-provisioning-method": 2
+  },
+  ".github/workflows/finish-release.yml": {
+    "env.script_url": 4,
+    "github.event.sender.login": 2,
+    "github.event_name": 2,
+    "github.repository": 3,
+    "inputs.version": 5,
+    "needs.variables.outputs.branch": 2,
+    "needs.variables.outputs.named-release-patch": 5,
+    "needs.variables.outputs.next-named-patch-release": 1,
+    "toJSON(inputs)": 1
+  },
+  ".github/workflows/mintmaker-auto-merge.yml": {
+    "github.event.pull_request.number": 2,
+    "github.repository": 2
+  },
+  ".github/workflows/notify-milestone-change.yml": {
+    "github.event.action": 1,
+    "github.event.milestone.html_url": 1,
+    "github.event.milestone.title": 1,
+    "github.event.pull_request.html_url": 1,
+    "github.event.pull_request.user.login": 1,
+    "github.event_name": 2,
+    "github.repository": 2
+  },
+  ".github/workflows/performance-tests.yml": {
+    "github.ref": 4,
+    "github.run_attempt": 4,
+    "github.run_id": 4,
+    "github.sha": 4
+  },
+  ".github/workflows/release-ci.yaml": {
+    "github.event_name": 1,
+    "github.ref_name": 2
+  },
+  ".github/workflows/retest_comment.yml": {
+    "github.event.issue.pull_request.url": 1,
+    "github.repository": 2,
+    "steps.pr.outputs.sha": 1
+  },
+  ".github/workflows/scan-image-vulnerabilities.yaml": {
+    "github.event_name": 1,
+    "inputs.version || github.ref_name": 1,
+    "inputs.wait-for-images-limit || '3h10m'": 1,
+    "matrix.image": 1,
+    "needs.run-parameters.outputs.version": 2,
+    "toJSON(inputs)": 1
+  },
+  ".github/workflows/scanner-e2e-test.yaml": {
+    "runner.temp": 1
+  },
+  ".github/workflows/scanner-mapping-update.yaml": {
+    "env.REPOMAPPING_DIR": 2
+  },
+  ".github/workflows/scanner-updater-export.yaml": {
+    "inputs.object": 1,
+    "inputs.source": 1
+  },
+  ".github/workflows/scanner-updater-schedule.yaml": {
+    "github.repository": 1,
+    "github.run_id": 1,
+    "github.token": 1
+  },
+  ".github/workflows/scanner-versioned-definitions-update.yaml": {
+    "env.PR_NAME": 1,
+    "env.ROX_GIT_REF": 1,
+    "env.SCANNER_BUNDLE_VERSION": 2,
+    "github.event.inputs.job || 'nvd-feeds'": 2,
+    "github.event.pull_request.head.sha": 2,
+    "github.event.pull_request.number": 3,
+    "github.event_name": 1,
+    "github.sha": 1,
+    "needs.prepare-environment.outputs.manual_url": 3
+  },
+  ".github/workflows/start-release.yml": {
+    "env.USER_REF": 2,
+    "env.main_branch": 4,
+    "env.script_url": 4,
+    "github.event.repository.default_branch": 1,
+    "github.event.sender.login": 4,
+    "github.event_name": 1,
+    "github.repository": 2,
+    "github.server_url": 1,
+    "inputs.version": 1,
+    "needs.properties.outputs.jira-project": 1,
+    "needs.start-sha.outputs.start-sha": 1,
+    "needs.variables.outputs.branch": 5,
+    "needs.variables.outputs.next-milestone": 4,
+    "needs.variables.outputs.next-minor-release": 1,
+    "needs.variables.outputs.patch": 4,
+    "needs.variables.outputs.release": 5,
+    "toJSON(inputs)": 1
+  },
+  ".github/workflows/style.yaml": {
+    "github.event.pull_request.base.sha": 1
+  },
+  ".github/workflows/tag-more-reviewers.yaml": {
+    "github.event.pull_request.number": 1,
+    "github.repository": 1
+  },
+  ".github/workflows/tagged-ci.yaml": {
+    "github.ref_name": 1
+  },
+  ".github/workflows/unit-tests.yaml": {
+    "matrix.gotags": 5,
+    "matrix.pg": 1
+  },
+  ".github/workflows/upgrade-test.yml": {
+    "env.script_url": 1,
+    "github.event_name": 1,
+    "inputs.milestone": 1,
+    "inputs.previous-version": 1,
+    "toJSON(inputs)": 1
+  },
+  ".github/workflows/variables.yml": {
+    "inputs.assert-format": 1,
+    "inputs.version": 1
+  },
+  ".github/workflows/verify-release.yml": {
+    "env.script_url": 1,
+    "github.event.inputs.errata": 1,
+    "github.event.inputs.latest-version": 1,
+    "github.event_name": 2,
+    "needs.properties.outputs.jira-project": 1,
+    "needs.variables.outputs.named-release": 1,
+    "needs.variables.outputs.named-release-patch": 1,
+    "toJSON(inputs)": 1
+  }
+}
