@@ -13,6 +13,7 @@ import (
 	tagDS "github.com/stackrox/rox/central/baseimage/datastore/tag"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/baseimage/reposcan"
+	"github.com/stackrox/rox/pkg/baseimage/tagfetcher"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/delegatedregistry"
 	imageUtils "github.com/stackrox/rox/pkg/images/utils"
@@ -413,9 +414,10 @@ func (w *watcherImpl) doScan(ctx context.Context, repo *storage.BaseImageReposit
 				BaseImageRepositoryId: repo.GetId(),
 				Tag:                   event.Tag,
 				ManifestDigest:        metadata.ManifestDigest,
+				IsManifestList:        metadata.IsManifestList,
 				Created:               protocompat.ConvertTimeToTimestampOrNil(metadata.Created),
-				LayerDigests:          metadata.LayerDigests,
-				History:               metadata.History,
+				ListDigests:           metadata.ListDigests,
+				Platforms:             toStoragePlatforms(metadata.Platforms),
 			}
 			adds = append(adds, tag)
 			if len(adds) >= w.batchSize {
@@ -494,25 +496,57 @@ func (w *watcherImpl) promoteTags(
 		tags = tags[:w.tagLimit]
 	}
 
-	// Build base images from cached tags.
+	// Build base images from cached tags: one BaseImage per platform, each carrying
+	// that platform's layers so matching works for any workload architecture.
 	imgs := make(map[*storage.BaseImage][]string, len(tags))
 	for _, tag := range tags {
-		bi := &storage.BaseImage{
-			Id:                    tag.GetId(),
-			BaseImageRepositoryId: tag.GetBaseImageRepositoryId(),
-			Repository:            repo.GetRepositoryPath(),
-			Tag:                   tag.GetTag(),
-			ManifestDigest:        tag.GetManifestDigest(),
-			DiscoveredAt:          protocompat.TimestampNow(),
-			Active:                true,
-			Created:               tag.GetCreated(),
-			History:               tag.GetHistory(),
+		for _, p := range tag.GetPlatforms() {
+			id, err := platformImageUUID(tag.GetId(), p.GetOs(), p.GetArchitecture(), p.GetVariant())
+			if err != nil {
+				utils.Should(fmt.Errorf("generating base image ID: repository=%q tag=%q: %w",
+					repo.GetRepositoryPath(), tag.GetTag(), err))
+				continue
+			}
+			bi := &storage.BaseImage{
+				Id:                    id,
+				BaseImageRepositoryId: tag.GetBaseImageRepositoryId(),
+				Repository:            repo.GetRepositoryPath(),
+				Tag:                   tag.GetTag(),
+				ManifestDigest:        p.GetManifestDigest(),
+				Os:                    p.GetOs(),
+				Architecture:          p.GetArchitecture(),
+				Variant:               p.GetVariant(),
+				DiscoveredAt:          protocompat.TimestampNow(),
+				Active:                true,
+				Created:               p.GetCreated(),
+				History:               p.GetHistory(),
+			}
+			imgs[bi] = p.GetLayerDigests()
 		}
-		imgs[bi] = tag.GetLayerDigests()
 	}
 
 	// Atomically replace base images for this repository.
 	return w.baseImageDS.ReplaceByRepository(ctx, repo.GetId(), imgs)
+}
+
+// toStoragePlatforms converts fetched per-platform metadata into its storage form.
+func toStoragePlatforms(platforms []tagfetcher.PlatformTagMetadata) []*storage.BaseImagePlatform {
+	if len(platforms) == 0 {
+		return nil
+	}
+	result := make([]*storage.BaseImagePlatform, 0, len(platforms))
+	for _, p := range platforms {
+		result = append(result, &storage.BaseImagePlatform{
+			Os:             p.OS,
+			Architecture:   p.Architecture,
+			Variant:        p.Variant,
+			ManifestDigest: p.ManifestDigest,
+			LayerDigests:   p.LayerDigests,
+			History:        p.History,
+			Created:        protocompat.ConvertTimeToTimestampOrNil(p.Created),
+		})
+	}
+	return result
 }
 
 func validate(event reposcan.TagEvent) error {
@@ -550,8 +584,8 @@ func validate(event reposcan.TagEvent) error {
 		if event.Metadata.ManifestDigest == "" {
 			return errors.New("metadata manifest digest is empty")
 		}
-		if len(event.Metadata.LayerDigests) == 0 {
-			return errors.New("metadata layers are empty")
+		if len(event.Metadata.Platforms) == 0 {
+			return errors.New("metadata platforms are empty")
 		}
 		if event.Metadata.Created == nil {
 			return errors.New("metadata created timestamp is empty")
@@ -571,6 +605,17 @@ func tagUUID(repoID, tag string) (string, error) {
 		return "", err
 	}
 	return uuid.NewV5(repoUUID, tag).String(), nil
+}
+
+// platformImageUUID creates a deterministic, per-platform ID for a promoted base image.
+// Including os/architecture/variant ensures platforms that share an os/architecture
+// (e.g. arm v6/v7) get distinct IDs instead of colliding.
+func platformImageUUID(tagID, os, arch, variant string) (string, error) {
+	tagUUID, err := uuid.FromString(tagID)
+	if err != nil {
+		return "", err
+	}
+	return uuid.NewV5(tagUUID, os+"/"+arch+"/"+variant).String(), nil
 }
 
 // isRepositoryDue returns true if a repository is eligible for polling.
