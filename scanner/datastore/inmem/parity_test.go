@@ -364,15 +364,37 @@ func buildParityFixture(t *testing.T) (map[string][]*claircore.Vulnerability, ma
 			Severity: "Medium", NormalizedSeverity: claircore.Medium, FixedInVersion: "2.36-10", Issued: issued,
 			Package: &claircore.Package{Name: "glibc", Kind: types.SourcePackage}, Dist: debDist,
 		}},
-		"osv-go": {{
-			Updater: "osv-go", Name: "CVE-2025-2004", Description: "go vuln", Links: "https://go.example/1",
-			Severity: "High", NormalizedSeverity: claircore.High, FixedInVersion: "0.23.0", Issued: issued,
-			Package: &claircore.Package{Name: "golang.org/x/net", Kind: types.BinaryPackage}, Repo: goRepo,
-			Range: &claircore.Range{
-				Lower: claircore.Version{Kind: "semver", V: [10]int32{0, 0, 0}},
-				Upper: claircore.Version{Kind: "semver", V: [10]int32{0, 23, 0}},
+		"osv-go": {
+			{
+				Updater: "osv-go", Name: "CVE-2025-2004", Description: "go vuln", Links: "https://go.example/1",
+				Severity: "High", NormalizedSeverity: claircore.High, FixedInVersion: "0.23.0", Issued: issued,
+				Package: &claircore.Package{Name: "golang.org/x/net", Kind: types.BinaryPackage}, Repo: goRepo,
+				Range: &claircore.Range{
+					Lower: claircore.Version{Kind: "semver", V: [10]int32{0, 0, 0}},
+					Upper: claircore.Version{Kind: "semver", V: [10]int32{0, 23, 0}},
+				},
 			},
-		}},
+			// Exact duplicate feed row: both Postgres and inmem must collapse to one report entry.
+			{
+				Updater: "osv-go", Name: "CVE-2025-2004", Description: "go vuln", Links: "https://go.example/1",
+				Severity: "High", NormalizedSeverity: claircore.High, FixedInVersion: "0.23.0", Issued: issued,
+				Package: &claircore.Package{Name: "golang.org/x/net", Kind: types.BinaryPackage}, Repo: goRepo,
+				Range: &claircore.Range{
+					Lower: claircore.Version{Kind: "semver", V: [10]int32{0, 0, 0}},
+					Upper: claircore.Version{Kind: "semver", V: [10]int32{0, 23, 0}},
+				},
+			},
+			// Same CVE with a distinct affected range: both backends must retain it separately.
+			{
+				Updater: "osv-go", Name: "CVE-2025-2004", Description: "go vuln", Links: "https://go.example/1",
+				Severity: "High", NormalizedSeverity: claircore.High, FixedInVersion: "1.2.0", Issued: issued,
+				Package: &claircore.Package{Name: "golang.org/x/net", Kind: types.BinaryPackage}, Repo: goRepo,
+				Range: &claircore.Range{
+					Lower: claircore.Version{Kind: "semver", V: [10]int32{1, 0, 0}},
+					Upper: claircore.Version{Kind: "semver", V: [10]int32{1, 2, 0}},
+				},
+			},
+		},
 		"osv-maven": {{
 			Updater: "osv-maven", Name: "CVE-2025-2005", Description: "java vuln", Links: "https://maven.example/1",
 			Severity: "Critical", NormalizedSeverity: claircore.Critical, FixedInVersion: "introduced=2.0&fixed=2.17.0", Issued: issued,
