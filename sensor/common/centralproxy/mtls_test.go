@@ -127,7 +127,7 @@ func TestMetricsPolicyCertificateAuthentication(t *testing.T) {
 					t.Fatal("certificate clients must never use bearer authentication")
 				}
 				return nil, errors.New("no reviewed bearer")
-			})
+			}, nil)
 			if !tc.allowed {
 				require.Error(t, err)
 				return
@@ -163,7 +163,7 @@ func TestMetricsCAWatchRevokesExistingConnections(t *testing.T) {
 	require.Eventually(t, func() bool { return caWatch.roots.Load() != nil }, 5*time.Second, 10*time.Millisecond)
 	var connections atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := policy.Authorize(r.Context(), r, nil); err != nil {
+		if _, err := policy.Authorize(r.Context(), r, nil, nil); err != nil {
 			http.Error(w, err.Error(), pkghttputil.StatusFromError(err))
 			return
 		}
@@ -264,7 +264,7 @@ func TestUnavailableMetricsCADoesNotBlockStartup(t *testing.T) {
 
 	bearer := httptest.NewRequest(http.MethodGet, "/v1/featureflags", nil)
 	bearer.Header.Set("Authorization", "Bearer console-token")
-	grant, err := policy.Authorize(t.Context(), bearer, &authenticationv1.UserInfo{Username: "alice"})
+	grant, err := policy.Authorize(t.Context(), bearer, &authenticationv1.UserInfo{Username: "alice"}, nil)
 	require.NoError(t, err, "unrelated clients must remain available")
 	assert.Equal(t, clientAuthKubernetesBearer, grant.AuthType)
 
@@ -272,7 +272,7 @@ func TestUnavailableMetricsCADoesNotBlockStartup(t *testing.T) {
 	scrape.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{
 		{Subject: pkix.Name{CommonName: env.SecureMetricsClientCertCN.Setting()}},
 	}}
-	_, err = policy.Authorize(t.Context(), scrape, nil)
+	_, err = policy.Authorize(t.Context(), scrape, nil, nil)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err), "the metrics client must fail closed")
 }

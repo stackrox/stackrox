@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stackrox/rox/pkg/centralsensor"
@@ -89,7 +90,7 @@ func TestValidateRequest(t *testing.T) {
 			if err == nil {
 				req.Header.Set("Authorization", "Bearer reviewed")
 				policy := newStaticClientPolicy(t, testConsolePolicyDoc())
-				_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "test-user"})
+				_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "test-user"}, nil)
 			}
 
 			if tt.wantStatusCode == 0 {
@@ -372,8 +373,8 @@ func TestExtractBearerToken(t *testing.T) {
 func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 	t.Run("authorization failure prevents proxy call", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		// Set namespace scope header to trigger SAR check.
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: "my-namespace",
 		})
@@ -392,8 +393,10 @@ func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 
 	t.Run("authorization success allows proxy call", func(t *testing.T) {
 		f := newProxyTestFixture(t, newAllowingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
-			"Authorization": "Bearer test-token",
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
+			"Authorization":         "Bearer test-token",
+			stackroxNamespaceHeader: "my-namespace",
 		})
 		assert.True(t, f.proxyCalled, "proxy should be called when authorization succeeds")
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -401,20 +404,21 @@ func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 }
 
 func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
-	t.Run("empty namespace scope skips SAR check", func(t *testing.T) {
+	t.Run("authentication-only route skips SAR check", func(t *testing.T) {
 		// Create authorizer that denies SAR but allows TokenReview.
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		// No namespace scope header - should skip SAR.
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
 		w := f.serveHTTP(t, http.MethodGet, "/v1/metadata", map[string]string{
 			"Authorization": "Bearer test-token",
 		})
-		assert.True(t, f.proxyCalled, "proxy should be called when namespace scope is empty (no SAR)")
+		assert.True(t, f.proxyCalled, "authentication-only routes declare no Kubernetes requirements")
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
 	t.Run("specific namespace scope triggers SAR check", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: "my-namespace",
 		})
@@ -424,7 +428,8 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 
 	t.Run("cluster-wide scope (*) triggers SAR check", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: FullClusterAccessScope,
 		})
@@ -461,8 +466,11 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 			}, nil
 		})
 
-		// Mock SAR to allow
+		var sarCalls atomic.Int32
 		fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+			sarCalls.Add(1)
+			review := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+			assert.Equal(t, "my-namespace", review.Spec.ResourceAttributes.Namespace)
 			return true, &authv1.SubjectAccessReview{
 				Status: authv1.SubjectAccessReviewStatus{
 					Allowed: true,
@@ -471,9 +479,10 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 		})
 
 		h := newTestHandler(t, baseURL, mockTransport, newK8sAuthorizer(fakeClient), "test-token")
+		h.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
 		h.centralReachable.Store(true)
 
-		req := httptest.NewRequest(http.MethodGet, "/v1/alerts", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
 		req.Header.Set("Authorization", "Bearer test-token")
 		req.Header.Set(stackroxNamespaceHeader, "my-namespace")
 		w := httptest.NewRecorder()
@@ -482,6 +491,7 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 
 		assert.True(t, proxyCalled, "proxy should be called with valid permissions")
 		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Positive(t, sarCalls.Load(), "configured requirements must be reviewed")
 	})
 }
 
