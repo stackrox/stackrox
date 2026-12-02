@@ -41,9 +41,9 @@ type snapshotBuilder struct {
 	byKey         map[nameKindKey][]int32
 	display       *displayBuilder
 
-	matchRows  []matchRow
-	rowDetails []rowDetail
-	aliasScratch []int32
+	matchRows      []matchRow
+	rowDetails     []rowDetail
+	aliasScratch   []int32
 	prevAliasStart int32
 	prevAliasCount int32
 

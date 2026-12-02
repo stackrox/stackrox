@@ -494,7 +494,6 @@ func (s *Store) Initialized(_ context.Context) (bool, error) {
 	return ls.rows > 0, nil
 }
 
-
 // ---- write path (Updater) ----
 
 // UpdateVulnerabilities compiles a full set of vulnerabilities for one updater

@@ -545,9 +545,9 @@ func (e *enrichStore) offHeapBytes() int64 {
 }
 
 type enrichBuilder struct {
-	bw     *blockWriter
-	recs   []blockRef
-	tagIdx map[string]int32
+	bw      *blockWriter
+	recs    []blockRef
+	tagIdx  map[string]int32
 	scratch []byte
 }
 
