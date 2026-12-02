@@ -21,9 +21,10 @@ type fakeDBSizeRow struct {
 
 type fakeDBSizeRows struct {
 	pgx.Rows
-	rows []fakeDBSizeRow
-	idx  int
-	err  error
+	rows    []fakeDBSizeRow
+	idx     int
+	scanErr error
+	err     error
 }
 
 func (f *fakeDBSizeRows) Close()                                       {}
@@ -41,8 +42,10 @@ func (f *fakeDBSizeRows) Next() bool {
 	}
 	return false
 }
-
 func (f *fakeDBSizeRows) Scan(dest ...any) error {
+	if f.scanErr != nil {
+		return f.scanErr
+	}
 	row := f.rows[f.idx-1]
 	*(dest[0].(*string)) = row.name
 	*(dest[1].(*int64)) = row.size
@@ -164,5 +167,59 @@ func TestCollectPostgresDatabaseStats(t *testing.T) {
 		Acquire(gomock.Any()).
 		Return(nil, errors.New("acquire failed"))
 
+	CollectPostgresDatabaseStats(context.Background(), mockDB, cfg)
+}
+
+func TestCollectPostgresDatabaseSizes_ScanError(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "false")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	cfg, err := postgres.ParseConfig("host=localhost port=5432 dbname=central_active user=postgres")
+	require.NoError(t, err)
+
+	rows := &fakeDBSizeRows{
+		rows:    []fakeDBSizeRow{{name: "central_active", size: 1024}},
+		scanErr: errors.New("scan failed"),
+	}
+	mockDB.EXPECT().
+		Query(gomock.Any(), "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database").
+		Return(&postgres.Rows{Rows: rows}, nil)
+
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	assert.Error(t, err)
+	assert.Empty(t, details)
+}
+
+func TestCollectPostgresDatabaseSizes_ManagedSingleDBError(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "true")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	cfg, err := postgres.ParseConfig("host=localhost port=5432 dbname=central_active user=postgres")
+	require.NoError(t, err)
+
+	mockDB.EXPECT().
+		QueryRow(gomock.Any(), "SELECT pg_catalog.pg_database_size($1)", "central_active").
+		Return(fakeSingleSizeRow{err: errors.New("scan failed")})
+
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	assert.Error(t, err)
+	assert.Nil(t, details)
+}
+
+func TestCollectPostgresDatabaseStats_QueryErrorSkipsCapacity(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "false")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	cfg, err := postgres.ParseConfig("host=localhost port=5432 dbname=central_active user=postgres")
+	require.NoError(t, err)
+
+	mockDB.EXPECT().
+		Query(gomock.Any(), "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database").
+		Return(nil, errors.New("query failed"))
+
+	// Acquire must not be called when size collection fails.
 	CollectPostgresDatabaseStats(context.Background(), mockDB, cfg)
 }

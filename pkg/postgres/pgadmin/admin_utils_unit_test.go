@@ -53,3 +53,13 @@ func TestGetRemainingCapacityWithDB_FallbackOnAcquireError(t *testing.T) {
 	assert.ErrorIs(t, err, acquireErr)
 	assert.Equal(t, pgconfig.GetPostgresCapacity()-sizeUsed, capBytes)
 }
+
+func TestGetRemainingCapacityWithDB_ManagedCentral(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "true")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	assert.Panics(t, func() {
+		_, _ = GetRemainingCapacityWithDB(context.Background(), mockDB, 1024)
+	})
+}
