@@ -196,6 +196,11 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 			result = requestResultAuthnError
 		}
 		return userInfo, err
+	}, func(grant *ClientPolicyGrant) error {
+		if h.authorizer == nil {
+			return pkghttputil.NewError(http.StatusInternalServerError, "authorizer not configured")
+		}
+		return h.authorizer.authorize(request.Context(), userInfo, request, grant.K8sRequirements)
 	})
 	if err != nil {
 		if result == requestResultSuccess {
@@ -226,11 +231,6 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		if profile.clusterScope == "" && len(grant.AllowedPermissionSets) > 0 && !isPermissionDiscoveryRequest(request) {
 			result = requestResultAuthzError
 			http.Error(writer, "namespace scope is required for requests with permission grants", http.StatusForbidden)
-			return
-		}
-		if err := h.authorizer.authorize(request.Context(), userInfo, request); err != nil {
-			result = requestResultAuthzError
-			http.Error(writer, err.Error(), pkghttputil.StatusFromError(err))
 			return
 		}
 	}
