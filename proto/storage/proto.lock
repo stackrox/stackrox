@@ -1976,11 +1976,23 @@
               },
               {
                 "name": "MANAGER_TYPE_MANUAL",
-                "integer": 1
+                "integer": 1,
+                "options": [
+                  {
+                    "name": "deprecated",
+                    "value": "true"
+                  }
+                ]
               },
               {
                 "name": "MANAGER_TYPE_HELM_CHART",
-                "integer": 2
+                "integer": 2,
+                "options": [
+                  {
+                    "name": "deprecated",
+                    "value": "true"
+                  }
+                ]
               },
               {
                 "name": "MANAGER_TYPE_KUBERNETES_OPERATOR",
