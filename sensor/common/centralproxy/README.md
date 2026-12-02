@@ -218,8 +218,8 @@ grant whose tokens carry no resource permissions; authentication-only grants
 must specify `httpRequestScopes`. Grants selecting a set may specify
 `httpRequestScopes`. Bearer grants may also specify `k8sRequirements`, the
 Kubernetes permissions the authenticated user must hold for the grant's routes;
-each requirement names a `resource`, optional `group`, nonempty `verbs`, and a
-`scope` of `namespace` or `cluster`. Names are portable but must
+each requirement names a `resource`, optional `group` (empty for the core
+group), nonempty `verbs`, and a `scope` of `namespace` or `cluster`. Names are portable but must
 track permission-set renames; IDs bind to a specific set. Unknown or duplicate
 JSON fields, malformed selectors, malformed subject patterns, malformed CA
 references or requirements,

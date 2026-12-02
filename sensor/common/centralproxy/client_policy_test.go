@@ -482,6 +482,21 @@ func TestClientPolicyDuplicateEntriesFallThrough(t *testing.T) {
 	})
 }
 
+// TestK8sRequirementsIdentityIsUnambiguous verifies that structurally distinct
+// requirements never share an identity for deduplication or cache keys.
+func TestK8sRequirementsIdentityIsUnambiguous(t *testing.T) {
+	core := clientPolicyK8sRequirement{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	literalCoreGroup := core
+	literalCoreGroup.Group = "core"
+	dotted := clientPolicyK8sRequirement{Resource: "deployments.apps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	split := clientPolicyK8sRequirement{Resource: "deployments", Group: "apps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	assert.NotEqual(t, core.key(), literalCoreGroup.key(),
+		`the empty group and a literal "core" group build different SubjectAccessReviews`)
+	assert.NotEqual(t, dotted.key(), split.key(), "a dotted resource must not collide with a resource and group pair")
+	grant := clientPolicyAccess{K8sRequirements: []clientPolicyK8sRequirement{core, literalCoreGroup, core, split, dotted}}
+	assert.Len(t, unionK8sRequirements([]clientPolicyAccess{grant}), 4, "only exact duplicates collapse")
+}
+
 func TestClientPolicyExactBearerOverridesWildcard(t *testing.T) {
 	for name, exactFirst := range map[string]bool{"exact first": true, "wildcard first": false} {
 		t.Run(name, func(t *testing.T) {
