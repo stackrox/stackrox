@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"testing"
 	"testing/fstest"
 
@@ -102,4 +105,123 @@ func TestCompare(t *testing.T) {
 			assert.Len(t, stale, tc.wantStale)
 		})
 	}
+}
+
+func TestScanInvalidYAML(t *testing.T) {
+	fsys := fstest.MapFS{
+		".github/workflows/bad.yaml": {Data: []byte("jobs: [unclosed")},
+	}
+	_, err := scan(fsys)
+	assert.ErrorContains(t, err, "parsing .github/workflows/bad.yaml")
+}
+
+func TestBaselineRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "baseline.json")
+	found := findings{
+		{"a.yaml", "x && y"}: {1, 4},
+		{"b.yaml", "env.Z"}:  {7},
+	}
+	require.NoError(t, writeBaseline(path, found))
+
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(data), `"x && y": 2`, "HTML escaping must be disabled")
+
+	baseline, err := readBaseline(path)
+	require.NoError(t, err)
+	assert.Equal(t, map[key]int{
+		{"a.yaml", "x && y"}: 2,
+		{"b.yaml", "env.Z"}:  1,
+	}, baseline)
+}
+
+func TestReadBaselineErrors(t *testing.T) {
+	dir := t.TempDir()
+
+	_, err := readBaseline(filepath.Join(dir, "missing.json"))
+	assert.ErrorContains(t, err, updateCommand)
+
+	invalid := filepath.Join(dir, "invalid.json")
+	require.NoError(t, os.WriteFile(invalid, []byte("not json"), 0o644))
+	_, err = readBaseline(invalid)
+	assert.ErrorContains(t, err, "parsing baseline")
+}
+
+func TestWriteBaselineError(t *testing.T) {
+	err := writeBaseline(filepath.Join(t.TempDir(), "no-such-dir", "baseline.json"), findings{})
+	assert.ErrorContains(t, err, "writing baseline")
+}
+
+func TestRun(t *testing.T) {
+	const baselineRel = ".github/template-injection-baseline.json"
+	newRepo := func(t *testing.T) string {
+		root := t.TempDir()
+		dir := filepath.Join(root, ".github", "workflows")
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "ci.yaml"), []byte(workflow), 0o644))
+		return root
+	}
+	runIn := func(root string, extra ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		code := run(append([]string{"-root", root}, extra...), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+
+	t.Run("bad flag", func(t *testing.T) {
+		code, _, _ := runIn(t.TempDir(), "-no-such-flag")
+		assert.Equal(t, 2, code)
+	})
+
+	t.Run("invalid workflow", func(t *testing.T) {
+		root := newRepo(t)
+		bad := filepath.Join(root, ".github", "workflows", "bad.yaml")
+		require.NoError(t, os.WriteFile(bad, []byte("jobs: [unclosed"), 0o644))
+		code, _, stderr := runIn(root)
+		assert.Equal(t, 2, code)
+		assert.Contains(t, stderr, "parsing")
+	})
+
+	t.Run("missing baseline", func(t *testing.T) {
+		code, _, stderr := runIn(newRepo(t))
+		assert.Equal(t, 2, code)
+		assert.Contains(t, stderr, updateCommand)
+	})
+
+	t.Run("update baseline fails", func(t *testing.T) {
+		code, _, stderr := runIn(newRepo(t), "-update-baseline", "-baseline", "no-such-dir/b.json")
+		assert.Equal(t, 2, code)
+		assert.Contains(t, stderr, "writing baseline")
+	})
+
+	t.Run("update then check passes", func(t *testing.T) {
+		root := newRepo(t)
+		code, stdout, _ := runIn(root, "-update-baseline")
+		assert.Equal(t, 0, code)
+		assert.Contains(t, stdout, "Wrote 4 findings")
+
+		code, _, stderr := runIn(root)
+		assert.Equal(t, 0, code)
+		assert.Empty(t, stderr)
+	})
+
+	t.Run("added splice fails", func(t *testing.T) {
+		root := newRepo(t)
+		require.NoError(t, os.WriteFile(filepath.Join(root, baselineRel), []byte("{}"), 0o644))
+		code, _, stderr := runIn(root)
+		assert.Equal(t, 1, code)
+		assert.Contains(t, stderr, ".github/workflows/ci.yaml:13,21: '${{ matrix.name }}' is spliced into a run step")
+		assert.Contains(t, stderr, "Pass the value through `env:`")
+		assert.NotContains(t, stderr, updateCommand)
+	})
+
+	t.Run("stale baseline fails", func(t *testing.T) {
+		root := newRepo(t)
+		require.Equal(t, 0, run([]string{"-root", root, "-update-baseline"}, &bytes.Buffer{}, &bytes.Buffer{}))
+		require.NoError(t, os.Remove(filepath.Join(root, ".github", "workflows", "ci.yaml")))
+		code, _, stderr := runIn(root)
+		assert.Equal(t, 1, code)
+		assert.Contains(t, stderr, "was removed 2 time(s) but is still in the baseline")
+		assert.Contains(t, stderr, updateCommand)
+		assert.NotContains(t, stderr, "Pass the value through")
+	})
 }

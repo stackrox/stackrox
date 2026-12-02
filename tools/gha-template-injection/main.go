@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -52,49 +53,60 @@ type key struct {
 type findings map[key][]int
 
 func main() {
-	root := flag.String("root", ".", "repository root")
-	baselineFile := flag.String("baseline", ".github/template-injection-baseline.json", "baseline file, relative to -root")
-	update := flag.Bool("update-baseline", false, "rewrite the baseline from the current findings")
-	flag.Parse()
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// run executes the check and returns the process exit code: 0 on success, 1
+// when findings differ from the baseline, 2 on usage or I/O errors.
+func run(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("gha-template-injection", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "repository root")
+	baselineFile := flags.String("baseline", ".github/template-injection-baseline.json", "baseline file, relative to -root")
+	update := flags.Bool("update-baseline", false, "rewrite the baseline from the current findings")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
 
 	found, err := scan(os.DirFS(*root))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	baselinePath := filepath.Join(*root, *baselineFile)
 
 	if *update {
 		if err := writeBaseline(baselinePath, found); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(2)
+			fmt.Fprintln(stderr, err)
+			return 2
 		}
-		fmt.Printf("Wrote %d findings to %s\n", found.total(), baselinePath)
-		return
+		fmt.Fprintf(stdout, "Wrote %d findings to %s\n", found.total(), baselinePath)
+		return 0
 	}
 
 	baseline, err := readBaseline(baselinePath)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(2)
+		fmt.Fprintln(stderr, err)
+		return 2
 	}
 	added, stale := compare(found, baseline)
 	for _, msg := range added {
-		fmt.Fprintln(os.Stderr, msg)
+		fmt.Fprintln(stderr, msg)
 	}
 	if len(added) > 0 {
-		fmt.Fprintln(os.Stderr, "\nPass the value through `env:` and reference it as \"$VAR\" (shell) or "+
+		fmt.Fprintln(stderr, "\nPass the value through `env:` and reference it as \"$VAR\" (shell) or "+
 			"os.environ['VAR'] (python) instead of splicing the expression into the script.")
 	}
 	for _, msg := range stale {
-		fmt.Fprintln(os.Stderr, msg)
+		fmt.Fprintln(stderr, msg)
 	}
 	if len(stale) > 0 {
-		fmt.Fprintf(os.Stderr, "\nRun `%s` and commit the result to shrink the baseline.\n", updateCommand)
+		fmt.Fprintf(stderr, "\nRun `%s` and commit the result to shrink the baseline.\n", updateCommand)
 	}
 	if len(added) > 0 || len(stale) > 0 {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // scan returns all expressions spliced into `run:` bodies of the workflow and
