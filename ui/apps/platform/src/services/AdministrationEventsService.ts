@@ -105,14 +105,16 @@ const domainField = 'Event Domain';
 const levelField = 'Event Level';
 const resourceTypeField = 'Resource Type';
 const typeField = 'Event Type';
+const fromField = 'from';
+const untilField = 'until';
 
 const eventFilterFields = new Set([
     domainField,
     levelField,
     resourceTypeField,
     typeField,
-    'from',
-    'until',
+    fromField,
+    untilField,
 ]);
 
 export type CountAdministrationEventsRequest = {
@@ -188,8 +190,8 @@ export function getAdministrationEventsFilter(
     const workloadQuery = getRequestQueryStringForSearchFilter(workloadFilter) || undefined;
 
     return {
-        from: getDateTime(searchFilter.from),
-        until: getDateTime(searchFilter.until),
+        from: getDateTime(searchFilter[fromField]),
+        until: getDateTime(searchFilter[untilField]),
         domain: getValue(searchFilter[domainField]),
         level: getLevel(searchFilter[levelField]),
         resourceType: getValue(searchFilter[resourceTypeField]),
