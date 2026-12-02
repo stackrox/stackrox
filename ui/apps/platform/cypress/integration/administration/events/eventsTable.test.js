@@ -97,6 +97,29 @@ describe('Administration Events table', () => {
         }, staticResponseMapForEvents);
     });
 
+    it('keeps the event time range and returns to page one when filtering by workload', () => {
+        const from = '2023-09-15T00:00:00Z';
+        const until = '2023-09-16T00:00:00Z';
+        visitAdministrationEvents(
+            { ...staticResponseMapForEvents, [eventsCountAlias]: { body: { count: 11 } } },
+            `?page=2&s[from]=${from}&s[until]=${until}`
+        );
+        cy.get(`@${eventsAlias}`)
+            .its('request.query')
+            .should('include', { 'pagination.offset': '10' });
+        interactAndWaitForAdministrationEvents(() => {
+            cy.findByRole('combobox', { name: 'Filter results by Cluster name' }).type(
+                'production{enter}'
+            );
+        }, staticResponseMapForEvents);
+        cy.get(`@${eventsAlias}`).its('request.query').should('include', {
+            'filter.from': from,
+            'filter.until': until,
+            'filter.workloadQuery': 'Cluster:production',
+            'pagination.offset': '0',
+        });
+    });
+
     it('selects filter for Domain', () => {
         visitAdministrationEvents(staticResponseMapForEvents);
 
