@@ -296,7 +296,7 @@ func TestValidateAndGenerateReportRequestScheduledSkipsAccessScopeExtraction(t *
 
 			assert.Equal(it, storage.ReportStatus_SCHEDULED, snapshot.GetReportStatus().GetReportRequestType())
 			// Scheduled reports are attributed to the configuration creator...
-			assert.Equal(it, tc.config.GetCreator(), snapshot.GetRequester())
+			protoassert.Equal(it, tc.config.GetCreator(), snapshot.GetRequester())
 			// ...and carry no access scope rules.
 			assert.Empty(it, tc.snapshotRules(snapshot))
 		})
@@ -321,7 +321,7 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 			config:      reportConfigForTests(&storage.VulnerabilityReportFilters{}, nil, nil),
 			requestType: storage.ReportStatus_ON_DEMAND,
 			verify: func(t *testing.T, snapshot *storage.ReportSnapshot) {
-				assert.Equal(t, []*storage.SimpleAccessScope_Rules{testCustomScope.GetRules()},
+				protoassert.SlicesEqual(t, []*storage.SimpleAccessScope_Rules{testCustomScope.GetRules()},
 					snapshot.GetVulnReportFilters().GetAccessScopeRules())
 			},
 			identityCreator: onDemandRequesterIdentityWithCustomScopedRole,
@@ -330,7 +330,7 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 			config:      nodeReportConfigForTests(&storage.NodeVulnerabilityReportFilters{}, nil, nil),
 			requestType: storage.ReportStatus_ON_DEMAND,
 			verify: func(t *testing.T, snapshot *storage.ReportSnapshot) {
-				assert.Equal(t, []*storage.SimpleAccessScope_Rules{testCustomScope.GetRules()},
+				protoassert.SlicesEqual(t, []*storage.SimpleAccessScope_Rules{testCustomScope.GetRules()},
 					snapshot.GetNodeVulnReportFilters().GetAccessScopeRules())
 			},
 			identityCreator: onDemandRequesterIdentityWithCustomScopedRole,
@@ -348,7 +348,7 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 			config:      reportConfigForTests(&storage.VulnerabilityReportFilters{}, nil, nil),
 			requestType: storage.ReportStatus_ON_DEMAND,
 			verify: func(t *testing.T, snapshot *storage.ReportSnapshot) {
-				assert.Equal(t, []*storage.SimpleAccessScope_Rules{excludeAllRules},
+				protoassert.SlicesEqual(t, []*storage.SimpleAccessScope_Rules{excludeAllRules},
 					snapshot.GetVulnReportFilters().GetAccessScopeRules())
 			},
 			identityCreator: onDemandRequesterIdentityWithoutRole,
@@ -357,7 +357,7 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 			config:      reportConfigForTests(&storage.VulnerabilityReportFilters{}, nil, nil),
 			requestType: storage.ReportStatus_ON_DEMAND,
 			verify: func(t *testing.T, snapshot *storage.ReportSnapshot) {
-				assert.Equal(t, []*storage.SimpleAccessScope_Rules{excludeAllRules},
+				protoassert.SlicesEqual(t, []*storage.SimpleAccessScope_Rules{excludeAllRules},
 					snapshot.GetVulnReportFilters().GetAccessScopeRules())
 			},
 			identityCreator: onDemandRequesterIdentityWithScopeLessRole,
@@ -413,7 +413,7 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 				assert.Equal(it, "On Demand User", snapshot.GetRequester().GetName())
 			} else {
 				// Scheduled snapshots are attributed to the configuration creator.
-				assert.Equal(it, tc.config.GetCreator(), snapshot.GetRequester())
+				protoassert.Equal(it, tc.config.GetCreator(), snapshot.GetRequester())
 			}
 			assert.Equal(it, tc.requestType, snapshot.GetReportStatus().GetReportRequestType())
 

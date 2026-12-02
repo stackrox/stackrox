@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -220,7 +221,7 @@ func TestServiceImpl_GenerateToken_IssuesToken(t *testing.T) {
 			require.NoError(it, err)
 			require.NotNil(it, resp)
 			assert.Equal(it, "issued-token", resp.GetToken())
-			assert.Equal(it, expectedMetadata, resp.GetMetadata())
+			protoassert.Equal(it, expectedMetadata, resp.GetMetadata())
 		})
 	}
 }

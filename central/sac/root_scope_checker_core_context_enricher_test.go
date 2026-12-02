@@ -158,9 +158,9 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 	unrestrictedViewer := roletest.NewResolvedRole("SmokeUnrestrictedViewer", deploymentReadPermissions(), rolePkg.AccessScopeIncludeAll)
 
 	const (
-		allowed = true
-		denied = false
-		readAccess = storage.Access_READ_ACCESS
+		allowed     = true
+		denied      = false
+		readAccess  = storage.Access_READ_ACCESS
 		writeAccess = storage.Access_READ_WRITE_ACCESS
 	)
 	denyAllScopeChecks := []scopeCheck{
@@ -207,19 +207,19 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 		checks []scopeCheck
 	}{
 		"context without identity yields a deny-all scope checker": {
-			ctx: context.Background(),
+			ctx:    context.Background(),
 			checks: denyAllScopeChecks,
 		},
 		"service identity yields an allow-all scope checker": {
-			ctx: authn.ContextWithIdentity(context.Background(), newServiceIdentity(), s.T()),
+			ctx:    authn.ContextWithIdentity(context.Background(), newServiceIdentity(), s.T()),
 			checks: allowAllScopeChecks,
 		},
 		"basic auth identity (local admin) yields an allow-all scope checker": {
-			ctx: basic.ContextWithAdminIdentity(s.T(), s.authProvider),
+			ctx:    basic.ContextWithAdminIdentity(s.T(), s.authProvider),
 			checks: allowAllScopeChecks,
 		},
 		"user identity without roles yields a deny-all scope checker": {
-			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{}, s.T()),
+			ctx:    authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{}, s.T()),
 			checks: denyAllScopeChecks,
 		},
 		"user identity with namespace-scoped role is restricted to the role": {
