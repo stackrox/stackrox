@@ -3,6 +3,7 @@ package filter
 import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/sliceutils"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func newImageLayerFilter(skip storage.SkipImageLayers) *EvaluationFilter {
@@ -76,12 +77,18 @@ func filterSingleImageByLayer(img *storage.Image, skip storage.SkipImageLayers) 
 	if !componentsChanged && !layersChanged {
 		return img
 	}
-	cloned := img.CloneVT()
+	cloned := shallowCloneProto(img)
 	if componentsChanged {
-		cloned.Scan.Components = filteredComponents
+		scanCopy := shallowCloneProto(img.Scan)
+		scanCopy.Components = filteredComponents
+		cloned.Scan = scanCopy
 	}
-	if layersChanged && cloned.GetMetadata().GetV1() != nil {
-		cloned.Metadata.V1.Layers = filteredLayers
+	if layersChanged && img.GetMetadata().GetV1() != nil {
+		metaCopy := shallowCloneProto(img.Metadata)
+		v1Copy := shallowCloneProto(img.Metadata.V1)
+		v1Copy.Layers = filteredLayers
+		metaCopy.V1 = v1Copy
+		cloned.Metadata = metaCopy
 	}
 	return cloned
 }
@@ -120,4 +127,14 @@ func greatestHistoryIndex(infos []*storage.BaseImageInfo) (int32, bool) {
 		cut = max(cut, idx)
 	}
 	return cut, found
+}
+
+func shallowCloneProto[T protoreflect.ProtoMessage](src T) T {
+	srcRef := src.ProtoReflect()
+	dstRef := srcRef.New()
+	srcRef.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		dstRef.Set(fd, v)
+		return true
+	})
+	return dstRef.Interface().(T)
 }

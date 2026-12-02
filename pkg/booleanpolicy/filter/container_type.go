@@ -29,7 +29,7 @@ func newContainerTypeFilter(skipTypes []storage.ContainerType) *EvaluationFilter
 			if !hasSkipped {
 				return dep, imgs
 			}
-			filtered := dep.CloneVT()
+			filtered := shallowCloneProto(dep)
 			filtered.Containers = filteredContainers
 			return filtered, filteredImgs
 		},

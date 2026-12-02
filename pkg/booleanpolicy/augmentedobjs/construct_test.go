@@ -89,3 +89,23 @@ func TestConstructDeploymentWithProcessIncludesInitContainers(t *testing.T) {
 		})
 	}
 }
+
+func TestConstructImageDoesNotMutateInput(t *testing.T) {
+	img := &storage.Image{
+		Id: "sha256:immutability-test",
+		Name: &storage.ImageName{
+			FullName: "docker.io/library/nginx:1.25",
+		},
+		Scan: &storage.ImageScan{
+			Components: []*storage.EmbeddedImageScanComponent{
+				{Name: "openssl", Version: "3.0.0"},
+			},
+		},
+	}
+
+	obj, err := ConstructImage(img, img.GetName().GetFullName())
+	require.NoError(t, err)
+	require.NotNil(t, obj)
+	require.Nil(t, img.GetSignatureVerificationData(), "ConstructImage must not mutate caller's SignatureVerificationData")
+	require.Len(t, img.GetScan().GetComponents(), 1)
+}

@@ -7,6 +7,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/booleanpolicy/evaluator/pathutil"
 	"github.com/stackrox/rox/pkg/utils"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 const (
@@ -300,7 +301,7 @@ func ConstructImage(image *storage.Image, imageFullName string) (*pathutil.Augme
 		return pathutil.NewAugmentedObj(image), nil
 	}
 
-	img := image.CloneVT()
+	img := image
 
 	// When evaluating policies, the evaluator will stop when any of the objects within the path
 	// are nil and immediately return, not matching. Within the image signature criteria, we have
@@ -310,9 +311,11 @@ func ConstructImage(image *storage.Image, imageFullName string) (*pathutil.Augme
 	// making it possible to also match for nil objects.
 	// We have to do this at the beginning, so the augmented object contains the field steps.
 	if img.GetSignatureVerificationData().GetResults() == nil {
-		img.SignatureVerificationData = &storage.ImageSignatureVerificationData{
+		shallow := shallowCloneProto(image)
+		shallow.SignatureVerificationData = &storage.ImageSignatureVerificationData{
 			Results: []*storage.ImageSignatureVerificationResult{{}},
 		}
+		img = shallow
 	}
 
 	obj := pathutil.NewAugmentedObj(img)
@@ -371,4 +374,17 @@ func ConstructImage(image *storage.Image, imageFullName string) (*pathutil.Augme
 	}
 
 	return obj, nil
+}
+
+// shallowCloneProto returns a shallow copy of src with all populated top-level
+// protobuf fields referencing the same underlying slices/sub-messages, without
+// copying protoimpl.MessageState (go vet copylocks-clean).
+func shallowCloneProto[T protoreflect.ProtoMessage](src T) T {
+	srcRef := src.ProtoReflect()
+	dstRef := srcRef.New()
+	srcRef.Range(func(fd protoreflect.FieldDescriptor, v protoreflect.Value) bool {
+		dstRef.Set(fd, v)
+		return true
+	})
+	return dstRef.Interface().(T)
 }
