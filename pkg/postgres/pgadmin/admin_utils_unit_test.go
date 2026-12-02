@@ -1,12 +1,17 @@
 package pgadmin
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stackrox/rox/pkg/postgres"
+	pgMocks "github.com/stackrox/rox/pkg/postgres/mocks"
+	"github.com/stackrox/rox/pkg/postgres/pgconfig"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/mock/gomock"
 )
 
 func TestAdminAndClonePoolConfig(t *testing.T) {
@@ -33,4 +38,18 @@ func TestAdminAndClonePoolConfig(t *testing.T) {
 	assert.Equal(t, int32(5), baseCfg.MinIdleConns)
 	assert.Equal(t, int32(90), baseCfg.MaxConns)
 	assert.Equal(t, "central_active", baseCfg.ConnConfig.Database)
+}
+
+func TestGetRemainingCapacityWithDB_FallbackOnAcquireError(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "false")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	acquireErr := errors.New("acquire failed")
+	mockDB.EXPECT().Acquire(gomock.Any()).Return(nil, acquireErr)
+
+	const sizeUsed int64 = 1024
+	capBytes, err := GetRemainingCapacityWithDB(context.Background(), mockDB, sizeUsed)
+	assert.ErrorIs(t, err, acquireErr)
+	assert.Equal(t, pgconfig.GetPostgresCapacity()-sizeUsed, capBytes)
 }

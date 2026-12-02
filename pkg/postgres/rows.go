@@ -34,7 +34,9 @@ type Rows struct {
 
 // Close wraps pgx.Rows Close
 func (r *Rows) Close() {
-	defer r.cancelFunc()
+	if r.cancelFunc != nil {
+		defer r.cancelFunc()
+	}
 
 	// Eventually extended for metrics to report number of returned rows
 	r.Rows.Close()
