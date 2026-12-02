@@ -1,5 +1,3 @@
-/* globals module */
-
 const rules = {
     // ESLint naming convention for positive rules:
     // If your rule is enforcing the inclusion of something, use a short name without a special prefix.
@@ -686,4 +684,4 @@ const pluginPatternFly = {
     },
 };
 
-module.exports = pluginPatternFly;
+export default pluginPatternFly;
