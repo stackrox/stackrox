@@ -79,13 +79,13 @@ func filterSingleImageByLayer(img *storage.Image, skip storage.SkipImageLayers) 
 	}
 	cloned := shallowCloneProto(img)
 	if componentsChanged {
-		scanCopy := shallowCloneProto(img.Scan)
+		scanCopy := shallowCloneProto(img.GetScan())
 		scanCopy.Components = filteredComponents
 		cloned.Scan = scanCopy
 	}
 	if layersChanged && img.GetMetadata().GetV1() != nil {
-		metaCopy := shallowCloneProto(img.Metadata)
-		v1Copy := shallowCloneProto(img.Metadata.V1)
+		metaCopy := shallowCloneProto(img.GetMetadata())
+		v1Copy := shallowCloneProto(img.GetMetadata().GetV1())
 		v1Copy.Layers = filteredLayers
 		metaCopy.V1 = v1Copy
 		cloned.Metadata = metaCopy
