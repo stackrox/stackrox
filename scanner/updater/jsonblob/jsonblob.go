@@ -25,6 +25,21 @@ const (
 	batchLines  = 512
 )
 
+var (
+	slabPool = sync.Pool{
+		New: func() any {
+			b := make([]byte, 0, readBufSize)
+			return &b
+		},
+	}
+	entryBatchPool = sync.Pool{
+		New: func() any {
+			s := make([]diskEntry, 0, batchLines)
+			return &s
+		},
+	}
+)
+
 type iter2[X, Y any] func(yield func(X, Y) bool)
 
 // RecordIter iterates over records of an update operation.
@@ -41,8 +56,7 @@ type CommonEntry struct {
 	Date        time.Time
 }
 
-// diskEntry is a single vulnerability or enrichment decoded in a single pass
-// using Go's encoding/json/v2 (avoiding the double-parse bufShim pattern).
+// diskEntry is a single vulnerability or enrichment decoded in a single pass.
 type diskEntry struct {
 	CommonEntry
 	Ref        uuid.UUID
@@ -52,20 +66,18 @@ type diskEntry struct {
 }
 
 type rawBatch struct {
-	slab  []byte
-	spans [][2]int
-	err   error
-}
-
-type decodedBatch struct {
-	entries []diskEntry
+	slabPtr *[]byte
 	err     error
 }
 
+type decodedBatch struct {
+	entriesPtr *[]diskEntry
+	err        error
+}
+
 // Iterate iterates over each record serialized in the [io.Reader] grouping by
-// update operations. It uses single-pass encoding/json/v2 decoding with
-// ordered parallel NDJSON batch workers to saturate available CPU while
-// preserving exact operation and record order.
+// update operations. It uses single-pass streaming JSON decoding with ordered
+// parallel NDJSON batch workers and pooled slab/entry buffers.
 func Iterate(r io.Reader) (OperationIter, func() error) {
 	br := bufio.NewReaderSize(r, readBufSize)
 
@@ -74,8 +86,6 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 	var closeOnce sync.Once
 	stop := func() { closeOnce.Do(func() { close(done) }) }
 
-	// Ordered pipeline: each batch gets a 1-buffered promise channel pushed into
-	// results in read order while workers decode batches concurrently.
 	results := make(chan chan decodedBatch, workers*2)
 	sem := make(chan struct{}, workers)
 
@@ -83,26 +93,34 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 		defer close(results)
 		for {
 			rb := readRawBatch(br)
-			if len(rb.spans) == 0 && rb.err == nil {
+			slab := *rb.slabPtr
+			if len(slab) == 0 && rb.err == nil {
+				putSlab(rb.slabPtr)
 				return
 			}
 			ch := make(chan decodedBatch, 1)
 			select {
 			case results <- ch:
 			case <-done:
+				putSlab(rb.slabPtr)
 				return
 			}
-			if len(rb.spans) == 0 {
+			if len(slab) == 0 {
+				putSlab(rb.slabPtr)
 				ch <- decodedBatch{err: rb.err}
 				return
 			}
 			select {
 			case sem <- struct{}{}:
 			case <-done:
+				putSlab(rb.slabPtr)
 				return
 			}
 			go func(rb rawBatch, ch chan decodedBatch) {
-				defer func() { <-sem }()
+				defer func() {
+					putSlab(rb.slabPtr)
+					<-sem
+				}()
 				ch <- decodeRawBatch(rb)
 			}(rb, ch)
 			if rb.err != nil {
@@ -112,14 +130,24 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 	}()
 
 	var (
-		curBatch []diskEntry
-		curIdx   int
-		streamErr error
-		eof      bool
+		curBatchPtr *[]diskEntry
+		curBatch    []diskEntry
+		curIdx      int
+		streamErr   error
+		eof         bool
 	)
+
+	releaseCurBatch := func() {
+		if curBatchPtr != nil {
+			putEntryBatch(curBatchPtr)
+			curBatchPtr = nil
+			curBatch = nil
+		}
+	}
 
 	nextEntry := func() (*diskEntry, bool) {
 		for curIdx >= len(curBatch) {
+			releaseCurBatch()
 			if eof || streamErr != nil {
 				return nil, false
 			}
@@ -129,7 +157,10 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 				return nil, false
 			}
 			db := <-ch
-			curBatch = db.entries
+			curBatchPtr = db.entriesPtr
+			if curBatchPtr != nil {
+				curBatch = *curBatchPtr
+			}
 			curIdx = 0
 			if db.err != nil {
 				if errors.Is(db.err, io.EOF) {
@@ -147,7 +178,10 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 	cur, hasCur := nextEntry()
 
 	it := func(yield func(*driver.UpdateOperation, RecordIter) bool) {
-		defer stop()
+		defer func() {
+			releaseCurBatch()
+			stop()
+		}()
 		for hasCur {
 			op := &driver.UpdateOperation{
 				Ref:         cur.Ref,
@@ -181,22 +215,59 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 	return it, errF
 }
 
+func getSlab() *[]byte {
+	p := slabPool.Get().(*[]byte)
+	*p = (*p)[:0]
+	return p
+}
+
+func putSlab(p *[]byte) {
+	if p == nil || cap(*p) > 4*1024*1024 {
+		return
+	}
+	*p = (*p)[:0]
+	slabPool.Put(p)
+}
+
+func getEntryBatch() *[]diskEntry {
+	p := entryBatchPool.Get().(*[]diskEntry)
+	*p = (*p)[:0]
+	return p
+}
+
+func putEntryBatch(p *[]diskEntry) {
+	if p == nil || cap(*p) > 4*batchLines {
+		return
+	}
+	clear(*p)
+	*p = (*p)[:0]
+	entryBatchPool.Put(p)
+}
+
+// readRawBatch reads up to batchLines newline-delimited JSON objects into a
+// pooled slab using ReadSlice (zero per-line heap allocations).
 func readRawBatch(br *bufio.Reader) rawBatch {
-	var rb rawBatch
-	rb.slab = make([]byte, 0, 256*1024)
-	rb.spans = make([][2]int, 0, batchLines)
-	for len(rb.spans) < batchLines {
-		line, err := br.ReadBytes('\n')
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) > 0 {
-			start := len(rb.slab)
-			rb.slab = append(rb.slab, trimmed...)
-			rb.spans = append(rb.spans, [2]int{start, len(rb.slab)})
+	slabPtr := getSlab()
+	slab := *slabPtr
+	lines := 0
+	var readErr error
+
+	for lines < batchLines {
+		frag, err := br.ReadSlice('\n')
+		if len(frag) > 0 {
+			slab = append(slab, frag...)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		if len(bytes.TrimSpace(frag)) > 0 {
+			lines++
 		}
 		if err != nil {
-			rb.err = err
+			readErr = err
 			break
 		}
 	}
-	return rb
+	*slabPtr = slab
+	return rawBatch{slabPtr: slabPtr, err: readErr}
 }
