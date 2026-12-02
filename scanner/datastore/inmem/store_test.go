@@ -98,6 +98,15 @@ func TestGetNameAndSourceAndKind(t *testing.T) {
 		assert.Equal(t, "https://example.invalid/"+v.Name, v.Links)
 		assert.Equal(t, "CVSS:3.1/AV:N/AC:L", v.Severity)
 	}
+
+	// When Package.Source has the identical (Name, Kind) as Package, each
+	// matching vulnerability must be returned exactly once.
+	sameSrc := makeRec("pkg-2", "libfoo", types.BinaryPackage, func(r *claircore.IndexRecord) {
+		r.Package.Source = &claircore.Package{Name: "libfoo", Kind: types.BinaryPackage}
+	})
+	gotSame, err := s.Get(context.Background(), []*claircore.IndexRecord{sameSrc}, datastore.GetOpts{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"CVE-BIN"}, vulnNames(gotSame["pkg-2"]))
 }
 
 func TestGetMatchConstraints(t *testing.T) {

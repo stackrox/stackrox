@@ -27,6 +27,7 @@ import (
 	"github.com/quay/claircore/libvuln/updates"
 	"github.com/quay/claircore/test"
 	"github.com/stackrox/rox/pkg/set"
+	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/scanner/datastore/postgres/mocks"
 	"github.com/stackrox/rox/scanner/updater/jsonblob"
 	"github.com/stretchr/testify/assert"
@@ -1272,4 +1273,103 @@ func TestNextUpdateDelay_AlignedPolling(t *testing.T) {
 		assert.False(t, target2.Before(boundary))
 		assert.True(t, target2.Before(boundary.Add(alignedMaxJitter)))
 	}
+}
+
+func TestRunMultiBundleUpdate_LPTOrdering(t *testing.T) {
+	modTime := time.Now().UTC().Truncate(time.Second)
+	// Create three bundles with distinct compressed sizes so LPT must dispatch
+	// large + medium before small when ImportConcurrency=2.
+	payloads := []struct {
+		name string
+		raw  []byte
+	}{
+		{"bundles/small.json.zst", []byte("small")},
+		{"bundles/medium.json.zst", bytes.Repeat([]byte("m0123456789abcdef"), 64)},
+		{"bundles/large.json.zst", bytes.Repeat([]byte("L0123456789abcdefghijklmnopqrstuvwxyz"), 256)},
+	}
+	srv, _ := testHTTPServer(t, func(_ *http.Request) io.ReadSeeker {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for _, p := range payloads {
+			w, err := zw.CreateHeader(&zip.FileHeader{Name: p.name, Method: zip.Store, Modified: modTime})
+			require.NoError(t, err)
+			enc, err := zstd.NewWriter(w)
+			require.NoError(t, err)
+			_, err = enc.Write(p.raw)
+			require.NoError(t, err)
+			require.NoError(t, enc.Close())
+		}
+		require.NoError(t, zw.Close())
+		return bytes.NewReader(buf.Bytes())
+	})
+
+	ctrl := gomock.NewController(t)
+	store := mocks.NewMockMatcherStore(ctrl)
+	meta := mocks.NewMockMatcherMetadataStore(ctrl)
+	meta.EXPECT().GetLastVulnerabilityUpdate(gomock.Any()).Return(time.Time{}, nil).AnyTimes()
+	meta.EXPECT().GetOrSetLastVulnerabilityUpdate(gomock.Any(), gomock.Any(), time.Time{}).Return(time.Time{}, nil).AnyTimes()
+	meta.EXPECT().SetLastVulnerabilityUpdate(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).Times(3)
+	meta.EXPECT().GCVulnerabilityUpdates(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil)
+	store.EXPECT().Distributions(gomock.Any()).Return(nil, nil)
+
+	var (
+		mu      sync.Mutex
+		started []string
+	)
+	firstTwo := make(chan struct{}, 2)
+	release := make(chan struct{})
+
+	u := &Updater{
+		locker:            &testLocker{locker: updates.NewLocalLockSource()},
+		store:             store,
+		metadataStore:     meta,
+		client:            srv.Client(),
+		urls:              []string{srv.URL},
+		root:              t.TempDir(),
+		skipGC:            true,
+		retryDelay:        time.Millisecond,
+		retryMax:          1,
+		importConcurrency: 2,
+		distManager:       newDistManager(store),
+		importFunc: func(_ context.Context, r io.Reader) error {
+			data, err := io.ReadAll(r)
+			if err != nil {
+				return err
+			}
+			var tag string
+			switch {
+			case bytes.HasPrefix(data, []byte("L")):
+				tag = "large"
+			case bytes.HasPrefix(data, []byte("m")):
+				tag = "medium"
+			default:
+				tag = "small"
+			}
+			mu.Lock()
+			started = append(started, tag)
+			idx := len(started)
+			mu.Unlock()
+			if idx <= 2 {
+				firstTwo <- struct{}{}
+				<-release
+			}
+			return nil
+		},
+	}
+
+	done := make(chan error, 1)
+	go func() { done <- u.Update(test.Logging(t)) }()
+	for range 2 {
+		select {
+		case <-firstTwo:
+		case <-time.After(5 * time.Second):
+			close(release)
+			t.Fatal("timed out waiting for first two LPT bundles")
+		}
+	}
+	close(release)
+	require.NoError(t, <-done)
+	require.Len(t, started, 3)
+	assert.ElementsMatch(t, []string{"large", "medium"}, started[:2], "LPT must schedule larger bundles before small")
+	assert.Equal(t, "small", started[2])
 }
