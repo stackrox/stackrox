@@ -1,3 +1,6 @@
+import { ESLintUtils } from '@typescript-eslint/utils';
+import * as ts from 'typescript';
+
 const rules = {
     // ESLint naming convention for positive rules:
     // If your rule is enforcing the inclusion of something, use a short name without a special prefix.
@@ -594,38 +597,40 @@ const rules = {
             };
         },
     },
-    'no-Variant': {
-        // Replace Variant or Variants enum member with corresponding string literal.
+    'no-enum-from-react-core': {
+        // Replace enum with corresponding string literals.
         // Because TypeScript string enumeration is source of truth for prop.
         // For example, replace variant={AlertVariant.info} with variant="info"
+        //
+        // Except OrderType enum, which is source of truth, but number is default value.
         meta: {
             type: 'problem',
             docs: {
-                description:
-                    'Replace Variant or Variants enum member with corresponding string literal',
+                description: 'Replace enum with corresponding string literal',
             },
             schema: [],
         },
         create(context) {
             return {
-                ImportDeclaration(node) {
-                    const variantRegExp = /Variants?$/;
-                    if (
-                        typeof node.source?.value === 'string' &&
-                        node.source.value.startsWith('@patternfly/react-core') // startsWith also matches deprecated
-                    ) {
+                ImportSpecifier(node) {
+                    if (typeof node.imported?.name === 'string') {
+                        const ancestors = context.sourceCode.getAncestors(node);
                         if (
-                            node.specifiers.some(
-                                (specifier) =>
-                                    typeof specifier.imported?.name === 'string' &&
-                                    variantRegExp.test(specifier.imported.name)
-                            )
+                            ancestors.length >= 1 &&
+                            typeof ancestors[ancestors.length - 1].source?.value === 'string' &&
+                            ancestors[ancestors.length - 1].source.value.startsWith(
+                                '@patternfly/react-core'
+                            ) // startsWith also matches deprecated
                         ) {
-                            context.report({
-                                node,
-                                message:
-                                    'Replace Variant or Variants enum member with corresponding string literal',
-                            });
+                            const services = ESLintUtils.getParserServices(context);
+                            const type = services.getTypeAtLocation(node.imported);
+                            // eslint-disable-next-line no-bitwise
+                            if ((type.symbol?.flags ?? 0) & ts.SymbolFlags.Enum) {
+                                context.report({
+                                    node,
+                                    message: `Replace ${node.imported.name} enum with corresponding string literals`,
+                                });
+                            }
                         }
                     }
                 },
