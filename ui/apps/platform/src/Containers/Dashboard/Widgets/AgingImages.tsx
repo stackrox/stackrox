@@ -7,7 +7,6 @@ import {
     FormGroup,
     TextInput,
     Title,
-    ValidatedOptions,
 } from '@patternfly/react-core';
 import { gql, useQuery } from '@apollo/client';
 import cloneDeep from 'lodash/cloneDeep';
@@ -264,8 +263,8 @@ function AgingImages() {
                                                                         timeRanges,
                                                                         index
                                                                     )
-                                                                        ? ValidatedOptions.default
-                                                                        : ValidatedOptions.error
+                                                                        ? 'default'
+                                                                        : 'error'
                                                                 }
                                                                 max={maxTimeRange}
                                                                 type="number"
