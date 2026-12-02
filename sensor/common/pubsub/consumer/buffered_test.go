@@ -432,9 +432,27 @@ func TestBufferedConsumer_ConcurrentWorkersNoHeadOfLineBlocking(t *testing.T) {
 		assert.Nil(t, err)
 
 		select {
-		case <-errCSlow:
-			t.Fatal("slow event should still be blocked")
+		case err := <-errCSlow:
+			t.Fatalf("slow event should still be blocked, got: %v", err)
 		default:
 		}
 	})
+}
+
+func TestBufferedConsumer_WithBufferedConsumerWorkers_NonPositive(t *testing.T) {
+	defer goleak.AssertNoGoroutineLeaks(t)
+
+	for _, workers := range []int{0, -1} {
+		c, err := NewBufferedConsumer(WithBufferedConsumerWorkers(workers))(
+			pubsub.DefaultLane,
+			pubsub.DefaultTopic,
+			pubsub.DefaultConsumer,
+			func(pubsub.Event) error { return nil },
+		)
+		require.NoError(t, err)
+		bc, ok := c.(*BufferedConsumer)
+		require.True(t, ok)
+		assert.Equal(t, defaultWorkers, bc.workers)
+		c.Stop()
+	}
 }
