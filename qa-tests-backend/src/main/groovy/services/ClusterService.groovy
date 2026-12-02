@@ -49,6 +49,8 @@ class ClusterService extends BaseService {
     private static final String REPLACED_PODS_LOG_DIR = "replaced-pods"
 
     private static int updateClusterCount = 0
+    // Set while an updateCluster call has not completed successfully, see updateCluster.
+    private static boolean clusterUpdateIncomplete = false
 
     static ClustersServiceGrpc.ClustersServiceBlockingStub getClusterServiceClient() {
         return ClustersServiceGrpc.newBlockingStub(getChannel())
@@ -122,7 +124,9 @@ class ClusterService extends BaseService {
     // operator may revert these changes.
     //
     // Since every applied change restarts Sensor (and its clients), this is a no-op if the dynamic config currently
-    // in effect according to Central already equals the requested one.
+    // in effect according to Central already equals the requested one. Central records the config as soon as the
+    // new Sensor connects, i.e. before the remaining pods have been replaced, hence the no-op only applies if the
+    // previous update completed successfully.
     //
     // Updating the dynamic config of a secured cluster now requires replacing pods (Sensor, admission control,
     // collector). CI only collects the logs of the pods existing at the end of the run, so the logs of the replaced
@@ -130,10 +134,11 @@ class ClusterService extends BaseService {
     // logs directory before they are replaced (see savePodLogs).
     static Boolean updateCluster(Cluster cluster) {
         try {
-            if (getCluster()?.getDynamicConfig() == cluster.getDynamicConfig()) {
+            if (!clusterUpdateIncomplete && getCluster()?.getDynamicConfig() == cluster.getDynamicConfig()) {
                 log.info("Dynamic cluster config unchanged, skipping update")
                 return true
             }
+            clusterUpdateIncomplete = true
 
             String fingerprint = "qa-" + UUID.randomUUID()
             Kubernetes k8s = getOrchestrator()
@@ -158,9 +163,11 @@ class ClusterService extends BaseService {
             setSensorConfigFingerprint(k8s, fingerprint)
             log.info("Set ${HELM_CONFIG_FP_ENV} on Sensor deployment, waiting for new Sensor to connect")
 
-            return waitForConfigFingerprint(fingerprint) &&
+            Boolean success = waitForConfigFingerprint(fingerprint) &&
                     waitForSensorRollout(k8s) &&
                     restartSensorClients(k8s, podLogDir)
+            clusterUpdateIncomplete = !success
+            return success
         } catch (Exception e) {
             log.error("Error updating cluster", e)
             return false
