@@ -2,11 +2,17 @@ package services
 
 import static java.nio.charset.StandardCharsets.UTF_8
 
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+
 import com.google.protobuf.util.JsonFormat
 import groovy.json.JsonSlurper
 import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.fabric8.kubernetes.api.model.Container
+import io.fabric8.kubernetes.api.model.ContainerStateTerminated
+import io.fabric8.kubernetes.api.model.ContainerStatus
 import io.fabric8.kubernetes.api.model.EnvVar
 import io.fabric8.kubernetes.api.model.Pod
 import io.fabric8.kubernetes.api.model.PodSpec
@@ -40,6 +46,9 @@ class ClusterService extends BaseService {
     private static final String SENSOR_DEPLOYMENT = "sensor"
     private static final String ADMISSION_CONTROL_APP = "admission-control"
     private static final String COLLECTOR_APP = "collector"
+    private static final String REPLACED_PODS_LOG_DIR = "replaced-pods"
+
+    private static int updateClusterCount = 0
 
     static ClustersServiceGrpc.ClustersServiceBlockingStub getClusterServiceClient() {
         return ClustersServiceGrpc.newBlockingStub(getChannel())
@@ -114,6 +123,11 @@ class ClusterService extends BaseService {
     //
     // Since every applied change restarts Sensor (and its clients), this is a no-op if the dynamic config currently
     // in effect according to Central already equals the requested one.
+    //
+    // Updating the dynamic config of a secured cluster now requires replacing pods (Sensor, admission control,
+    // collector). CI only collects the logs of the pods existing at the end of the run, so the logs of the replaced
+    // pods, including those of any container restarts, would be lost. Therefore their logs are saved to the QA debug
+    // logs directory before they are replaced (see savePodLogs).
     static Boolean updateCluster(Cluster cluster) {
         try {
             if (getCluster()?.getDynamicConfig() == cluster.getDynamicConfig()) {
@@ -137,12 +151,16 @@ class ClusterService extends BaseService {
             k8s.updateSecret(secret)
             log.info("Updated dynamic cluster config in secret ${HELM_CLUSTER_CONFIG_SECRET}")
 
+            Path podLogDir = getReplacedPodsLogDir(fingerprint)
+            // Saved before the rollout starts, hence the last log lines of the old Sensor (e.g. its shutdown) are
+            // not included.
+            savePodLogs(k8s, SENSOR_DEPLOYMENT, podLogDir)
             setSensorConfigFingerprint(k8s, fingerprint)
             log.info("Set ${HELM_CONFIG_FP_ENV} on Sensor deployment, waiting for new Sensor to connect")
 
             return waitForConfigFingerprint(fingerprint) &&
                     waitForSensorRollout(k8s) &&
-                    restartSensorClients(k8s)
+                    restartSensorClients(k8s, podLogDir)
         } catch (Exception e) {
             log.error("Error updating cluster", e)
             return false
@@ -212,7 +230,7 @@ class ClusterService extends BaseService {
     // Restarting them makes them connect to the new Sensor right away.
     // Note: readiness does not strictly imply an established Sensor connection (admission control becomes ready
     // once it has settings, which may also come from its ConfigMap; collector has no readiness probe).
-    private static Boolean restartSensorClients(Kubernetes k8s) {
+    private static Boolean restartSensorClients(Kubernetes k8s, Path podLogDir) {
         Map<String, Integer> desiredPods = [:]
         K8sDeployment admissionControl = k8s.client.apps().deployments().inNamespace(SENSOR_NAMESPACE)
                 .withName(ADMISSION_CONTROL_APP).get()
@@ -228,6 +246,7 @@ class ClusterService extends BaseService {
         Map<String, Set<String>> oldPodUIDs = [:]
         desiredPods.keySet().each { String app ->
             oldPodUIDs[app] = getPodsOfApp(k8s, app).collect { Pod p -> p.metadata.uid } as Set<String>
+            savePodLogs(k8s, app, podLogDir)
             k8s.client.pods().inNamespace(SENSOR_NAMESPACE).withLabel("app", app).delete()
             log.info("Deleted ${app} pods to make them reconnect to the new Sensor")
         }
@@ -252,6 +271,68 @@ class ClusterService extends BaseService {
         }
         log.error("Timed out waiting for ${app} pods to be restarted and ready")
         return false
+    }
+
+    // Returns the directory for saving the logs of pods replaced by the given updateCluster invocation, or null if
+    // debug collection is disabled (same condition as in Helpers.collectDebug()). Directories are numbered to
+    // preserve the order of invocations.
+    private static Path getReplacedPodsLogDir(String fingerprint) {
+        updateClusterCount++
+        if (!(Env.IN_CI || Env.GATHER_QA_TEST_DEBUG_LOGS) || Env.QA_TEST_DEBUG_LOGS == "") {
+            return null
+        }
+        return Paths.get(Env.QA_TEST_DEBUG_LOGS, REPLACED_PODS_LOG_DIR,
+                String.format("%03d-%s", updateClusterCount, fingerprint))
+    }
+
+    // Saves the logs of all containers of the pods of the given app, because CI only collects the logs of the pods
+    // existing at the end of the run, so the logs of replaced pods would otherwise be lost. This includes the logs
+    // of previous container instances, i.e. of container restarts, which CI would otherwise have flagged as
+    // unexpected restarts. File naming follows scripts/ci/collect-service-logs.sh. Best effort: errors are only
+    // logged.
+    private static void savePodLogs(Kubernetes k8s, String app, Path dir) {
+        if (dir == null) {
+            return
+        }
+        try {
+            Files.createDirectories(dir)
+            getPodsOfApp(k8s, app).each { Pod pod ->
+                List<ContainerStatus> statuses = (pod.status?.containerStatuses ?: []) +
+                        (pod.status?.initContainerStatuses ?: [])
+                statuses.each { ContainerStatus cs ->
+                    savePodContainerLogs(k8s, pod.metadata.name, cs, dir)
+                }
+            }
+            log.info("Saved logs of ${app} pods to ${dir}")
+        } catch (Exception e) {
+            log.warn("Failed to save logs of ${app} pods to ${dir}", e)
+        }
+    }
+
+    private static void savePodContainerLogs(Kubernetes k8s, String podName, ContainerStatus cs, Path dir) {
+        String prefix = "${podName}-${cs.name}"
+        try {
+            Files.writeString(dir.resolve("${prefix}.log"),
+                    k8s.client.pods().inNamespace(SENSOR_NAMESPACE).withName(podName)
+                            .inContainer(cs.name).getLog() ?: "")
+
+            ContainerStateTerminated lastTerminated = cs.lastState?.terminated
+            if (lastTerminated == null) {
+                return
+            }
+            boolean success = lastTerminated.exitCode == 0
+            Path previousLog = dir.resolve("${prefix}-${success ? "prev-success" : "previous"}.log")
+            Files.writeString(previousLog,
+                    k8s.client.pods().inNamespace(SENSOR_NAMESPACE).withName(podName)
+                            .inContainer(cs.name).terminated().getLog() ?: "")
+            if (!success) {
+                log.warn("Container ${cs.name} of pod ${podName} restarted (exit code ${lastTerminated.exitCode}, " +
+                        "reason ${lastTerminated.reason}) and is about to be replaced. " +
+                        "Saved its previous log to ${previousLog}")
+            }
+        } catch (Exception e) {
+            log.warn("Failed to save logs of container ${cs.name} of pod ${podName}", e)
+        }
     }
 
     private static List<Pod> getPodsOfApp(Kubernetes k8s, String app) {
