@@ -10,7 +10,7 @@ import {
     Flex,
 } from '@patternfly/react-core';
 
-import { vulnerabilitiesWorkloadCvesPath } from 'routePaths';
+import { vulnerabilitiesAllImagesPath } from 'routePaths';
 import type { AdministrationEvent } from 'services/AdministrationEventsService';
 
 import { getLevelText, getLevelVariant, getTypeText } from './AdministrationEvent';
@@ -53,9 +53,7 @@ function AdministrationEventDescription({
                         <DescriptionListTerm>Resource ID</DescriptionListTerm>
                         <DescriptionListDescription>
                             {resourceType === 'Image' ? (
-                                <Link
-                                    to={`${vulnerabilitiesWorkloadCvesPath}/images/${resourceID}`}
-                                >
+                                <Link to={`${vulnerabilitiesAllImagesPath}/images/${resourceID}`}>
                                     {resourceID}
                                 </Link>
                             ) : (
