@@ -8,7 +8,6 @@ import {
     Icon,
     Label,
     TextInput,
-    ValidatedOptions,
 } from '@patternfly/react-core';
 import { TrashIcon } from '@patternfly/react-icons';
 import type { FormikErrors } from 'formik';
@@ -133,9 +132,7 @@ function ByLabelSelector({
                                     ruleIndex,
                                     valueIndex
                                 );
-                                const inputValidated = errorMessage
-                                    ? ValidatedOptions.error
-                                    : ValidatedOptions.default;
+                                const inputValidated = errorMessage ? 'error' : 'default';
                                 const inputId = `${entityType}-label-value-${ruleIndex}-${valueIndex}`;
                                 const ariaLabel = `Select label value ${valueIndex + 1} of ${
                                     rule.values.length

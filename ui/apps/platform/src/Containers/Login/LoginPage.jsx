@@ -5,7 +5,7 @@ import { connect } from 'react-redux';
 import { createStructuredSelector } from 'reselect';
 import { ClipLoader } from 'react-spinners';
 import { formValueSelector, propTypes as reduxFormPropTypes, reduxForm } from 'redux-form';
-import { Alert, Button, Flex, Panel, PanelMain, Title, TitleSizes } from '@patternfly/react-core';
+import { Alert, Button, Flex, Panel, PanelMain, Title } from '@patternfly/react-core';
 
 import { AUTH_STATUS } from 'reducers/auth';
 import { selectors } from 'reducers';
@@ -200,7 +200,7 @@ class LoginPage extends Component {
         const options = authProvidersToSelectOptions(authProviders);
         return (
             <div>
-                <Title headingLevel="h2" size={TitleSizes['3xl']} className="pf-v6-u-pb-xl">
+                <Title headingLevel="h2" size="3xl" className="pf-v6-u-pb-xl">
                     {title}
                 </Title>
                 <Labeled label="Select an auth provider">
