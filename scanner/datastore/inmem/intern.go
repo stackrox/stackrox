@@ -3,6 +3,7 @@ package inmem
 import (
 	"fmt"
 	"math"
+	"unique"
 )
 
 // intern maps distinct comparable values to dense int32 IDs, retaining the
@@ -25,6 +26,9 @@ func (it *intern[T]) id(v T) (id int32, isNew bool) {
 	}
 	if len(it.list) >= math.MaxInt32 {
 		panic(fmt.Errorf("inmem: intern dictionary overflow (%d)", len(it.list)))
+	}
+	if s, ok := any(v).(string); ok {
+		v = any(unique.Make(s).Value()).(T)
 	}
 	id = int32(len(it.list))
 	it.m[v] = id

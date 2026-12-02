@@ -327,20 +327,44 @@ func (s *Store) checkLimitsLocked(kind driver.UpdateKind, replaceKey string, new
 
 // ---- read path ----
 
-// Get implements datastore.Vulnerability. It fans out across every vulnerability
-// fragment, evaluates opts.Vulnerable (when provided) before decompressing cold
-// display fields, and unions results across multiple IndexRecords that share a
+func validateMatchers(ms []driver.MatchConstraint) error {
+	for _, m := range ms {
+		switch m {
+		case driver.PackageModule, driver.RepositoryName, driver.RepositoryKey,
+			driver.HasFixedInVersion,
+			driver.DistributionDID, driver.DistributionName, driver.DistributionVersionID,
+			driver.DistributionVersion, driver.DistributionVersionCodeName,
+			driver.DistributionPrettyName, driver.DistributionCPE, driver.DistributionArch:
+		default:
+			return fmt.Errorf("inmem: unknown match constraint: %v", m)
+		}
+	}
+	return nil
+}
+
+type filterCacheKey struct {
+	dist    *claircore.Distribution
+	repo    *claircore.Repository
+	module  string
+	verKind string
+}
+
+// Get implements datastore.Vulnerability. It prunes incompatible fragments,
+// evaluates opts.Vulnerable (when provided) before decompressing cold display
+// fields, and unions results across multiple IndexRecords that share a
 // Package.ID.
 func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts datastore.GetOpts) (map[string][]*claircore.Vulnerability, error) {
+	if err := validateMatchers(opts.Matchers); err != nil {
+		return nil, err
+	}
 	ls := s.acquireLive()
 	if ls != nil {
 		defer ls.release()
 	}
 
 	out := make(map[string][]*claircore.Vulnerability, len(records))
-	seenByPkg := make(map[string]map[string]struct{}, len(records))
-	cache := newDecodeCache()
-
+	validRecs := make([]*claircore.IndexRecord, 0, len(records))
+	hasDupPkgID := false
 	for _, rec := range records {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -349,26 +373,79 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 			continue
 		}
 		rid := rec.Package.ID
-		if _, exists := out[rid]; !exists {
+		if _, exists := out[rid]; exists {
+			hasDupPkgID = true
+		} else {
 			out[rid] = nil
 		}
-		if ls == nil {
+		validRecs = append(validRecs, rec)
+	}
+	if ls == nil || len(validRecs) == 0 {
+		return out, nil
+	}
+
+	var seenByPkg map[string]map[string]struct{}
+	if hasDupPkgID {
+		seenByPkg = make(map[string]map[string]struct{})
+	}
+	cache := newDecodeCache()
+
+	for _, frag := range ls.vuln {
+		if !frag.canMatch(opts) {
 			continue
 		}
-		pkgSeen := seenByPkg[rid]
-		emit := func(v *claircore.Vulnerability) {
-			if pkgSeen == nil {
-				pkgSeen = make(map[string]struct{})
-				seenByPkg[rid] = pkgSeen
-			}
-			if _, dup := pkgSeen[v.ID]; dup {
-				return
-			}
-			pkgSeen[v.ID] = struct{}{}
-			out[rid] = append(out[rid], v)
+		var fCache map[filterCacheKey]recFilter
+		if len(validRecs) > 1 {
+			fCache = make(map[filterCacheKey]recFilter, 4)
 		}
-		for _, frag := range ls.vuln {
-			if err := frag.matchRecord(ctx, rec, opts, cache, emit); err != nil {
+		for _, rec := range validRecs {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			var (
+				f   recFilter
+				err error
+			)
+			if fCache != nil {
+				fk := filterCacheKey{
+					dist:    rec.Distribution,
+					repo:    rec.Repository,
+					module:  rec.Package.Module,
+					verKind: rec.Package.NormalizedVersion.Kind,
+				}
+				var ok bool
+				if f, ok = fCache[fk]; !ok {
+					f, err = frag.buildFilter(rec, opts)
+					if err != nil {
+						return nil, err
+					}
+					fCache[fk] = f
+				}
+				if f.versionFilter {
+					f.recV = rec.Package.NormalizedVersion.V
+				}
+			} else {
+				f, err = frag.buildFilter(rec, opts)
+				if err != nil {
+					return nil, err
+				}
+			}
+			rid := rec.Package.ID
+			emit := func(v *claircore.Vulnerability) {
+				if seenByPkg != nil {
+					pkgSeen := seenByPkg[rid]
+					if pkgSeen == nil {
+						pkgSeen = make(map[string]struct{})
+						seenByPkg[rid] = pkgSeen
+					}
+					if _, dup := pkgSeen[v.ID]; dup {
+						return
+					}
+					pkgSeen[v.ID] = struct{}{}
+				}
+				out[rid] = append(out[rid], v)
+			}
+			if err := frag.matchRecord(ctx, rec, &f, opts, cache, emit); err != nil {
 				return nil, err
 			}
 		}
@@ -418,10 +495,6 @@ func (s *Store) Initialized(_ context.Context) (bool, error) {
 	return ls.rows > 0, nil
 }
 
-func distKey(d claircore.Distribution) string {
-	return d.DID + "\x00" + d.Name + "\x00" + d.Version + "\x00" + d.VersionCodeName +
-		"\x00" + d.VersionID + "\x00" + d.Arch + "\x00" + d.CPE.String() + "\x00" + d.PrettyName
-}
 
 // ---- write path (Updater) ----
 

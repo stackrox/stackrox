@@ -39,6 +39,7 @@ import (
 	"github.com/stackrox/rox/pkg/utils"
 	"github.com/stackrox/rox/scanner/datastore/postgres"
 	"github.com/stackrox/rox/scanner/updater/jsonblob"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -523,26 +524,21 @@ func (u *Updater) runMultiBundleUpdate(ctx context.Context) (bool, error) {
 		slices.SortFunc(work, func(a, b *zip.File) int {
 			return cmp.Compare(b.CompressedSize64, a.CompressedSize64)
 		})
-		jobs := make(chan *zip.File, len(work))
-		for _, f := range work {
-			jobs <- f
-		}
-		close(jobs)
-		workers := min(u.importConcurrency, len(work))
-		var wg sync.WaitGroup
-		wg.Add(workers)
-		for range workers {
-			go func() {
-				defer wg.Done()
-				for bundleF := range jobs {
-					if ctx.Err() != nil {
-						return
-					}
-					processBundle(bundleF)
+		var g errgroup.Group
+		g.SetLimit(min(u.importConcurrency, len(work)))
+		for _, bundleF := range work {
+			if ctx.Err() != nil {
+				break
+			}
+			g.Go(func() error {
+				if ctx.Err() != nil {
+					return nil
 				}
-			}()
+				processBundle(bundleF)
+				return nil
+			})
 		}
-		wg.Wait()
+		_ = g.Wait()
 		if err := ctx.Err(); err != nil {
 			bundleErrs = append(bundleErrs, err)
 		}
@@ -619,7 +615,7 @@ func (u *Updater) updateBundle(ctx context.Context, zipF *zip.File, prevTime tim
 		_ = r.Close()
 	}()
 
-	dec, err := zstd.NewReader(r)
+	dec, err := zstd.NewReader(r, zstd.WithDecoderConcurrency(1))
 	if err != nil {
 		return fmt.Errorf("creating zstd reader: %w", err)
 	}

@@ -95,8 +95,9 @@ type snapshot struct {
 	moduleIdx    map[string]int32
 	repoNameIdx  map[string]int32
 	repoKeyIdx   map[string]int32
+	verKindIdx   map[string]int8
 	fixedEmptyID int32
-
+	hasFixedAny  bool
 	display *displayStore
 	cols    *colsStore
 
@@ -246,10 +247,14 @@ func (s *snapshot) fillDisplayCached(v *claircore.Vulnerability, row int32, cach
 	return nil
 }
 
-// recFilter precomputes, once per index record, acceptable dictionary IDs and a
-// per-distribution boolean mask so the per-row test is pure integer/boolean
-// comparison.
+const noMatch8 int8 = -1
+
+// recFilter precomputes, once per distinct (dist, repo, module, verKind) tuple
+// in a fragment, acceptable dictionary IDs and a per-distribution boolean mask
+// so the per-row test is pure integer/boolean comparison.
 type recFilter struct {
+	impossible bool
+
 	hasModule, hasRepoName, hasRepoKey, hasFixed bool
 	module, repoName, repoKey                    int32
 
@@ -259,11 +264,28 @@ type recFilter struct {
 
 	versionFilter bool
 	recV          [10]int32
-	recVKind      string
+	verKindID     int8
+}
+
+// canMatch reports whether this fragment can possibly satisfy opts for any
+// record, enabling O(1) fragment-level pruning in Store.Get.
+func (s *snapshot) canMatch(opts datastore.GetOpts) bool {
+	if s.nrows == 0 {
+		return false
+	}
+	if opts.VersionFiltering && len(s.rLower) == 0 {
+		return false
+	}
+	for _, m := range opts.Matchers {
+		if m == driver.HasFixedInVersion && !s.hasFixedAny {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *snapshot) buildFilter(rec *claircore.IndexRecord, opts datastore.GetOpts) (recFilter, error) {
-	f := recFilter{module: noMatch, repoName: noMatch, repoKey: noMatch}
+	f := recFilter{module: noMatch, repoName: noMatch, repoKey: noMatch, verKindID: noMatch8}
 	lk := func(m map[string]int32, key string) int32 {
 		if id, ok := m[key]; ok {
 			return id
@@ -278,18 +300,30 @@ func (s *snapshot) buildFilter(rec *claircore.IndexRecord, opts datastore.GetOpt
 			if rec.Package != nil {
 				f.module = lk(s.moduleIdx, rec.Package.Module)
 			}
+			if f.module == noMatch {
+				f.impossible = true
+			}
 		case driver.RepositoryName:
 			f.hasRepoName = true
 			if rec.Repository != nil {
 				f.repoName = lk(s.repoNameIdx, rec.Repository.Name)
+			}
+			if f.repoName == noMatch {
+				f.impossible = true
 			}
 		case driver.RepositoryKey:
 			f.hasRepoKey = true
 			if rec.Repository != nil {
 				f.repoKey = lk(s.repoKeyIdx, rec.Repository.Key)
 			}
+			if f.repoKey == noMatch {
+				f.impossible = true
+			}
 		case driver.HasFixedInVersion:
 			f.hasFixed = true
+			if !s.hasFixedAny {
+				f.impossible = true
+			}
 		case driver.DistributionDID, driver.DistributionName, driver.DistributionVersionID,
 			driver.DistributionVersion, driver.DistributionVersionCodeName,
 			driver.DistributionPrettyName, driver.DistributionCPE, driver.DistributionArch:
@@ -301,15 +335,26 @@ func (s *snapshot) buildFilter(rec *claircore.IndexRecord, opts datastore.GetOpt
 	if len(distMs) > 0 {
 		f.distConstrained = true
 		f.okDist = make([]bool, len(s.dists))
+		anyOk := false
 		for i := range s.dists {
-			f.okDist[i] = distMatches(s.dists[i], rec.Distribution, distMs)
+			if distMatches(s.dists[i], rec.Distribution, distMs) {
+				f.okDist[i] = true
+				anyOk = true
+			}
 		}
 		f.okEmptyDist = distMatches(claircore.Distribution{}, rec.Distribution, distMs)
+		if !anyOk && !f.okEmptyDist {
+			f.impossible = true
+		}
 	}
 	if opts.VersionFiltering && rec.Package != nil {
 		f.versionFilter = true
 		f.recV = rec.Package.NormalizedVersion.V
-		f.recVKind = rec.Package.NormalizedVersion.Kind
+		if id, ok := s.verKindIdx[rec.Package.NormalizedVersion.Kind]; ok {
+			f.verKindID = id
+		} else {
+			f.impossible = true
+		}
 	}
 	return f, nil
 }
@@ -391,7 +436,7 @@ func (s *snapshot) rowPasses(row int32, f *recFilter) bool {
 	}
 	if f.versionFilter {
 		ri := s.rangeIdx[row]
-		if ri < 0 || s.verKinds[s.verKindID[row]] != f.recVKind {
+		if ri < 0 || s.verKindID[row] != f.verKindID {
 			return false
 		}
 		if !(cmp10(f.recV, s.rLower[ri]) >= 0 && cmp10(f.recV, s.rUpper[ri]) < 0) {
@@ -407,10 +452,14 @@ func (s *snapshot) rowPasses(row int32, f *recFilter) bool {
 func (s *snapshot) matchRecord(
 	ctx context.Context,
 	rec *claircore.IndexRecord,
+	f *recFilter,
 	opts datastore.GetOpts,
 	cache *decodeCache,
 	emit func(*claircore.Vulnerability),
 ) error {
+	if f.impossible {
+		return nil
+	}
 	pkgRows := s.rowsForName(rec.Package.Name)
 	var srcRows []int32
 	if rec.Package.Source != nil {
@@ -420,10 +469,6 @@ func (s *snapshot) matchRecord(
 		return nil
 	}
 
-	f, err := s.buildFilter(rec, opts)
-	if err != nil {
-		return err
-	}
 	var seen map[int32]struct{}
 	if len(pkgRows) > 0 && len(srcRows) > 0 {
 		seen = make(map[int32]struct{})
@@ -440,7 +485,7 @@ func (s *snapshot) matchRecord(
 				}
 				seen[row] = struct{}{}
 			}
-			if !s.rowPasses(row, &f) {
+			if !s.rowPasses(row, f) {
 				continue
 			}
 			v := s.reconstruct(row, globalID(s.id, row))

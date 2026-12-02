@@ -9,6 +9,11 @@ import (
 	"github.com/quay/claircore/datastore"
 )
 
+type distRepoKey struct {
+	distID     int16
+	repoNameID int32
+}
+
 // snapshotBuilder incrementally compiles an immutable columnar fragment from a
 // vulnerability stream. Display strings are streamed directly to the off-heap
 // blob as rows arrive so the raw feed is never retained in memory.
@@ -17,23 +22,23 @@ type snapshotBuilder struct {
 	dir     string
 	maxRows int
 
-	cve     *intern[string]
-	pkg     *intern[string]
-	pkgVer  *intern[string]
-	mod     *intern[string]
-	arch    *intern[string]
-	rn      *intern[string]
-	rk      *intern[string]
-	ru      *intern[string]
-	fx      *intern[string]
-	vk      *intern[string]
-	upd     *intern[string]
-	aliasIx map[claircore.Alias]int32
+	cve    *intern[string]
+	pkg    *intern[string]
+	pkgVer *intern[string]
+	mod    *intern[string]
+	arch   *intern[string]
+	rn     *intern[string]
+	rk     *intern[string]
+	ru     *intern[string]
+	fx     *intern[string]
+	vk     *intern[string]
+	upd    *intern[string]
+	alias  *intern[claircore.Alias]
+	dist   *intern[claircore.Distribution]
 
-	distIx     map[string]int16
-	knownDists map[claircore.Distribution]struct{}
-	byName     map[string][]int32
-	display    *displayBuilder
+	distRepoPairs map[distRepoKey]struct{}
+	byName        map[string][]int32
+	display       *displayBuilder
 
 	row int32
 }
@@ -48,24 +53,24 @@ func newSnapshotBuilder(dir string, fragID uint32, maxRows int, maxOffHeapBytes 
 			id:         fragID,
 			aliasStart: []int32{0},
 		},
-		dir:        dir,
-		maxRows:    maxRows,
-		cve:        newIntern[string](),
-		pkg:        newIntern[string](),
-		pkgVer:     newIntern[string](),
-		mod:        newIntern[string](),
-		arch:       newIntern[string](),
-		rn:         newIntern[string](),
-		rk:         newIntern[string](),
-		ru:         newIntern[string](),
-		fx:         newIntern[string](),
-		vk:         newIntern[string](),
-		upd:        newIntern[string](),
-		aliasIx:    make(map[claircore.Alias]int32),
-		distIx:     make(map[string]int16),
-		knownDists: make(map[claircore.Distribution]struct{}),
-		byName:     make(map[string][]int32),
-		display:    disp,
+		dir:           dir,
+		maxRows:       maxRows,
+		cve:           newIntern[string](),
+		pkg:           newIntern[string](),
+		pkgVer:        newIntern[string](),
+		mod:           newIntern[string](),
+		arch:          newIntern[string](),
+		rn:            newIntern[string](),
+		rk:            newIntern[string](),
+		ru:            newIntern[string](),
+		fx:            newIntern[string](),
+		vk:            newIntern[string](),
+		upd:           newIntern[string](),
+		alias:         newIntern[claircore.Alias](),
+		dist:          newIntern[claircore.Distribution](),
+		distRepoPairs: make(map[distRepoKey]struct{}),
+		byName:        make(map[string][]int32),
+		display:       disp,
 	}, nil
 }
 
@@ -119,9 +124,7 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 	if err != nil {
 		return err
 	}
-	if kd, ok := extractKnownDist(v.Dist, repoName); ok {
-		b.knownDists[kd] = struct{}{}
-	}
+	b.distRepoPairs[distRepoKey{distID: did, repoNameID: rnID}] = struct{}{}
 
 	// Version range (sparse). A range is usable only when both bounds share a
 	// non-empty kind, matching datastore/postgres rangekind.
@@ -204,15 +207,13 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 }
 
 func (b *snapshotBuilder) aliasID(a claircore.Alias) (int32, error) {
-	if id, ok := b.aliasIx[a]; ok {
+	if id, ok := b.alias.lookup(a); ok {
 		return id, nil
 	}
-	if len(b.s.aliasDict) >= math.MaxInt32 {
+	if len(b.alias.list) >= math.MaxInt32 {
 		return 0, fmt.Errorf("inmem: alias dictionary overflow (%d)", math.MaxInt32)
 	}
-	id := int32(len(b.s.aliasDict))
-	b.aliasIx[a] = id
-	b.s.aliasDict = append(b.s.aliasDict, a)
+	id, _ := b.alias.id(a)
 	return id, nil
 }
 
@@ -220,17 +221,16 @@ func (b *snapshotBuilder) distID(d *claircore.Distribution) (int16, error) {
 	if d == nil || (d.DID == "" && d.Name == "" && d.VersionID == "" && d.Version == "" && d.VersionCodeName == "" && d.PrettyName == "" && d.Arch == "" && d.CPE.String() == "") {
 		return -1, nil
 	}
-	key := distKey(*d)
-	if id, ok := b.distIx[key]; ok {
-		return id, nil
+	dd := *d
+	dd.ID = ""
+	if id, ok := b.dist.lookup(dd); ok {
+		return int16(id), nil
 	}
-	if len(b.s.dists) > math.MaxInt16 {
-		return 0, fmt.Errorf("inmem: distribution dictionary overflow (%d > %d)", len(b.s.dists), math.MaxInt16)
+	if len(b.dist.list) > math.MaxInt16 {
+		return 0, fmt.Errorf("inmem: distribution dictionary overflow (%d > %d)", len(b.dist.list), math.MaxInt16)
 	}
-	id := int16(len(b.s.dists))
-	b.distIx[key] = id
-	b.s.dists = append(b.s.dists, *d)
-	return id, nil
+	id, _ := b.dist.id(dd)
+	return int16(id), nil
 }
 
 func (b *snapshotBuilder) finish() (*snapshot, error) {
@@ -255,7 +255,8 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	s.fixedVers = b.fx.list
 	s.verKinds = b.vk.list
 	s.updaters = b.upd.list
-
+	s.dists = b.dist.list
+	s.aliasDict = b.alias.list
 	// Flatten byName into a single contiguous CSR posting slice.
 	s.byNamePostings = make([]int32, 0, s.nrows)
 	s.byNameSpan = make(map[string]nameSpan, len(b.byName))
@@ -276,20 +277,34 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	}
 	bindCols(s, cols)
 
-	s.knownDists = make([]claircore.Distribution, 0, len(b.knownDists))
-	for d := range b.knownDists {
+	knownSet := make(map[claircore.Distribution]struct{})
+	for pair := range b.distRepoPairs {
+		var d *claircore.Distribution
+		if pair.distID >= 0 {
+			d = &s.dists[pair.distID]
+		}
+		if kd, ok := extractKnownDist(d, s.repoNames[pair.repoNameID]); ok {
+			knownSet[kd] = struct{}{}
+		}
+	}
+	s.knownDists = make([]claircore.Distribution, 0, len(knownSet))
+	for d := range knownSet {
 		s.knownDists = append(s.knownDists, d)
 	}
 
 	s.moduleIdx = b.mod.m
 	s.repoNameIdx = b.rn.m
 	s.repoKeyIdx = b.rk.m
+	s.verKindIdx = make(map[string]int8, len(b.vk.list))
+	for i, k := range b.vk.list {
+		s.verKindIdx[k] = int8(i)
+	}
 	if id, ok := b.fx.lookup(""); ok {
 		s.fixedEmptyID = id
 	} else {
 		s.fixedEmptyID = noMatch
 	}
-
+	s.hasFixedAny = len(b.fx.list) > 1 || (len(b.fx.list) == 1 && b.fx.list[0] != "")
 	s.refs.Store(1)
 	return s, nil
 }
