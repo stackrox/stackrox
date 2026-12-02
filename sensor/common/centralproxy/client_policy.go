@@ -14,6 +14,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -102,21 +103,31 @@ func (r clientPolicyK8sRequirement) String() string {
 	return fmt.Sprintf("%s.%s", r.Resource, r.Group)
 }
 
-// fingerprint returns a stable identity of the requirement for authorization
-// cache keys.
-func (r clientPolicyK8sRequirement) fingerprint() string {
-	return fmt.Sprintf("%s:%s:%s", r.String(), r.Scope, strings.Join(r.Verbs, ","))
+// key returns an unambiguous identity of the requirement for deduplication
+// and authorization cache keys. Every component is quoted, so no value can
+// cross a field boundary: the empty group stays distinct from a literal
+// "core" group, dotted resource names stay distinct from resource and group
+// pairs, and verbs cannot collide through their separator, matching the
+// SubjectAccessReviews the requirements build. String(), which aliases the
+// empty group to "core" for readability, is for diagnostic messages only.
+func (r clientPolicyK8sRequirement) key() string {
+	verbs := make([]string, 0, len(r.Verbs))
+	for _, verb := range r.Verbs {
+		verbs = append(verbs, strconv.Quote(verb))
+	}
+	return fmt.Sprintf("%s %s %s %s", strconv.Quote(r.Resource), strconv.Quote(r.Group),
+		strconv.Quote(r.Scope), strings.Join(verbs, " "))
 }
 
 // k8sRequirementsFingerprint returns a stable identity of a requirement set for
 // authorization cache keys, independent of the requirements' order.
 func k8sRequirementsFingerprint(requirements []clientPolicyK8sRequirement) string {
-	fingerprints := make([]string, 0, len(requirements))
+	keys := make([]string, 0, len(requirements))
 	for _, requirement := range requirements {
-		fingerprints = append(fingerprints, requirement.fingerprint())
+		keys = append(keys, requirement.key())
 	}
-	slices.Sort(fingerprints)
-	return strings.Join(fingerprints, ";")
+	slices.Sort(keys)
+	return strings.Join(keys, "\n")
 }
 
 type clientPolicyCARef struct {
@@ -369,11 +380,11 @@ func unionK8sRequirements(access []clientPolicyAccess) []clientPolicyK8sRequirem
 	seen := make(map[string]struct{})
 	for _, grant := range access {
 		for _, requirement := range grant.K8sRequirements {
-			fingerprint := requirement.fingerprint()
-			if _, ok := seen[fingerprint]; ok {
+			key := requirement.key()
+			if _, ok := seen[key]; ok {
 				continue
 			}
-			seen[fingerprint] = struct{}{}
+			seen[key] = struct{}{}
 			requirements = append(requirements, requirement)
 		}
 	}
