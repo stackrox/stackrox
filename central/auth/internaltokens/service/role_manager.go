@@ -79,8 +79,9 @@ func (rm *roleManager) createRolesForRoxClaims(
 
 // legacyRoleForRoxClaims builds the single role for the legacy permission map
 // form, or an authentication-only role when no permissions are requested.
-// Sensors without permission set selection (5.1 at the latest) request the
-// legacy form; remove it once those Sensors are out of support.
+// Every Sensor release with the proxy token flow, 4.10 through 5.0, requests
+// the legacy form; permission set selection first ships with 5.1. Remove the
+// legacy form once those Sensors are out of support.
 func legacyRoleForRoxClaims(requestedPermissions map[string]v1.Access, clusterScopes []*v1.ClusterScope) *tokens.InternalRole {
 	role := newInternalRole(clusterScopes)
 	if len(requestedPermissions) > 0 {
