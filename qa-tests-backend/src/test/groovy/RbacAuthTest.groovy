@@ -50,11 +50,10 @@ spec:
             "Cluster": [(RoleOuterClass.Access.READ_ACCESS): ( { ClusterService.getClusterId() }),
                         (RoleOuterClass.Access.READ_WRITE_ACCESS): ( {
                                     // Deleting a non-existent cluster requires write access on Cluster but has no
-                                    // side effects. Central checks authorization before looking up the
-                                    // cluster, so any error other than PERMISSION_DENIED (here: "unable to find
-                                    // cluster") proves the call was authorized. Such errors are swallowed so that
-                                    // canDo reports "permitted" instead of failing on an unexpected error;
-                                    // PERMISSION_DENIED is rethrown so that canDo reports "not permitted".
+                                    // side effects. Central checks authorization before looking up the cluster:
+                                    // PERMISSION_DENIED is rethrown so that canDo reports "not permitted", while
+                                    // the "unable to find cluster" error proves the call was authorized and is
+                                    // swallowed so that canDo reports "permitted". Any other error fails the test.
                                     try {
                                         String nonExistentId = UUID.randomUUID()
                                         ClusterService.getClusterServiceClient().deleteCluster(
@@ -63,6 +62,15 @@ spec:
                                         if (ex.status.code == Status.Code.PERMISSION_DENIED) {
                                             throw ex
                                         }
+                                        // Central's cluster datastore reports a missing cluster with an error that is
+                                        // not classified as errox.NotFound, hence it is returned as INTERNAL rather
+                                        // than NOT_FOUND. The description is checked as well, since INTERNAL is also
+                                        // Central's fallback code for any unclassified error.
+                                        if (ex.status.code == Status.Code.INTERNAL &&
+                                                ex.status.description?.contains("unable to find cluster")) {
+                                            return
+                                        }
+                                        throw ex
                                     }
                                 })],
             "NetworkPolicy": [(RoleOuterClass.Access.READ_ACCESS): (
