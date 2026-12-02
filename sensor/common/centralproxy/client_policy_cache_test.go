@@ -173,7 +173,7 @@ func TestClientPolicyInvalidDocumentFailsEntireUnion(t *testing.T) {
 			for _, subject := range []string{"custom", "default"} {
 				request := httptest.NewRequest(http.MethodGet, "/custom", nil)
 				request.Header.Set("Authorization", "Bearer reviewed")
-				_, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: subject})
+				_, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: subject}, nil)
 				require.Error(t, err)
 				assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err))
 			}
@@ -220,25 +220,64 @@ func TestClientPolicyRejectsInvalidInitialUnion(t *testing.T) {
 	}
 }
 
-// TestClientPolicyCustomDuplicateShadowsDefaults covers an administrator entry
-// whose identity collides with an installation-rendered entry: the combined
-// policy stays valid, and the custom entry takes precedence by entry order.
-func TestClientPolicyCustomDuplicateShadowsDefaults(t *testing.T) {
+func TestClientPolicyUnionDuplicateIdentitiesUseCustomFirst(t *testing.T) {
 	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
-	custom := bearerPolicyFixture("same")
-	defaults := bearerPolicyFixture("same")
-	defaults.Clients[0].Access[0].PermissionSetName = "Defaults Reader"
-	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
-	policy := NewClientPolicy(client)
-	t.Cleanup(policy.Stop)
-	require.NoError(t, policy.EnsureDefaults(t.Context()), "a duplicate identity across documents must not invalidate the policy")
-	union := clientPolicyDocument{Version: clientPolicyVersion, Clients: append(custom.Clients, defaults.Clients...)}
-	waitForClientPolicy(t, policy, union)
-	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
-	request.Header.Set("Authorization", "Bearer reviewed")
-	grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "same"})
-	require.NoError(t, err)
-	assert.Equal(t, "same Reader", grant.PermissionSets[0].GetName(), "the custom entry must shadow the matching defaults entry")
+	for name, subject := range map[string]string{"exact identity": "alice", "wildcard identity": "*"} {
+		t.Run(name, func(t *testing.T) {
+			custom := bearerPolicyFixture(subject)
+			custom.Clients[0].Access[0].PermissionSetName = "Custom Reader"
+			custom.Clients[0].Access[0].K8sRequirements = []clientPolicyK8sRequirement{{
+				Resource: "secrets", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+			}}
+			defaults := bearerPolicyFixture(subject)
+			defaults.Clients[0].Access[0].PermissionSetName = "Default Reader"
+			defaults.Clients[0].Access[0].K8sRequirements = []clientPolicyK8sRequirement{{
+				Resource: "configmaps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+			}}
+			client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+			policy := NewClientPolicy(client)
+			t.Cleanup(policy.Stop)
+			require.NoError(t, policy.EnsureDefaults(t.Context()))
+			waitForClientPolicy(t, policy, clientPolicyDocument{
+				Version: clientPolicyVersion, Clients: append(custom.Clients, defaults.Clients...),
+			})
+			request := httptest.NewRequest(http.MethodGet, "/custom", nil)
+			request.Header.Set("Authorization", "Bearer reviewed")
+			user := &authenticationv1.UserInfo{Username: "alice"}
+			for scenario, tc := range map[string]struct {
+				denyCustom bool
+				wantSet    string
+				wantChecks []string
+			}{
+				"custom takes priority": {wantSet: "Custom Reader", wantChecks: []string{"secrets"}},
+				"denial falls through":  {denyCustom: true, wantSet: "Default Reader", wantChecks: []string{"secrets", "configmaps"}},
+			} {
+				t.Run(scenario, func(t *testing.T) {
+					var checked []string
+					grant, err := policy.Authorize(t.Context(), request, user, func(grant *ClientPolicyGrant) error {
+						require.Len(t, grant.K8sRequirements, 1)
+						resource := grant.K8sRequirements[0].Resource
+						checked = append(checked, resource)
+						if tc.denyCustom && resource == "secrets" {
+							return pkghttputil.NewError(http.StatusForbidden, "custom requirements denied")
+						}
+						return nil
+					})
+					require.NoError(t, err)
+					require.Len(t, grant.AllowedPermissionSets, 1)
+					assert.Equal(t, tc.wantSet, grant.AllowedPermissionSets[0].GetName())
+					assert.Equal(t, tc.wantChecks, checked)
+				})
+			}
+			require.NoError(t, client.CoreV1().ConfigMaps(pods.GetPodNamespace()).Delete(
+				t.Context(), ClientPolicyConfigMapName, metav1.DeleteOptions{}))
+			waitForClientPolicy(t, policy, defaults)
+			grant, err := policy.Authorize(t.Context(), request, user, nil)
+			require.NoError(t, err)
+			require.Len(t, grant.AllowedPermissionSets, 1)
+			assert.Equal(t, "Default Reader", grant.AllowedPermissionSets[0].GetName())
+		})
+	}
 }
 
 func TestClientPolicyUnionValidationOnUpdate(t *testing.T) {
