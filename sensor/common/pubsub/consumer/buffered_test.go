@@ -385,3 +385,56 @@ func TestBufferedConsumer_StopDrainsBufferedEvents(t *testing.T) {
 		close(blockCallback)
 	})
 }
+
+func TestBufferedConsumer_ConcurrentWorkersNoHeadOfLineBlocking(t *testing.T) {
+	defer goleak.AssertNoGoroutineLeaks(t)
+
+	synctest.Test(t, func(t *testing.T) {
+		blockSlow := make(chan struct{})
+		fastDone := make(chan struct{})
+
+		c, err := NewBufferedConsumer(
+			WithBufferedConsumerSize(4),
+			WithBufferedConsumerWorkers(2),
+		)(
+			pubsub.DefaultLane,
+			pubsub.DefaultTopic,
+			pubsub.DefaultConsumer,
+			func(event pubsub.Event) error {
+				te := event.(*testEvent)
+				if te.data == "slow" {
+					<-blockSlow
+					return nil
+				}
+				close(fastDone)
+				return nil
+			},
+		)
+		require.NoError(t, err)
+		defer func() {
+			close(blockSlow)
+			c.Stop()
+		}()
+
+		ctx := context.Background()
+		errCSlow := c.Consume(ctx, &testEvent{data: "slow"})
+		errCFast := c.Consume(ctx, &testEvent{data: "fast"})
+		synctest.Wait()
+
+		select {
+		case <-fastDone:
+		default:
+			t.Fatal("fast event was head-of-line blocked by slow event")
+		}
+
+		err, ok := <-errCFast
+		assert.False(t, ok, "errCFast should be closed after fast event completes")
+		assert.Nil(t, err)
+
+		select {
+		case <-errCSlow:
+			t.Fatal("slow event should still be blocked")
+		default:
+		}
+	})
+}

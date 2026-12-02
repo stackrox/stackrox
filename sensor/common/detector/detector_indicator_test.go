@@ -7,9 +7,14 @@ import (
 	"testing/synctest"
 
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/booleanpolicy"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/sensor/common"
+	"github.com/stackrox/rox/sensor/common/pubsub"
+	"github.com/stackrox/rox/sensor/common/pubsub/consumer"
+	pubsubDispatcher "github.com/stackrox/rox/sensor/common/pubsub/dispatcher"
+	"github.com/stackrox/rox/sensor/common/pubsub/lane"
 	mockStore "github.com/stackrox/rox/sensor/common/store/mocks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -240,4 +245,92 @@ func TestIndicatorPipelineDropsWhenFull(t *testing.T) {
 			})
 		})
 	}
+}
+
+type blockingOnDepUnifiedDetector struct {
+	fakeUnifiedDetector
+	slowDepID string
+	blockCh   chan struct{}
+}
+
+func (b *blockingOnDepUnifiedDetector) DetectProcess(dep booleanpolicy.EnhancedDeployment, _ *storage.ProcessIndicator, _ bool) []*storage.Alert {
+	if dep.Deployment.GetId() == b.slowDepID {
+		<-b.blockCh
+		return nil
+	}
+	return b.alerts
+}
+
+func TestIndicatorPipelineNoHeadOfLineBlocking(t *testing.T) {
+	slowDep := &storage.Deployment{Id: "dep-slow", Name: "ocp-system-pod", Namespace: "openshift-monitoring"}
+	fastDep := &storage.Deployment{Id: "dep-fast", Name: "pb-deploymentnginx-violation-resolve", Namespace: "qa-process-baselines"}
+
+	t.Setenv(features.SensorInternalPubSub.EnvVar(), "true")
+	synctest.Test(t, func(t *testing.T) {
+		d, ds, nps, _ := createTestDetector(t, false)
+		dispatcher, err := pubsubDispatcher.NewDispatcher(pubsubDispatcher.WithLaneConfigs(
+			[]pubsub.LaneConfig{
+				lane.NewConcurrentLane(pubsub.DetectorProcessIndicatorLane,
+					lane.WithConcurrentLaneConsumer(
+						consumer.NewBufferedConsumer(
+							consumer.WithBufferedConsumerSize(16),
+							consumer.WithBufferedConsumerWorkers(2),
+						),
+					),
+				),
+				lane.NewConcurrentLane(pubsub.DetectorNetworkFlowLane, lane.WithConcurrentLaneConsumer(consumer.NewBufferedConsumer())),
+				lane.NewConcurrentLane(pubsub.DetectorFileAccessLane, lane.WithConcurrentLaneConsumer(consumer.NewBufferedConsumer())),
+				lane.NewBlockingLane(pubsub.DetectorAuditLogLane),
+				lane.NewConcurrentLane(pubsub.DetectorDeploymentLane, lane.WithConcurrentLaneConsumer(consumer.NewBufferedConsumer())),
+				lane.NewBlockingLane(pubsub.DetectorScanResultLane),
+				lane.NewBlockingLane(pubsub.DetectorDeployAlertOutputLane),
+			},
+		))
+		require.NoError(t, err)
+		t.Cleanup(dispatcher.Stop)
+		d.pubSubDispatcher = dispatcher
+		d.enricher.pubSubDispatcher = dispatcher
+
+		blockCh := make(chan struct{})
+		defer close(blockCh)
+
+		d.unifiedDetector = &blockingOnDepUnifiedDetector{
+			fakeUnifiedDetector: fakeUnifiedDetector{
+				alerts: []*storage.Alert{{
+					Id:     "alert-baseline",
+					Policy: &storage.Policy{Id: "p-baseline", Name: "Unauthorized Process Execution"},
+				}},
+			},
+			slowDepID: slowDep.GetId(),
+			blockCh:   blockCh,
+		}
+
+		ds.EXPECT().GetSnapshot(slowDep.GetId()).Return(slowDep)
+		ds.EXPECT().GetSnapshot(fastDep.GetId()).Return(fastDep)
+		nps.EXPECT().Find(slowDep.GetNamespace(), gomock.Any()).Return(nil)
+		nps.EXPECT().Find(fastDep.GetNamespace(), gomock.Any()).Return(nil)
+
+		require.NoError(t, d.Start())
+		defer d.Stop()
+		d.Notify(common.SensorComponentEventCentralReachable)
+
+		// Publish a slow deployment indicator first, then the fast deployment's unauthorized process.
+		d.ProcessIndicator(context.Background(), &storage.ProcessIndicator{
+			Id: "pi-slow", DeploymentId: slowDep.GetId(),
+			Signal: &storage.ProcessSignal{ExecFilePath: "/usr/bin/slow"},
+		})
+		d.ProcessIndicator(context.Background(), &storage.ProcessIndicator{
+			Id: "pi-fast", DeploymentId: fastDep.GetId(),
+			Signal: &storage.ProcessSignal{ExecFilePath: "/bin/pwd"},
+		})
+		synctest.Wait()
+
+		select {
+		case msg := <-d.output:
+			require.NotNil(t, msg)
+			assert.Equal(t, fastDep.GetId(), msg.GetEvent().GetAlertResults().GetDeploymentId())
+		default:
+			t.Fatal("fast deployment alert was head-of-line blocked by slow deployment")
+		}
+	})
 }
