@@ -46,7 +46,18 @@ policy is:
             "/api/graphql": ["POST"],
             "/v1/deployments": ["GET"],
             "/v1/mypermissions": ["GET"]
-          }
+          },
+          "k8sRequirements": [
+            {"resource": "pods", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "replicationcontrollers", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "daemonsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "deployments", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "replicasets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "statefulsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "cronjobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "jobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "deploymentconfigs", "group": "apps.openshift.io", "verbs": ["get", "list"], "scope": "namespace"}
+          ]
         },
         {
           "httpRequestScopes": {
@@ -85,17 +96,33 @@ array on each client. Each grant selects exactly one nonempty `permissionSetId`
 or `permissionSetName`, or selects neither to become an authentication-only
 grant whose tokens carry no resource permissions; authentication-only grants
 must specify `httpRequestScopes`. Grants selecting a set may specify
-`httpRequestScopes`. Names are portable but must
+`httpRequestScopes`. Bearer grants may also specify `k8sRequirements`, the
+Kubernetes permissions the authenticated user must hold for the grant's routes;
+each requirement names a `resource`, optional `group`, nonempty `verbs`, and a
+`scope` of `namespace` or `cluster`. Names are portable but must
 track permission-set renames; IDs bind to a specific set. Unknown or duplicate
-JSON fields, duplicate client identities, malformed selectors/CA references,
+JSON fields, malformed selectors/CA references/requirements,
 unsupported versions, and more than 64 clients reject the entire policy.
 Each client may have at most 32 grants and 32 HTTP paths and methods in total.
-Duplicate selectors are invalid; Central also rejects aliases that resolve
-multiple grants to the same permission set.
+Duplicate selectors within a client are invalid; Central also rejects aliases
+that resolve multiple grants to the same permission set. Duplicate client
+identities are valid and form capability tiers.
 
 Bearer subjects are exact TokenReview usernames or `*`. Wildcard entries may
 only combine authentication-only grants with grants selecting the console
-permission set; exact entries override the wildcard regardless of order. Certificate
+permission set, and every wildcard permission-set grant must declare
+`k8sRequirements`, so the default-open client keeps a Kubernetes mirror.
+Kubernetes requirements are rejected on certificate clients, which have no user
+to review. Entries are evaluated in document order, exact-subject entries
+before wildcard entries: the first entry whose grants admit the request, whose
+client certificate verifies (certificate clients), and whose Kubernetes
+requirements the user passes (bearer clients) wins. Order tiers from the most
+to the least privileged, because a user failing an entry's requirements falls
+through to later entries; only permission denials fall through, evaluation
+errors fail closed. Exact entries shadow the wildcard regardless of order:
+when any exact entry matches the identity, wildcard entries are never
+consulted, so a subject-specific entry can restrict a client below the wildcard
+default. Certificate
 subjects are exact common names and require `caRef`. A presented certificate
 prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
@@ -118,14 +145,22 @@ set, selected by the fixed ID or the name
 `OpenShift Secured Cluster Console Proxy`.
 
 Bearer requests whose matched grants all carry permission sets require a
-namespace header and successful namespace SubjectAccessReview; `*` requires
-cluster-wide review. Requests matched only by authentication-only grants may
-omit the header: SubjectAccessReview is skipped and the minted token carries
-no permissions and no scope. Certificate clients are not Kubernetes subjects
-and perform no TokenReview or SubjectAccessReview: the certificate authorizes
-the client, every request receives cluster-wide scope, and the namespace
-header does not narrow it. Every grant in a client receives the same
-cluster/namespace scope.
+namespace header, and every matched grant's `k8sRequirements` must pass
+SubjectAccessReview before the request is forwarded; the union of the
+requirements of the grants admitting the request is checked. Namespace-scoped
+requirements are reviewed in the header's namespace, or cluster-wide when the
+header is `*`; cluster-scoped requirements, such as nodes, are always reviewed
+cluster-wide. Grants without requirements perform no review, so an
+operator-configured exact subject can be trusted without a Kubernetes mirror.
+Requests matched only by authentication-only grants may omit the header:
+SubjectAccessReview is skipped and the minted token carries no permissions and
+no scope. The permission-discovery route keeps its headerless form for older
+plugin bundles and is served with an empty access scope that confines its
+token to that route. Certificate
+clients are not Kubernetes subjects and perform no TokenReview or
+SubjectAccessReview: the certificate authorizes the client, every request
+receives cluster-wide scope, and the namespace header does not narrow it. Every
+grant in a client receives the same cluster/namespace scope.
 
 `httpRequestScopes` maps canonical paths to uppercase HTTP methods. A trailing
 slash matches descendants; other paths match exactly. An empty or null method

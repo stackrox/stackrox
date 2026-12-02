@@ -158,6 +158,33 @@ func newDenyingAuthorizer(t testing.TB) *k8sAuthorizer {
 	return newK8sAuthorizer(fakeClient)
 }
 
+// testK8sRequirements drives the authorizer tests: one namespaced read pair.
+var testK8sRequirements = []clientPolicyK8sRequirement{
+	{Resource: "pods", Verbs: []string{"get", "list"}, Scope: k8sRequirementScopeNamespace},
+}
+
+// newSelectiveAuthorizer creates an authorizer whose SubjectAccessReview result
+// is decided by the given function. TokenReview authenticates as test-user.
+func newSelectiveAuthorizer(t testing.TB, allow func(sar *authv1.SubjectAccessReview) bool) *k8sAuthorizer {
+	t.Helper()
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "tokenreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		return true, &authenticationv1.TokenReview{
+			Status: authenticationv1.TokenReviewStatus{
+				Authenticated: true,
+				User:          authenticationv1.UserInfo{Username: "test-user"},
+			},
+		}, nil
+	})
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: allow(sar)},
+		}, nil
+	})
+	return newK8sAuthorizer(fakeClient)
+}
+
 // newUnauthenticatedAuthorizer creates a k8sAuthorizer with a fake client that rejects all tokens.
 // Use this to test authentication failures (token validation fails).
 func newUnauthenticatedAuthorizer(t testing.TB) *k8sAuthorizer {
