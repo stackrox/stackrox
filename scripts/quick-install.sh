@@ -60,6 +60,7 @@ echo "Setting up Central port-forward."
 kubectl -n stackrox port-forward deploy/central --pod-running-timeout=1m0s 8000:8443 > /dev/null 2>&1 &
 
 echo "Generating and applying a Cluster Registration Secret."
+# shellcheck disable=SC2016 # Expanded by the child shell inside kubectl exec.
 kubectl -n stackrox get secrets central-htpasswd --template='{{.data.password | base64decode}}' | \
 kubectl -n stackrox exec -i deploy/central -- bash -c \
   'ROX_ADMIN_PASSWORD=$(cat) roxctl --insecure-skip-tls-verify central crs generate crs1 -o -' | \
