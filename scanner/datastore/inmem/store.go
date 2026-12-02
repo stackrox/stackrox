@@ -342,11 +342,29 @@ func validateMatchers(ms []driver.MatchConstraint) error {
 	return nil
 }
 
+const maxFilterCacheBytes = 4 * 1024 * 1024 // 4 MiB per-fragment filter mask cache cap
+
 type filterCacheKey struct {
 	dist    *claircore.Distribution
 	repo    *claircore.Repository
 	module  string
 	verKind string
+}
+
+func activeConstraints(ms []driver.MatchConstraint) (needDist, needRepo, needModule bool) {
+	for _, m := range ms {
+		switch m {
+		case driver.PackageModule:
+			needModule = true
+		case driver.RepositoryName, driver.RepositoryKey:
+			needRepo = true
+		case driver.DistributionDID, driver.DistributionName, driver.DistributionVersionID,
+			driver.DistributionVersion, driver.DistributionVersionCodeName,
+			driver.DistributionPrettyName, driver.DistributionCPE, driver.DistributionArch:
+			needDist = true
+		}
+	}
+	return needDist, needRepo, needModule
 }
 
 // Get implements datastore.Vulnerability. It prunes incompatible fragments,
@@ -389,11 +407,17 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 		seenByPkg = make(map[string]map[string]struct{})
 	}
 
+	needDist, needRepo, needModule := activeConstraints(opts.Matchers)
+	needVerKind := opts.VersionFiltering
+
 	for _, frag := range ls.vuln {
 		if !frag.canMatch(opts) {
 			continue
 		}
-		var fCache map[filterCacheKey]recFilter
+		var (
+			fCache      map[filterCacheKey]recFilter
+			fCacheBytes int
+		)
 		if len(validRecs) > 1 {
 			fCache = make(map[filterCacheKey]recFilter, 4)
 		}
@@ -406,11 +430,18 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 				err error
 			)
 			if fCache != nil {
-				fk := filterCacheKey{
-					dist:    rec.Distribution,
-					repo:    rec.Repository,
-					module:  rec.Package.Module,
-					verKind: rec.Package.NormalizedVersion.Kind,
+				var fk filterCacheKey
+				if needDist {
+					fk.dist = rec.Distribution
+				}
+				if needRepo {
+					fk.repo = rec.Repository
+				}
+				if needModule {
+					fk.module = rec.Package.Module
+				}
+				if needVerKind {
+					fk.verKind = rec.Package.NormalizedVersion.Kind
 				}
 				var ok bool
 				if f, ok = fCache[fk]; !ok {
@@ -418,7 +449,11 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 					if err != nil {
 						return nil, err
 					}
-					fCache[fk] = f
+					entryBytes := len(f.okDist) + len(f.okRepo) + 64
+					if fCacheBytes+entryBytes <= maxFilterCacheBytes {
+						fCache[fk] = f
+						fCacheBytes += entryBytes
+					}
 				}
 				if f.versionFilter {
 					f.recV = rec.Package.NormalizedVersion.V

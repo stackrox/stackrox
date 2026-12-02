@@ -13,32 +13,85 @@ import (
 	"runtime"
 	"sync/atomic"
 
-	lru "github.com/hashicorp/golang-lru/v2"
+	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/klauspost/compress/zstd"
 	"github.com/quay/claircore/libvuln/driver"
+	"github.com/stackrox/rox/pkg/sync"
 	"golang.org/x/sys/unix"
 )
 
 const (
-	displayBlobPattern = "inmem-display-*.blob"
-	enrichBlobPattern  = "inmem-enrich-*.blob"
-	blobWriteBufSize   = 256 * 1024
-	blockTargetSize    = 16 * 1024
-	blockCacheSlots    = 2048
+	displayBlobPattern      = "inmem-display-*.blob"
+	enrichBlobPattern       = "inmem-enrich-*.blob"
+	blobWriteBufSize        = 256 * 1024
+	blockTargetSize         = 16 * 1024
+	blockCacheMaxEntries    = 8192
+	blockCacheMaxBytes      = 32 * 1024 * 1024 // 32 MiB decoded block budget
+	blockCacheMaxEntryBytes = 64 * 1024        // bypass cache for oversized standalone blocks
+	displayDedupMaxEntries  = 1 << 20
+	displayDedupMaxBytes    = 16 * 1024 * 1024 // 16 MiB raw display text budget per builder
 )
 
-// zstd encoder/decoder and the shared block LRU cache are safe for concurrent
-// use across all fragments and scans.
+// zstd encoder/decoder and the shared byte-bounded block LRU cache are safe
+// for concurrent use across all fragments and scans.
 var (
 	blobEnc    *zstd.Encoder
 	blobDec    *zstd.Decoder
-	blockCache *lru.Cache[blockCacheKey, []byte]
+	blockCache *byteBlockCache
 	nextBlobID atomic.Uint64
 )
 
 type blockCacheKey struct {
 	blobID uint64
 	block  uint32
+}
+
+// byteBlockCache enforces both a total byte budget and a per-entry byte ceiling
+// on decompressed blocks so oversized standalone items cannot inflate heap use.
+type byteBlockCache struct {
+	mu            sync.Mutex
+	lru           *simplelru.LRU[blockCacheKey, []byte]
+	curBytes      int64
+	maxBytes      int64
+	maxEntryBytes int64
+}
+
+func newByteBlockCache(maxEntries int, maxBytes, maxEntryBytes int64) (*byteBlockCache, error) {
+	c := &byteBlockCache{
+		maxBytes:      maxBytes,
+		maxEntryBytes: maxEntryBytes,
+	}
+	l, err := simplelru.NewLRU[blockCacheKey, []byte](maxEntries, func(_ blockCacheKey, v []byte) {
+		c.curBytes -= int64(len(v))
+	})
+	if err != nil {
+		return nil, err
+	}
+	c.lru = l
+	return c, nil
+}
+
+func (c *byteBlockCache) Get(key blockCacheKey) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lru.Get(key)
+}
+
+func (c *byteBlockCache) Add(key blockCacheKey, val []byte) {
+	sz := int64(len(val))
+	if sz > c.maxEntryBytes || sz > c.maxBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if existing, ok := c.lru.Peek(key); ok {
+		c.curBytes -= int64(len(existing))
+	}
+	for c.curBytes+sz > c.maxBytes && c.lru.Len() > 0 {
+		c.lru.RemoveOldest()
+	}
+	c.lru.Add(key, val)
+	c.curBytes += sz
 }
 
 func init() {
@@ -51,7 +104,7 @@ func init() {
 	if err != nil {
 		panic(fmt.Errorf("inmem: initializing zstd decoder: %w", err))
 	}
-	blockCache, err = lru.New[blockCacheKey, []byte](blockCacheSlots)
+	blockCache, err = newByteBlockCache(blockCacheMaxEntries, blockCacheMaxBytes, blockCacheMaxEntryBytes)
 	if err != nil {
 		panic(fmt.Errorf("inmem: initializing block LRU cache: %w", err))
 	}
@@ -388,10 +441,51 @@ func (d *displayStore) release() {
 	}
 }
 
+// displayDedup deduplicates display strings with exact string equality while
+// capping retained raw string bytes during fragment builds.
+type displayDedup struct {
+	lru      *simplelru.LRU[string, int32]
+	curBytes int64
+	maxBytes int64
+	nextID   int32
+}
+
+func newDisplayDedup(maxBytes int64) (*displayDedup, error) {
+	d := &displayDedup{maxBytes: maxBytes}
+	l, err := simplelru.NewLRU[string, int32](displayDedupMaxEntries, func(k string, _ int32) {
+		d.curBytes -= int64(len(k))
+	})
+	if err != nil {
+		return nil, err
+	}
+	d.lru = l
+	return d, nil
+}
+
+func (d *displayDedup) id(s string) (id int32, isNew bool) {
+	if existing, ok := d.lru.Get(s); ok {
+		return existing, false
+	}
+	if d.nextID == math.MaxInt32 {
+		panic(fmt.Errorf("inmem: display dictionary overflow (%d)", d.nextID))
+	}
+	id = d.nextID
+	d.nextID++
+	sz := int64(len(s))
+	if sz <= d.maxBytes {
+		for d.curBytes+sz > d.maxBytes && d.lru.Len() > 0 {
+			d.lru.RemoveOldest()
+		}
+		d.lru.Add(s, id)
+		d.curBytes += sz
+	}
+	return id, true
+}
+
 type displayBuilder struct {
 	bw       *blockWriter
-	descIx   *intern[string]
-	linkIx   *intern[string]
+	descIx   *displayDedup
+	linkIx   *displayDedup
 	descRefs []blockRef
 	linkRefs []blockRef
 }
@@ -401,10 +495,20 @@ func newDisplayBuilder(dir string, maxBytes int64) (*displayBuilder, error) {
 	if err != nil {
 		return nil, err
 	}
+	descIx, err := newDisplayDedup(displayDedupMaxBytes)
+	if err != nil {
+		bw.abort()
+		return nil, err
+	}
+	linkIx, err := newDisplayDedup(displayDedupMaxBytes)
+	if err != nil {
+		bw.abort()
+		return nil, err
+	}
 	return &displayBuilder{
 		bw:     bw,
-		descIx: newIntern[string](),
-		linkIx: newIntern[string](),
+		descIx: descIx,
+		linkIx: linkIx,
 	}, nil
 }
 
@@ -424,7 +528,7 @@ func (b *displayBuilder) write(desc, links string) (di, li int32, err error) {
 	return di, li, nil
 }
 
-func (b *displayBuilder) appendStr(ix *intern[string], refs *[]blockRef, s string) (int32, error) {
+func (b *displayBuilder) appendStr(ix *displayDedup, refs *[]blockRef, s string) (int32, error) {
 	id, isNew := ix.id(s)
 	if !isNew {
 		return id, nil

@@ -1045,3 +1045,88 @@ func TestCheckLimitsEmptyUpdaterKeyDoesNotBypassLimit(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "max_offheap_bytes")
 }
+
+func TestByteBlockCacheBudgetAndOversizedBypass(t *testing.T) {
+	c, err := newByteBlockCache(100, 30, 16)
+	require.NoError(t, err)
+
+	// Oversized entry (>16B) must bypass cache completely.
+	c.Add(blockCacheKey{blobID: 1, block: 0}, make([]byte, 20))
+	_, ok := c.Get(blockCacheKey{blobID: 1, block: 0})
+	assert.False(t, ok, "oversized block should bypass cache")
+	assert.Equal(t, int64(0), c.curBytes)
+
+	// Normal entries obey the 30B total budget via LRU eviction.
+	c.Add(blockCacheKey{blobID: 1, block: 1}, make([]byte, 12))
+	c.Add(blockCacheKey{blobID: 1, block: 2}, make([]byte, 12))
+	assert.Equal(t, int64(24), c.curBytes)
+	c.Add(blockCacheKey{blobID: 1, block: 3}, make([]byte, 12))
+	assert.LessOrEqual(t, c.curBytes, int64(30))
+	_, ok1 := c.Get(blockCacheKey{blobID: 1, block: 1})
+	_, ok3 := c.Get(blockCacheKey{blobID: 1, block: 3})
+	assert.False(t, ok1, "oldest block should be evicted to honor byte budget")
+	assert.True(t, ok3, "newest block should remain cached")
+}
+
+func TestDisplayDedupByteBudgetAndExactness(t *testing.T) {
+	d, err := newDisplayDedup(20)
+	require.NoError(t, err)
+
+	id1, isNew := d.id("aaaaaaaaaa") // 10B
+	assert.True(t, isNew)
+	id1Again, isNew := d.id("aaaaaaaaaa")
+	assert.False(t, isNew)
+	assert.Equal(t, id1, id1Again)
+
+	_, isNew = d.id("bbbbbbbbbb") // 10B (total 20B)
+	assert.True(t, isNew)
+	_, isNew = d.id("cccccccccc") // 10B -> evicts aaaaaaaaaa to stay <=20B
+	assert.True(t, isNew)
+	assert.LessOrEqual(t, d.curBytes, int64(20))
+
+	// Evicted string receives a fresh valid ID rather than colliding.
+	id4, isNew := d.id("aaaaaaaaaa")
+	assert.True(t, isNew)
+	assert.NotEqual(t, id1, id4)
+}
+
+func TestExactDuplicateFeedRowsDeduplicatedAndDistinctRangesPreserved(t *testing.T) {
+	mkRange := func(lo, hi int32) *claircore.Range {
+		return &claircore.Range{
+			Lower: claircore.Version{Kind: "semver", V: [10]int32{lo}},
+			Upper: claircore.Version{Kind: "semver", V: [10]int32{hi}},
+		}
+	}
+	v1 := makeVuln("CVE-DUP", "openssl", types.BinaryPackage, func(v *claircore.Vulnerability) {
+		v.Range = mkRange(1, 2)
+	})
+	v1Dup := makeVuln("CVE-DUP", "openssl", types.BinaryPackage, func(v *claircore.Vulnerability) {
+		v.Range = mkRange(1, 2)
+	})
+	v2DiffRange := makeVuln("CVE-DUP", "openssl", types.BinaryPackage, func(v *claircore.Vulnerability) {
+		v.Range = mkRange(3, 4)
+	})
+
+	s, _ := newTestStore(t, map[string][]*claircore.Vulnerability{
+		"upd": {v1, v1Dup, v2DiffRange},
+	})
+	assert.Equal(t, 2, s.Stats().Rows, "exact duplicate row must be deduplicated while differing range stays")
+
+	rec := makeRec("pkg-1", "openssl", types.BinaryPackage, nil)
+	got, err := s.Get(context.Background(), []*claircore.IndexRecord{rec}, datastore.GetOpts{})
+	require.NoError(t, err)
+	require.Len(t, got["pkg-1"], 2)
+	assert.Equal(t, []string{"CVE-DUP", "CVE-DUP"}, vulnNames(got["pkg-1"]))
+}
+
+func TestActiveConstraintsFilterKey(t *testing.T) {
+	needDist, needRepo, needMod := activeConstraints([]driver.MatchConstraint{driver.DistributionDID})
+	assert.True(t, needDist)
+	assert.False(t, needRepo)
+	assert.False(t, needMod)
+
+	needDist, needRepo, needMod = activeConstraints([]driver.MatchConstraint{driver.RepositoryKey, driver.PackageModule})
+	assert.False(t, needDist)
+	assert.True(t, needRepo)
+	assert.True(t, needMod)
+}

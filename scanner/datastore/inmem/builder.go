@@ -16,6 +16,13 @@ type distRepoKey struct {
 	repoID int32
 }
 
+type rowDedupKey struct {
+	pkgName string
+	kind    uint8
+	mr      matchRow
+	rd      rowDetail
+}
+
 // snapshotBuilder incrementally compiles an immutable, (pkgName, kind)-sorted
 // fragment from a vulnerability stream. Display strings are streamed directly
 // to the off-heap block blob as rows arrive.
@@ -36,11 +43,12 @@ type snapshotBuilder struct {
 	alias  *intern[claircore.Alias]
 	dist   *intern[claircore.Distribution]
 	adv    *intern[advisoryRec]
+	rng    *intern[verRange]
 
-	distRepoPairs map[distRepoKey]struct{}
-	byKey         map[nameKindKey][]int32
-	display       *displayBuilder
-
+	distRepoPairs  map[distRepoKey]struct{}
+	seenRows       map[rowDedupKey]struct{}
+	byKey          map[nameKindKey][]int32
+	display        *displayBuilder
 	matchRows      []matchRow
 	rowDetails     []rowDetail
 	aliasScratch   []int32
@@ -71,7 +79,9 @@ func newSnapshotBuilder(dir string, fragID uint32, maxRows int, maxOffHeapBytes 
 		alias:         newIntern[claircore.Alias](),
 		dist:          newIntern[claircore.Distribution](),
 		adv:           newIntern[advisoryRec](),
+		rng:           newIntern[verRange](),
 		distRepoPairs: make(map[distRepoKey]struct{}),
+		seenRows:      make(map[rowDedupKey]struct{}),
 		byKey:         make(map[nameKindKey][]int32),
 		display:       disp,
 	}, nil
@@ -199,8 +209,7 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 
 	rangeIdx := noMatch
 	if hasRange {
-		rangeIdx = int32(len(s.ranges))
-		s.ranges = append(s.ranges, verRange{
+		rangeIdx, _ = b.rng.id(verRange{
 			lower: v.Range.Lower.V,
 			upper: v.Range.Upper.V,
 		})
@@ -214,26 +223,33 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 		flags |= flagInvert
 	}
 
-	b.matchRows = append(b.matchRows, matchRow{
+	mr := matchRow{
 		moduleID:  moduleID,
 		repoID:    repoID,
 		rangeIdx:  rangeIdx,
 		distID:    did,
 		verKindID: int8(vkID),
 		flags:     flags,
-	})
-	b.rowDetails = append(b.rowDetails, rowDetail{
+	}
+	rd := rowDetail{
 		advisoryID: advID,
 		pkgVerID:   pkgVerID,
 		archID:     archID,
 		fixedID:    fixedID,
 		archop:     uint8(v.ArchOperation),
-	})
-
+	}
 	nk := nameKindKey{
 		name: unique.Make(pkg.Name).Value(),
 		kind: uint8(pkg.Kind),
 	}
+	rk := rowDedupKey{pkgName: nk.name, kind: nk.kind, mr: mr, rd: rd}
+	if _, dup := b.seenRows[rk]; dup {
+		return nil
+	}
+	b.seenRows[rk] = struct{}{}
+
+	b.matchRows = append(b.matchRows, mr)
+	b.rowDetails = append(b.rowDetails, rd)
 	b.byKey[nk] = append(b.byKey[nk], b.row)
 	b.row++
 	return nil
@@ -289,7 +305,7 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	s.dists = b.dist.list
 	s.aliasDict = b.alias.list
 	s.advisories = b.adv.list
-
+	s.ranges = b.rng.list
 	// Group rows contiguously by (pkgName, kind) so candidate scans read
 	// sequential matchRow entries directly without a postings indirection table.
 	s.matchRows = make([]matchRow, 0, s.nrows)

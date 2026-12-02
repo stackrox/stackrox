@@ -79,109 +79,125 @@ type decodedBatch struct {
 // update operations. It uses single-pass streaming JSON decoding with ordered
 // parallel NDJSON batch workers and pooled slab/entry buffers.
 func Iterate(r io.Reader) (OperationIter, func() error) {
-	br := bufio.NewReaderSize(r, readBufSize)
-
-	workers := max(1, runtime.GOMAXPROCS(0))
-	done := make(chan struct{})
-	var closeOnce sync.Once
-	stop := func() { closeOnce.Do(func() { close(done) }) }
-
-	results := make(chan chan decodedBatch, workers*2)
-	sem := make(chan struct{}, workers)
-
-	go func() {
-		defer close(results)
-		for {
-			rb := readRawBatch(br)
-			slab := *rb.slabPtr
-			if len(slab) == 0 && rb.err == nil {
-				putSlab(rb.slabPtr)
-				return
-			}
-			ch := make(chan decodedBatch, 1)
-			select {
-			case results <- ch:
-			case <-done:
-				putSlab(rb.slabPtr)
-				return
-			}
-			if len(slab) == 0 {
-				putSlab(rb.slabPtr)
-				ch <- decodedBatch{err: rb.err}
-				return
-			}
-			select {
-			case sem <- struct{}{}:
-			case <-done:
-				putSlab(rb.slabPtr)
-				return
-			}
-			go func(rb rawBatch, ch chan decodedBatch) {
-				defer func() {
-					putSlab(rb.slabPtr)
-					<-sem
-				}()
-				ch <- decodeRawBatch(rb)
-			}(rb, ch)
-			if rb.err != nil {
-				return
-			}
-		}
-	}()
-
-	var (
-		curBatchPtr *[]diskEntry
-		curBatch    []diskEntry
-		curIdx      int
-		streamErr   error
-		eof         bool
-	)
-
-	releaseCurBatch := func() {
-		if curBatchPtr != nil {
-			putEntryBatch(curBatchPtr)
-			curBatchPtr = nil
-			curBatch = nil
-		}
-	}
-
-	nextEntry := func() (*diskEntry, bool) {
-		for curIdx >= len(curBatch) {
-			releaseCurBatch()
-			if eof || streamErr != nil {
-				return nil, false
-			}
-			ch, ok := <-results
-			if !ok {
-				eof = true
-				return nil, false
-			}
-			db := <-ch
-			curBatchPtr = db.entriesPtr
-			if curBatchPtr != nil {
-				curBatch = *curBatchPtr
-			}
-			curIdx = 0
-			if db.err != nil {
-				if errors.Is(db.err, io.EOF) {
-					eof = true
-				} else {
-					streamErr = db.err
-				}
-			}
-		}
-		de := &curBatch[curIdx]
-		curIdx++
-		return de, true
-	}
-
-	cur, hasCur := nextEntry()
+	var streamErr error
 
 	it := func(yield func(*driver.UpdateOperation, RecordIter) bool) {
+		br := bufio.NewReaderSize(r, readBufSize)
+		workers := max(1, runtime.GOMAXPROCS(0))
+		done := make(chan struct{})
+		prodDone := make(chan struct{})
+		var closeOnce sync.Once
+		stop := func() {
+			closeOnce.Do(func() { close(done) })
+			<-prodDone
+		}
+
+		results := make(chan chan decodedBatch, workers*2)
+		sem := make(chan struct{}, workers)
+
+		go func() {
+			var workerWG sync.WaitGroup
+			defer func() {
+				workerWG.Wait()
+				close(results)
+				close(prodDone)
+			}()
+			for {
+				select {
+				case <-done:
+					return
+				default:
+				}
+				rb := readRawBatch(br)
+				slab := *rb.slabPtr
+				if len(slab) == 0 && rb.err == nil {
+					putSlab(rb.slabPtr)
+					return
+				}
+				ch := make(chan decodedBatch, 1)
+				select {
+				case results <- ch:
+				case <-done:
+					putSlab(rb.slabPtr)
+					return
+				}
+				if len(slab) == 0 {
+					putSlab(rb.slabPtr)
+					ch <- decodedBatch{err: rb.err}
+					return
+				}
+				select {
+				case sem <- struct{}{}:
+				case <-done:
+					putSlab(rb.slabPtr)
+					return
+				}
+				workerWG.Add(1)
+				go func(rb rawBatch, ch chan decodedBatch) {
+					defer func() {
+						putSlab(rb.slabPtr)
+						<-sem
+						workerWG.Done()
+					}()
+					ch <- decodeRawBatch(rb)
+				}(rb, ch)
+				if rb.err != nil {
+					return
+				}
+			}
+		}()
+
+		var (
+			curBatchPtr *[]diskEntry
+			curBatch    []diskEntry
+			curIdx      int
+			eof         bool
+		)
+
+		releaseCurBatch := func() {
+			if curBatchPtr != nil {
+				putEntryBatch(curBatchPtr)
+				curBatchPtr = nil
+				curBatch = nil
+			}
+		}
+
 		defer func() {
 			releaseCurBatch()
 			stop()
 		}()
+
+		nextEntry := func() (*diskEntry, bool) {
+			for curIdx >= len(curBatch) {
+				releaseCurBatch()
+				if eof || streamErr != nil {
+					return nil, false
+				}
+				ch, ok := <-results
+				if !ok {
+					eof = true
+					return nil, false
+				}
+				db := <-ch
+				curBatchPtr = db.entriesPtr
+				if curBatchPtr != nil {
+					curBatch = *curBatchPtr
+				}
+				curIdx = 0
+				if db.err != nil {
+					if errors.Is(db.err, io.EOF) {
+						eof = true
+					} else {
+						streamErr = db.err
+					}
+				}
+			}
+			de := &curBatch[curIdx]
+			curIdx++
+			return de, true
+		}
+
+		cur, hasCur := nextEntry()
 		for hasCur {
 			op := &driver.UpdateOperation{
 				Ref:         cur.Ref,
