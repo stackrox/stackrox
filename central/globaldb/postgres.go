@@ -291,7 +291,7 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 			)
 			if err := rows.Scan(&dbName, &dbSize); err != nil {
 				log.Errorf("error scanning database size: %v", err)
-				return detailsSlice, err
+				return nil, err
 			}
 			detailsSlice = append(detailsSlice, &stats.DatabaseDetailsStats{
 				DatabaseName: dbName,
@@ -300,7 +300,7 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 		}
 		if err := rows.Err(); err != nil {
 			log.Errorf("error reading database sizes: %v", err)
-			return detailsSlice, err
+			return nil, err
 		}
 		return detailsSlice, nil
 	}
@@ -320,14 +320,13 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 // CollectPostgresDatabaseStats -- collect database level stats for Postgres using the existing DB pool.
 func CollectPostgresDatabaseStats(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) {
 	dbStats, err := CollectPostgresDatabaseSizes(ctx, db, postgresConfig)
+	if err != nil {
+		return
+	}
 	for _, dbStat := range dbStats {
 		databaseLabel := prometheus.Labels{"database": dbStat.DatabaseName}
 		metrics.PostgresDBSize.With(databaseLabel).Set(float64(dbStat.DatabaseSize))
 	}
-	if err != nil {
-		return
-	}
-
 	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() {
 		var totalSize int64
 		for _, dbStat := range dbStats {

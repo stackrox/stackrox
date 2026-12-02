@@ -127,7 +127,7 @@ func TestCollectPostgresDatabaseSizes_RowsErr(t *testing.T) {
 
 	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
 	assert.Error(t, err)
-	assert.Len(t, details, 1)
+	assert.Nil(t, details)
 }
 
 func TestCollectPostgresDatabaseSizes_ManagedSingleDB(t *testing.T) {
@@ -188,7 +188,7 @@ func TestCollectPostgresDatabaseSizes_ScanError(t *testing.T) {
 
 	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
 	assert.Error(t, err)
-	assert.Empty(t, details)
+	assert.Nil(t, details)
 }
 
 func TestCollectPostgresDatabaseSizes_ManagedSingleDBError(t *testing.T) {

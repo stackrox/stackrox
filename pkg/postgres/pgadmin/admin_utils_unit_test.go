@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/stackrox/rox/pkg/buildinfo"
 	"github.com/stackrox/rox/pkg/postgres"
 	pgMocks "github.com/stackrox/rox/pkg/postgres/mocks"
 	"github.com/stackrox/rox/pkg/postgres/pgconfig"
@@ -58,6 +59,13 @@ func TestGetRemainingCapacityWithDB_ManagedCentral(t *testing.T) {
 	t.Setenv("ROX_MANAGED_CENTRAL", "true")
 	ctrl := gomock.NewController(t)
 	mockDB := pgMocks.NewMockDB(ctrl)
+
+	if buildinfo.ReleaseBuild {
+		capBytes, err := GetRemainingCapacityWithDB(context.Background(), mockDB, 1024)
+		require.NoError(t, err)
+		assert.Equal(t, pgconfig.GetPostgresCapacity(), capBytes)
+		return
+	}
 
 	assert.Panics(t, func() {
 		_, _ = GetRemainingCapacityWithDB(context.Background(), mockDB, 1024)
