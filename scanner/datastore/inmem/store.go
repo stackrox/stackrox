@@ -388,7 +388,6 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 	if hasDupPkgID {
 		seenByPkg = make(map[string]map[string]struct{})
 	}
-	cache := newDecodeCache()
 
 	for _, frag := range ls.vuln {
 		if !frag.canMatch(opts) {
@@ -445,7 +444,7 @@ func (s *Store) Get(ctx context.Context, records []*claircore.IndexRecord, opts 
 				}
 				out[rid] = append(out[rid], v)
 			}
-			if err := frag.matchRecord(ctx, rec, &f, opts, cache, emit); err != nil {
+			if err := frag.matchRecord(ctx, rec, &f, opts, emit); err != nil {
 				return nil, err
 			}
 		}

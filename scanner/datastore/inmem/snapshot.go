@@ -43,11 +43,11 @@ type snapshot struct {
 	repoKeys  []string
 	repoURIs  []string
 	fixedVers []string
-	verKinds  []string
-	updaters  []string
-	dists     []claircore.Distribution
-	aliasDict []claircore.Alias
-
+	verKinds   []string
+	updaters   []string
+	severities []string
+	dists      []claircore.Distribution
+	aliasDict  []claircore.Alias
 	// Known distributions contributed by this fragment (mirrors
 	// scanner/datastore/postgres/distributions.go, including RHEL/Hummingbird CPEs).
 	knownDists []claircore.Distribution
@@ -183,6 +183,9 @@ func (s *snapshot) reconstruct(row int32, id string) *claircore.Vulnerability {
 }
 
 func (s *snapshot) fillDisplay(v *claircore.Vulnerability, row int32) error {
+	if si := s.sevI[row]; si >= 0 && int(si) < len(s.severities) {
+		v.Severity = s.severities[si]
+	}
 	if s.display == nil {
 		return nil
 	}
@@ -191,57 +194,6 @@ func (s *snapshot) fillDisplay(v *claircore.Vulnerability, row int32) error {
 		return err
 	}
 	if v.Links, err = s.display.links(s.linkI[row]); err != nil {
-		return err
-	}
-	if v.Severity, err = s.display.severity(s.sevI[row]); err != nil {
-		return err
-	}
-	return nil
-}
-
-// decodeCache memoizes decompressed display strings for the span of a single
-// Get call. Display is heavily deduplicated across rows, so caching turns
-// O(matches) zstd decompressions into O(distinct strings).
-type decodeCache struct {
-	m map[dcKey]string
-}
-
-type dcKey struct {
-	fragID uint32
-	field  uint8
-	idx    int32
-}
-
-func newDecodeCache() *decodeCache { return &decodeCache{m: make(map[dcKey]string)} }
-
-func (c *decodeCache) get(fragID uint32, field uint8, idx int32, decode func(int32) (string, error)) (string, error) {
-	k := dcKey{fragID: fragID, field: field, idx: idx}
-	if s, ok := c.m[k]; ok {
-		return s, nil
-	}
-	s, err := decode(idx)
-	if err != nil {
-		return "", err
-	}
-	c.m[k] = s
-	return s, nil
-}
-
-func (s *snapshot) fillDisplayCached(v *claircore.Vulnerability, row int32, cache *decodeCache) error {
-	if s.display == nil {
-		return nil
-	}
-	if cache == nil {
-		return s.fillDisplay(v, row)
-	}
-	var err error
-	if v.Description, err = cache.get(s.id, 0, s.descI[row], s.display.description); err != nil {
-		return err
-	}
-	if v.Links, err = cache.get(s.id, 1, s.linkI[row], s.display.links); err != nil {
-		return err
-	}
-	if v.Severity, err = cache.get(s.id, 2, s.sevI[row], s.display.severity); err != nil {
 		return err
 	}
 	return nil
@@ -454,7 +406,6 @@ func (s *snapshot) matchRecord(
 	rec *claircore.IndexRecord,
 	f *recFilter,
 	opts datastore.GetOpts,
-	cache *decodeCache,
 	emit func(*claircore.Vulnerability),
 ) error {
 	if f.impossible {
@@ -498,7 +449,7 @@ func (s *snapshot) matchRecord(
 					continue
 				}
 			}
-			if err := s.fillDisplayCached(v, row, cache); err != nil {
+			if err := s.fillDisplay(v, row); err != nil {
 				return err
 			}
 			emit(v)

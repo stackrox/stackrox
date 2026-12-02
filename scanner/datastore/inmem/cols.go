@@ -10,8 +10,6 @@ import (
 	"os"
 	"runtime"
 	"unsafe"
-
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -272,20 +270,7 @@ func mapColsRegion(path string, size int64) (*mmapRegion, error) {
 		_ = os.Remove(path)
 		return nil, errors.New("inmem: empty columns file")
 	}
-	fd, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("inmem: opening columns file for mmap: %w", err)
-	}
-	data, mmapErr := unix.Mmap(int(fd.Fd()), 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
-	closeErr := fd.Close()
-	if mmapErr != nil {
-		return nil, fmt.Errorf("inmem: mmap columns file: %w", mmapErr)
-	}
-	if closeErr != nil {
-		_ = unix.Munmap(data)
-		return nil, fmt.Errorf("inmem: closing columns fd: %w", closeErr)
-	}
-	return &mmapRegion{handle: &mmapHandle{data: data, path: path}}, nil
+	return mapFile(path, size, false)
 }
 
 type colReader struct {

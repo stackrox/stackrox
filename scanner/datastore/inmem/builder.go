@@ -33,9 +33,9 @@ type snapshotBuilder struct {
 	fx     *intern[string]
 	vk     *intern[string]
 	upd    *intern[string]
+	sev    *intern[string]
 	alias  *intern[claircore.Alias]
 	dist   *intern[claircore.Distribution]
-
 	distRepoPairs map[distRepoKey]struct{}
 	byName        map[string][]int32
 	display       *displayBuilder
@@ -66,6 +66,7 @@ func newSnapshotBuilder(dir string, fragID uint32, maxRows int, maxOffHeapBytes 
 		fx:            newIntern[string](),
 		vk:            newIntern[string](),
 		upd:           newIntern[string](),
+		sev:           newIntern[string](),
 		alias:         newIntern[claircore.Alias](),
 		dist:          newIntern[claircore.Distribution](),
 		distRepoPairs: make(map[distRepoKey]struct{}),
@@ -138,11 +139,12 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 		return fmt.Errorf("inmem: verKind dictionary overflow (%d > %d)", vkID, math.MaxInt8)
 	}
 
-	// Cold display off-heap.
-	di, li, si, err := b.display.write(v.Description, v.Links, v.Severity)
+	// Cold display off-heap (description & links); severity is a tiny heap dict.
+	di, li, err := b.display.write(v.Description, v.Links)
 	if err != nil {
 		return err
 	}
+	si, _ := b.sev.id(v.Severity)
 
 	s.cveID = append(s.cveID, cveID)
 	s.pkgNameID = append(s.pkgNameID, pkgNameID)
@@ -255,9 +257,9 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	s.fixedVers = b.fx.list
 	s.verKinds = b.vk.list
 	s.updaters = b.upd.list
+	s.severities = b.sev.list
 	s.dists = b.dist.list
 	s.aliasDict = b.alias.list
-	// Flatten byName into a single contiguous CSR posting slice.
 	s.byNamePostings = make([]int32, 0, s.nrows)
 	s.byNameSpan = make(map[string]nameSpan, len(b.byName))
 	for name, rows := range b.byName {

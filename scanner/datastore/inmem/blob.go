@@ -2,15 +2,18 @@ package inmem
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sync/atomic"
 
+	lru "github.com/hashicorp/golang-lru/v2"
 	"github.com/klauspost/compress/zstd"
 	"github.com/quay/claircore/libvuln/driver"
 	"golang.org/x/sys/unix"
@@ -20,14 +23,23 @@ const (
 	displayBlobPattern = "inmem-display-*.blob"
 	enrichBlobPattern  = "inmem-enrich-*.blob"
 	blobWriteBufSize   = 256 * 1024
+	blockTargetSize    = 16 * 1024
+	blockCacheSlots    = 2048
 )
 
-// zstd encoder/decoder are safe for concurrent use by multiple goroutines, so a
-// single package-level pair is shared across all fragments.
+// zstd encoder/decoder and the shared block LRU cache are safe for concurrent
+// use across all fragments and scans.
 var (
-	blobEnc *zstd.Encoder
-	blobDec *zstd.Decoder
+	blobEnc    *zstd.Encoder
+	blobDec    *zstd.Decoder
+	blockCache *lru.Cache[blockCacheKey, []byte]
+	nextBlobID atomic.Uint64
 )
+
+type blockCacheKey struct {
+	blobID uint64
+	block  uint32
+}
 
 func init() {
 	var err error
@@ -38,6 +50,10 @@ func init() {
 	blobDec, err = zstd.NewReader(nil, zstd.WithDecoderConcurrency(0))
 	if err != nil {
 		panic(fmt.Errorf("inmem: initializing zstd decoder: %w", err))
+	}
+	blockCache, err = lru.New[blockCacheKey, []byte](blockCacheSlots)
+	if err != nil {
+		panic(fmt.Errorf("inmem: initializing block LRU cache: %w", err))
 	}
 }
 
@@ -79,10 +95,7 @@ func (h *mmapHandle) free() {
 	}
 }
 
-// mmapRegion owns a memory-mapped, read-only blob or column file. It is
-// unmapped and the backing file removed either deterministically via release
-// (driven by fragment reference counting) or automatically if the owning store
-// becomes unreachable.
+// mmapRegion owns a memory-mapped, read-only blob or column file.
 type mmapRegion struct {
 	handle  *mmapHandle
 	cleanup runtime.Cleanup
@@ -115,185 +128,371 @@ func attachCleanup[T any](r *mmapRegion, obj *T) {
 	r.cleanup = runtime.AddCleanup(obj, func(h *mmapHandle) { h.free() }, h)
 }
 
-// displayStore holds the cold display fields (description, links, raw severity
-// vector) off the Go heap.
-//
-// Each distinct string is zstd-compressed and appended to a single memory-mapped
-// file once. The heap retains only per-dictionary-entry offset/length slices.
-type displayStore struct {
-	region *mmapRegion
+// mapFile memory-maps path read-only. When randomAccess is true it hints
+// MADV_RANDOM so block reads do not trigger kernel readahead.
+func mapFile(path string, size int64, randomAccess bool) (*mmapRegion, error) {
+	if size == 0 {
+		_ = os.Remove(path)
+		return &mmapRegion{}, nil
+	}
+	fd, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("inmem: opening file for mmap: %w", err)
+	}
+	data, mmapErr := unix.Mmap(int(fd.Fd()), 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
+	closeErr := fd.Close()
+	if mmapErr != nil {
+		return nil, fmt.Errorf("inmem: mmap file: %w", mmapErr)
+	}
+	if closeErr != nil {
+		_ = unix.Munmap(data)
+		return nil, fmt.Errorf("inmem: closing mmap fd: %w", closeErr)
+	}
+	if randomAccess {
+		_ = unix.Madvise(data, unix.MADV_RANDOM)
+	}
+	return &mmapRegion{handle: &mmapHandle{data: data, path: path}}, nil
+}
 
-	descOff  []int64
-	descLen  []int32
-	linkOff  []int64
-	linkLen  []int32
-	sevOff   []int64
-	sevLen   []int32
+// blockRef locates an item inside a blockBlob without Go pointers.
+type blockRef struct {
+	block uint32
+	off   uint32
+	ln    uint32
+}
+
+// blockBlob is an immutable, 16 KiB zstd block-compressed off-heap file backed
+// by a read-only mmapRegion and a shared LRU cache of decompressed blocks.
+type blockBlob struct {
+	id       uint64
+	region   *mmapRegion
+	blockOff []int64 // len = numBlocks + 1
 	fileSize int64
 }
 
-func (d *displayStore) decode(off []int64, ln []int32, i int32) (string, error) {
-	if d == nil || i < 0 || int(i) >= len(off) {
+func (b *blockBlob) readItem(ref blockRef) ([]byte, error) {
+	if b == nil || ref.ln == 0 {
+		return nil, nil
+	}
+	if int(ref.block)+1 >= len(b.blockOff) {
+		return nil, fmt.Errorf("inmem: block %d out of range", ref.block)
+	}
+	key := blockCacheKey{blobID: b.id, block: ref.block}
+	blk, ok := blockCache.Get(key)
+	if !ok {
+		raw := b.region.data()
+		lo, hi := b.blockOff[ref.block], b.blockOff[ref.block+1]
+		if lo < 0 || hi < lo || hi > int64(len(raw)) {
+			return nil, fmt.Errorf("inmem: block %d bounds [%d:%d] exceed blob size %d", ref.block, lo, hi, len(raw))
+		}
+		var err error
+		blk, err = blobDec.DecodeAll(raw[lo:hi], nil)
+		runtime.KeepAlive(b)
+		if err != nil {
+			return nil, err
+		}
+		if b.id != 0 {
+			blockCache.Add(key, blk)
+		}
+	}
+	end := uint64(ref.off) + uint64(ref.ln)
+	if end > uint64(len(blk)) {
+		return nil, fmt.Errorf("inmem: item [%d:%d] exceeds block length %d", ref.off, end, len(blk))
+	}
+	return blk[ref.off:end], nil
+}
+
+func (b *blockBlob) offHeapBytes() int64 {
+	if b == nil {
+		return 0
+	}
+	return b.fileSize
+}
+
+func (b *blockBlob) release() {
+	if b != nil && b.region != nil {
+		b.region.release()
+		runtime.KeepAlive(b)
+	}
+}
+
+// blockWriter packs items into ~16 KiB uncompressed blocks, compresses each
+// block once with zstd into a reusable scratch buffer, and writes to a temp
+// file.
+type blockWriter struct {
+	f        *os.File
+	bw       *bufio.Writer
+	path     string
+	off      int64
+	maxBytes int64
+	kindName string
+
+	buf      []byte
+	encBuf   []byte
+	blockOff []int64
+}
+
+func newBlockWriter(dir, pattern, kindName string, maxBytes int64) (*blockWriter, error) {
+	f, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return nil, fmt.Errorf("inmem: creating %s blob: %w", kindName, err)
+	}
+	return &blockWriter{
+		f:        f,
+		bw:       bufio.NewWriterSize(f, blobWriteBufSize),
+		path:     f.Name(),
+		maxBytes: maxBytes,
+		kindName: kindName,
+		buf:      make([]byte, 0, blockTargetSize),
+		blockOff: []int64{0},
+	}, nil
+}
+
+func (w *blockWriter) abort() {
+	if w.f != nil {
+		_ = w.f.Close()
+		w.f = nil
+		w.bw = nil
+	}
+	if w.path != "" {
+		_ = os.Remove(w.path)
+		w.path = ""
+	}
+}
+
+func (w *blockWriter) flushBlock() error {
+	if len(w.buf) == 0 {
+		return nil
+	}
+	w.encBuf = blobEnc.EncodeAll(w.buf, w.encBuf[:0])
+	if w.maxBytes > 0 && w.off+int64(len(w.encBuf)) > w.maxBytes {
+		return fmt.Errorf("inmem: %s blob exceeds max_offheap_bytes limit (%d)", w.kindName, w.maxBytes)
+	}
+	if _, err := w.bw.Write(w.encBuf); err != nil {
+		return fmt.Errorf("inmem: writing %s blob: %w", w.kindName, err)
+	}
+	w.off += int64(len(w.encBuf))
+	w.blockOff = append(w.blockOff, w.off)
+	w.buf = w.buf[:0]
+	return nil
+}
+
+func (w *blockWriter) appendBytes(p []byte) (blockRef, error) {
+	if len(p) == 0 {
+		return blockRef{}, nil
+	}
+	if len(p) > math.MaxUint32 {
+		return blockRef{}, fmt.Errorf("inmem: %s item exceeds uint32 (%d bytes)", w.kindName, len(p))
+	}
+	if len(w.buf) > 0 && len(w.buf)+len(p) > blockTargetSize {
+		if err := w.flushBlock(); err != nil {
+			return blockRef{}, err
+		}
+	}
+	blockIdx := uint32(len(w.blockOff) - 1)
+	ref := blockRef{
+		block: blockIdx,
+		off:   uint32(len(w.buf)),
+		ln:    uint32(len(p)),
+	}
+	w.buf = append(w.buf, p...)
+	return ref, nil
+}
+
+func (w *blockWriter) appendString(s string) (blockRef, error) {
+	if len(s) == 0 {
+		return blockRef{}, nil
+	}
+	if len(s) > math.MaxUint32 {
+		return blockRef{}, fmt.Errorf("inmem: %s item exceeds uint32 (%d bytes)", w.kindName, len(s))
+	}
+	if len(w.buf) > 0 && len(w.buf)+len(s) > blockTargetSize {
+		if err := w.flushBlock(); err != nil {
+			return blockRef{}, err
+		}
+	}
+	blockIdx := uint32(len(w.blockOff) - 1)
+	ref := blockRef{
+		block: blockIdx,
+		off:   uint32(len(w.buf)),
+		ln:    uint32(len(s)),
+	}
+	w.buf = append(w.buf, s...)
+	return ref, nil
+}
+
+func (w *blockWriter) finish() (*blockBlob, error) {
+	if err := w.flushBlock(); err != nil {
+		w.abort()
+		return nil, err
+	}
+	if err := w.bw.Flush(); err != nil {
+		w.abort()
+		return nil, fmt.Errorf("inmem: flushing %s blob: %w", w.kindName, err)
+	}
+	err := w.f.Close()
+	w.f = nil
+	w.bw = nil
+	if err != nil {
+		w.abort()
+		return nil, fmt.Errorf("inmem: closing %s blob: %w", w.kindName, err)
+	}
+	region, err := mapFile(w.path, w.off, true)
+	if err != nil {
+		w.abort()
+		return nil, err
+	}
+	w.path = ""
+	bb := &blockBlob{
+		id:       nextBlobID.Add(1),
+		region:   region,
+		blockOff: w.blockOff,
+		fileSize: w.off,
+	}
+	attachCleanup(region, bb)
+	return bb, nil
+}
+
+// displayStore holds cold display fields (description, links) in a 16 KiB
+// block-compressed off-heap file.
+type displayStore struct {
+	blob     *blockBlob
+	descRefs []blockRef
+	linkRefs []blockRef
+}
+
+func (d *displayStore) decode(refs []blockRef, i int32) (string, error) {
+	if d == nil || i < 0 || int(i) >= len(refs) {
 		return "", nil
 	}
-	raw := d.region.data()
-	b, err := blobDec.DecodeAll(raw[off[i]:off[i]+int64(ln[i])], nil)
+	b, err := d.blob.readItem(refs[i])
 	if err != nil {
 		return "", fmt.Errorf("inmem: decoding display blob entry %d: %w", i, err)
 	}
 	return string(b), nil
 }
 
-func (d *displayStore) description(i int32) (string, error) { return d.decode(d.descOff, d.descLen, i) }
-func (d *displayStore) links(i int32) (string, error)       { return d.decode(d.linkOff, d.linkLen, i) }
-func (d *displayStore) severity(i int32) (string, error)    { return d.decode(d.sevOff, d.sevLen, i) }
+func (d *displayStore) description(i int32) (string, error) { return d.decode(d.descRefs, i) }
+func (d *displayStore) links(i int32) (string, error)       { return d.decode(d.linkRefs, i) }
 
 func (d *displayStore) offHeapBytes() int64 {
 	if d == nil {
 		return 0
 	}
-	return d.fileSize
+	return d.blob.offHeapBytes()
 }
 
 func (d *displayStore) release() {
-	if d != nil && d.region != nil {
-		d.region.release()
-		runtime.KeepAlive(d)
+	if d != nil && d.blob != nil {
+		d.blob.release()
 	}
 }
 
-// displayBuilder deduplicates and compresses display strings into a buffered
-// file as a fragment is built.
 type displayBuilder struct {
-	f        *os.File
-	bw       *bufio.Writer
-	path     string
-	off      int64
-	maxBytes int64
-
-	descIx *intern[string]
-	linkIx *intern[string]
-	sevIx  *intern[string]
-
-	descOff, linkOff, sevOff []int64
-	descLen, linkLen, sevLen []int32
+	bw       *blockWriter
+	descIx   *intern[string]
+	linkIx   *intern[string]
+	descRefs []blockRef
+	linkRefs []blockRef
 }
 
 func newDisplayBuilder(dir string, maxBytes int64) (*displayBuilder, error) {
-	f, err := os.CreateTemp(dir, displayBlobPattern)
+	bw, err := newBlockWriter(dir, displayBlobPattern, "display", maxBytes)
 	if err != nil {
-		return nil, fmt.Errorf("inmem: creating display blob: %w", err)
+		return nil, err
 	}
 	return &displayBuilder{
-		f:        f,
-		bw:       bufio.NewWriterSize(f, blobWriteBufSize),
-		path:     f.Name(),
-		maxBytes: maxBytes,
-		descIx:   newIntern[string](),
-		linkIx:   newIntern[string](),
-		sevIx:    newIntern[string](),
+		bw:     bw,
+		descIx: newIntern[string](),
+		linkIx: newIntern[string](),
 	}, nil
 }
 
-// abort closes and deletes the backing file when a build fails before finish.
 func (b *displayBuilder) abort() {
-	if b.f != nil {
-		_ = b.f.Close()
-		b.f = nil
-		b.bw = nil
-	}
-	if b.path != "" {
-		_ = os.Remove(b.path)
-		b.path = ""
+	if b.bw != nil {
+		b.bw.abort()
 	}
 }
 
-func (b *displayBuilder) write(desc, links, sev string) (di, li, si int32, err error) {
-	if di, err = b.appendStr(b.descIx, &b.descOff, &b.descLen, desc); err != nil {
-		return 0, 0, 0, err
+func (b *displayBuilder) write(desc, links string) (di, li int32, err error) {
+	if di, err = b.appendStr(b.descIx, &b.descRefs, desc); err != nil {
+		return 0, 0, err
 	}
-	if li, err = b.appendStr(b.linkIx, &b.linkOff, &b.linkLen, links); err != nil {
-		return 0, 0, 0, err
+	if li, err = b.appendStr(b.linkIx, &b.linkRefs, links); err != nil {
+		return 0, 0, err
 	}
-	if si, err = b.appendStr(b.sevIx, &b.sevOff, &b.sevLen, sev); err != nil {
-		return 0, 0, 0, err
-	}
-	return di, li, si, nil
+	return di, li, nil
 }
 
-func (b *displayBuilder) appendStr(ix *intern[string], offs *[]int64, lens *[]int32, s string) (int32, error) {
+func (b *displayBuilder) appendStr(ix *intern[string], refs *[]blockRef, s string) (int32, error) {
 	id, isNew := ix.id(s)
 	if !isNew {
 		return id, nil
 	}
-	enc := blobEnc.EncodeAll([]byte(s), nil)
-	if len(enc) > math.MaxInt32 {
-		return 0, fmt.Errorf("inmem: compressed display string exceeds int32 (%d bytes)", len(enc))
+	ref, err := b.bw.appendString(s)
+	if err != nil {
+		return 0, err
 	}
-	if b.maxBytes > 0 && b.off+int64(len(enc)) > b.maxBytes {
-		return 0, fmt.Errorf("inmem: display blob exceeds max_offheap_bytes limit (%d)", b.maxBytes)
-	}
-	if _, err := b.bw.Write(enc); err != nil {
-		return 0, fmt.Errorf("inmem: writing display blob: %w", err)
-	}
-	*offs = append(*offs, b.off)
-	*lens = append(*lens, int32(len(enc)))
-	b.off += int64(len(enc))
+	*refs = append(*refs, ref)
 	return id, nil
 }
 
 func (b *displayBuilder) finish() (*displayStore, error) {
-	if err := b.bw.Flush(); err != nil {
-		b.abort()
-		return nil, fmt.Errorf("inmem: flushing display blob: %w", err)
-	}
-	err := b.f.Close()
-	b.f = nil
-	b.bw = nil
+	bb, err := b.bw.finish()
 	if err != nil {
-		b.abort()
-		return nil, fmt.Errorf("inmem: closing display blob: %w", err)
-	}
-	region, err := mapRegion(b.path, b.off)
-	if err != nil {
-		b.abort()
 		return nil, err
 	}
-	b.path = ""
-	d := &displayStore{
-		region:   region,
-		descOff:  b.descOff,
-		descLen:  b.descLen,
-		linkOff:  b.linkOff,
-		linkLen:  b.linkLen,
-		sevOff:   b.sevOff,
-		sevLen:   b.sevLen,
-		fileSize: b.off,
-	}
-	attachCleanup(region, d)
-	return d, nil
+	return &displayStore{
+		blob:     bb,
+		descRefs: b.descRefs,
+		linkRefs: b.linkRefs,
+	}, nil
 }
 
-type enrichRec struct {
-	tags []string
-	off  int64
-	ln   int32
+// encodeEnrichPayload packs tags and payload into a single self-contained byte
+// slice so enrichStore.recs remains 100% pointer-free (noscan for Go GC).
+func encodeEnrichPayload(dst []byte, tags []string, payload []byte) []byte {
+	dst = binary.AppendUvarint(dst[:0], uint64(len(tags)))
+	for _, t := range tags {
+		dst = binary.AppendUvarint(dst, uint64(len(t)))
+		dst = append(dst, t...)
+	}
+	dst = append(dst, payload...)
+	return dst
+}
+
+// decodeEnrichPayload unpacks an enrichment record into freshly allocated Tags
+// and Enrichment slices isolated from the shared block cache.
+func decodeEnrichPayload(data []byte) ([]string, []byte, error) {
+	nTags, n := binary.Uvarint(data)
+	if n <= 0 {
+		return nil, nil, errors.New("invalid tag count varint")
+	}
+	pos := n
+	var tags []string
+	if nTags > 0 {
+		tags = make([]string, 0, nTags)
+		for range nTags {
+			tLen, m := binary.Uvarint(data[pos:])
+			if m <= 0 || tLen > uint64(len(data)-pos-m) {
+				return nil, nil, errors.New("truncated enrichment tag")
+			}
+			pos += m
+			tags = append(tags, string(data[pos:pos+int(tLen)]))
+			pos += int(tLen)
+		}
+	}
+	return tags, bytes.Clone(data[pos:]), nil
 }
 
 // enrichStore holds enrichment payloads off-heap for a single updater kind and
 // mirrors Postgres GetEnrichment semantics: records whose tags overlap the
 // query tags, latest update operation, LIMIT 1.
-//
-// Lifetime is governed by atomic reference counting so an enrichStore shared
-// across liveSets is unmapped only after the Store and every in-flight reader
-// release it.
 type enrichStore struct {
 	refs   atomic.Int64
-	region *mmapRegion
-
-	recs     []enrichRec
-	tagIdx   map[string]int32
-	fileSize int64
+	blob   *blockBlob
+	recs   []blockRef // pointer-free (noscan)
+	tagIdx map[string]int32
 }
 
 func (e *enrichStore) retain() {
@@ -303,9 +502,8 @@ func (e *enrichStore) retain() {
 }
 
 func (e *enrichStore) release() {
-	if e != nil && e.refs.Add(-1) == 0 && e.region != nil {
-		e.region.release()
-		runtime.KeepAlive(e)
+	if e != nil && e.refs.Add(-1) == 0 && e.blob != nil {
+		e.blob.release()
 	}
 }
 
@@ -328,56 +526,45 @@ func (e *enrichStore) GetEnrichment(tags []string) ([]driver.EnrichmentRecord, e
 }
 
 func decodeEnrichRecord(e *enrichStore, i int) (driver.EnrichmentRecord, error) {
-	rec := e.recs[i]
-	raw := e.region.data()
-	b, err := blobDec.DecodeAll(raw[rec.off:rec.off+int64(rec.ln)], nil)
+	raw, err := e.blob.readItem(e.recs[i])
 	if err != nil {
 		return driver.EnrichmentRecord{}, fmt.Errorf("inmem: decoding enrichment record %d: %w", i, err)
 	}
-	return driver.EnrichmentRecord{Tags: slices.Clone(rec.tags), Enrichment: b}, nil
+	tags, payload, err := decodeEnrichPayload(raw)
+	if err != nil {
+		return driver.EnrichmentRecord{}, fmt.Errorf("inmem: decoding enrichment record %d: %w", i, err)
+	}
+	return driver.EnrichmentRecord{Tags: tags, Enrichment: payload}, nil
 }
 
 func (e *enrichStore) offHeapBytes() int64 {
 	if e == nil {
 		return 0
 	}
-	return e.fileSize
+	return e.blob.offHeapBytes()
 }
 
 type enrichBuilder struct {
-	f        *os.File
-	bw       *bufio.Writer
-	path     string
-	off      int64
-	maxBytes int64
-
-	recs   []enrichRec
+	bw     *blockWriter
+	recs   []blockRef
 	tagIdx map[string]int32
+	scratch []byte
 }
 
 func newEnrichBuilder(dir string, maxBytes int64) (*enrichBuilder, error) {
-	f, err := os.CreateTemp(dir, enrichBlobPattern)
+	bw, err := newBlockWriter(dir, enrichBlobPattern, "enrichment", maxBytes)
 	if err != nil {
-		return nil, fmt.Errorf("inmem: creating enrichment blob: %w", err)
+		return nil, err
 	}
 	return &enrichBuilder{
-		f:        f,
-		bw:       bufio.NewWriterSize(f, blobWriteBufSize),
-		path:     f.Name(),
-		maxBytes: maxBytes,
-		tagIdx:   map[string]int32{},
+		bw:     bw,
+		tagIdx: map[string]int32{},
 	}, nil
 }
 
 func (b *enrichBuilder) abort() {
-	if b.f != nil {
-		_ = b.f.Close()
-		b.f = nil
-		b.bw = nil
-	}
-	if b.path != "" {
-		_ = os.Remove(b.path)
-		b.path = ""
+	if b.bw != nil {
+		b.bw.abort()
 	}
 }
 
@@ -385,23 +572,14 @@ func (b *enrichBuilder) add(tags []string, payload []byte) error {
 	if len(b.recs) >= math.MaxInt32 {
 		return fmt.Errorf("inmem: enrichment record count overflow (%d)", len(b.recs))
 	}
-	enc := blobEnc.EncodeAll(payload, nil)
-	if len(enc) > math.MaxInt32 {
-		return fmt.Errorf("inmem: compressed enrichment payload exceeds int32 (%d bytes)", len(enc))
+	b.scratch = encodeEnrichPayload(b.scratch, tags, payload)
+	ref, err := b.bw.appendBytes(b.scratch)
+	if err != nil {
+		return err
 	}
-	if b.maxBytes > 0 && b.off+int64(len(enc)) > b.maxBytes {
-		return fmt.Errorf("inmem: enrichment blob exceeds max_offheap_bytes limit (%d)", b.maxBytes)
-	}
-	if _, err := b.bw.Write(enc); err != nil {
-		return fmt.Errorf("inmem: writing enrichment blob: %w", err)
-	}
-	clonedTags := slices.Clone(tags)
-	rec := enrichRec{tags: clonedTags, off: b.off, ln: int32(len(enc))}
-	b.off += int64(len(enc))
-
 	idx := int32(len(b.recs))
-	b.recs = append(b.recs, rec)
-	for _, tag := range clonedTags {
+	b.recs = append(b.recs, ref)
+	for _, tag := range tags {
 		if _, exists := b.tagIdx[tag]; !exists {
 			b.tagIdx[tag] = idx
 		}
@@ -410,54 +588,15 @@ func (b *enrichBuilder) add(tags []string, payload []byte) error {
 }
 
 func (b *enrichBuilder) finish() (*enrichStore, error) {
-	if err := b.bw.Flush(); err != nil {
-		b.abort()
-		return nil, fmt.Errorf("inmem: flushing enrichment blob: %w", err)
-	}
-	err := b.f.Close()
-	b.f = nil
-	b.bw = nil
+	bb, err := b.bw.finish()
 	if err != nil {
-		b.abort()
-		return nil, fmt.Errorf("inmem: closing enrichment blob: %w", err)
-	}
-	region, err := mapRegion(b.path, b.off)
-	if err != nil {
-		b.abort()
 		return nil, err
 	}
-	b.path = ""
 	e := &enrichStore{
-		region:   region,
-		recs:     b.recs,
-		tagIdx:   b.tagIdx,
-		fileSize: b.off,
+		blob:   bb,
+		recs:   b.recs,
+		tagIdx: b.tagIdx,
 	}
 	e.refs.Store(1)
-	attachCleanup(region, e)
 	return e, nil
-}
-
-// mapRegion memory-maps path read-only with MADV_RANDOM so single-row zstd
-// decodes do not trigger kernel readahead into the container page cache.
-func mapRegion(path string, size int64) (*mmapRegion, error) {
-	if size == 0 {
-		_ = os.Remove(path)
-		return &mmapRegion{}, nil
-	}
-	fd, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("inmem: opening blob for mmap: %w", err)
-	}
-	data, mmapErr := unix.Mmap(int(fd.Fd()), 0, int(size), unix.PROT_READ, unix.MAP_SHARED)
-	closeErr := fd.Close()
-	if mmapErr != nil {
-		return nil, fmt.Errorf("inmem: mmap blob: %w", mmapErr)
-	}
-	if closeErr != nil {
-		_ = unix.Munmap(data)
-		return nil, fmt.Errorf("inmem: closing mmap fd: %w", closeErr)
-	}
-	_ = unix.Madvise(data, unix.MADV_RANDOM)
-	return &mmapRegion{handle: &mmapHandle{data: data, path: path}}, nil
 }

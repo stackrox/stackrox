@@ -930,16 +930,21 @@ func TestMaxOffHeapBytesAndVerKindOverflowAndCorruptZstd(t *testing.T) {
 
 	t.Run("corrupted zstd decode errors propagate", func(t *testing.T) {
 		corruptDisp := &displayStore{
-			region:  &mmapRegion{handle: &mmapHandle{data: []byte("not-valid-zstd-bytes")}},
-			descOff: []int64{0},
-			descLen: []int32{20},
+			blob: &blockBlob{
+				region:   &mmapRegion{handle: &mmapHandle{data: []byte("not-valid-zstd-bytes")}},
+				blockOff: []int64{0, 20},
+			},
+			descRefs: []blockRef{{block: 0, off: 0, ln: 10}},
 		}
 		_, err := corruptDisp.description(0)
 		require.ErrorContains(t, err, "decoding display blob")
 
 		corruptEnrich := &enrichStore{
-			region: &mmapRegion{handle: &mmapHandle{data: []byte("not-valid-zstd-bytes")}},
-			recs:   []enrichRec{{tags: []string{"CVE-1"}, off: 0, ln: 20}},
+			blob: &blockBlob{
+				region:   &mmapRegion{handle: &mmapHandle{data: []byte("not-valid-zstd-bytes")}},
+				blockOff: []int64{0, 20},
+			},
+			recs:   []blockRef{{block: 0, off: 0, ln: 20}},
 			tagIdx: map[string]int32{"CVE-1": 0},
 		}
 		_, err = corruptEnrich.GetEnrichment([]string{"CVE-1"})
