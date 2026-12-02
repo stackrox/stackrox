@@ -20,11 +20,19 @@ test_compliance_e2e() {
     require_environment "ORCHESTRATOR_FLAVOR"
     require_environment "KUBECONFIG"
 
-    export DEPLOY_DIR="deploy/${ORCHESTRATOR_FLAVOR}"
+    export DEPLOY_DIR="deploy"
 
     export_test_environment
 
     export SENSOR_HELM_DEPLOY=true
+
+    # Opt this job into the shortened compliance freshness timeouts (see lib.sh).
+    export SHORTEN_COMPLIANCE_FRESHNESS_TIMINGS=true
+    # The overrides are applied only on the operator deploy path, so fail fast rather than run
+    # the time-based freshness tests with production timings.
+    if [[ "${DEPLOY_STACKROX_VIA_OPERATOR:-}" != "true" ]]; then
+        die "SHORTEN_COMPLIANCE_FRESHNESS_TIMINGS requires DEPLOY_STACKROX_VIA_OPERATOR=true"
+    fi
 
     setup_deployment_env false false
     remove_existing_stackrox_resources

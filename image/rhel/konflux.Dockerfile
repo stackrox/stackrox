@@ -49,7 +49,7 @@ RUN arch=$(uname -m) ; \
        /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl
 
 
-FROM registry.access.redhat.com/ubi9/nodejs-22@sha256:fe0ceb2c5e0e01453e771b1bdbb016abf9917bd1fe56dc18a376ce9a7cc3dd74 as ui-builder
+FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:1a665a02f713a5e29916111b566dad9c8da512ad06e601d80eb9265f9c8717a5 as ui-builder
 
 WORKDIR /go/src/github.com/stackrox/rox/app
 
@@ -73,7 +73,7 @@ RUN make -C ui build
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db AS ubi-micro-base
 
-FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:6636b79fba9e5044360366f189333c30b5ce528efd92c40c68b074592b971fcd AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b AS package_installer
 
 ARG PG_VERSION
 
@@ -91,6 +91,7 @@ RUN dnf module enable -y \
         --setopt=install_weak_deps=0 \
         --nodocs \
         ca-certificates \
+        crypto-policies-scripts \
         findutils \
         gzip \
         less \
@@ -161,5 +162,7 @@ RUN chown -R 4000:4000 /etc/pki/ca-trust && save-dir-contents /etc/pki/ca-trust/
     mkdir -p /var/log/stackrox && chown -R 4000:4000 /var/log/stackrox && \
     mkdir -p /var/cache/stackrox && chown -R 4000:4000 /var/cache/stackrox && \
     chown -R 4000:4000 /tmp
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 USER 4000:4000

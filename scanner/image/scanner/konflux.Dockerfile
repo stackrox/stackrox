@@ -18,7 +18,7 @@ RUN make -C scanner NODEPS=1 CGO_ENABLED=1 image/scanner/bin/scanner copy-script
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db AS ubi-micro-base
 
-FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:6636b79fba9e5044360366f189333c30b5ce528efd92c40c68b074592b971fcd AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b AS package_installer
 
 COPY --from=ubi-micro-base / /out/
 
@@ -29,6 +29,7 @@ RUN dnf install -y \
     --setopt=reposdir=/etc/yum.repos.d \
     --nodocs \
     ca-certificates \
+    crypto-policies-scripts \
     gzip \
     less \
     openssl \
@@ -85,6 +86,8 @@ RUN \
     chown -R 65534:65534 /etc/pki/ca-trust && save-dir-contents /etc/pki/ca-trust/source
 
 COPY LICENSE /licenses/LICENSE
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 # This is equivalent to nobody:nobody.
 USER 65534:65534

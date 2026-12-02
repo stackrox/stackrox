@@ -61,11 +61,9 @@ scripts/sync-release-branch.sh
 tests/byodb/run.sh
 tests/config-controller-ca/generate-certs.sh
 tests/e2e/bats/compatibility_artifacts.bats
-tests/e2e/bats/feature_flag_env.bats
 tests/e2e/bats/images_readiness.bats
 tests/e2e/bats/junit_report_pod_restarts.bats
 tests/e2e/bats/scanner_readiness.bats
-tests/e2e/lib.sh
 tests/e2e/run-scanner-v4-install.bats
 tests/e2e/vm-scanning-lib.sh
 tests/performance/scale/utilities/create-infra.sh
@@ -80,11 +78,6 @@ tests/performance/scale/utilities/start-central-and-scanner.sh
 tests/performance/scale/utilities/start-secured-cluster.sh
 tests/roxctl/authz-trace.sh
 tests/roxctl/bats-tests/cluster/central-init-bundles.bats
-tests/roxctl/bats-tests/cluster/deployment-bundles-psps.bats
-tests/roxctl/bats-tests/cluster/sensor-generate-image-overrides.bats
-tests/roxctl/bats-tests/local/central-generate-development.bats
-tests/roxctl/bats-tests/local/central-generate-interactive-flavors.bats
-tests/roxctl/bats-tests/local/central-generate-release.bats
 tests/roxctl/bats-tests/local/roxctl-netpol-connectivity-diff-development.bats
 tests/roxctl/bats-tests/local/roxctl-netpol-connectivity-diff-release.bats
 tests/roxctl/bats-tests/local/roxctl-netpol-connectivity-map-development.bats
