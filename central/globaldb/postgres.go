@@ -270,7 +270,7 @@ func CollectPostgresStats(ctx context.Context, db postgres.DB) *stats.DatabaseSt
 }
 
 // CollectPostgresDatabaseSizes -- collect database sizing stats for Postgres using the existing DB pool.
-func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) []*stats.DatabaseDetailsStats {
+func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) ([]*stats.DatabaseDetailsStats, error) {
 	detailsSlice := make([]*stats.DatabaseDetailsStats, 0)
 
 	queryCtx, cancel := context.WithTimeout(ctx, PostgresQueryTimeout)
@@ -280,7 +280,7 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 		rows, err := db.Query(queryCtx, "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database")
 		if err != nil {
 			log.Errorf("unable to get database sizes: %v", err)
-			return detailsSlice
+			return nil, err
 		}
 		defer rows.Close()
 
@@ -291,7 +291,7 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 			)
 			if err := rows.Scan(&dbName, &dbSize); err != nil {
 				log.Errorf("error scanning database size: %v", err)
-				return detailsSlice
+				return detailsSlice, err
 			}
 			detailsSlice = append(detailsSlice, &stats.DatabaseDetailsStats{
 				DatabaseName: dbName,
@@ -300,34 +300,39 @@ func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresC
 		}
 		if err := rows.Err(); err != nil {
 			log.Errorf("error reading database sizes: %v", err)
+			return detailsSlice, err
 		}
-		return detailsSlice
+		return detailsSlice, nil
 	}
 
 	dbName := postgresConfig.ConnConfig.Database
 	var dbSize int64
 	if err := db.QueryRow(queryCtx, "SELECT pg_catalog.pg_database_size($1)", dbName).Scan(&dbSize); err != nil {
 		log.Errorf("error fetching database size for %q: %v", dbName, err)
-		return detailsSlice
+		return nil, err
 	}
 	return append(detailsSlice, &stats.DatabaseDetailsStats{
 		DatabaseName: dbName,
 		DatabaseSize: dbSize,
-	})
+	}), nil
 }
 
 // CollectPostgresDatabaseStats -- collect database level stats for Postgres using the existing DB pool.
 func CollectPostgresDatabaseStats(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) {
-	dbStats := CollectPostgresDatabaseSizes(ctx, db, postgresConfig)
-
-	var totalSize int64
+	dbStats, err := CollectPostgresDatabaseSizes(ctx, db, postgresConfig)
 	for _, dbStat := range dbStats {
 		databaseLabel := prometheus.Labels{"database": dbStat.DatabaseName}
 		metrics.PostgresDBSize.With(databaseLabel).Set(float64(dbStat.DatabaseSize))
-		totalSize += dbStat.DatabaseSize
+	}
+	if err != nil {
+		return
 	}
 
 	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() {
+		var totalSize int64
+		for _, dbStat := range dbStats {
+			totalSize += dbStat.DatabaseSize
+		}
 		if len(dbStats) > 0 {
 			metrics.PostgresTotalSize.Set(float64(totalSize))
 		}

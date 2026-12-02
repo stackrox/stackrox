@@ -80,7 +80,8 @@ func TestCollectPostgresDatabaseSizes_Internal(t *testing.T) {
 		Query(gomock.Any(), "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database").
 		Return(&postgres.Rows{Rows: rows}, nil)
 
-	details := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	require.NoError(t, err)
 	require.Len(t, details, 2)
 	assert.Equal(t, "central_active", details[0].DatabaseName)
 	assert.Equal(t, int64(1024), details[0].DatabaseSize)
@@ -100,8 +101,30 @@ func TestCollectPostgresDatabaseSizes_QueryError(t *testing.T) {
 		Query(gomock.Any(), "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database").
 		Return(nil, errors.New("db error"))
 
-	details := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	assert.Error(t, err)
 	assert.Empty(t, details)
+}
+
+func TestCollectPostgresDatabaseSizes_RowsErr(t *testing.T) {
+	t.Setenv("ROX_MANAGED_CENTRAL", "false")
+	ctrl := gomock.NewController(t)
+	mockDB := pgMocks.NewMockDB(ctrl)
+
+	cfg, err := postgres.ParseConfig("host=localhost port=5432 dbname=central_active user=postgres")
+	require.NoError(t, err)
+
+	rows := &fakeDBSizeRows{
+		rows: []fakeDBSizeRow{{name: "central_active", size: 1024}},
+		err:  errors.New("row iteration error"),
+	}
+	mockDB.EXPECT().
+		Query(gomock.Any(), "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database").
+		Return(&postgres.Rows{Rows: rows}, nil)
+
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	assert.Error(t, err)
+	assert.Len(t, details, 1)
 }
 
 func TestCollectPostgresDatabaseSizes_ManagedSingleDB(t *testing.T) {
@@ -116,7 +139,8 @@ func TestCollectPostgresDatabaseSizes_ManagedSingleDB(t *testing.T) {
 		QueryRow(gomock.Any(), "SELECT pg_catalog.pg_database_size($1)", "central_active").
 		Return(fakeSingleSizeRow{size: 2048})
 
-	details := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	details, err := CollectPostgresDatabaseSizes(context.Background(), mockDB, cfg)
+	require.NoError(t, err)
 	require.Len(t, details, 1)
 	assert.Equal(t, "central_active", details[0].DatabaseName)
 	assert.Equal(t, int64(2048), details[0].DatabaseSize)

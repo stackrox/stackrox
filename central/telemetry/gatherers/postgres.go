@@ -30,10 +30,12 @@ func (d *postgresGatherer) Gather(ctx context.Context) *data.DatabaseStats {
 	dbStats := globaldb.CollectPostgresStats(ctx, d.db)
 	dbStats.Type = "postgres"
 
-	dbStats.DatabaseDetails = globaldb.CollectPostgresDatabaseSizes(ctx, d.db, d.adminConfig)
+	dbDetails, sizeErr := globaldb.CollectPostgresDatabaseSizes(ctx, d.db, d.adminConfig)
+	dbStats.DatabaseDetails = dbDetails
+	errorList.AddError(sizeErr)
 
 	// Check Postgres remaining capacity
-	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() {
+	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() && sizeErr == nil {
 		var totalSize int64
 		for _, dbDetail := range dbStats.DatabaseDetails {
 			totalSize += dbDetail.DatabaseSize
