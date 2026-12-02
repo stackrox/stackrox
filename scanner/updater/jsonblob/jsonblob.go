@@ -8,15 +8,21 @@ package jsonblob
 
 import (
 	"bufio"
-	"encoding/json"
+	"bytes"
+	"errors"
 	"io"
+	"runtime"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/pkg/errors"
 	"github.com/quay/claircore"
 	"github.com/quay/claircore/libvuln/driver"
 	"github.com/stackrox/rox/pkg/sync"
+)
+
+const (
+	readBufSize = 256 * 1024
+	batchLines  = 512
 )
 
 type iter2[X, Y any] func(yield func(X, Y) bool)
@@ -27,56 +33,6 @@ type RecordIter iter2[*claircore.Vulnerability, *driver.EnrichmentRecord]
 // OperationIter iterates over operations, offering a nested iterator for records.
 type OperationIter iter2[*driver.UpdateOperation, RecordIter]
 
-// Iterate iterates over each record serialized in the [io.Reader] grouping by
-// update operations. It returns an OperationIter, which is an iterator over each
-// update operation with a nested iterator for the associated vulnerability
-// entries, and an error function, to check for iteration errors.
-func Iterate(r io.Reader) (OperationIter, func() error) {
-	var err error
-	var de diskEntry
-
-	d := json.NewDecoder(r)
-	err = d.Decode(&de)
-
-	it := func(yield func(*driver.UpdateOperation, RecordIter) bool) {
-		for err == nil {
-			op := &driver.UpdateOperation{
-				Ref:         de.Ref,
-				Updater:     de.Updater,
-				Fingerprint: de.Fingerprint,
-				Date:        de.Date,
-				Kind:        de.Kind,
-			}
-			it := func(yield func(*claircore.Vulnerability, *driver.EnrichmentRecord) bool) {
-				var vuln *claircore.Vulnerability
-				var en *driver.EnrichmentRecord
-				for err == nil && op.Ref == de.Ref {
-					vuln, en, err = de.Unmarshal()
-					if err != nil || !yield(vuln, en) {
-						break
-					}
-					err = d.Decode(&de)
-				}
-			}
-			if !yield(op, it) {
-				break
-			}
-			for err == nil && op.Ref == de.Ref {
-				err = d.Decode(&de)
-			}
-		}
-	}
-
-	errF := func() error {
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		return err
-	}
-
-	return it, errF
-}
-
 // CommonEntry is an embedded type that's shared between the "normal" [Entry] type
 // and the on-disk JSON produced by the [Store.Store] method.
 type CommonEntry struct {
@@ -85,68 +41,162 @@ type CommonEntry struct {
 	Date        time.Time
 }
 
-// diskEntry is a single vulnerability or enrichment. It's made from unpacking an
-// Entry's slice and adding an uuid for grouping back into an Entry upon read.
-//
-// "Vuln" and "Enrichment" are populated from the backing disk immediately
-// before being serialized.
+// diskEntry is a single vulnerability or enrichment decoded in a single pass
+// using Go's encoding/json/v2 (avoiding the double-parse bufShim pattern).
 type diskEntry struct {
 	CommonEntry
 	Ref        uuid.UUID
-	Vuln       *bufShim `json:",omitempty"`
-	Enrichment *bufShim `json:",omitempty"`
+	Vuln       *claircore.Vulnerability `json:",omitempty"`
+	Enrichment *driver.EnrichmentRecord `json:",omitempty"`
 	Kind       driver.UpdateKind
 }
 
-// Unmarshal parses the JSON-encoded vulnerability or enrichment record encoded
-// in the disk entry, based on the update kind.
-func (de *diskEntry) Unmarshal() (v *claircore.Vulnerability, e *driver.EnrichmentRecord, err error) {
-	switch de.Kind {
-	case driver.VulnerabilityKind:
-		v = &claircore.Vulnerability{}
-		if err = json.Unmarshal(de.Vuln.buf, v); err != nil {
-			return
+type rawBatch struct {
+	slab  []byte
+	spans [][2]int
+	err   error
+}
+
+type decodedBatch struct {
+	entries []diskEntry
+	err     error
+}
+
+// Iterate iterates over each record serialized in the [io.Reader] grouping by
+// update operations. It uses single-pass encoding/json/v2 decoding with
+// ordered parallel NDJSON batch workers to saturate available CPU while
+// preserving exact operation and record order.
+func Iterate(r io.Reader) (OperationIter, func() error) {
+	br := bufio.NewReaderSize(r, readBufSize)
+
+	workers := max(1, runtime.GOMAXPROCS(0))
+	done := make(chan struct{})
+	var closeOnce sync.Once
+	stop := func() { closeOnce.Do(func() { close(done) }) }
+
+	// Ordered pipeline: each batch gets a 1-buffered promise channel pushed into
+	// results in read order while workers decode batches concurrently.
+	results := make(chan chan decodedBatch, workers*2)
+	sem := make(chan struct{}, workers)
+
+	go func() {
+		defer close(results)
+		for {
+			rb := readRawBatch(br)
+			if len(rb.spans) == 0 && rb.err == nil {
+				return
+			}
+			ch := make(chan decodedBatch, 1)
+			select {
+			case results <- ch:
+			case <-done:
+				return
+			}
+			if len(rb.spans) == 0 {
+				ch <- decodedBatch{err: rb.err}
+				return
+			}
+			select {
+			case sem <- struct{}{}:
+			case <-done:
+				return
+			}
+			go func(rb rawBatch, ch chan decodedBatch) {
+				defer func() { <-sem }()
+				ch <- decodeRawBatch(rb)
+			}(rb, ch)
+			if rb.err != nil {
+				return
+			}
 		}
-	case driver.EnrichmentKind:
-		e = &driver.EnrichmentRecord{}
-		err = json.Unmarshal(de.Enrichment.buf, e)
+	}()
+
+	var (
+		curBatch []diskEntry
+		curIdx   int
+		streamErr error
+		eof      bool
+	)
+
+	nextEntry := func() (*diskEntry, bool) {
+		for curIdx >= len(curBatch) {
+			if eof || streamErr != nil {
+				return nil, false
+			}
+			ch, ok := <-results
+			if !ok {
+				eof = true
+				return nil, false
+			}
+			db := <-ch
+			curBatch = db.entries
+			curIdx = 0
+			if db.err != nil {
+				if errors.Is(db.err, io.EOF) {
+					eof = true
+				} else {
+					streamErr = db.err
+				}
+			}
+		}
+		de := &curBatch[curIdx]
+		curIdx++
+		return de, true
+	}
+
+	cur, hasCur := nextEntry()
+
+	it := func(yield func(*driver.UpdateOperation, RecordIter) bool) {
+		defer stop()
+		for hasCur {
+			op := &driver.UpdateOperation{
+				Ref:         cur.Ref,
+				Updater:     cur.Updater,
+				Fingerprint: cur.Fingerprint,
+				Date:        cur.Date,
+				Kind:        cur.Kind,
+			}
+			recIt := func(yieldRec func(*claircore.Vulnerability, *driver.EnrichmentRecord) bool) {
+				for hasCur && cur.Ref == op.Ref {
+					v, e := cur.Vuln, cur.Enrichment
+					if !yieldRec(v, e) {
+						return
+					}
+					cur, hasCur = nextEntry()
+				}
+			}
+			if !yield(op, recIt) {
+				return
+			}
+			for hasCur && cur.Ref == op.Ref {
+				cur, hasCur = nextEntry()
+			}
+		}
+	}
+
+	errF := func() error {
+		return streamErr
+	}
+
+	return it, errF
+}
+
+func readRawBatch(br *bufio.Reader) rawBatch {
+	var rb rawBatch
+	rb.slab = make([]byte, 0, 256*1024)
+	rb.spans = make([][2]int, 0, batchLines)
+	for len(rb.spans) < batchLines {
+		line, err := br.ReadBytes('\n')
+		trimmed := bytes.TrimSpace(line)
+		if len(trimmed) > 0 {
+			start := len(rb.slab)
+			rb.slab = append(rb.slab, trimmed...)
+			rb.spans = append(rb.spans, [2]int{start, len(rb.slab)})
+		}
 		if err != nil {
-			return
+			rb.err = err
+			break
 		}
 	}
-	return
-}
-
-// bufShim treats every call to [bufShim.MarshalJSON] as a [bufio.Scanner.Scan]
-// call.
-//
-// Note this type is very weird, in that it can only be used for _either_ an
-// Unmarshal or a Marshal, not both. Doing both on the same structure will
-// silently do the wrong thing.
-type bufShim struct {
-	s   *bufio.Scanner
-	buf []byte
-}
-
-func (s *bufShim) MarshalJSON() ([]byte, error) {
-	if !s.s.Scan() {
-		return nil, s.s.Err()
-	}
-	return s.s.Bytes(), nil
-}
-
-func (s *bufShim) UnmarshalJSON(b []byte) error {
-	s.buf = append(s.buf[0:0], b...)
-	return nil
-}
-
-func (s *bufShim) Close() error {
-	putBuf(s.buf)
-	return nil
-}
-
-var bufPool sync.Pool
-
-func putBuf(b []byte) {
-	bufPool.Put(&b)
+	return rb
 }
