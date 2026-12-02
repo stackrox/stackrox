@@ -21,10 +21,10 @@ import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescrip
 import globals from 'globals';
 const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = globals;
 
-import pluginAccessibility from './eslint-plugins/pluginAccessibility.js';
-import pluginGeneric from './eslint-plugins/pluginGeneric.js';
-import pluginLimited from './eslint-plugins/pluginLimited.js';
-import pluginPatternFly from './eslint-plugins/pluginPatternFly.js';
+import pluginAccessibility from './eslint-plugins/pluginAccessibility.mjs';
+import pluginGeneric from './eslint-plugins/pluginGeneric.mjs';
+import pluginLimited from './eslint-plugins/pluginLimited.mjs';
+import pluginPatternFly from './eslint-plugins/pluginPatternFly.mjs';
 
 const parser = parserTypeScriptESLint;
 const parserOptions = {
