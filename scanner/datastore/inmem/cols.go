@@ -14,44 +14,73 @@ import (
 
 const (
 	colsFilePattern = "inmem-cols-*.col"
-	colsMagic       = "ROXCOL01"
-	colsVersion     = 1
+	colsMagic       = "ROXCOL02"
+	colsVersion     = 2
 
 	colsHeaderSize  = 32
 	colsSecEntryLen = 16
 	colsAlign       = 8
 )
 
+const (
+	flagHasFixed uint8 = 1 << 0
+	flagInvert   uint8 = 1 << 1
+)
+
+// matchRow holds the hot per-row fields evaluated in rowPasses (16 bytes,
+// pointer-free, 4 rows per 64-byte cache line). Rows are stored contiguously
+// by (pkgName, kind) so candidate scans are sequential.
+type matchRow struct {
+	moduleID  int32
+	repoID    int32
+	rangeIdx  int32 // -1: no range
+	distID    int16 // -1: no distribution
+	verKindID int8
+	flags     uint8 // bit 0: hasFixed, bit 1: invert
+}
+
+// rowDetail holds cold per-row fields read only for rows that pass rowPasses
+// (20 bytes, pointer-free).
+type rowDetail struct {
+	advisoryID int32
+	pkgVerID   int32
+	archID     int32
+	fixedID    int32
+	archop     uint8
+	_          [3]byte
+}
+
+// advisoryRec deduplicates advisory/CVE-level metadata shared across all
+// packages affected by the same advisory (48 bytes, pointer-free).
+type advisoryRec struct {
+	issued     int64
+	cveID      int32
+	updaterID  int32
+	descI      int32
+	linkI      int32
+	sevI       int32
+	selfID     int32 // -1: no self alias
+	aliasStart int32
+	aliasCount int32
+	normSev    uint8
+	_          [7]byte
+}
+
+// verRange packs lower and upper normalized version vectors contiguously
+// (80 bytes, pointer-free).
+type verRange struct {
+	lower [10]int32
+	upper [10]int32
+}
+
 type colSection int
 
 const (
-	secCVEID colSection = iota
-	secPkgNameID
-	secPkgVerID
-	secKind
-	secModuleID
-	secArchID
-	secDistID
-	secRepoNameID
-	secRepoKeyID
-	secRepoURIID
-	secFixedID
-	secVerKindID
-	secUpdaterID
-	secNormSev
-	secArchOp
-	secInvert
-	secIssued
-	secRangeIdx
-	secRLower
-	secRUpper
-	secAliasStart
+	secMatchRows colSection = iota
+	secRowDetails
+	secAdvisories
+	secRanges
 	secAliasPostings
-	secSelfID
-	secDescI
-	secLinkI
-	secSevI
-	secByNamePostings
 
 	colSectionCount
 )
@@ -59,7 +88,7 @@ const (
 const colsMetaSize = colsHeaderSize + int(colSectionCount)*colsSecEntryLen
 
 type colElem interface {
-	~int8 | ~uint8 | ~int16 | ~int32 | ~int64 | [10]int32
+	matchRow | rowDetail | advisoryRec | verRange | int32
 }
 
 type colSecMeta struct {
@@ -67,40 +96,18 @@ type colSecMeta struct {
 	count  uint64
 }
 
-// colsStore owns the read-only memory-mapped binary column file backing a
-// fragment's primitive per-row arrays and flat CSR byName postings.
+// colsStore owns the read-only memory-mapped binary file backing a fragment's
+// 5 packed pointer-free sections.
 type colsStore struct {
 	region   *mmapRegion
 	fileSize int64
 	nrows    int
 
-	cveID          []int32
-	pkgNameID      []int32
-	pkgVerID       []int32
-	kind           []uint8
-	moduleID       []int32
-	archID         []int32
-	distID         []int16
-	repoNameID     []int32
-	repoKeyID      []int16
-	repoURIID      []int32
-	fixedID        []int32
-	verKindID      []int8
-	updaterID      []int32
-	normSev        []uint8
-	archop         []uint8
-	invert         []uint8
-	issued         []int64
-	rangeIdx       []int32
-	rLower         [][10]int32
-	rUpper         [][10]int32
-	aliasStart     []int32
-	aliasPostings  []int32
-	selfID         []int32
-	descI          []int32
-	linkI          []int32
-	sevI           []int32
-	byNamePostings []int32
+	matchRows     []matchRow
+	rowDetails    []rowDetail
+	advisories    []advisoryRec
+	ranges        []verRange
+	aliasPostings []int32
 }
 
 func (c *colsStore) offHeapBytes() int64 {
@@ -144,7 +151,7 @@ func writeSec[T colElem](cw *colWriter, sec colSection, src []T) {
 	}
 	var zero T
 	nbytes := uintptr(len(src)) * unsafe.Sizeof(zero)
-	//nolint:gosec // G103: zero-copy serialization of pointer-free primitive slice.
+	//nolint:gosec // G103: zero-copy serialization of pointer-free packed struct slice.
 	raw := unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(src))), nbytes)
 	if _, err := cw.w.Write(raw); err != nil {
 		cw.err = fmt.Errorf("inmem: writing column section %d: %w", sec, err)
@@ -162,7 +169,7 @@ func writeSec[T colElem](cw *colWriter, sec colSection, src []T) {
 	}
 }
 
-// writeColsFile serializes all primitive column slices of s into an aligned
+// writeColsFile serializes the 5 packed sections of s into an 8-byte-aligned
 // binary file in dir, memory-maps it read-only, and returns a colsStore whose
 // slices point directly into the mapped region.
 func writeColsFile(dir string, s *snapshot) (*colsStore, error) {
@@ -194,33 +201,11 @@ func writeColsFile(dir string, s *snapshot) (*colsStore, error) {
 	}
 
 	cw := &colWriter{w: bw, off: uint64(colsMetaSize)}
-	writeSec(cw, secCVEID, s.cveID)
-	writeSec(cw, secPkgNameID, s.pkgNameID)
-	writeSec(cw, secPkgVerID, s.pkgVerID)
-	writeSec(cw, secKind, s.kind)
-	writeSec(cw, secModuleID, s.moduleID)
-	writeSec(cw, secArchID, s.archID)
-	writeSec(cw, secDistID, s.distID)
-	writeSec(cw, secRepoNameID, s.repoNameID)
-	writeSec(cw, secRepoKeyID, s.repoKeyID)
-	writeSec(cw, secRepoURIID, s.repoURIID)
-	writeSec(cw, secFixedID, s.fixedID)
-	writeSec(cw, secVerKindID, s.verKindID)
-	writeSec(cw, secUpdaterID, s.updaterID)
-	writeSec(cw, secNormSev, s.normSev)
-	writeSec(cw, secArchOp, s.archop)
-	writeSec(cw, secInvert, s.invert)
-	writeSec(cw, secIssued, s.issued)
-	writeSec(cw, secRangeIdx, s.rangeIdx)
-	writeSec(cw, secRLower, s.rLower)
-	writeSec(cw, secRUpper, s.rUpper)
-	writeSec(cw, secAliasStart, s.aliasStart)
+	writeSec(cw, secMatchRows, s.matchRows)
+	writeSec(cw, secRowDetails, s.rowDetails)
+	writeSec(cw, secAdvisories, s.advisories)
+	writeSec(cw, secRanges, s.ranges)
 	writeSec(cw, secAliasPostings, s.aliasPostings)
-	writeSec(cw, secSelfID, s.selfID)
-	writeSec(cw, secDescI, s.descI)
-	writeSec(cw, secLinkI, s.linkI)
-	writeSec(cw, secSevI, s.sevI)
-	writeSec(cw, secByNamePostings, s.byNamePostings)
 	if cw.err != nil {
 		return nil, cw.err
 	}
@@ -302,7 +287,7 @@ func readSec[T colElem](cr *colReader, sec colSection) []T {
 		cr.err = fmt.Errorf("inmem: column section %d out of bounds (off=%d len=%d file=%d)", sec, meta.offset, nbytes, len(cr.data))
 		return nil
 	}
-	//nolint:gosec // G103: bounds- and alignment-checked read-only mmap view of pointer-free primitives.
+	//nolint:gosec // G103: bounds- and alignment-checked read-only mmap view of pointer-free structs.
 	return unsafe.Slice((*T)(unsafe.Pointer(&cr.data[meta.offset])), meta.count)
 }
 
@@ -338,85 +323,23 @@ func parseCols(region *mmapRegion, fileSize int64) (*colsStore, error) {
 	}
 
 	cs := &colsStore{
-		region:         region,
-		fileSize:       fileSize,
-		nrows:          nrows,
-		cveID:          readSec[int32](cr, secCVEID),
-		pkgNameID:      readSec[int32](cr, secPkgNameID),
-		pkgVerID:       readSec[int32](cr, secPkgVerID),
-		kind:           readSec[uint8](cr, secKind),
-		moduleID:       readSec[int32](cr, secModuleID),
-		archID:         readSec[int32](cr, secArchID),
-		distID:         readSec[int16](cr, secDistID),
-		repoNameID:     readSec[int32](cr, secRepoNameID),
-		repoKeyID:      readSec[int16](cr, secRepoKeyID),
-		repoURIID:      readSec[int32](cr, secRepoURIID),
-		fixedID:        readSec[int32](cr, secFixedID),
-		verKindID:      readSec[int8](cr, secVerKindID),
-		updaterID:      readSec[int32](cr, secUpdaterID),
-		normSev:        readSec[uint8](cr, secNormSev),
-		archop:         readSec[uint8](cr, secArchOp),
-		invert:         readSec[uint8](cr, secInvert),
-		issued:         readSec[int64](cr, secIssued),
-		rangeIdx:       readSec[int32](cr, secRangeIdx),
-		rLower:         readSec[[10]int32](cr, secRLower),
-		rUpper:         readSec[[10]int32](cr, secRUpper),
-		aliasStart:     readSec[int32](cr, secAliasStart),
-		aliasPostings:  readSec[int32](cr, secAliasPostings),
-		selfID:         readSec[int32](cr, secSelfID),
-		descI:          readSec[int32](cr, secDescI),
-		linkI:          readSec[int32](cr, secLinkI),
-		sevI:           readSec[int32](cr, secSevI),
-		byNamePostings: readSec[int32](cr, secByNamePostings),
+		region:        region,
+		fileSize:      fileSize,
+		nrows:         nrows,
+		matchRows:     readSec[matchRow](cr, secMatchRows),
+		rowDetails:    readSec[rowDetail](cr, secRowDetails),
+		advisories:    readSec[advisoryRec](cr, secAdvisories),
+		ranges:        readSec[verRange](cr, secRanges),
+		aliasPostings: readSec[int32](cr, secAliasPostings),
 	}
 	if cr.err != nil {
 		return nil, cr.err
 	}
-	if err := validateColCounts(cs, nrows); err != nil {
-		return nil, err
+	if len(cs.matchRows) != nrows {
+		return nil, fmt.Errorf("inmem: matchRows length %d != nrows %d", len(cs.matchRows), nrows)
+	}
+	if len(cs.rowDetails) != nrows {
+		return nil, fmt.Errorf("inmem: rowDetails length %d != nrows %d", len(cs.rowDetails), nrows)
 	}
 	return cs, nil
-}
-
-func validateColCounts(cs *colsStore, nrows int) error {
-	perRow := []struct {
-		name string
-		n    int
-	}{
-		{"cveID", len(cs.cveID)},
-		{"pkgNameID", len(cs.pkgNameID)},
-		{"pkgVerID", len(cs.pkgVerID)},
-		{"kind", len(cs.kind)},
-		{"moduleID", len(cs.moduleID)},
-		{"archID", len(cs.archID)},
-		{"distID", len(cs.distID)},
-		{"repoNameID", len(cs.repoNameID)},
-		{"repoKeyID", len(cs.repoKeyID)},
-		{"repoURIID", len(cs.repoURIID)},
-		{"fixedID", len(cs.fixedID)},
-		{"verKindID", len(cs.verKindID)},
-		{"updaterID", len(cs.updaterID)},
-		{"normSev", len(cs.normSev)},
-		{"archop", len(cs.archop)},
-		{"invert", len(cs.invert)},
-		{"issued", len(cs.issued)},
-		{"rangeIdx", len(cs.rangeIdx)},
-		{"selfID", len(cs.selfID)},
-		{"descI", len(cs.descI)},
-		{"linkI", len(cs.linkI)},
-		{"sevI", len(cs.sevI)},
-		{"byNamePostings", len(cs.byNamePostings)},
-	}
-	for _, col := range perRow {
-		if col.n != nrows {
-			return fmt.Errorf("inmem: column %s length %d != nrows %d", col.name, col.n, nrows)
-		}
-	}
-	if len(cs.aliasStart) != nrows+1 {
-		return fmt.Errorf("inmem: aliasStart length %d != nrows+1 (%d)", len(cs.aliasStart), nrows+1)
-	}
-	if len(cs.rLower) != len(cs.rUpper) {
-		return fmt.Errorf("inmem: range lower length %d != upper length %d", len(cs.rLower), len(cs.rUpper))
-	}
-	return nil
 }

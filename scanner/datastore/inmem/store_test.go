@@ -612,7 +612,7 @@ func TestParseColsValidation(t *testing.T) {
 		buf := validHeader()
 		buf[colsHeaderSize] = byte(colsMetaSize & 0xff)
 		buf[colsHeaderSize+1] = byte(colsMetaSize >> 8)
-		buf[colsHeaderSize+8] = 100
+		buf[colsHeaderSize+8] = 2 // 2 * 16B = 32B > 16B trailing data
 		_, err := parseCols(&mmapRegion{handle: &mmapHandle{data: buf}}, int64(len(buf)))
 		assert.ErrorContains(t, err, "out of bounds")
 	})
@@ -622,10 +622,14 @@ func TestParseColsValidation(t *testing.T) {
 		_, err := parseCols(&mmapRegion{handle: &mmapHandle{data: buf}}, int64(len(buf)))
 		assert.ErrorContains(t, err, "!= nrows")
 	})
-	t.Run("aliasStart length mismatch", func(t *testing.T) {
-		buf := validHeader() // nrows = 0, aliasStart count = 0 (must be 1)
+	t.Run("rowDetails length mismatch", func(t *testing.T) {
+		buf := validHeader()
+		buf[20] = 1
+		buf[colsHeaderSize] = byte(colsMetaSize & 0xff)
+		buf[colsHeaderSize+1] = byte(colsMetaSize >> 8)
+		buf[colsHeaderSize+8] = 1 // matchRows has 1, rowDetails has 0
 		_, err := parseCols(&mmapRegion{handle: &mmapHandle{data: buf}}, int64(len(buf)))
-		assert.ErrorContains(t, err, "aliasStart length")
+		assert.ErrorContains(t, err, "rowDetails length")
 	})
 }
 
@@ -876,12 +880,14 @@ func TestEnrichmentTagSliceIsolation(t *testing.T) {
 	require.Len(t, got1, 1)
 	assert.Equal(t, []string{"CVE-1"}, got1[0].Tags)
 
-	// Mutating the returned Tags slice must not corrupt subsequent lookups.
+	// Mutating the returned Tags or Enrichment slices must not corrupt subsequent lookups.
 	got1[0].Tags[0] = "MUTATED"
+	got1[0].Enrichment[0] = 'X'
 	got1Again, err := s.GetEnrichment(ctx, "epss", []string{"CVE-1"})
 	require.NoError(t, err)
 	require.Len(t, got1Again, 1)
 	assert.Equal(t, []string{"CVE-1"}, got1Again[0].Tags)
+	assert.Equal(t, `{"n":1}`, string(got1Again[0].Enrichment))
 }
 
 func TestMaxOffHeapBytesAndVerKindOverflowAndCorruptZstd(t *testing.T) {

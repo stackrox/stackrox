@@ -4,41 +4,48 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
+	"unique"
 
 	"github.com/quay/claircore"
 	"github.com/quay/claircore/datastore"
 )
 
 type distRepoKey struct {
-	distID     int16
-	repoNameID int32
+	distID int16
+	repoID int32
 }
 
-// snapshotBuilder incrementally compiles an immutable columnar fragment from a
-// vulnerability stream. Display strings are streamed directly to the off-heap
-// blob as rows arrive so the raw feed is never retained in memory.
+// snapshotBuilder incrementally compiles an immutable, (pkgName, kind)-sorted
+// fragment from a vulnerability stream. Display strings are streamed directly
+// to the off-heap block blob as rows arrive.
 type snapshotBuilder struct {
 	s       *snapshot
 	dir     string
 	maxRows int
 
 	cve    *intern[string]
-	pkg    *intern[string]
 	pkgVer *intern[string]
 	mod    *intern[string]
 	arch   *intern[string]
-	rn     *intern[string]
-	rk     *intern[string]
-	ru     *intern[string]
 	fx     *intern[string]
 	vk     *intern[string]
 	upd    *intern[string]
 	sev    *intern[string]
+	repo   *intern[claircore.Repository]
 	alias  *intern[claircore.Alias]
 	dist   *intern[claircore.Distribution]
+	adv    *intern[advisoryRec]
+
 	distRepoPairs map[distRepoKey]struct{}
-	byName        map[string][]int32
+	byKey         map[nameKindKey][]int32
 	display       *displayBuilder
+
+	matchRows  []matchRow
+	rowDetails []rowDetail
+	aliasScratch []int32
+	prevAliasStart int32
+	prevAliasCount int32
 
 	row int32
 }
@@ -49,28 +56,23 @@ func newSnapshotBuilder(dir string, fragID uint32, maxRows int, maxOffHeapBytes 
 		return nil, err
 	}
 	return &snapshotBuilder{
-		s: &snapshot{
-			id:         fragID,
-			aliasStart: []int32{0},
-		},
+		s:             &snapshot{id: fragID},
 		dir:           dir,
 		maxRows:       maxRows,
 		cve:           newIntern[string](),
-		pkg:           newIntern[string](),
 		pkgVer:        newIntern[string](),
 		mod:           newIntern[string](),
 		arch:          newIntern[string](),
-		rn:            newIntern[string](),
-		rk:            newIntern[string](),
-		ru:            newIntern[string](),
 		fx:            newIntern[string](),
 		vk:            newIntern[string](),
 		upd:           newIntern[string](),
 		sev:           newIntern[string](),
+		repo:          newIntern[claircore.Repository](),
 		alias:         newIntern[claircore.Alias](),
 		dist:          newIntern[claircore.Distribution](),
+		adv:           newIntern[advisoryRec](),
 		distRepoPairs: make(map[distRepoKey]struct{}),
-		byName:        make(map[string][]int32),
+		byKey:         make(map[nameKindKey][]int32),
 		display:       disp,
 	}, nil
 }
@@ -102,30 +104,28 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 	pkg := v.Package
 
 	cveID, _ := b.cve.id(v.Name)
-	pkgNameID, _ := b.pkg.id(pkg.Name)
 	pkgVerID, _ := b.pkgVer.id(pkg.Version)
 	moduleID, _ := b.mod.id(pkg.Module)
 	archID, _ := b.arch.id(pkg.Arch)
 	// Store v.Updater verbatim to match ClairCore Postgres updatevulnerabilities.go.
 	updID, _ := b.upd.id(v.Updater)
 
-	var repoName, repoKey, repoURI string
+	var rv claircore.Repository
 	if v.Repo != nil {
-		repoName, repoKey, repoURI = v.Repo.Name, v.Repo.Key, v.Repo.URI
+		rv = claircore.Repository{
+			Name: unique.Make(v.Repo.Name).Value(),
+			Key:  unique.Make(v.Repo.Key).Value(),
+			URI:  unique.Make(v.Repo.URI).Value(),
+		}
 	}
-	rnID, _ := b.rn.id(repoName)
-	rkID, _ := b.rk.id(repoKey)
-	if rkID > math.MaxInt16 {
-		return fmt.Errorf("inmem: repoKey dictionary overflow (%d > %d)", rkID, math.MaxInt16)
-	}
-	ruID, _ := b.ru.id(repoURI)
+	repoID, _ := b.repo.id(rv)
 	fixedID, _ := b.fx.id(v.FixedInVersion)
 
 	did, err := b.distID(v.Dist)
 	if err != nil {
 		return err
 	}
-	b.distRepoPairs[distRepoKey{distID: did, repoNameID: rnID}] = struct{}{}
+	b.distRepoPairs[distRepoKey{distID: did, repoID: repoID}] = struct{}{}
 
 	// Version range (sparse). A range is usable only when both bounds share a
 	// non-empty kind, matching datastore/postgres rangekind.
@@ -146,64 +146,95 @@ func (b *snapshotBuilder) add(v *claircore.Vulnerability) error {
 	}
 	si, _ := b.sev.id(v.Severity)
 
-	s.cveID = append(s.cveID, cveID)
-	s.pkgNameID = append(s.pkgNameID, pkgNameID)
-	s.pkgVerID = append(s.pkgVerID, pkgVerID)
-	s.kind = append(s.kind, uint8(pkg.Kind))
-	s.moduleID = append(s.moduleID, moduleID)
-	s.archID = append(s.archID, archID)
-	s.repoNameID = append(s.repoNameID, rnID)
-	s.repoKeyID = append(s.repoKeyID, int16(rkID))
-	s.repoURIID = append(s.repoURIID, ruID)
-	s.fixedID = append(s.fixedID, fixedID)
-	s.updaterID = append(s.updaterID, updID)
-	s.normSev = append(s.normSev, uint8(v.NormalizedSeverity))
-	s.archop = append(s.archop, uint8(v.ArchOperation))
-	var inv uint8
-	if v.Invert {
-		inv = 1
-	}
-	s.invert = append(s.invert, inv)
-	s.issued = append(s.issued, v.Issued.Unix())
-	s.distID = append(s.distID, did)
-	s.verKindID = append(s.verKindID, int8(vkID))
-	if hasRange {
-		s.rangeIdx = append(s.rangeIdx, int32(len(s.rLower)))
-		s.rLower = append(s.rLower, v.Range.Lower.V)
-		s.rUpper = append(s.rUpper, v.Range.Upper.V)
-	} else {
-		s.rangeIdx = append(s.rangeIdx, noMatch)
-	}
-	s.descI = append(s.descI, di)
-	s.linkI = append(s.linkI, li)
-	s.sevI = append(s.sevI, si)
-
 	// Match Postgres updatevulnerabilities.go: skip invalid aliases.
+	b.aliasScratch = b.aliasScratch[:0]
 	for _, a := range v.Aliases {
 		if !a.Valid() {
 			continue
-		}
-		if len(s.aliasPostings) >= math.MaxInt32 {
-			return fmt.Errorf("inmem: alias postings overflow (%d)", math.MaxInt32)
 		}
 		aid, err := b.aliasID(a)
 		if err != nil {
 			return err
 		}
-		s.aliasPostings = append(s.aliasPostings, aid)
+		b.aliasScratch = append(b.aliasScratch, aid)
 	}
-	s.aliasStart = append(s.aliasStart, int32(len(s.aliasPostings)))
+	var aliasStart, aliasCount int32
+	if len(b.aliasScratch) > 0 {
+		aliasCount = int32(len(b.aliasScratch))
+		if b.prevAliasCount == aliasCount &&
+			slices.Equal(s.aliasPostings[b.prevAliasStart:b.prevAliasStart+b.prevAliasCount], b.aliasScratch) {
+			aliasStart = b.prevAliasStart
+		} else {
+			if len(s.aliasPostings)+len(b.aliasScratch) > math.MaxInt32 {
+				return fmt.Errorf("inmem: alias postings overflow (%d)", math.MaxInt32)
+			}
+			aliasStart = int32(len(s.aliasPostings))
+			s.aliasPostings = append(s.aliasPostings, b.aliasScratch...)
+			b.prevAliasStart = aliasStart
+			b.prevAliasCount = aliasCount
+		}
+	}
+
+	selfID := noMatch
 	if v.Self.Valid() {
 		sid, err := b.aliasID(v.Self)
 		if err != nil {
 			return err
 		}
-		s.selfID = append(s.selfID, sid)
-	} else {
-		s.selfID = append(s.selfID, noMatch)
+		selfID = sid
 	}
 
-	b.byName[pkg.Name] = append(b.byName[pkg.Name], b.row)
+	advID, _ := b.adv.id(advisoryRec{
+		issued:     v.Issued.Unix(),
+		cveID:      cveID,
+		updaterID:  updID,
+		descI:      di,
+		linkI:      li,
+		sevI:       si,
+		selfID:     selfID,
+		aliasStart: aliasStart,
+		aliasCount: aliasCount,
+		normSev:    uint8(v.NormalizedSeverity),
+	})
+
+	rangeIdx := noMatch
+	if hasRange {
+		rangeIdx = int32(len(s.ranges))
+		s.ranges = append(s.ranges, verRange{
+			lower: v.Range.Lower.V,
+			upper: v.Range.Upper.V,
+		})
+	}
+
+	var flags uint8
+	if v.FixedInVersion != "" {
+		flags |= flagHasFixed
+	}
+	if v.Invert {
+		flags |= flagInvert
+	}
+
+	b.matchRows = append(b.matchRows, matchRow{
+		moduleID:  moduleID,
+		repoID:    repoID,
+		rangeIdx:  rangeIdx,
+		distID:    did,
+		verKindID: int8(vkID),
+		flags:     flags,
+	})
+	b.rowDetails = append(b.rowDetails, rowDetail{
+		advisoryID: advID,
+		pkgVerID:   pkgVerID,
+		archID:     archID,
+		fixedID:    fixedID,
+		archop:     uint8(v.ArchOperation),
+	})
+
+	nk := nameKindKey{
+		name: unique.Make(pkg.Name).Value(),
+		kind: uint8(pkg.Kind),
+	}
+	b.byKey[nk] = append(b.byKey[nk], b.row)
 	b.row++
 	return nil
 }
@@ -247,31 +278,35 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	s.display = display
 
 	s.cveNames = b.cve.list
-	s.pkgNames = b.pkg.list
 	s.pkgVers = b.pkgVer.list
 	s.modules = b.mod.list
 	s.arches = b.arch.list
-	s.repoNames = b.rn.list
-	s.repoKeys = b.rk.list
-	s.repoURIs = b.ru.list
 	s.fixedVers = b.fx.list
 	s.verKinds = b.vk.list
 	s.updaters = b.upd.list
 	s.severities = b.sev.list
+	s.repos = b.repo.list
 	s.dists = b.dist.list
 	s.aliasDict = b.alias.list
-	s.byNamePostings = make([]int32, 0, s.nrows)
-	s.byNameSpan = make(map[string]nameSpan, len(b.byName))
-	for name, rows := range b.byName {
-		start := int32(len(s.byNamePostings))
-		s.byNamePostings = append(s.byNamePostings, rows...)
-		s.byNameSpan[name] = nameSpan{start: start, count: int32(len(rows))}
-	}
-	b.byName = nil
+	s.advisories = b.adv.list
 
-	// Persist all primitive column arrays + flat CSR byNamePostings into a
-	// read-only mmap file so the Go heap retains only dictionaries and small
-	// query-time lookup maps.
+	// Group rows contiguously by (pkgName, kind) so candidate scans read
+	// sequential matchRow entries directly without a postings indirection table.
+	s.matchRows = make([]matchRow, 0, s.nrows)
+	s.rowDetails = make([]rowDetail, 0, s.nrows)
+	s.byNameKind = make(map[nameKindKey]nameSpan, len(b.byKey))
+	for nk, rows := range b.byKey {
+		start := int32(len(s.matchRows))
+		for _, r := range rows {
+			s.matchRows = append(s.matchRows, b.matchRows[r])
+			s.rowDetails = append(s.rowDetails, b.rowDetails[r])
+		}
+		s.byNameKind[nk] = nameSpan{start: start, count: int32(len(rows))}
+	}
+	b.byKey = nil
+	b.matchRows = nil
+	b.rowDetails = nil
+
 	cols, err := writeColsFile(b.dir, s)
 	if err != nil {
 		display.release()
@@ -285,7 +320,7 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 		if pair.distID >= 0 {
 			d = &s.dists[pair.distID]
 		}
-		if kd, ok := extractKnownDist(d, s.repoNames[pair.repoNameID]); ok {
+		if kd, ok := extractKnownDist(d, s.repos[pair.repoID].Name); ok {
 			knownSet[kd] = struct{}{}
 		}
 	}
@@ -295,51 +330,23 @@ func (b *snapshotBuilder) finish() (*snapshot, error) {
 	}
 
 	s.moduleIdx = b.mod.m
-	s.repoNameIdx = b.rn.m
-	s.repoKeyIdx = b.rk.m
 	s.verKindIdx = make(map[string]int8, len(b.vk.list))
 	for i, k := range b.vk.list {
 		s.verKindIdx[k] = int8(i)
 	}
-	if id, ok := b.fx.lookup(""); ok {
-		s.fixedEmptyID = id
-	} else {
-		s.fixedEmptyID = noMatch
-	}
 	s.hasFixedAny = len(b.fx.list) > 1 || (len(b.fx.list) == 1 && b.fx.list[0] != "")
+
 	s.refs.Store(1)
 	return s, nil
 }
 
 func bindCols(s *snapshot, cols *colsStore) {
 	s.cols = cols
-	s.cveID = cols.cveID
-	s.pkgNameID = cols.pkgNameID
-	s.pkgVerID = cols.pkgVerID
-	s.kind = cols.kind
-	s.moduleID = cols.moduleID
-	s.archID = cols.archID
-	s.distID = cols.distID
-	s.repoNameID = cols.repoNameID
-	s.repoKeyID = cols.repoKeyID
-	s.repoURIID = cols.repoURIID
-	s.fixedID = cols.fixedID
-	s.verKindID = cols.verKindID
-	s.updaterID = cols.updaterID
-	s.normSev = cols.normSev
-	s.archop = cols.archop
-	s.invert = cols.invert
-	s.issued = cols.issued
-	s.rangeIdx = cols.rangeIdx
-	s.rLower = cols.rLower
-	s.rUpper = cols.rUpper
-	s.aliasStart = cols.aliasStart
+	s.matchRows = cols.matchRows
+	s.rowDetails = cols.rowDetails
+	s.advisories = cols.advisories
+	s.ranges = cols.ranges
 	s.aliasPostings = cols.aliasPostings
-	s.selfID = cols.selfID
-	s.descI = cols.descI
-	s.linkI = cols.linkI
-	s.sevI = cols.sevI
-	s.byNamePostings = cols.byNamePostings
 }
 
 func buildFragment(ctx context.Context, dir, updater string, fragID uint32, maxRows int, maxOffHeapBytes int64, it datastore.VulnerabilityIter) (*snapshot, error) {

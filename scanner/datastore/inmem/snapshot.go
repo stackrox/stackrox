@@ -14,90 +14,65 @@ import (
 
 // noMatch is the sentinel dict-id meaning "the record's value is not present in
 // the fragment's dictionary", so no row can possibly match on that field.
-const noMatch int32 = -1
+const (
+	noMatch  int32 = -1
+	noMatch8 int8  = -1
+)
 
-// nameSpan identifies a contiguous range of row indices in byNamePostings.
+// nameKindKey indexes contiguous row spans by (package name, package kind).
+type nameKindKey struct {
+	name string
+	kind uint8
+}
+
+// nameSpan identifies a contiguous range of row indices in matchRows/rowDetails.
 type nameSpan struct {
 	start int32
 	count int32
 }
 
-// snapshot is an immutable, struct-of-arrays columnar fragment for a single
-// updater. Per-row primitive columns and flat CSR byNamePostings are backed by
-// an off-heap read-only mmap .col file, and cold display strings live in an
-// off-heap zstd-compressed .blob file; string dictionaries and byNameSpan stay
+// snapshot is an immutable, (pkgName, kind)-sorted fragment for a single
+// updater. Packed hot/cold row arrays and advisory metadata live in an off-heap
+// read-only mmap .col file, and cold display strings live in an off-heap
+// 16 KiB block-compressed .blob file; string dictionaries and byNameKind stay
 // on the Go heap so returned Vulnerability values hold no pointers into mmap
-// regions. Lifetime of both off-heap files is managed by atomic reference
-// counting.
+// regions.
 type snapshot struct {
 	refs atomic.Int64
 	id   uint32 // immutable, monotonic fragment ID assigned by Store
 
-	// Dictionaries (dedup, Go heap). Row columns below index into these.
-	cveNames  []string
-	pkgNames  []string
-	pkgVers   []string
-	modules   []string
-	arches    []string
-	repoNames []string
-	repoKeys  []string
-	repoURIs  []string
-	fixedVers []string
+	// Dictionaries (dedup, Go heap). Packed structs below index into these.
+	cveNames   []string
+	pkgVers    []string
+	modules    []string
+	arches     []string
+	fixedVers  []string
 	verKinds   []string
 	updaters   []string
 	severities []string
+	repos      []claircore.Repository
 	dists      []claircore.Distribution
 	aliasDict  []claircore.Alias
+
 	// Known distributions contributed by this fragment (mirrors
 	// scanner/datastore/postgres/distributions.go, including RHEL/Hummingbird CPEs).
 	knownDists []claircore.Distribution
 
-	// Per-row parallel columns (mmap-backed in cols after finish()).
-	cveID      []int32
-	pkgNameID  []int32
-	pkgVerID   []int32
-	kind       []uint8
-	moduleID   []int32
-	archID     []int32
-	distID     []int16 // -1: no distribution
-	repoNameID []int32
-	repoKeyID  []int16
-	repoURIID  []int32
-	fixedID    []int32
-	verKindID  []int8
-	updaterID  []int32
-	normSev    []uint8
-	archop     []uint8
-	invert     []uint8 // 0 or 1 (portable 1-byte layout for mmap backing)
-	issued     []int64
-
-	// Sparse vulnerable-range storage (only ~7.7% of rows have a range).
-	rangeIdx []int32 // -1: no range; else index into rLower/rUpper
-	rLower   [][10]int32
-	rUpper   [][10]int32
-
-	// Flat alias postings: row r's aliases are
-	// aliasPostings[aliasStart[r]:aliasStart[r+1]].
-	aliasStart    []int32 // len nrows+1
+	// Packed off-heap sections (mmap-backed in cols after finish()).
+	matchRows     []matchRow
+	rowDetails    []rowDetail
+	advisories    []advisoryRec
+	ranges        []verRange
 	aliasPostings []int32
-	selfID        []int32 // -1: no self alias
 
-	// Cold display (description/links/severity) off-heap dictionary indices.
-	descI []int32
-	linkI []int32
-	sevI  []int32
-
-	// Flat CSR package-name index (byNamePostings is mmap-backed in cols).
-	byNamePostings []int32
-	byNameSpan     map[string]nameSpan
+	// Contiguous (pkgName, kind) -> [start : start+count) index.
+	byNameKind map[nameKindKey]nameSpan
 
 	// Small query-time lookup dicts.
-	moduleIdx    map[string]int32
-	repoNameIdx  map[string]int32
-	repoKeyIdx   map[string]int32
-	verKindIdx   map[string]int8
-	fixedEmptyID int32
-	hasFixedAny  bool
+	moduleIdx   map[string]int32
+	verKindIdx  map[string]int8
+	hasFixedAny bool
+
 	display *displayStore
 	cols    *colsStore
 
@@ -121,94 +96,99 @@ func (s *snapshot) release() {
 	}
 }
 
-func (s *snapshot) rowsForName(name string) []int32 {
+func (s *snapshot) spanFor(name string, kind types.PackageKind) (nameSpan, bool) {
 	if name == "" {
-		return nil
+		return nameSpan{}, false
 	}
-	sp, ok := s.byNameSpan[name]
-	if !ok || sp.count == 0 {
-		return nil
-	}
-	return s.byNamePostings[sp.start : sp.start+sp.count]
+	sp, ok := s.byNameKind[nameKindKey{name: name, kind: uint8(kind)}]
+	return sp, ok && sp.count > 0
 }
 
 // reconstruct rebuilds a *claircore.Vulnerability for a single row, excluding
 // the cold display fields (description/links/severity), which are filled only
 // for rows that survive opts.Vulnerable.
-func (s *snapshot) reconstruct(row int32, id string) *claircore.Vulnerability {
+func (s *snapshot) reconstruct(row int32, id, pkgName string, pkgKind types.PackageKind) *claircore.Vulnerability {
+	mr := &s.matchRows[row]
+	rd := &s.rowDetails[row]
+	adv := &s.advisories[rd.advisoryID]
+	repo := s.repos[mr.repoID]
+
 	v := &claircore.Vulnerability{
 		ID:                 id,
-		Updater:            s.updaters[s.updaterID[row]],
-		Name:               s.cveNames[s.cveID[row]],
-		NormalizedSeverity: claircore.Severity(s.normSev[row]),
-		FixedInVersion:     s.fixedVers[s.fixedID[row]],
-		ArchOperation:      claircore.ArchOp(s.archop[row]),
-		Invert:             s.invert[row] != 0,
-		Issued:             time.Unix(s.issued[row], 0).UTC(),
+		Updater:            s.updaters[adv.updaterID],
+		Name:               s.cveNames[adv.cveID],
+		NormalizedSeverity: claircore.Severity(adv.normSev),
+		FixedInVersion:     s.fixedVers[rd.fixedID],
+		ArchOperation:      claircore.ArchOp(rd.archop),
+		Invert:             mr.flags&flagInvert != 0,
+		Issued:             time.Unix(adv.issued, 0).UTC(),
 		Package: &claircore.Package{
-			Name:    s.pkgNames[s.pkgNameID[row]],
-			Version: s.pkgVers[s.pkgVerID[row]],
-			Kind:    types.PackageKind(s.kind[row]),
-			Module:  s.modules[s.moduleID[row]],
-			Arch:    s.arches[s.archID[row]],
+			Name:    pkgName,
+			Version: s.pkgVers[rd.pkgVerID],
+			Kind:    pkgKind,
+			Module:  s.modules[mr.moduleID],
+			Arch:    s.arches[rd.archID],
 		},
 		Repo: &claircore.Repository{
-			Name: s.repoNames[s.repoNameID[row]],
-			Key:  s.repoKeys[s.repoKeyID[row]],
-			URI:  s.repoURIs[s.repoURIID[row]],
+			Name: repo.Name,
+			Key:  repo.Key,
+			URI:  repo.URI,
 		},
 	}
-	if d := s.distID[row]; d >= 0 {
+	if d := mr.distID; d >= 0 {
 		dd := s.dists[d]
 		v.Dist = &dd
 	} else {
 		v.Dist = &claircore.Distribution{}
 	}
-	if ri := s.rangeIdx[row]; ri >= 0 {
-		k := s.verKinds[s.verKindID[row]]
+	if ri := mr.rangeIdx; ri >= 0 {
+		k := s.verKinds[mr.verKindID]
+		vr := &s.ranges[ri]
 		v.Range = &claircore.Range{}
-		v.Range.Lower.Kind, v.Range.Lower.V = k, s.rLower[ri]
-		v.Range.Upper.Kind, v.Range.Upper.V = k, s.rUpper[ri]
+		v.Range.Lower.Kind, v.Range.Lower.V = k, vr.lower
+		v.Range.Upper.Kind, v.Range.Upper.V = k, vr.upper
 	}
-	if lo, hi := s.aliasStart[row], s.aliasStart[row+1]; hi > lo {
-		v.Aliases = make([]claircore.Alias, 0, hi-lo)
-		for _, p := range s.aliasPostings[lo:hi] {
+	if adv.aliasCount > 0 {
+		v.Aliases = make([]claircore.Alias, 0, adv.aliasCount)
+		for _, p := range s.aliasPostings[adv.aliasStart : adv.aliasStart+adv.aliasCount] {
 			v.Aliases = append(v.Aliases, s.aliasDict[p])
 		}
 	}
-	if sid := s.selfID[row]; sid >= 0 {
-		v.Self = s.aliasDict[sid]
+	if adv.selfID >= 0 {
+		v.Self = s.aliasDict[adv.selfID]
 	}
 	return v
 }
 
 func (s *snapshot) fillDisplay(v *claircore.Vulnerability, row int32) error {
-	if si := s.sevI[row]; si >= 0 && int(si) < len(s.severities) {
+	adv := &s.advisories[s.rowDetails[row].advisoryID]
+	if si := adv.sevI; si >= 0 && int(si) < len(s.severities) {
 		v.Severity = s.severities[si]
 	}
 	if s.display == nil {
 		return nil
 	}
 	var err error
-	if v.Description, err = s.display.description(s.descI[row]); err != nil {
+	if v.Description, err = s.display.description(adv.descI); err != nil {
 		return err
 	}
-	if v.Links, err = s.display.links(s.linkI[row]); err != nil {
+	if v.Links, err = s.display.links(adv.linkI); err != nil {
 		return err
 	}
 	return nil
 }
 
-const noMatch8 int8 = -1
-
 // recFilter precomputes, once per distinct (dist, repo, module, verKind) tuple
-// in a fragment, acceptable dictionary IDs and a per-distribution boolean mask
-// so the per-row test is pure integer/boolean comparison.
+// in a fragment, acceptable dictionary IDs and boolean masks so the per-row
+// test is pure integer/boolean comparison.
 type recFilter struct {
 	impossible bool
 
-	hasModule, hasRepoName, hasRepoKey, hasFixed bool
-	module, repoName, repoKey                    int32
+	hasModule, hasFixed bool
+	module              int32
+
+	repoConstrained bool
+	okRepo          []bool
 
 	distConstrained bool
 	okDist          []bool
@@ -225,7 +205,7 @@ func (s *snapshot) canMatch(opts datastore.GetOpts) bool {
 	if s.nrows == 0 {
 		return false
 	}
-	if opts.VersionFiltering && len(s.rLower) == 0 {
+	if opts.VersionFiltering && len(s.ranges) == 0 {
 		return false
 	}
 	for _, m := range opts.Matchers {
@@ -237,40 +217,27 @@ func (s *snapshot) canMatch(opts datastore.GetOpts) bool {
 }
 
 func (s *snapshot) buildFilter(rec *claircore.IndexRecord, opts datastore.GetOpts) (recFilter, error) {
-	f := recFilter{module: noMatch, repoName: noMatch, repoKey: noMatch, verKindID: noMatch8}
-	lk := func(m map[string]int32, key string) int32 {
-		if id, ok := m[key]; ok {
-			return id
-		}
-		return noMatch
-	}
-	var distMs []driver.MatchConstraint
+	f := recFilter{module: noMatch, verKindID: noMatch8}
+	var (
+		hasRepoName, hasRepoKey bool
+		distMs                  []driver.MatchConstraint
+	)
 	for _, m := range opts.Matchers {
 		switch m {
 		case driver.PackageModule:
 			f.hasModule = true
 			if rec.Package != nil {
-				f.module = lk(s.moduleIdx, rec.Package.Module)
+				if id, ok := s.moduleIdx[rec.Package.Module]; ok {
+					f.module = id
+				}
 			}
 			if f.module == noMatch {
 				f.impossible = true
 			}
 		case driver.RepositoryName:
-			f.hasRepoName = true
-			if rec.Repository != nil {
-				f.repoName = lk(s.repoNameIdx, rec.Repository.Name)
-			}
-			if f.repoName == noMatch {
-				f.impossible = true
-			}
+			hasRepoName = true
 		case driver.RepositoryKey:
-			f.hasRepoKey = true
-			if rec.Repository != nil {
-				f.repoKey = lk(s.repoKeyIdx, rec.Repository.Key)
-			}
-			if f.repoKey == noMatch {
-				f.impossible = true
-			}
+			hasRepoKey = true
 		case driver.HasFixedInVersion:
 			f.hasFixed = true
 			if !s.hasFixedAny {
@@ -282,6 +249,28 @@ func (s *snapshot) buildFilter(rec *claircore.IndexRecord, opts datastore.GetOpt
 			distMs = append(distMs, m)
 		default:
 			return recFilter{}, fmt.Errorf("inmem: unknown match constraint: %v", m)
+		}
+	}
+	if hasRepoName || hasRepoKey {
+		f.repoConstrained = true
+		if rec.Repository == nil {
+			f.impossible = true
+		} else {
+			f.okRepo = make([]bool, len(s.repos))
+			anyRepo := false
+			for i := range s.repos {
+				if hasRepoName && s.repos[i].Name != rec.Repository.Name {
+					continue
+				}
+				if hasRepoKey && s.repos[i].Key != rec.Repository.Key {
+					continue
+				}
+				f.okRepo[i] = true
+				anyRepo = true
+			}
+			if !anyRepo {
+				f.impossible = true
+			}
 		}
 	}
 	if len(distMs) > 0 {
@@ -355,30 +344,19 @@ func distMatches(vd claircore.Distribution, rd *claircore.Distribution, ms []dri
 }
 
 // rowPasses is the per-row, allocation-free predicate replicating Postgres
-// querybuilder.go's WHERE clause.
-func (s *snapshot) rowPasses(row int32, f *recFilter) bool {
-	if f.hasModule {
-		if f.module == noMatch || s.moduleID[row] != f.module {
-			return false
-		}
+// querybuilder.go's WHERE clause against a single 16-byte matchRow.
+func (s *snapshot) rowPasses(mr *matchRow, f *recFilter) bool {
+	if f.hasModule && mr.moduleID != f.module {
+		return false
 	}
-	if f.hasRepoName {
-		if f.repoName == noMatch || s.repoNameID[row] != f.repoName {
-			return false
-		}
+	if f.repoConstrained && !f.okRepo[mr.repoID] {
+		return false
 	}
-	if f.hasRepoKey {
-		if f.repoKey == noMatch || int32(s.repoKeyID[row]) != f.repoKey {
-			return false
-		}
-	}
-	if f.hasFixed {
-		if s.fixedID[row] == s.fixedEmptyID {
-			return false
-		}
+	if f.hasFixed && mr.flags&flagHasFixed == 0 {
+		return false
 	}
 	if f.distConstrained {
-		if d := s.distID[row]; d >= 0 {
+		if d := mr.distID; d >= 0 {
 			if !f.okDist[d] {
 				return false
 			}
@@ -387,20 +365,21 @@ func (s *snapshot) rowPasses(row int32, f *recFilter) bool {
 		}
 	}
 	if f.versionFilter {
-		ri := s.rangeIdx[row]
-		if ri < 0 || s.verKindID[row] != f.verKindID {
+		ri := mr.rangeIdx
+		if ri < 0 || mr.verKindID != f.verKindID {
 			return false
 		}
-		if !(cmp10(f.recV, s.rLower[ri]) >= 0 && cmp10(f.recV, s.rUpper[ri]) < 0) {
+		vr := &s.ranges[ri]
+		if !(cmp10(f.recV, vr.lower) >= 0 && cmp10(f.recV, vr.upper) < 0) {
 			return false
 		}
 	}
 	return true
 }
 
-// matchRecord evaluates all candidate rows for rec in this fragment, invokes
-// opts.Vulnerable (when provided) BEFORE decompressing cold display strings,
-// and forwards surviving vulnerabilities to emit.
+// matchRecord evaluates all contiguous candidate rows for rec in this fragment,
+// invokes opts.Vulnerable (when provided) BEFORE decompressing cold display
+// strings, and forwards surviving vulnerabilities to emit.
 func (s *snapshot) matchRecord(
 	ctx context.Context,
 	rec *claircore.IndexRecord,
@@ -411,35 +390,18 @@ func (s *snapshot) matchRecord(
 	if f.impossible {
 		return nil
 	}
-	pkgRows := s.rowsForName(rec.Package.Name)
-	var srcRows []int32
-	if rec.Package.Source != nil {
-		srcRows = s.rowsForName(rec.Package.Source.Name)
-	}
-	if len(pkgRows) == 0 && len(srcRows) == 0 {
-		return nil
-	}
 
-	var seen map[int32]struct{}
-	if len(pkgRows) > 0 && len(srcRows) > 0 {
-		seen = make(map[int32]struct{})
-	}
-
-	consider := func(rows []int32, kind types.PackageKind) error {
-		for _, row := range rows {
-			if s.kind[row] != uint8(kind) {
+	considerSpan := func(pkgName string, kind types.PackageKind) error {
+		sp, ok := s.spanFor(pkgName, kind)
+		if !ok {
+			return nil
+		}
+		end := sp.start + sp.count
+		for row := sp.start; row < end; row++ {
+			if !s.rowPasses(&s.matchRows[row], f) {
 				continue
 			}
-			if seen != nil {
-				if _, dup := seen[row]; dup {
-					continue
-				}
-				seen[row] = struct{}{}
-			}
-			if !s.rowPasses(row, f) {
-				continue
-			}
-			v := s.reconstruct(row, globalID(s.id, row))
+			v := s.reconstruct(row, globalID(s.id, row), pkgName, kind)
 			if opts.Vulnerable != nil {
 				ok, err := opts.Vulnerable(ctx, rec, v)
 				if err != nil {
@@ -457,12 +419,14 @@ func (s *snapshot) matchRecord(
 		return nil
 	}
 
-	if err := consider(pkgRows, rec.Package.Kind); err != nil {
+	if err := considerSpan(rec.Package.Name, rec.Package.Kind); err != nil {
 		return err
 	}
-	if rec.Package.Source != nil && len(srcRows) > 0 {
-		if err := consider(srcRows, rec.Package.Source.Kind); err != nil {
-			return err
+	if src := rec.Package.Source; src != nil {
+		if src.Name != rec.Package.Name || src.Kind != rec.Package.Kind {
+			if err := considerSpan(src.Name, src.Kind); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
