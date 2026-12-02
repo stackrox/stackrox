@@ -3,6 +3,7 @@ import io.grpc.StatusRuntimeException
 
 import io.stackrox.proto.api.v1.ApiTokenService.GenerateTokenResponse
 import io.stackrox.proto.api.v1.AuthproviderService
+import io.stackrox.proto.api.v1.Common
 import io.stackrox.proto.storage.NetworkPolicyOuterClass
 import io.stackrox.proto.storage.RoleOuterClass
 
@@ -36,18 +37,33 @@ spec:
   - from: []
 """
 
-    // Create a map of resource name -> functions to execute in read or write scenarios
-    // To add tests for a specific resource, simply add the resource name and functions to the map
+    // Map of resource name -> access level -> probe closure. Each probe performs an API call which requires the given
+    // access level on the resource. The feature method below runs both probes of a resource with a token whose role
+    // grants the permissions from the data table, and asserts that each probe is permitted exactly if the role grants
+    // the corresponding access (see canDo: PERMISSION_DENIED means "not permitted", success means "permitted", any
+    // other error fails the test).
+    // To add tests for a specific resource, simply add the resource name and probes to the map.
     //
     // TESTING NOTE: if you specify permissions for a resource in the BAT test, then you should make sure to have
     // this map filled in for that resource to ensure proper permission testing
     static final private Map<String, Map<RoleOuterClass.Access, Closure>> RESOURCE_FUNCTION_MAP = [
             "Cluster": [(RoleOuterClass.Access.READ_ACCESS): ( { ClusterService.getClusterId() }),
                         (RoleOuterClass.Access.READ_WRITE_ACCESS): ( {
-                                    ClusterService.createCluster(
-                                        "automation",
-                                        "stackrox/main:latest",
-                                        "central.stackrox:443")
+                                    // Deleting a non-existent cluster requires write access on Cluster but has no
+                                    // side effects. Central checks authorization before looking up the
+                                    // cluster, so any error other than PERMISSION_DENIED (here: "unable to find
+                                    // cluster") proves the call was authorized. Such errors are swallowed so that
+                                    // canDo reports "permitted" instead of failing on an unexpected error;
+                                    // PERMISSION_DENIED is rethrown so that canDo reports "not permitted".
+                                    try {
+                                        String nonExistentId = UUID.randomUUID()
+                                        ClusterService.getClusterServiceClient().deleteCluster(
+                                            Common.ResourceByID.newBuilder().setId(nonExistentId).build())
+                                    } catch (StatusRuntimeException ex) {
+                                        if (ex.status.code == Status.Code.PERMISSION_DENIED) {
+                                            throw ex
+                                        }
+                                    }
                                 })],
             "NetworkPolicy": [(RoleOuterClass.Access.READ_ACCESS): (
                     { NetworkPolicyService.generateNetworkPolicies() }),
@@ -168,12 +184,6 @@ spec:
         if (token?.metadata?.id != null) {
             Helpers.withRetry(3, 2) {
                 ApiTokenService.revokeToken(token.metadata.id)
-            }
-        }
-        def testClusterId = ClusterService.getClusterId("automation")
-        if (testClusterId != null) {
-            Helpers.withRetry(3, 2) {
-                ClusterService.deleteCluster(testClusterId)
             }
         }
     }
