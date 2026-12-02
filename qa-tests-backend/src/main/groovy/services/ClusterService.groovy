@@ -111,8 +111,16 @@ class ClusterService extends BaseService {
     // also rolls out a new Sensor pod.
     // This relies on operator reconciliation being paused for the SecuredCluster (as done in CI), otherwise the
     // operator may revert these changes.
+    //
+    // Since every applied change restarts Sensor (and its clients), this is a no-op if the dynamic config currently
+    // in effect according to Central already equals the requested one.
     static Boolean updateCluster(Cluster cluster) {
         try {
+            if (getCluster()?.getDynamicConfig() == cluster.getDynamicConfig()) {
+                log.info("Dynamic cluster config unchanged, skipping update")
+                return true
+            }
+
             String fingerprint = "qa-" + UUID.randomUUID()
             Kubernetes k8s = getOrchestrator()
             K8sSecret secret = k8s.getSecret(HELM_CLUSTER_CONFIG_SECRET, SENSOR_NAMESPACE)
