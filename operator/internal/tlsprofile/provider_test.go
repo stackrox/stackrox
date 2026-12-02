@@ -149,7 +149,8 @@ func TestFetchProfile_StrictWithCustomProfile(t *testing.T) {
 
 	clusterTLS, err := FetchProfile(context.Background(), fakeClientWithAPIServer(apiServer))
 	require.NoError(t, err)
-	profile := ConvertProfile(clusterTLS, false)
+	// Pin FIPS off: CI may run with GODEBUG=fips140=on, which would drop X25519.
+	profile := convertProfile(clusterTLS, false, false)
 	require.NotNil(t, profile)
 	assert.Equal(t, "TLSv1.2", profile.MinVersion)
 	assert.Equal(t, "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384", profile.CipherSuites)
