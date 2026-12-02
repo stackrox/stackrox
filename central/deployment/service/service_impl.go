@@ -206,8 +206,10 @@ func (s *serviceImpl) ListDeployments(ctx context.Context, request *v1.RawQuery)
 		return nil, errors.Wrap(errox.InvalidArgs, err.Error())
 	}
 
-	// Fill in pagination.
 	paginated.FillPagination(parsedQuery, request.GetPagination(), maxDeploymentsReturned)
+	// Give offset pagination a stable order even when deployments share all requested sort values.
+	pagination := parsedQuery.GetPagination()
+	pagination.SortOptions = append(pagination.GetSortOptions(), &v1.QuerySortOption{Field: search.DeploymentID.String()})
 
 	deployments, err := s.datastore.SearchListDeployments(ctx, parsedQuery)
 	if err != nil {
