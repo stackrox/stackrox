@@ -70,16 +70,20 @@ func TestK8sAuthorizer_CacheKeyIncludesRequirements(t *testing.T) {
 	authorizer := newK8sAuthorizer(fakeClient)
 	pods := []clientPolicyK8sRequirement{{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
 	nodes := []clientPolicyK8sRequirement{{Resource: "nodes", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
+	// A literal "core" group builds a different SubjectAccessReview than the empty group.
+	literalCoreGroup := []clientPolicyK8sRequirement{{Resource: "pods", Group: "core", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
 	request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
 	request.Header.Set(stackroxNamespaceHeader, "payments")
 	user := &authenticationv1.UserInfo{Username: "viewer"}
 	require.NoError(t, authorizer.authorize(context.Background(), user, request, pods))
 	require.NoError(t, authorizer.authorize(context.Background(), user, request, nodes))
-	assert.Equal(t, 2, sarCalls)
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, literalCoreGroup))
+	assert.Equal(t, 3, sarCalls)
 	// Repeated checks of the same requirement set hit the cache.
 	require.NoError(t, authorizer.authorize(context.Background(), user, request, pods))
 	require.NoError(t, authorizer.authorize(context.Background(), user, request, nodes))
-	assert.Equal(t, 2, sarCalls)
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, literalCoreGroup))
+	assert.Equal(t, 3, sarCalls)
 }
 
 func TestK8sAuthorizer_MissingToken(t *testing.T) {
