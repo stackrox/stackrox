@@ -22,3 +22,14 @@ SCANNER_CI_TEST_DB=postgresql://localhost/postgres?sslmode=disable \
 
 The database user needs permission to create temporary databases. Add
 `--check-reproducible` to generate twice and compare bytes.
+
+The `apache-server-scannerci` fixture also describes historical Ubuntu 14.04
+data. Its four `cron` findings for `3.0pl1-124ubuntu2` (CVE-2017-9525 and
+CVE-2019-9704 through CVE-2019-9706) require that historical feed. The current
+dev bundle can validate the remaining findings for this image.
+
+Two expectations for the RHEL 8 `sandbox-nodejs-10` image also require
+historical data. The dev snapshot lists RHSA-2021:0548 and RHSA-2021:0735 for
+the epoch-0 `nodejs` binary. It has no applicable record for the fixture's
+epoch-1 `nodejs-full-i18n` binary. The generator checks all other
+package/advisory expectations at their installed versions.

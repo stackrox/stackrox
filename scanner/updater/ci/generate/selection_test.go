@@ -7,6 +7,7 @@ import (
 	"unique"
 
 	"github.com/quay/claircore"
+	"github.com/quay/claircore/toolkit/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -122,8 +123,59 @@ func TestLoadFixtureFindings(t *testing.T) {
 	findings, err := loadFixtureFindings(path)
 	require.NoError(t, err)
 	assert.Equal(t, map[fixtureFinding]struct{}{
-		{"GHSA-aaaa-bbbb-cccc", "maven", "org.example:test"}: {},
-		{"CVE-2026-2", "npm", "express"}:                     {},
-		{"CVE-2026-3", "alpine:3.9", "busybox"}:              {},
+		{id: "GHSA-aaaa-bbbb-cccc", scope: "maven", pkg: "org.example:test"}: {},
+		{id: "CVE-2026-2", scope: "npm", pkg: "express"}:                     {},
+		{id: "CVE-2026-3", scope: "alpine:3.9", pkg: "busybox"}:              {},
 	}, findings)
+}
+
+func TestFixtureMatcherVersions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		scope, pkg, version, fixed string
+		want                       bool
+	}{
+		"Spring vulnerable":    {"maven", "spring-webflux", "5.3.17", "introduced=5.3.0&fixed=5.3.18", true},
+		"Spring already fixed": {"maven", "spring-webflux", "5.3.17", "introduced=5.3.0&fixed=5.3.17", false},
+		"Spring later branch":  {"maven", "spring-webflux", "5.3.17", "introduced=6.0.0&fixed=6.0.5", false},
+		"Ubuntu vulnerable":    {"ubuntu:22.04", "openssl", "3.0.2-0ubuntu1.6", "0:3.0.2-0ubuntu1.7", true},
+		"Ubuntu already fixed": {"ubuntu:22.04", "openssl", "3.0.2-0ubuntu1.7", "0:3.0.2-0ubuntu1.7", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			finding := fixtureFinding{scope: tc.scope, pkg: tc.pkg, version: tc.version}
+			advisory := &claircore.Vulnerability{
+				Package:        &claircore.Package{Name: tc.pkg},
+				FixedInVersion: tc.fixed,
+			}
+			if tc.scope == "maven" {
+				advisory.Repo = &claircore.Repository{Name: "maven"}
+			} else {
+				advisory.Dist = &claircore.Distribution{DID: "ubuntu", VersionID: "22.04"}
+			}
+			matched, err := finding.matchesVersion(t.Context(), advisory)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, matched)
+		})
+	}
+}
+
+func TestFixtureBinaryAdvisoryDoesNotMatchSourceAlias(t *testing.T) {
+	finding := fixtureFinding{scope: "rhel:8", pkg: "nodejs-full-i18n", version: "1:10.21.0-3.el8", arch: "x86_64"}
+	advisory := &claircore.Vulnerability{
+		Package:        &claircore.Package{Name: "nodejs", Kind: types.BinaryPackage},
+		Repo:           &claircore.Repository{Name: "cpe:2.3:a:redhat:enterprise_linux:8:*:appstream:*:*:*:*:*", Key: "rhel-cpe-repository"},
+		FixedInVersion: "1:10.23.1-1.el8",
+	}
+	matched, err := finding.matchesVersion(t.Context(), advisory)
+	require.NoError(t, err)
+	assert.False(t, matched)
+
+	advisory.Package.Kind = types.SourcePackage
+	matched, err = finding.matchesVersion(t.Context(), advisory)
+	require.NoError(t, err)
+	assert.True(t, matched)
+
+	advisory.FixedInVersion = "0:10.23.1-1.el8"
+	matched, err = finding.matchesVersion(t.Context(), advisory)
+	require.NoError(t, err)
+	assert.False(t, matched, "an installed epoch must be retained for source-package matches")
 }

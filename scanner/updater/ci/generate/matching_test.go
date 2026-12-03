@@ -179,6 +179,21 @@ func checkMatching(t *testing.T, ctx context.Context, lv *libvuln.Libvuln) {
 			require.Equal(t, tc.affected, hasFinding(vr, "CVE-2017-5638"))
 		})
 	}
+	// The sandbox-springboot-2.6.5 image installs spring-webmvc 5.3.17.
+	for name, tc := range map[string]struct {
+		version  string
+		affected bool
+	}{
+		"Spring installed version": {"5.3.17", true},
+		"Spring fixed version":     {"5.3.18", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pkg := &claircore.Package{Name: "org.springframework:spring-webmvc", Version: tc.version, Kind: types.BinaryPackage}
+			vr, err := lv.Scan(ctx, singlePackageReport(pkg, nil, &claircore.Repository{Name: "maven"}))
+			require.NoError(t, err)
+			require.Equal(t, tc.affected, hasFinding(vr, "CVE-2022-22965"))
+		})
+	}
 	t.Run("RHEL 9 python3.9 source package", func(t *testing.T) {
 		const repoName = "cpe:2.3:o:redhat:enterprise_linux:9:*:*:*:*:*:*:*"
 		repoCPE, err := cpe.Unbind(repoName)

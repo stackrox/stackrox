@@ -367,3 +367,41 @@ PY
   unzip -p "$output_file" debian.json.zst | zstd -qdc |
     jq -es 'all(.[]; .Date == "2026-01-02T03:04:20Z")'
 }
+
+@test "only the historical cron findings in the original fixture are optional" {
+  cat > "$CI_MINIMAL_SCANNER_TEST_CASES" <<'JSON'
+[{"image":"quay.io/rhacs-eng/qa:apache-server-scannerci","namespace":"ubuntu:14.04","expected_features":[
+  {"Name":"cron","Version":"3.0pl1-124ubuntu2","Vulnerabilities":[{"Name":"CVE-2017-9525"}]}
+]}]
+JSON
+  run_generator
+  [ "$status" -eq 0 ]
+  for change in '.[0].image = "another-image"' '.[0].expected_features[0].Version = "1"'       '.[0].expected_features[0].Vulnerabilities[0].Name = "CVE-2017-9526"'; do
+    jq "$change" "$work_dir/scanner-cases.json" > "$work_dir/current.json"
+    CI_MINIMAL_SCANNER_TEST_CASES="$work_dir/current.json" run_generator
+    [ "$status" -ne 0 ]
+    [[ "$output" == *'missing Scanner test findings'* ]]
+  done
+}
+
+@test "Spring coverage requires the advisory range for the installed branch" {
+  cat > "$CI_MINIMAL_SCANNER_TEST_CASES" <<'JSON'
+[{"namespace":"alpine:3.15","expected_features":[{"Name":"spring-webmvc","Version":"5.3.17",
+  "Location":"jar:app.war","Vulnerabilities":[{"Name":"CVE-2022-22965"}]}]}]
+JSON
+  echo CVE-2022-22965 >> "$work_dir/testdata/cves.txt"
+  zstd -qdc "$source_dir/manual.json.zst" > "$work_dir/manual.json"
+  for fix in 5.2.20.RELEASE 5.3.18; do
+    create_record vulnerability CVE-2022-22965 spring-webmvc '' '' "introduced=0&fixed=$fix" |
+      jq -c '.Vuln |= (del(.distribution) + {repository:{name:"maven"}})' >> "$work_dir/manual.json"
+    zstd -qc "$work_dir/manual.json" > "$source_dir/manual.json.zst"
+    (cd "$source_dir" && zip -qX source.zip manual.json.zst)
+    run_generator
+    if [[ "$fix" == 5.2.20.RELEASE ]]; then
+      [ "$status" -ne 0 ]
+      [[ "$output" == *'missing Scanner test findings'*'CVE-2022-22965'*'5.3.17'* ]]
+    else
+      [ "$status" -eq 0 ]
+    fi
+  done
+}
