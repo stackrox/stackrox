@@ -119,7 +119,14 @@ reset_seq
 out="$("$SCRIPT" 42 --interval 1 --timeout 2 --state-file "$WORK/s3.state" 2>&1)"
 check "re-failure after rerun reported" 0 $?
 expect_out "delta contains the re-failure" "go	fail"
-expect_out "seeded failure not re-reported at start" "ALREADY-TERMINAL" negated
+# The fake gh's counter shows how many polls ran: 5 means the watcher polled
+# through all four fixtures (reporting only after the re-failure at fixture 4)
+# instead of exiting early on the seeded failure.
+if [ "$(cat "$WORK/counter")" -eq 5 ]; then
+  pass=$((pass+1)); echo "PASS: watcher polled through the rerun cycle"
+else
+  fail=$((fail+1)); echo "FAIL: watcher exited after $(( $(cat "$WORK/counter") - 1 )) polls"
+fi
 
 # --- 4: restart safety (resume from snapshot, report in-between result) ---
 reset_seq
