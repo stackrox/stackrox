@@ -10,7 +10,10 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -50,7 +53,7 @@ func createListPolicies(policies []*storage.Policy) []*storage.ListPolicy {
 	ret := make([]*storage.ListPolicy, len(policies))
 
 	for i, policy := range policies {
-		lp := storage.ListPolicy{Id: policy.GetId()}
+		lp := storage.ListPolicy{Id: policy.GetId(), Name: policy.GetName()}
 		ret[i] = &lp
 	}
 	return ret
@@ -130,7 +133,7 @@ func TestCachedClientList(t *testing.T) {
 	protoassert.ElementsMatch(t, clientTest.policies, returnedPolicies)
 }
 
-// TestCachedClientGet validates that the cached client fetches policies as expected
+// TestCachedClientGet checks that lookups see edits and deletions even with a warm cache.
 func TestCachedClientGet(t *testing.T) {
 	clientTest := setUp(t, func(mockClient *mocks.MockCentralClient, policies []*storage.Policy) {
 		mockClient.EXPECT().ListPolicies(gomock.Any()).Return(createListPolicies(policies), nil).Times(1)
@@ -142,16 +145,45 @@ func TestCachedClientGet(t *testing.T) {
 	})
 	defer clientTest.controller.Finish()
 
-	returnedPolicy, exists, err := clientTest.client.GetPolicy(clientTest.ctx, clientTest.policies[0].GetName())
+	ctx, mockClient := clientTest.ctx, clientTest.mockClient
+	request := clientTest.policies[0].CloneVT()
+	request.Name = "  " + request.GetName() + "  "
+	stored := clientTest.policies[0].CloneVT()
+	stored.Disabled = !request.GetDisabled()
+	gomock.InOrder(
+		mockClient.EXPECT().PutPolicy(ctx, request).Return(nil),
+		mockClient.EXPECT().TokenExchange(ctx).Return(nil),
+		mockClient.EXPECT().GetPolicy(ctx, request.GetId()).Return(stored, nil),
+	)
+	require.NoError(t, clientTest.client.UpdatePolicy(ctx, request))
+	require.NoError(t, clientTest.client.EnsureFresh(ctx))
+	returnedPolicy, exists, err := clientTest.client.GetPolicy(ctx, request.GetName())
+	require.NoError(t, err)
+	require.True(t, exists)
+	protoassert.Equal(t, stored, returnedPolicy)
 
-	assert.NoError(t, err, "Unexpected error GETting a policy")
-	assert.True(t, exists, "Policy doesn't exist when it should")
-	assert.Equal(t, clientTest.policies[0].GetId(), returnedPolicy.GetId())
+	notFound := status.Error(codes.NotFound, "policy deleted")
+	gomock.InOrder(
+		mockClient.EXPECT().GetPolicy(ctx, request.GetId()).Return(nil, notFound),
+		mockClient.EXPECT().ListPolicies(ctx).Return(createListPolicies(clientTest.policies[1:]), nil),
+	)
+	returnedPolicy, exists, err = clientTest.client.GetPolicy(ctx, request.GetName())
+	require.NoError(t, err)
+	assert.False(t, exists)
+	assert.Nil(t, returnedPolicy)
 
-	_, exists, err = clientTest.client.GetPolicy(clientTest.ctx, "Policy name that doesn't exist")
-
-	assert.NoError(t, err, "Unexpected error GETting a policy")
-	assert.False(t, exists, "Policy exists when it should not")
+	replacement := clientTest.policies[0].CloneVT()
+	replacement.Id = "replacement-id"
+	replacement.IsDefault = true
+	gomock.InOrder(
+		mockClient.EXPECT().GetPolicy(ctx, request.GetId()).Return(nil, notFound),
+		mockClient.EXPECT().ListPolicies(ctx).Return(createListPolicies([]*storage.Policy{replacement}), nil),
+		mockClient.EXPECT().GetPolicy(ctx, replacement.GetId()).Return(replacement, nil),
+	)
+	returnedPolicy, exists, err = clientTest.client.GetPolicy(ctx, request.GetName())
+	require.NoError(t, err)
+	require.True(t, exists)
+	protoassert.Equal(t, replacement, returnedPolicy)
 }
 
 // TestCachedClientDelete validates that the cached client deletes policies as expected
