@@ -19,6 +19,7 @@ import type { PrivateConfig, PrometheusMetricsCategory } from 'types/config.prot
 
 import {
     MetricCountBadge,
+    PrometheusMetricsRequiredAccessHint,
     PrometheusMetricsTable,
     categoryTitles,
     getMetricCount,
@@ -38,19 +39,27 @@ function PrometheusMetricsPeriodForm({
     category,
     onChange,
 }: PrometheusMetricsPeriodFormProps): ReactElement {
+    const fieldId = `privateConfig.metrics.${category}.gatheringPeriodMinutes`;
     return (
         <FormGroup
             label="Gathering period in minutes (set to 0 to disable)"
             isRequired
-            fieldId={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
+            fieldId={fieldId}
         >
             <TextInput
                 isRequired
                 type="number"
-                id={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
-                name={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
-                value={privateConfig?.metrics?.[category]?.gatheringPeriodMinutes}
+                id={fieldId}
+                name={fieldId}
+                value={privateConfig?.metrics?.[category]?.gatheringPeriodMinutes ?? 0}
                 onChange={(event, value) => onChange(value, event)}
+                onBlur={async (event) => {
+                    // An empty value would be rejected by the server, and empty
+                    // effectively means 0, i.e. gathering disabled.
+                    if (event.target.value === '') {
+                        await onChange(0, event);
+                    }
+                }}
                 min={0}
             />
         </FormGroup>
@@ -100,6 +109,7 @@ export default function PrometheusMetricsTabbedForm({
                                 </TabTitleText>
                             }
                         >
+                            <PrometheusMetricsRequiredAccessHint category={category} />
                             <CardBody>
                                 <FormSection>
                                     <Grid hasGutter>
