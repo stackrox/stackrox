@@ -1,3 +1,5 @@
+//go:build sql_integration
+
 package sac
 
 import (
@@ -6,15 +8,19 @@ import (
 	"testing"
 	"time"
 
+	clusterPgStore "github.com/stackrox/rox/central/cluster/store/cluster/postgres"
+	namespaceDataStore "github.com/stackrox/rox/central/namespace/datastore"
 	rolePkg "github.com/stackrox/rox/central/role"
-	"github.com/stackrox/rox/central/sac/authorizer"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/authproviders"
 	"github.com/stackrox/rox/pkg/auth/permissions"
+	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/basic"
 	authnService "github.com/stackrox/rox/pkg/grpc/authn/service"
 	"github.com/stackrox/rox/pkg/mtls"
+	"github.com/stackrox/rox/pkg/postgres"
+	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/effectiveaccessscope"
 	"github.com/stackrox/rox/pkg/sac/observe"
@@ -25,9 +31,9 @@ import (
 )
 
 const (
-	firstClusterID    = "smoke-cluster-1"
+	firstClusterID    = fixtureconsts.Cluster1
 	firstClusterName  = "SmokeClusterOne"
-	secondClusterID   = "smoke-cluster-2"
+	secondClusterID   = fixtureconsts.Cluster2
 	secondClusterName = "SmokeClusterTwo"
 
 	firstNamespaceName  = "SmokeNamespaceOne"
@@ -35,24 +41,34 @@ const (
 )
 
 var (
+	cluster1 = &storage.Cluster{
+		Id: firstClusterID,
+		Name: firstClusterName,
+	}
+	cluster2 = &storage.Cluster{
+		Id: secondClusterID,
+		Name: secondClusterName,
+	}
 	smokeClusters = []effectiveaccessscope.Cluster{
-		&storage.Cluster{Id: firstClusterID, Name: firstClusterName},
-		&storage.Cluster{Id: secondClusterID, Name: secondClusterName},
+		cluster1,
+		cluster2,
 	}
 
+	namespace1 = &storage.NamespaceMetadata{
+		Id:          fixtureconsts.Namespace1,
+		Name:        firstNamespaceName,
+		ClusterId:   firstClusterID,
+		ClusterName: firstClusterName,
+	}
+	namespace2 = &storage.NamespaceMetadata{
+		Id:          fixtureconsts.Namespace2,
+		Name:        secondNamespaceName,
+		ClusterId:   firstClusterID,
+		ClusterName: firstClusterName,
+	}
 	smokeNamespaces = []effectiveaccessscope.Namespace{
-		&storage.NamespaceMetadata{
-			Id:          "smoke-namespace-1",
-			Name:        firstNamespaceName,
-			ClusterId:   firstClusterID,
-			ClusterName: firstClusterName,
-		},
-		&storage.NamespaceMetadata{
-			Id:          "smoke-namespace-2",
-			Name:        secondNamespaceName,
-			ClusterId:   firstClusterID,
-			ClusterName: firstClusterName,
-		},
+		namespace1,
+		namespace2,
 	}
 )
 
@@ -64,6 +80,8 @@ type rootScopeCheckerCoreContextEnricherTestSuite struct {
 	suite.Suite
 
 	authProvider authproviders.Provider
+
+	db postgres.DB
 }
 
 func (s *rootScopeCheckerCoreContextEnricherTestSuite) SetupSuite() {
@@ -74,12 +92,17 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) SetupSuite() {
 		authproviders.WithName("Smoke Test Auth Provider"),
 	)
 	s.Require().NoError(err)
-}
 
-func (s *rootScopeCheckerCoreContextEnricherTestSuite) SetupTest() {
-	// The role-based scope checker consults the scope inventory, which
-	// otherwise requires database access.
-	authorizer.SetScopeInventoryForTest(s.T(), smokeClusters, smokeNamespaces)
+	s.db = pgtest.ForT(s.T())
+
+	ctx := sac.WithAllAccess(s.T().Context())
+	clusterStore := clusterPgStore.New(s.db)
+	s.Require().NoError(clusterStore.Upsert(ctx, cluster1))
+	s.Require().NoError(clusterStore.Upsert(ctx, cluster2))
+	namespaceDS, err := namespaceDataStore.GetTestPostgresDataStore(s.T(), s.db)
+	s.Require().NoError(err)
+	s.Require().NoError(namespaceDS.AddNamespace(ctx, namespace1))
+	s.Require().NoError(namespaceDS.AddNamespace(ctx, namespace2))
 }
 
 // smokeUserIDentity is a plain user identity: neither a service nor a local
@@ -237,7 +260,8 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 	}
 	for name, tc := range tests {
 		s.Run(name, func() {
-			contextEnricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+			baseEnricher := &Enricher{db: s.db}
+			contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
 			enrichedCtx, err := contextEnricher(tc.ctx)
 			s.Require().NoError(err)
 
@@ -253,7 +277,8 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 }
 
 func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestAuthzTraceAddedOnlyForActiveSink() {
-	contextEnricher := GetEnricher().GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+	baseEnricher := &Enricher{s.db}
+	contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
 	ctx := basic.ContextWithAdminIdentity(s.T(), s.authProvider)
 
 	enrichedCtx, err := contextEnricher(ctx)
