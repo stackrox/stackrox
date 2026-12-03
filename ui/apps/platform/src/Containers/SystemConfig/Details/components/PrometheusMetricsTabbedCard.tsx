@@ -503,17 +503,21 @@ export default function PrometheusMetricsTabbedCard({
                                                 default: '1Col',
                                             }}
                                         >
-                                            {period ? (
-                                                <DescriptionListGroup>
-                                                    <DescriptionListTerm>
-                                                        Gathering period
-                                                    </DescriptionListTerm>
-                                                    <DescriptionListDescription>
-                                                        {period}&nbsp;
-                                                        {pluralize('minute', period)}
-                                                    </DescriptionListDescription>
-                                                </DescriptionListGroup>
-                                            ) : null}
+                                            <DescriptionListGroup>
+                                                <DescriptionListTerm>
+                                                    Gathering period
+                                                </DescriptionListTerm>
+                                                <DescriptionListDescription>
+                                                    {period ? (
+                                                        <>
+                                                            {period}&nbsp;
+                                                            {pluralize('minute', period)}
+                                                        </>
+                                                    ) : (
+                                                        '0 minutes (disabled)'
+                                                    )}
+                                                </DescriptionListDescription>
+                                            </DescriptionListGroup>
                                         </DescriptionList>
                                         <PrometheusMetricsTable
                                             descriptors={descriptors}
