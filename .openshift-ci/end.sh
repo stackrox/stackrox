@@ -158,6 +158,7 @@ classify_installer_failure() {
         {
             line = $0
             gsub(/\\"/, "\"", line)
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/pkg/asset/cluster/cluster.go#L134
             if (match(line, /failure applying terraform for "[^"]+" stage/)) {
                 stage = substr(line, RSTART, RLENGTH)
                 sub(/^failure applying terraform for "/, "", stage)
@@ -166,6 +167,7 @@ classify_installer_failure() {
                 found = 1
                 exit
             }
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/pkg/asset/store/store.go#L227
             if (match(line, /failed to generate asset "[^"]+"/)) {
                 asset = substr(line, RSTART, RLENGTH)
                 sub(/^failed to generate asset "/, "", asset)
@@ -174,6 +176,10 @@ classify_installer_failure() {
                 found = 1
                 exit
             }
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/cmd/openshift-install/create.go#L133
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/pkg/gather/service/analyze.go#L104
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/cmd/openshift-install/create.go#L544-L550
+            # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/cmd/openshift-install/create.go#L648
             if (line ~ /level=(fatal|error) msg="(Bootstrap failed to complete|The bootstrap machine failed to |failed to initialize the cluster:|Cluster initialization failed)/ && !phase) {
                 phase = (line ~ /msg="(Bootstrap|The bootstrap)/ ? "Bootstrap" : "Cluster initialization")
                 evidence = $0
