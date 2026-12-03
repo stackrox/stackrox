@@ -11,6 +11,10 @@ on:
         description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
         type: boolean
         required: true
+      scanner-bundle-comparison:
+        description: Scanner stream to verify through Central.
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       tag:
@@ -24,12 +28,13 @@ jobs:
     with:
       should-run: ${{ github.event_name == 'workflow_dispatch' || inputs.should-run }}
       tag: ${{ inputs.tag }}
-      ci-job-name: gke-qa-e2e-tests
-      cluster-name-prefix: e2e-qa-tests-gke
+      ci-job-name: ${{ inputs.scanner-bundle-comparison == 'preview' && 'gke-qa-preview-e2e-tests' || 'gke-qa-e2e-tests' }}
+      cluster-name-prefix: ${{ inputs.scanner-bundle-comparison == 'preview' && 'e2e-qa-preview-gke' || 'e2e-qa-tests-gke' }}
       cluster-provisioning-method: direct-gke
       extra-env-vars: |
         ORCHESTRATOR_FLAVOR=k8s
         KUBERNETES_PROVIDER=gke
+        SCANNER_CI_BUNDLE_COMPARE=${{ inputs.scanner-bundle-comparison }}
         STORAGE_CLASS=stackrox-gke-ssd
         SCANNER_V4_DB_STORAGE_CLASS=stackrox-gke-ssd
     secrets: inherit

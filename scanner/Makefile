@@ -469,7 +469,14 @@ e2e-deploy: timeout := 30m
 
 e2e-deploy: $(e2e-chart-d) $(e2e-conf-files-t) $(e2e-certs-t)
 	@echo "+ $@" db=$(db-tag) scanner=$(scanner-tag)
-	helm $(if $(debug-templates),template,upgrade --install) --debug $(release) $< \
+	@source ../scripts/ci/scanner-bundle.sh; \
+	    stream="$$(scanner_ci_bundle_stream)" || exit 1; \
+	    bundle_values=(); \
+	    if [[ -n "$$stream" && "$$stream" != production ]]; then \
+	        scanner_ci_prepare_stream "$$stream" >/dev/null || exit 1; \
+	        bundle_values+=(--set-string "app.scanner.vulnerabilityVersion=$$stream"); \
+	    fi; \
+	    helm $(if $(debug-templates),template,upgrade --install) --debug $(release) $< "$${bundle_values[@]}" \
 	    --namespace $(namespace) \
 	    --create-namespace \
 	    $(if $(CI),,--atomic) \

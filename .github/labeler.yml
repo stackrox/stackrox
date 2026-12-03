@@ -96,3 +96,16 @@ coderabbit-review:
     - roxctl/**/*
     - scripts/ci/**/
     - sensor/**/*
+
+# Keep these paths aligned with scanner_ci_ingestion_changed in scripts/ci/scanner-bundle.sh.
+ci-scanner-ingestion:
+- changed-files:
+  - any-glob-to-any-file:
+    - central/scannerdefinitions/**/*
+    - sensor/common/scannerdefinitions/**/*
+    - scanner/config/**/*
+    - scanner/datastore/**/*
+    - scanner/matcher/**/*
+    - scanner/updater/*.go
+    - scanner/updater/jsonblob/**/*
+    - roxctl/scanner/uploaddb/**/*

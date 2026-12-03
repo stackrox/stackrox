@@ -10,6 +10,8 @@ TEST_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"
 source "$TEST_ROOT/scripts/lib.sh"
 # shellcheck source=../../scripts/ci/lib.sh
 source "$TEST_ROOT/scripts/ci/lib.sh"
+# shellcheck source=../../scripts/ci/scanner-bundle.sh
+source "$TEST_ROOT/scripts/ci/scanner-bundle.sh"
 # shellcheck source=../../scripts/ci/sensor-wait.sh
 source "$TEST_ROOT/scripts/ci/sensor-wait.sh"
 # shellcheck source=../../scripts/ci/test_state.sh
@@ -148,14 +150,26 @@ deploy_stackrox_with_roxie() {
 
     workaround_label_length_limitation "$config_file"
 
-    # Print out the config file in use for transparency.
-    # This does not contain secrets.
-    info "roxie configuration:"
-    info "------------------------------------"
-    while IFS="" read -r line; do # IFS="" for preserving indentation in the output.
-        info "${line}"
-    done < <(yq eval --prettyPrint "$config_file")
-    info "------------------------------------"
+    local bundle_stream="" bundle_digest="" scanner_component
+    scanner_component="$(yq eval '.central.spec.scannerV4.scannerComponent // "Enabled"' "$config_file")" || return 1
+    if [[ "$scanner_component" != Disabled ]]; then
+        bundle_stream="$(scanner_ci_bundle_stream)" || return 1
+        if [[ -n "$bundle_stream" ]]; then
+            scanner_ci_configure_roxie "$config_file" "$bundle_stream" || return 1
+            bundle_digest="$(scanner_ci_prepare_stream "$bundle_stream")" || return 1
+        fi
+    fi
+
+    if [[ -n "$bundle_stream" ]]; then
+        info "Deploying Roxie comparison with Scanner V4 bundle $bundle_stream"
+    else
+        info "roxie configuration:"
+        info "------------------------------------"
+        while IFS="" read -r line; do
+            info "${line}"
+        done < <(yq eval --prettyPrint "$config_file")
+        info "------------------------------------"
+    fi
 
     local roxie_envrc; roxie_envrc="$(mktemp)"
 
@@ -183,6 +197,9 @@ deploy_stackrox_with_roxie() {
         ci_export "$var_name" "${!var_name}"
     done < <(grep '^export ' "$roxie_envrc")
     record_build_info "${central_namespace}"
+    if [[ -n "$bundle_stream" ]]; then
+        scanner_ci_verify_central "${central_namespace:-stackrox}" "$bundle_stream" "$bundle_digest" || return 1
+    fi
 
     touch "${STATE_DEPLOYED}"
     rm -f "$roxie_envrc"
