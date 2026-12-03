@@ -32,13 +32,13 @@ arches:
     name: oniguruma
     evr: 6.8.2-3.el8
     sourcerpm: oniguruma-6.8.2-3.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.aarch64.rpm
     repoid: rhel-8-for-aarch64-appstream-rpms
-    size: 1811179
-    checksum: sha256:962886a6fad6c0aa4b55077fb12be5277118bc1a9a413dea853f7221a5aefa0c
+    size: 1826515
+    checksum: sha256:adc365668a02006577a7de7bf909e8ecd396cb6b4ba3b470c7f98c06a1cf57d8
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/Packages/p/postgresql-private-libs-15.20-1.module+el8.10.0+25456+87ef3d09.aarch64.rpm
     repoid: rhel-8-for-aarch64-appstream-rpms
     size: 131471
@@ -977,13 +977,13 @@ arches:
     name: pigz
     evr: 2.4-4.el8
     sourcerpm: pigz-2.4-4.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 90852
-    checksum: sha256:d11102c44e9b6f1dbc320a8df34f8e6265ba7a5660c580df7676590a4040cccd
+    size: 91164
+    checksum: sha256:68ace5351610c90f3cf915232af4817a1c8bd1a56180d7cddf69c1d9f8f25297
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 1633024
@@ -1019,13 +1019,13 @@ arches:
     name: publicsuffix-list-dafsa
     evr: 20180723-1.el8
     sourcerpm: publicsuffix-list-20180723-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 8121956
-    checksum: sha256:961199b1701081680351dc4af5c672e44723bfd142def17c835d138289e3bb41
+    size: 8121964
+    checksum: sha256:92a7a8878374e30561942832a8c6bcdc5149bbbfa2e3f77bcf7644a62ae72f5c
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/p/python3-pip-wheel-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 886996
@@ -1219,12 +1219,12 @@ arches:
     checksum: sha256:31cd372131f6eb404ce90285210fd74021914b4eb52e933b2aeebfa955099faa
     name: oniguruma
     evr: 6.8.2-3.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/source/SRPMS/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/source/SRPMS/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
     repoid: rhel-8-for-aarch64-appstream-source-rpms
-    size: 53878736
-    checksum: sha256:4138ea9b1f6012950bc466107b600087a440acb382038da2ef2b4ebc0bc1a761
+    size: 54364720
+    checksum: sha256:cf00f585cbba1bd5a0d5d448aae480091aea6df8d75d9a005c5ae95d07b2aa3f
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/source/SRPMS/Packages/p/python3.12-3.12.16-2.el8_10.src.rpm
     repoid: rhel-8-for-aarch64-appstream-source-rpms
     size: 20918916
@@ -1807,12 +1807,12 @@ arches:
     checksum: sha256:31ae9c84f36f7d4e51b0e945e5d12210594defd3ea16cf5645c21d42fd6332fa
     name: python-setuptools
     evr: 39.2.0-9.el8_10
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/p/python3-3.6.8-80.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/p/python3-3.6.8-82.el8_10.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
-    size: 19273471
-    checksum: sha256:e7506483dc4bc5bbf0f3bc405ef347e954ab26cae77b145581dd62270603736a
+    size: 19285158
+    checksum: sha256:1750def31fb2ec64fc6f072d461408295c3cdd570f372c686e0dd9911b1a839a
     name: python3
-    evr: 3.6.8-80.el8_10
+    evr: 3.6.8-82.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/r/readline-7.0-10.el8.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
     size: 2937518
@@ -1916,10 +1916,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/aaaf4fad402e5b8db9ecb0a3f108ce9c7e352e51cc00b899af43def6b95d5bff-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012-modules.yaml.gz
     repoid: rhel-8-for-aarch64-appstream-rpms
-    size: 879401
-    checksum: sha256:aaaf4fad402e5b8db9ecb0a3f108ce9c7e352e51cc00b899af43def6b95d5bff
+    size: 879587
+    checksum: sha256:e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012
 - arch: ppc64le
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/j/jq-1.6-12.el8_10.ppc64le.rpm
@@ -1950,20 +1950,20 @@ arches:
     name: oniguruma
     evr: 6.8.2-3.el8
     sourcerpm: oniguruma-6.8.2-3.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-appstream-rpms
-    size: 1891007
-    checksum: sha256:206bf090da2a2eec07fd1017f4b53fac0d7e9bdf5be9663fe8196c38371a7adb
+    size: 1907503
+    checksum: sha256:c52e8d0fc80620fbffbec3009d27ea91156dbe478822d753572a7680095e10e0
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/p/postgresql-private-libs-15.19-1.module+el8.10.0+24831+9c841e4e.ppc64le.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/p/postgresql-private-libs-15.20-1.module+el8.10.0+25456+87ef3d09.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-appstream-rpms
-    size: 152511
-    checksum: sha256:dcbf05883a0348bfedbc1be617bf62b0b8d371f57e21fa6b6e5783eba9662353
+    size: 153403
+    checksum: sha256:5f3f3645ee8b7a535fe43e1b5bf8021464206ea5edb9885e05e55d66b58a0714
     name: postgresql-private-libs
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/p/python3.12-3.12.16-2.el8_10.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-appstream-rpms
     size: 33412
@@ -2902,13 +2902,13 @@ arches:
     name: pigz
     evr: 2.4-4.el8
     sourcerpm: pigz-2.4-4.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
-    size: 91364
-    checksum: sha256:f16cd21815606e8b46ddc0b6c36db45d91a18e25b8c2f6f4f6288454cf3da709
+    size: 91676
+    checksum: sha256:dc063820800fa23ec19a94f1d8a20df74c909e767b66432da1fd82130ddf1530
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
     size: 1633024
@@ -2944,13 +2944,13 @@ arches:
     name: publicsuffix-list-dafsa
     evr: 20180723-1.el8
     sourcerpm: publicsuffix-list-20180723-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
-    size: 8544336
-    checksum: sha256:0f8ca898e644895a151e75171fedf38cfe0088877ebf6e86f68433d1d1e0489d
+    size: 8547616
+    checksum: sha256:02d6d2810fa9de5f906fda3e681ab194e624194edd78ce77002100a004c86909
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/p/python3-pip-wheel-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
     size: 886996
@@ -3144,12 +3144,12 @@ arches:
     checksum: sha256:31cd372131f6eb404ce90285210fd74021914b4eb52e933b2aeebfa955099faa
     name: oniguruma
     evr: 6.8.2-3.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/source/SRPMS/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/source/SRPMS/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
     repoid: rhel-8-for-ppc64le-appstream-source-rpms
-    size: 53878736
-    checksum: sha256:4138ea9b1f6012950bc466107b600087a440acb382038da2ef2b4ebc0bc1a761
+    size: 54364720
+    checksum: sha256:cf00f585cbba1bd5a0d5d448aae480091aea6df8d75d9a005c5ae95d07b2aa3f
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/source/SRPMS/Packages/p/python3.12-3.12.16-2.el8_10.src.rpm
     repoid: rhel-8-for-ppc64le-appstream-source-rpms
     size: 20918916
@@ -3738,12 +3738,12 @@ arches:
     checksum: sha256:31ae9c84f36f7d4e51b0e945e5d12210594defd3ea16cf5645c21d42fd6332fa
     name: python-setuptools
     evr: 39.2.0-9.el8_10
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/p/python3-3.6.8-80.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/p/python3-3.6.8-82.el8_10.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
-    size: 19273471
-    checksum: sha256:e7506483dc4bc5bbf0f3bc405ef347e954ab26cae77b145581dd62270603736a
+    size: 19285158
+    checksum: sha256:1750def31fb2ec64fc6f072d461408295c3cdd570f372c686e0dd9911b1a839a
     name: python3
-    evr: 3.6.8-80.el8_10
+    evr: 3.6.8-82.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/r/readline-7.0-10.el8.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
     size: 2937518
@@ -3847,10 +3847,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/6fd0f4aedc3954efeb2116e33eddfeb9cd43295169108636fcf1be5c96778a5a-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/bda739350786f0042ce476ceeadf32272596c72cfb7efc39f265ec0fb14ef9fd-modules.yaml.gz
     repoid: rhel-8-for-ppc64le-appstream-rpms
-    size: 875668
-    checksum: sha256:6fd0f4aedc3954efeb2116e33eddfeb9cd43295169108636fcf1be5c96778a5a
+    size: 876687
+    checksum: sha256:bda739350786f0042ce476ceeadf32272596c72cfb7efc39f265ec0fb14ef9fd
 - arch: s390x
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/j/jq-1.6-12.el8_10.s390x.rpm
@@ -3930,20 +3930,20 @@ arches:
     name: perl-libnet
     evr: 3.11-3.el8
     sourcerpm: perl-libnet-3.11-3.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.s390x.rpm
     repoid: rhel-8-for-s390x-appstream-rpms
-    size: 1795099
-    checksum: sha256:42c2afd6471302a20b2fd3ee48e9af4de376b5fdb224ff29b13d8f720c8053e0
+    size: 1811811
+    checksum: sha256:2877780f2bbc03ae85b2bde95c9ccacbcec6eec0a2cfb5eb9cc620afdf24f0ad
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/p/postgresql-private-libs-15.19-1.module+el8.10.0+24831+9c841e4e.s390x.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/p/postgresql-private-libs-15.20-1.module+el8.10.0+25456+87ef3d09.s390x.rpm
     repoid: rhel-8-for-s390x-appstream-rpms
-    size: 129919
-    checksum: sha256:d4f306aa1139c17a4692d18d2808b368646fa6f28d44170a729b2a019672798d
+    size: 130747
+    checksum: sha256:d6bc1c65bfb48dd6777b990d856c3b9e19e1c8b3998bac24208b534f94b4c22d
     name: postgresql-private-libs
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/p/python3.12-3.12.16-2.el8_10.s390x.rpm
     repoid: rhel-8-for-s390x-appstream-rpms
     size: 32968
@@ -5008,13 +5008,13 @@ arches:
     name: pigz
     evr: 2.4-4.el8
     sourcerpm: pigz-2.4-4.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
-    size: 90692
-    checksum: sha256:cdae82a0f551208f0af9b0c7d84e7513bce03ad74ea6cee5168c7a88eed0d8c0
+    size: 91012
+    checksum: sha256:272897d5c2cb211281d827701fcb561761feac158cf9593d188600ccd5704924
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
     size: 1633024
@@ -5043,13 +5043,13 @@ arches:
     name: publicsuffix-list-dafsa
     evr: 20180723-1.el8
     sourcerpm: publicsuffix-list-20180723-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
-    size: 8062936
-    checksum: sha256:1b4f6ef36055d4a74fabc1cd54308a6a22957241be00e53ab24fa46b454916df
+    size: 8067800
+    checksum: sha256:363304bb7bbe631e441705f8f78abf8482932ef89bbf1e25a740dc3b36da788d
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/p/python3-pip-wheel-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
     size: 886996
@@ -5306,12 +5306,12 @@ arches:
     checksum: sha256:dc91b0b1230e700b03f6bf9b67e7e1888a40fb3cba04407be800ebe03b3f6632
     name: perl-libnet
     evr: 3.11-3.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/source/SRPMS/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/source/SRPMS/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
     repoid: rhel-8-for-s390x-appstream-source-rpms
-    size: 53878736
-    checksum: sha256:4138ea9b1f6012950bc466107b600087a440acb382038da2ef2b4ebc0bc1a761
+    size: 54364720
+    checksum: sha256:cf00f585cbba1bd5a0d5d448aae480091aea6df8d75d9a005c5ae95d07b2aa3f
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/source/SRPMS/Packages/p/python3.12-3.12.16-2.el8_10.src.rpm
     repoid: rhel-8-for-s390x-appstream-source-rpms
     size: 20918916
@@ -6026,12 +6026,12 @@ arches:
     checksum: sha256:31ae9c84f36f7d4e51b0e945e5d12210594defd3ea16cf5645c21d42fd6332fa
     name: python-setuptools
     evr: 39.2.0-9.el8_10
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/p/python3-3.6.8-80.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/p/python3-3.6.8-82.el8_10.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
-    size: 19273471
-    checksum: sha256:e7506483dc4bc5bbf0f3bc405ef347e954ab26cae77b145581dd62270603736a
+    size: 19285158
+    checksum: sha256:1750def31fb2ec64fc6f072d461408295c3cdd570f372c686e0dd9911b1a839a
     name: python3
-    evr: 3.6.8-80.el8_10
+    evr: 3.6.8-82.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/r/readline-7.0-10.el8.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
     size: 2937518
@@ -6147,10 +6147,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/75fca448976775217d1430f56f31d013a73e19962cfbd20680c9cc2f8bc9baca-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/c1ebadb74f12b1ca857c544189f11dacfd571c1d160bc8945963cb51b2ce2cb5-modules.yaml.gz
     repoid: rhel-8-for-s390x-appstream-rpms
-    size: 877383
-    checksum: sha256:75fca448976775217d1430f56f31d013a73e19962cfbd20680c9cc2f8bc9baca
+    size: 878033
+    checksum: sha256:c1ebadb74f12b1ca857c544189f11dacfd571c1d160bc8945963cb51b2ce2cb5
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/j/jq-1.6-12.el8_10.x86_64.rpm
@@ -6181,20 +6181,20 @@ arches:
     name: oniguruma
     evr: 6.8.2-3.el8
     sourcerpm: oniguruma-6.8.2-3.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.x86_64.rpm
     repoid: rhel-8-for-x86_64-appstream-rpms
-    size: 1838047
-    checksum: sha256:1453ca4d51f48a721ff5b0132adf48c1c069ea551d2fb6de67362044dc3ac324
+    size: 1854395
+    checksum: sha256:883e94d76869ef012a53cfddb02afc6190b7484c3ab37d367d48d82340a2ef92
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/p/postgresql-private-libs-15.19-1.module+el8.10.0+24831+9c841e4e.x86_64.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/p/postgresql-private-libs-15.20-1.module+el8.10.0+25456+87ef3d09.x86_64.rpm
     repoid: rhel-8-for-x86_64-appstream-rpms
-    size: 137419
-    checksum: sha256:ace55e3d68a179bf072b7e9713f95d0ac4ae68d44ed841693a4ba3c9c7d8d573
+    size: 138251
+    checksum: sha256:688b4f20bbd2b7dd16742ee3984a566d453a7e1008c222f7ad649f84c44bdf6d
     name: postgresql-private-libs
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
-    sourcerpm: postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
+    sourcerpm: postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/p/python3.12-3.12.16-2.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-appstream-rpms
     size: 33000
@@ -7126,13 +7126,13 @@ arches:
     name: pigz
     evr: 2.4-4.el8
     sourcerpm: pigz-2.4-4.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-3.6.8-80.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-3.6.8-82.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 90792
-    checksum: sha256:de7d49acada82e1af89a29ad2673ce06eabf088c04fe606d2ef7226386390abc
+    size: 91108
+    checksum: sha256:b340641e8d8bebbb1716e531386bed559e9db7f9c55bb4b7fbc983d7274c66bb
     name: platform-python
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/platform-python-pip-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 1633024
@@ -7168,13 +7168,13 @@ arches:
     name: publicsuffix-list-dafsa
     evr: 20180723-1.el8
     sourcerpm: publicsuffix-list-20180723-1.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-libs-3.6.8-80.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-libs-3.6.8-82.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 8257356
-    checksum: sha256:0ce4fab4bdb40e5e1ff6d0b75baff1109b65889e95e947094c3dc9d21b390c01
+    size: 8260100
+    checksum: sha256:2760da54426ffd672592b499945a608cc36b7e356d7e3771a1aef359e1672e09
     name: python3-libs
-    evr: 3.6.8-80.el8_10
-    sourcerpm: python3-3.6.8-80.el8_10.src.rpm
+    evr: 3.6.8-82.el8_10
+    sourcerpm: python3-3.6.8-82.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/p/python3-pip-wheel-9.0.3-24.el8.noarch.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 886996
@@ -7368,12 +7368,12 @@ arches:
     checksum: sha256:31cd372131f6eb404ce90285210fd74021914b4eb52e933b2aeebfa955099faa
     name: oniguruma
     evr: 6.8.2-3.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/source/SRPMS/Packages/p/postgresql-15.19-1.module+el8.10.0+24831+9c841e4e.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/source/SRPMS/Packages/p/postgresql-15.20-1.module+el8.10.0+25456+87ef3d09.src.rpm
     repoid: rhel-8-for-x86_64-appstream-source-rpms
-    size: 53878736
-    checksum: sha256:4138ea9b1f6012950bc466107b600087a440acb382038da2ef2b4ebc0bc1a761
+    size: 54364720
+    checksum: sha256:cf00f585cbba1bd5a0d5d448aae480091aea6df8d75d9a005c5ae95d07b2aa3f
     name: postgresql
-    evr: 15.19-1.module+el8.10.0+24831+9c841e4e
+    evr: 15.20-1.module+el8.10.0+25456+87ef3d09
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/source/SRPMS/Packages/p/python3.12-3.12.16-2.el8_10.src.rpm
     repoid: rhel-8-for-x86_64-appstream-source-rpms
     size: 20918916
@@ -7956,12 +7956,12 @@ arches:
     checksum: sha256:31ae9c84f36f7d4e51b0e945e5d12210594defd3ea16cf5645c21d42fd6332fa
     name: python-setuptools
     evr: 39.2.0-9.el8_10
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/p/python3-3.6.8-80.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/p/python3-3.6.8-82.el8_10.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
-    size: 19273471
-    checksum: sha256:e7506483dc4bc5bbf0f3bc405ef347e954ab26cae77b145581dd62270603736a
+    size: 19285158
+    checksum: sha256:1750def31fb2ec64fc6f072d461408295c3cdd570f372c686e0dd9911b1a839a
     name: python3
-    evr: 3.6.8-80.el8_10
+    evr: 3.6.8-82.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/r/readline-7.0-10.el8.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
     size: 2937518
@@ -8065,7 +8065,7 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/b3703a7d3d6086b238ed855fc2315441178a04d58f60413f319e6017ffef23b8-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e-modules.yaml.gz
     repoid: rhel-8-for-x86_64-appstream-rpms
-    size: 902709
-    checksum: sha256:b3703a7d3d6086b238ed855fc2315441178a04d58f60413f319e6017ffef23b8
+    size: 903243
+    checksum: sha256:ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e
