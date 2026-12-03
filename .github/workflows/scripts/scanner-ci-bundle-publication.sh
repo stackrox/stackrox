@@ -62,11 +62,6 @@ locate() {
     IFS=$'\t' read -r event head run attempt number < "$workdir/source-run"
     [[ "$head" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
     case "$event" in
-        pull_request)
-            [[ "$number" =~ ^[1-9][0-9]*$ ]] || return 0
-            pr_is_current "$number" "$head" || return 0
-            kind=preview
-            ;;
         push|schedule|workflow_dispatch)
             [[ "$head" == "$(master_head)" ]] || return 0
             kind=stable
@@ -289,6 +284,10 @@ digest_file() {
 }
 
 require_publisher() {
+    if [[ "${PUBLICATION_KIND:-}" == preview ]]; then
+        [[ "$GITHUB_REPOSITORY" == stackrox/stackrox && "$GITHUB_EVENT_NAME" == pull_request ]]
+        return
+    fi
     [[ "$GITHUB_REPOSITORY" == stackrox/stackrox && "$GITHUB_REF" == refs/heads/master &&
        "$GITHUB_EVENT_NAME" == workflow_run ]] || { echo "Publication requires the protected master workflow" >&2; exit 1; }
 }

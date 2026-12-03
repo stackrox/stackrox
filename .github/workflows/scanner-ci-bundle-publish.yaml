@@ -18,9 +18,8 @@ jobs:
       github.ref == 'refs/heads/master' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      (github.event.workflow_run.event == 'pull_request' ||
-       (github.event.workflow_run.head_branch == 'master' &&
-      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)))
+      github.event.workflow_run.head_branch == 'master' &&
+      contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event.workflow_run.event)
     runs-on: ubuntu-24.04
     outputs:
       kind: ${{ steps.source.outputs.kind }}
@@ -65,7 +64,8 @@ jobs:
         path: ${{ runner.temp }}/scanner-ci-tested-bundle
         github-token: ${{ github.token }}
         run-id: ${{ needs.locate.outputs.run }}
-    - name: Authenticate bundle publisher
+    - name: Authenticate stable publisher
+      if: env.PUBLICATION_KIND == 'stable'
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
         credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}

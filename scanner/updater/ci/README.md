@@ -59,9 +59,9 @@ generated bundle ZIPs.
 ### Publishing credentials
 
 Apply `ci-scanner-preview` to a same-repository PR to publish its validated
-head and each subsequent push. The publisher runs from master after validation and uses
-`GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER` for the preview and rolling objects.
-Install the publisher on master before triggering the first preview.
+head and each subsequent push. The PR job publishes the validated preview directly.
+The master workflow publishes the rolling object. Both jobs authenticate with
+`GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER`.
 The source dev ZIP and published bundles are read over public HTTPS.
 
 ### Preview expiration
