@@ -110,9 +110,20 @@ generate_cluster_junit() {
         cluster_flavor_variant="${cluster_flavor_variant/openshift/OpenShift}"
     fi
 
+    local create_class="${_JUNIT_CLUSTER_CLASS}"
+    local create_case="${_JUNIT_CLUSTER_CREATE_DESCRIPTION} ${cluster_flavor_variant}"
+    local classification evidence
     local cluster_create_debug=""
     if [[ -f "${SHARED_DIR}/cluster_create_failure_debug.txt" ]]; then
         cluster_create_debug="$(summarize_cluster_debug "${SHARED_DIR}/cluster_create_failure_debug.txt")"
+        if [[ "${CREATE_CLUSTER_OUTCOME:-}" == "${OUTCOME_FAILED}" ]] &&
+            classification="$(classify_installer_failure "${SHARED_DIR}/cluster_create_failure_debug.txt")"; then
+            IFS=$'\t' read -r create_class create_case evidence <<< "${classification}"
+            cluster_create_debug="${evidence}
+Cluster flavour: ${cluster_flavor_variant}
+
+${cluster_create_debug}"
+        fi
     else
         cluster_create_debug="See build.log and Artifacts for details"
     fi
@@ -120,7 +131,7 @@ generate_cluster_junit() {
     if [[ "${CREATE_CLUSTER_OUTCOME:-}" == "${OUTCOME_PASSED}" ]]; then
         save_junit_success "${_JUNIT_CLUSTER_CLASS}" "${_JUNIT_CLUSTER_CREATE_DESCRIPTION} ${cluster_flavor_variant}"
     else
-        save_junit_failure "${_JUNIT_CLUSTER_CLASS}" "${_JUNIT_CLUSTER_CREATE_DESCRIPTION} ${cluster_flavor_variant}" \
+        save_junit_failure "${create_class}" "${create_case}" \
             "${cluster_create_debug}"
     fi
 
@@ -140,6 +151,27 @@ generate_cluster_junit() {
     fi
 }
 
+classify_installer_failure() {
+    local file="$1" evidence auth
+    local stage_pattern='failure applying terraform for "([[:alnum:]_-]+)" stage'
+    if evidence="$(grep -F 'Platform Provisioning Check' "$file" | grep -F 'already exists in DNS Zone' | tail -1)"; then
+        printf 'OpenShift provisioning check\tAPI DNS record already exists\t%s\n' "$evidence"
+    elif evidence="$(grep -F 'failure applying terraform for' "$file" | tail -1)" &&
+        [[ "${evidence//\\/}" =~ ${stage_pattern} ]]; then
+        printf 'OpenShift installer Terraform\t%s\t%s\n' "${BASH_REMATCH[1]}" "$evidence"
+    elif evidence="$(grep -F 'The bootstrap machine failed to download the release image' "$file" | tail -1)"; then
+        if auth="$(grep -F 'unable to retrieve auth token' "$file" | grep -Ei 'unauthorized|invalid username/password' | tail -1)"; then
+            printf 'OpenShift bootstrap\tRelease image registry authentication\t%s\n' "$auth"
+        else
+            printf 'OpenShift bootstrap\tRelease image download\t%s\n' "$evidence"
+        fi
+    elif evidence="$(grep -F 'Bootstrap failed to complete: Get' "$file" | grep -F '/version' | tail -1)"; then
+        printf 'OpenShift bootstrap\tKubernetes API unreachable\t%s\n' "$evidence"
+    else
+        return 1
+    fi
+}
+
 _NUM_LINES_OF_INTEREST=10
 
 summarize_cluster_debug() {
@@ -151,7 +183,7 @@ summarize_cluster_debug() {
     fi
 
     regex='error|warn|fatal|fail'
-    suspicious_lines="$(grep -E "${regex}" "${file}" | tail --lines="${_NUM_LINES_OF_INTEREST}")"
+    suspicious_lines="$(grep -E "${regex}" "${file}" | tail --lines="${_NUM_LINES_OF_INTEREST}" || true)"
     if [[ -z "${suspicious_lines}" ]]; then
         suspicious_lines="None"
     fi
@@ -167,4 +199,6 @@ ${suspicious_lines}
 _EO_DEBUG_
 }
 
-end
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    end
+fi
