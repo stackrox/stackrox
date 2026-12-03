@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -43,16 +42,24 @@ func ValidateHTTPRequestScopes(scopes HTTPRequestScopes) error {
 	return nil
 }
 
-// AllowsHTTPRequest checks the signed HTTP scope against trusted request information.
-// The most specific matching path determines the permitted methods. An
-// empty method list denies that path, even if a broader prefix allows it.
-// An ambiguous URL fails closed.
-func AllowsHTTPRequest(scopes HTTPRequestScopes, ri requestinfo.RequestInfo) bool {
-	bestPath := MostSpecificHTTPPath([]HTTPRequestScopes{scopes}, ri)
-	if bestPath == "" {
-		return false
+// ValidateHTTPRequestScopeGroups validates optional scope groups, such as
+// per-role or per-grant restrictions. Nil groups impose no HTTP restriction.
+// Empty method lists deny the matching path.
+func ValidateHTTPRequestScopeGroups(groups []HTTPRequestScopes) error {
+	paths, methods := 0, 0
+	for _, scopes := range groups {
+		if err := ValidateHTTPRequestScopes(scopes); err != nil {
+			return err
+		}
+		for _, allowedMethods := range scopes {
+			paths++
+			methods += len(allowedMethods)
+		}
 	}
-	return slices.Contains(scopes[bestPath], ri.HTTPRequest.Method)
+	if paths > 32 || methods > 32 {
+		return errors.New("too many HTTP request paths or methods")
+	}
+	return nil
 }
 
 // MostSpecificHTTPPath finds the longest matching path across all scope groups.

@@ -325,7 +325,7 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 		if len(entry.Access) == 0 || len(entry.Access) > 32 {
 			return nil, fmt.Errorf("client %d must have between 1 and 32 access grants", i)
 		}
-		claims := tokens.RoxClaims{}
+		groups := make([]tokens.HTTPRequestScopes, 0, len(entry.Access))
 		selectors := make(map[string]struct{})
 		for j := range entry.Access {
 			grant := &entry.Access[j]
@@ -360,9 +360,9 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 			if entry.Subject == "*" && (name != "" || id != "") && !isConsoleSelector(id, name) {
 				return nil, errors.New("wildcard bearer clients may only use console and authentication-only grants")
 			}
-			claims.InternalRoles = append(claims.InternalRoles, &tokens.InternalRole{HTTPRequestScopes: grant.HTTPScopes})
+			groups = append(groups, grant.HTTPScopes)
 		}
-		if _, err := tokens.ValidatePerAccessHTTPScopes(&claims); err != nil {
+		if err := tokens.ValidateHTTPRequestScopeGroups(groups); err != nil {
 			return nil, fmt.Errorf("invalid HTTP scopes at entry %d: %w", i, err)
 		}
 	}
