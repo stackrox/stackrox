@@ -263,11 +263,14 @@ check "cancelled check reported at fresh start" 0 $?
 expect_out "cancel reported with URL" "go	cancel	https://run/1"
 
 # --- 20: default state dir is a user-owned 0700 directory ---
+# Isolated via a test-local TMPDIR so it never touches the real default
+# state directory shared with live watcher sessions.
 reset_seq
+mkdir -p "$WORK/tmpdir20"
 { row go pass u1; } >"$WORK/seq/1"
-out="$("$SCRIPT" 42 --interval 1 --timeout 1 2>&1)"
+out="$(TMPDIR="$WORK/tmpdir20" "$SCRIPT" 42 --interval 1 --timeout 1 2>&1)"
 check "default state dir run completes" 0 $?
-d="${TMPDIR:-/tmp}/watch-checks-${UID}"
+d="$WORK/tmpdir20/watch-checks-${UID}"
 if [ -d "$d" ] && [ -O "$d" ] && [ "$(stat -c %a "$d")" = "700" ]; then
   pass=$((pass+1)); echo "PASS: default state dir is user-owned 0700"
 else
