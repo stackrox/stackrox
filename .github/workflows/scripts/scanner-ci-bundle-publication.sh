@@ -151,7 +151,7 @@ publish_stable() {
     [[ "$(git rev-parse HEAD)" == "$SOURCE_COMMIT" && "$(filter_revision HEAD)" == "$revision" ]]
     read_stable
     source_event=$(jq -er '.workflow_run.event' "$GITHUB_EVENT_PATH")
-    if [[ "$source_event" == push ]] && find_trial_preview "$revision" "$generation"; then
+    if [[ "$source_event" == push ]] && find_trial_preview "$revision" "$generation" "$digest"; then
         candidate="$workdir/promotion.zip"
         digest=$(digest_file "$candidate")
         generation="$promotion_generation"
@@ -179,7 +179,7 @@ publish_stable() {
 }
 
 find_trial_preview() {
-    local revision="$1" generation="$2" number=23544 head status digest member_revision
+    local revision="$1" generation="$2" validated_digest="$3" number=23544 head status digest member_revision
     head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha') || return 1
     [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
     promotion_stream="ci-preview-pr-$number-$head"
@@ -188,8 +188,10 @@ find_trial_preview() {
     validate_preview_headers "$number" "$head" "$revision" "$workdir/promotion.headers" || return 1
     promotion_generation=$(header X-Goog-Meta-Production-Generation "$workdir/promotion.headers")
     [[ "$promotion_generation" =~ ^[1-9][0-9]*$ ]] || return 1
-    (( promotion_generation >= generation )) || return 1
+    [[ "$promotion_generation" == "$generation" ]] || return 1
     digest=$(header X-Goog-Meta-Bundle-SHA256 "$workdir/promotion.headers")
+    # Only promote bytes independently tested on master.
+    [[ "$digest" == "$validated_digest" ]] || return 1
     curl --fail --silent --show-error --retry 3 --location --output "$workdir/promotion.zip" \
         "$public/$promotion_stream/$archive?$probe" || return 1
     [[ "$(digest_file "$workdir/promotion.zip")" == "$digest" ]] || return 1
