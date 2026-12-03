@@ -45,12 +45,6 @@ test_byodb() {
     export ROX_ACTIVE_VULN_REFRESH_INTERVAL=1m
     export ROX_NETPOL_FIELDS=true
 
-    if is_CI; then
-        export ROXCTL_IMAGE_REPO="quay.io/$QUAY_REPO/roxctl"
-        require_environment "LONGTERM_LICENSE"
-        export ROX_LICENSE_KEY="${LONGTERM_LICENSE}"
-    fi
-
     preamble
     setup_deployment_env false false
     setup_podsecuritypolicies_config
