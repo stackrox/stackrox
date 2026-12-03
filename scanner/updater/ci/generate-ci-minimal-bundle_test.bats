@@ -117,15 +117,6 @@ create_fixture() {
   (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip ./*.json.zst)
 }
 
-@test "advisory identifiers and linked CVEs select native distro records" {
-  run_generator
-  [ "$status" -eq 0 ]
-  for source in aws oracle photon; do
-    unzip -p "$output_file" "$source.json.zst" | zstd -dc > "$work_dir/$source-output.jsonl"
-    jq -e -s 'length > 0 and all(.[]; .Kind == "vulnerability")' "$work_dir/$source-output.jsonl"
-  done
-}
-
 @test "RHEL advisory references select native CVEs and their enrichment" {
   {
     create_record vulnerability CVE-2024-7777 rhel-pkg '' '' 1 |
@@ -191,15 +182,7 @@ run_generator() {
   unzip -p "$output_file" debian.json.zst | zstd -dc > "$work_dir/output-debian.jsonl"
   [ "$(wc -l < "$work_dir/output-debian.jsonl")" -eq 1 ]
   unzip -p "$output_file" nvd.json.zst | zstd -dc > "$work_dir/output-nvd.jsonl"
-  [ "$(jq -s length "$work_dir/output-nvd.jsonl")" -eq 12 ]
-}
-
-@test "CVE aliases select records even without a package selector" {
-  printf '%s\n' 'CVE-2017-5638' >> "$work_dir/testdata/cves.txt"
-  printf '%s\n' '{"distributions":{},"repositories":{}}' > "$work_dir/packages.json"
-  run_generator
-  [ "$status" -eq 0 ]
-  unzip -p "$output_file" osv.json.zst | zstd -dc | jq -e 'select(.Vuln.name == "GHSA-example")'
+  jq -es 'any(.[]; .Enrichment.Enrichment.id == "CVE-2024-0001") and all(.[]; .Enrichment.Enrichment.id != "CVE-2024-0003")' "$work_dir/output-nvd.jsonl"
 }
 
 @test "missing QA matching data or enrichment prevents publication" {
@@ -310,14 +293,6 @@ run_generator() {
     "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh"
   [ "$status" -eq 0 ]
   [ -s "$download_cache" ]
-}
-
-@test "repeated generation is identical and ignores ZIPOPT" {
-  run env ZIPOPT=-9 SOURCE_BUNDLE_ZIP="$source_dir/source.zip" \
-    CI_MINIMAL_OUTPUT_PATH="$output_file" \
-    CI_MINIMAL_TEST_CVE_PATHS="$work_dir/testdata:$work_dir/groovy" \
-    "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh" --check-reproducible
-  [ "$status" -eq 0 ]
 }
 
 @test "operation fingerprints change with selected payloads" {

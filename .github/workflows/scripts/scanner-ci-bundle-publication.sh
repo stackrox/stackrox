@@ -99,7 +99,10 @@ publish() {
         .commit == $commit and .run == $run and .attempt == $attempt
     ' "$provenance" >/dev/null
     digest=$(digest_file "$candidate")
-    [[ "$digest" == "$(jq -er .sha256 "$provenance")" ]]
+    if [[ "$digest" != "$(jq -er .sha256 "$provenance")" ]]; then
+        echo "Bundle checksum differs from validated artifact" >&2
+        exit 1
+    fi
     revision=$(jq -er .filter_revision "$provenance")
     generation=$(jq -er .production_generation "$provenance")
     [[ "$revision" =~ ^[0-9a-f]{64}$ && "$generation" =~ ^[1-9][0-9]*$ ]]
@@ -146,17 +149,10 @@ publish_preview() {
 }
 
 publish_stable() {
-    local candidate="$1" digest="$2" revision="$3" generation="$4" member_revision source_event
+    local candidate="$1" digest="$2" revision="$3" generation="$4" member_revision
     [[ "$SOURCE_COMMIT" == "$(master_head)" ]] || { echo "Master advanced; leaving the current bundle in place."; return; }
     [[ "$(git rev-parse HEAD)" == "$SOURCE_COMMIT" && "$(filter_revision HEAD)" == "$revision" ]]
     read_stable
-    source_event=$(jq -er '.workflow_run.event' "$GITHUB_EVENT_PATH")
-    if [[ "$source_event" == push ]] && find_trial_preview "$revision" "$generation" "$digest"; then
-        candidate="$workdir/promotion.zip"
-        digest=$(digest_file "$candidate")
-        generation="$promotion_generation"
-        echo "Reusing the validated PR preview $promotion_stream."
-    fi
     if [[ "$stable_production_generation" =~ ^[1-9][0-9]*$ ]] &&
         (( stable_production_generation > generation )); then
         echo "The stable bundle already uses a newer dev generation."
@@ -176,27 +172,6 @@ publish_stable() {
         --if-generation-match="$stable_generation" --content-type=application/zip --cache-control=no-cache \
         --custom-metadata="bundle-sha256=$digest,filter-revision=$revision,filter-commit=$SOURCE_COMMIT,production-generation=$generation,member-revision=$member_revision"
     verify_public "$stable" "$digest"
-}
-
-find_trial_preview() {
-    local revision="$1" generation="$2" validated_digest="$3" number=23544 head status digest member_revision
-    head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha') || return 1
-    [[ "$head" =~ ^[0-9a-f]{40}$ ]] || return 1
-    promotion_stream="ci-preview-pr-$number-$head"
-    status=$(read_headers "$promotion_stream" "$workdir/promotion.headers") || return 1
-    [[ "$status" == 200 ]] || return 1
-    validate_preview_headers "$number" "$head" "$revision" "$workdir/promotion.headers" || return 1
-    promotion_generation=$(header X-Goog-Meta-Production-Generation "$workdir/promotion.headers")
-    [[ "$promotion_generation" =~ ^[1-9][0-9]*$ ]] || return 1
-    [[ "$promotion_generation" == "$generation" ]] || return 1
-    digest=$(header X-Goog-Meta-Bundle-SHA256 "$workdir/promotion.headers")
-    # Only promote bytes independently tested on master.
-    [[ "$digest" == "$validated_digest" ]] || return 1
-    curl --fail --silent --show-error --retry 3 --location --output "$workdir/promotion.zip" \
-        "$public/$promotion_stream/$archive?$probe" || return 1
-    [[ "$(digest_file "$workdir/promotion.zip")" == "$digest" ]] || return 1
-    member_revision=$(archive_revision "$workdir/promotion.zip") || return 1
-    (( member_revision > stable_revision ))
 }
 
 read_stable() {
