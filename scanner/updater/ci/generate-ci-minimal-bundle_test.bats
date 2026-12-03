@@ -40,10 +40,10 @@ create_record() {
   if [[ "$kind" == vulnerability ]]; then
     jq -cn --arg name "$name" --arg package "$package" --arg did "$did" \
       --arg version "$version" --arg fixed "$fixed" \
-      '{Updater:"fixture",Fingerprint:"fixture",Date:"2026-01-01T00:00:00Z",Ref:"fixture",Kind:"vulnerability",Vuln:{name:$name,links:"https://example.test/\($name)",package:{name:$package},distribution:{did:$did,version_id:$version},fixed_in_version:$fixed}}'
+      '{Updater:"fixture",Fingerprint:"fixture",Date:"2026-01-01T00:00:00Z",Ref:"10000000-0000-4000-8000-000000000001",Kind:"vulnerability",Vuln:{name:$name,links:"https://example.test/\($name)",package:{name:$package},distribution:{did:$did,version_id:$version},fixed_in_version:$fixed}}'
   else
     jq -cn --arg name "$name" --argjson score "$score" \
-      '{Updater:"fixture",Fingerprint:"fixture",Date:"2026-01-01T00:00:00Z",Ref:"fixture",Kind:"enrichment",Enrichment:{Tags:[$name],Enrichment:{id:$name,descriptions:[{value:"fixture description"}],references:[{url:"https://example.test/"}],metrics:{cvssMetricV3:[{cvssData:{baseScore:$score}}]}}}}'
+      '{Updater:"fixture",Fingerprint:"fixture",Date:"2026-01-01T00:00:00Z",Ref:"10000000-0000-4000-8000-000000000001",Kind:"enrichment",Enrichment:{Tags:[$name],Enrichment:{id:$name,descriptions:[{value:"fixture description"}],references:[{url:"https://example.test/"}],metrics:{cvssMetricV3:[{cvssData:{baseScore:$score}}]}}}}'
   fi
 }
 
@@ -315,7 +315,7 @@ run_generator() {
   [ "$status" -eq 0 ]
   original=$(unzip -p "$output_file" debian.json.zst | zstd -dc | jq -r '.Fingerprint')
 
-  jq '.Date = "2026-01-02T00:00:00Z" | .Ref = "updated" | .Fingerprint = "updated"' \
+  jq '.Date = "2026-01-02T00:00:00Z" | .Ref = "10000000-0000-4000-8000-000000000002" | .Fingerprint = "updated"' \
     "$work_dir/debian.json" > "$work_dir/reissued.json"
   zstd -qf "$work_dir/reissued.json" -o "$source_dir/debian.json.zst"
   (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip debian.json.zst)
