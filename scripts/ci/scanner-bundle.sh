@@ -36,7 +36,8 @@ scanner_ci_bundle_stream() (
         fi
         [[ "$number" == 23544 ]] || return 0
         if ! declare -F get_pr_details >/dev/null; then
-            # shellcheck source=./lib.sh
+            # Roxie already sources this library. Avoid analyzing it twice in callers.
+            # shellcheck source=/dev/null
             source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
         fi
         details="$(get_pr_details)" || return 1
