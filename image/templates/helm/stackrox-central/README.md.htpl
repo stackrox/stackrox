@@ -179,27 +179,42 @@ automatically passed again to the Helm chart rendering.
 StackRox 5.1 hides the deprecated **Vulnerability Management > Dashboard** entry
 by default on new installations and upgrades.
 
-To restore it, merge this setting into your existing Central Services values.
-Run `helm upgrade` with your values files and existing chart version.
-See [Changing Configuration Options After Deployment](#changing-configuration-options-after-deployment).
+Use the installed chart version for both operations. In the commands below,
+set `RELEASE`, `NAMESPACE`, and `CHART_VERSION` to the values for your release.
 
-```yaml
-customize:
-  central:
-    envVars:
-      ROX_VULN_MGMT_LEGACY_NAV: "true"
+To restore the entry, reuse the release's stored values and set the environment
+variable on Central.
+
+```sh
+helm upgrade "$RELEASE" stackrox/stackrox-central-services \
+    --namespace "$NAMESPACE" --version "$CHART_VERSION" --reuse-values \
+    --set-string customize.central.envVars.ROX_VULN_MGMT_LEGACY_NAV=true
 ```
 
 Wait for the Central Deployment rollout to complete, then reload the portal.
-With an account that can already access Vulnerability Management 1.0, verify
-that **Vulnerability Management > Dashboard** is visible and that a saved
+With an account that can access Vulnerability Management 1.0, verify that
+**Vulnerability Management > Dashboard** is visible and that a saved
 Vulnerability Management 1.0 URL opens.
 
-To return to the default, remove only `ROX_VULN_MGMT_LEGACY_NAV` from your values.
-Run the upgrade again with `--reset-values` and your complete values files
-to clear the previously stored setting and preserve your other configuration.
-After Central rolls out, reload the portal and verify that the entry is hidden
-and the saved URL still opens.
+To return to the default, export the release's current user-supplied values.
+The export can contain credentials. Save it in a private location.
+
+```sh
+(umask 077; helm get values "$RELEASE" --namespace "$NAMESPACE" -o yaml > vm1-reset-values.yaml)
+```
+
+Remove only `customize.central.envVars.ROX_VULN_MGMT_LEGACY_NAV` from the
+exported file. Apply the edited file with `--reset-values` so Helm reads the
+remaining overrides from the file and drops the stored Dashboard override.
+
+```sh
+helm upgrade "$RELEASE" stackrox/stackrox-central-services \
+    --namespace "$NAMESPACE" --version "$CHART_VERSION" --reset-values \
+    -f vm1-reset-values.yaml
+```
+
+After Central rolls out, reload the portal. Verify that the entry is hidden
+and that the saved URL still opens.
 
 ### Passing Generated Values
 
