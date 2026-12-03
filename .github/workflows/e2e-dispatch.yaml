@@ -14,7 +14,6 @@ on:
     - reopened
     - synchronize
     - ready_for_review
-    - labeled
 
 permissions:
   contents: read
@@ -26,7 +25,6 @@ defaults:
 
 jobs:
   detect-changes:
-    if: github.event.action != 'labeled' || github.event.label.name == 'ci-scanner-preview'
     uses: ./.github/workflows/detect-changes.yml
 
   # Determines whether we should dispatch jobs that call real E2E workflows.
@@ -60,7 +58,7 @@ jobs:
 
   wait-for-images:
     needs: [ should-dispatch ]
-    if: needs.should-dispatch.outputs.wait-for-gha-images == 'true' || (github.repository == 'stackrox/stackrox' && contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: needs.should-dispatch.outputs.wait-for-gha-images == 'true'
     runs-on: ubuntu-24.04
     env:
       MAIN_IMAGE_TAG_DIR: "."
@@ -221,43 +219,12 @@ jobs:
       group: e2e-nongroovy-tests-gke-konflux-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
       cancel-in-progress: true
 
-  wait-for-scanner-preview:
-    if: github.repository == 'stackrox/stackrox' && contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview') && github.event.pull_request.head.repo.full_name == github.repository && !contains(github.event.pull_request.labels.*.name, 'ci-scanner-full-bundle')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 65
-    steps:
-    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
-      with:
-        persist-credentials: false
-    - name: Check publication before provisioning GKE
-      env:
-        SCANNER_CI_BUNDLE_COMPARE: preview
-        SCANNER_CI_BUNDLE_WAIT_SECONDS: 3600
-      run: |
-        source scripts/ci/scanner-bundle.sh
-        stream="$(scanner_ci_bundle_stream)"
-        [[ "$stream" == ci-preview-pr-* ]]
-        scanner_ci_prepare_stream "$stream"
-
-  scanner-preview-comparison:
-    needs: [wait-for-images, wait-for-scanner-preview]
-    uses: ./.github/workflows/e2e-qa-tests-gke.yaml
-    with:
-      tag: ${{ needs.wait-for-images.outputs.tag }}
-      should-run: true
-      scanner-bundle-comparison: preview
-    secrets: inherit
-    concurrency:
-      group: scanner-preview-comparison-${{ github.head_ref }}
-      cancel-in-progress: true
-
   e2e-qa-tests-gke:
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-qa-tests-gke.yaml
     with:
       tag: ${{ needs.wait-for-images.outputs.tag }}
       should-run: ${{ fromJSON(needs.should-dispatch.outputs.jobs).e2e-qa-tests-gke }}
-      scanner-bundle-comparison: ${{ github.repository == 'stackrox/stackrox' && contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview') && 'production' || '' }}
     secrets: inherit
     concurrency:
       group: e2e-qa-tests-gke-${{ github.workflow }}-${{ github.head_ref || github.run_id }}

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -48,8 +49,14 @@ func TestFixtureMatching(t *testing.T) {
 	if path == "" {
 		t.Skip("CI_MINIMAL_BUNDLE_PATH is required")
 	}
+	path, err := filepath.Abs(path)
+	require.NoError(t, err)
+	t.Chdir("../../../..")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
+	selection, err := loadSelection()
+	require.NoError(t, err)
+	require.NoError(t, validateBundle(ctx, path, selection))
 	admin, err := pgxpool.New(ctx, conn)
 	require.NoError(t, err)
 	defer admin.Close()

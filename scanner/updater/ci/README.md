@@ -1,9 +1,9 @@
 # Minimal Scanner CI bundle
 
 The generator filters a production dev archive using the Scanner image fixtures,
-backend QA identifiers, and the package selectors in `qa-packages.json`. It
-checks fixture advisories against their package and distribution or repository,
-and validates required feed members and enrichment before replacing the local output.
+backend QA identifiers, and the package selectors in `qa-packages.json`. It reads a
+local ZIP and writes the result atomically. Before publication, the fixture test
+checks required findings and enrichment and imports the candidate into PostgreSQL.
 
 RHEL fixture packages can declare their indexed repository as `RepositoryCPE`
 to validate it with the RHEL matcher. Legacy fixtures with only a RHEL
@@ -39,16 +39,12 @@ dev bundle can validate the remaining findings for this image.
 Two expectations for the RHEL 8 `sandbox-nodejs-10` image also require
 historical data. The dev snapshot lists RHSA-2021:0548 and RHSA-2021:0735 for
 the epoch-0 `nodejs` binary. It has no applicable record for the fixture's
-epoch-1 `nodejs-full-i18n` binary. The generator checks all other
+epoch-1 `nodejs-full-i18n` binary. The fixture test checks all other
 package/advisory expectations at their installed versions.
 
 ## Trial and rollout
 
-PR #23544 is the combined publication and deployment trial. Keep its tracked
-`scanner/updater/ci/temporary-adoption` marker on the trial branch. The
-required `misc-checks` job fails while the marker is present. It also blocks
-literal preview or GCS generation pins in deployment inputs and tracked
-generated bundle ZIPs.
+The merge guard blocks the temporary preview URL in the GKE QA deployment script.
 
 1. Merge the generator, publisher, and merge guard in the publication PR.
    Verify the publisher has validated and successfully written the rolling

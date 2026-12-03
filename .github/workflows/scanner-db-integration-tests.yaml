@@ -56,6 +56,9 @@ jobs:
       run: make -C scanner db-integration-test
 
   ci-minimal-bundle:
+    outputs:
+      publish: ${{ steps.publication.outputs.requested }}
+      artifact-attempt: ${{ steps.publication.outputs.attempt }}
     name: Validate CI-minimal bundle from dev definitions
     needs: detect-changes
     if: >-
@@ -68,7 +71,6 @@ jobs:
        contains(needs.detect-changes.outputs.files, '^proto/internalapi/scanner/') ||
        contains(needs.detect-changes.outputs.files, '^qa-tests-backend/src/test/groovy/') ||
        contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-db-integration-tests.yaml$') ||
-       contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-ci-bundle-publish.yaml$') ||
        contains(needs.detect-changes.outputs.files, '^.github/workflows/scripts/scanner-ci-bundle-publication.sh$') ||
        contains(needs.detect-changes.outputs.files, '^go.mod$') ||
        contains(needs.detect-changes.outputs.files, '^go.sum$'))
@@ -81,6 +83,7 @@ jobs:
       run:
         shell: bash
     env:
+      SOURCE_BUNDLE_ZIP: /tmp/source-bundle.zip
       CI_MINIMAL_OUTPUT_PATH: /tmp/ci-minimal.zip
       CI_MINIMAL_BUNDLE_PATH: /tmp/ci-minimal.zip
       CI_BUNDLE_ARTIFACT_DIR: /tmp/scanner-ci-tested-bundle
@@ -105,12 +108,18 @@ jobs:
           github.event.pull_request.user.login != 'dependabot[bot]'))
       run: |
         .github/workflows/scripts/scanner-ci-bundle-publication.sh prepare
+        echo "attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
         echo "requested=true" >> "$GITHUB_OUTPUT"
 
     - name: Generate from the public dev snapshot
       env:
         GOCOVERDIR: /tmp/scanner-generator-coverage
       run: |
+        origin=https://storage.googleapis.com/definitions.stackrox.io/v4/vulnerability-bundles/dev/vulnerabilities.zip
+        generation=$(curl -fsSI --retry 3 "$origin" | awk 'tolower($1) == "x-goog-generation:" {print $2}' | tr -d '\r')
+        [[ "$generation" =~ ^[1-9][0-9]*$ ]]
+        curl --fail --location --retry 3 --remote-time --output "$SOURCE_BUNDLE_ZIP" "$origin?generation=$generation"
+        echo "PRODUCTION_GENERATION=$generation" >> "$GITHUB_ENV"
         mkdir -p "$GOCOVERDIR"
         go build -buildvcs=false -cover -coverpkg=./scanner/updater/ci/generate -o /tmp/scanner-ci-generate ./scanner/updater/ci/generate
         /tmp/scanner-ci-generate
@@ -147,33 +156,35 @@ jobs:
         flags: scanner-ci-generator
         token: ${{ secrets.CODECOV_TOKEN }}
 
-  publish-preview:
-    needs: ci-minimal-bundle
+  publish-bundle:
+    needs: [ci-minimal-bundle, db-integration-tests]
     if: >-
-      github.repository == 'stackrox/stackrox' && github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]' &&
-      contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview')
+      ${{ !cancelled() && needs.ci-minimal-bundle.result == 'success' &&
+          needs.ci-minimal-bundle.outputs.publish == 'true' &&
+          (github.event_name == 'pull_request' || needs.db-integration-tests.result != 'failure') }}
     runs-on: ubuntu-24.04
-    environment: scanner-ci-preview-publisher
+    environment: ${{ github.event_name == 'pull_request' && 'scanner-ci-preview-publisher' || 'scanner-ci-stable-publisher' }}
+    concurrency:
+      group: scanner-ci-bundle-${{ github.event.pull_request.head.sha || 'stable' }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read
     env:
-      PUBLICATION_KIND: preview
+      PUBLICATION_KIND: ${{ github.event_name == 'pull_request' && 'preview' || 'stable' }}
       SOURCE_PR: ${{ github.event.pull_request.number }}
-      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha }}
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SOURCE_RUN: ${{ github.run_id }}
-      SOURCE_ATTEMPT: ${{ github.run_attempt }}
+      SOURCE_ATTEMPT: ${{ needs.ci-minimal-bundle.outputs.artifact-attempt }}
     steps:
     - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
       with:
         persist-credentials: false
     - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v8
       with:
-        name: scanner-ci-bundle-${{ github.run_attempt }}
+        name: scanner-ci-bundle-${{ needs.ci-minimal-bundle.outputs.artifact-attempt }}
         path: ${{ runner.temp }}/scanner-ci-tested-bundle
-    - name: Authenticate preview publisher
+    - name: Authenticate bundle publisher
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
         credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
@@ -186,7 +197,7 @@ jobs:
       run: .github/workflows/scripts/scanner-ci-bundle-publication.sh publish
 
   notify-on-failure:
-    needs: [detect-changes, ci-minimal-bundle]
+    needs: [detect-changes, ci-minimal-bundle, publish-bundle]
     if: failure() && github.repository == 'stackrox/stackrox' && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     permissions:
@@ -200,4 +211,4 @@ jobs:
     - uses: ./.github/actions/notify-slack-on-failure
       with:
         slack-webhook: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
-        context: Nightly ci-minimal bundle validation failed.
+        context: Nightly ci-minimal bundle validation or publication failed.

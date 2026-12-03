@@ -14,23 +14,6 @@ setup() {
   create_fixture
 }
 
-@test "active Scanner expectations require matching records" {
-  cat > "$CI_MINIMAL_SCANNER_TEST_CASES" <<'JSON'
-[
-  {"namespace":"ubuntu:22.04","expected_features":[{"Name":"unrelated","Vulnerabilities":[{"Name":"CVE-2024-0001"}]}]},
-  {"disabled_reason":"fixture disabled","namespace":"ubuntu:22.04","expected_features":[{"Name":"unrelated","Vulnerabilities":[{"Name":"CVE-2024-9990"}]}]}
-]
-JSON
-  run_generator
-  [ "$status" -eq 0 ]
-  for change in '.[0].namespace = "ubuntu:22.10"' '.[0].expected_features[0].Name = "other-package"'; do
-    jq "$change" "$work_dir/scanner-cases.json" > "$work_dir/missing.json"
-    CI_MINIMAL_SCANNER_TEST_CASES="$work_dir/missing.json" run_generator
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'missing Scanner test findings'*'CVE-2024-0001'* ]]
-  done
-}
-
 teardown() {
   rm -rf "$work_dir"
 }
@@ -185,25 +168,6 @@ run_generator() {
   jq -es 'any(.[]; .Enrichment.Enrichment.id == "CVE-2024-0001") and all(.[]; .Enrichment.Enrichment.id != "CVE-2024-0003")' "$work_dir/output-nvd.jsonl"
 }
 
-@test "missing QA matching data or enrichment prevents publication" {
-  printf '%s\n' 'CVE-2017-5638' >> "$work_dir/testdata/cves.txt"
-  printf one > "$output_file"
-  zstd -dcq "$source_dir/osv.json.zst" | jq 'del(.Vuln.Aliases)' | zstd -qc > "$work_dir/osv.json.zst"
-  (cd "$work_dir" && ZIPOPT='' zip -q -X "$source_dir/source.zip" osv.json.zst)
-  run_generator
-  [ "$status" -ne 0 ]
-  [[ "$output" == *'missing QA vulnerability: CVE-2017-5638'* ]]
-  [ "$(cat "$output_file")" = one ]
-
-  create_fixture
-  jq 'select(.Enrichment.Enrichment.id != "CVE-2017-5638")' "$work_dir/nvd.json" | zstd -qc > "$source_dir/nvd.json.zst"
-  (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip nvd.json.zst)
-  run_generator
-  [ "$status" -ne 0 ]
-  [[ "$output" == *'missing QA enrichment: CVE-2017-5638'* ]]
-  [ "$(cat "$output_file")" = one ]
-}
-
 @test "production bundles prefix is supported and ambiguous members fail safely" {
   mkdir "$work_dir/prefixed"
   cp -r "$source_dir" "$work_dir/prefixed/bundles"
@@ -217,7 +181,7 @@ run_generator() {
   cmp "$output_file" "$work_dir/original.zip"
 }
 
-@test "invalid envelopes among valid records and checksum mismatches fail before publication" {
+@test "invalid envelopes among valid records fail before publication" {
   printf one > "$output_file"
   printf '%s\n' '{"Kind":"vulnerability"}' >> "$work_dir/alpine.json"
   zstd -q -c "$work_dir/alpine.json" > "$source_dir/alpine.json.zst"
@@ -225,11 +189,7 @@ run_generator() {
   run_generator
   [ "$status" -ne 0 ]
   [ "$(cat "$output_file")" = one ]
-  export SOURCE_BUNDLE_SHA256=invalid
-  run_generator
-  [ "$status" -ne 0 ]
-  [[ "$output" == *'source SHA256 mismatch'* ]]
-  [ "$(cat "$output_file")" = one ]
+
 }
 
 @test "empty selections, malformed records, and missing members fail safely" {
@@ -266,33 +226,11 @@ run_generator() {
   [ "$(cat "$output_file")" = original ]
 }
 
-@test "file URL cannot overwrite its source archive" {
-  local source="$work_dir/source archive.zip"
-  cp "$source_dir/source.zip" "$source"
-  run env SOURCE_BUNDLE_ZIP= SOURCE_BUNDLE_URL="file://localhost$work_dir/source%20archive.zip" \
-    CI_MINIMAL_OUTPUT_PATH="$source" \
-    "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh"
+@test "input and output cannot refer to the same local archive" {
+  ln "$source_dir/source.zip" "$output_file"
+  run_generator
   [ "$status" -ne 0 ]
   [[ "$output" == *'source and output ZIP paths must differ'* ]]
-  cmp "$source_dir/source.zip" "$source"
-}
-
-@test "cache reuse and URL download honor precedence" {
-  cache="$work_dir/cache.zip"
-  cp "$source_dir/source.zip" "$cache"
-  run env SOURCE_BUNDLE_ZIP="$cache" SOURCE_BUNDLE_URL=http://127.0.0.1:1/absent \
-    CI_MINIMAL_OUTPUT_PATH="$output_file" \
-    CI_MINIMAL_TEST_CVE_PATHS="$work_dir/testdata:$work_dir/groovy" \
-    "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh"
-  [ "$status" -eq 0 ]
-
-  download_cache="$work_dir/downloaded.zip"
-  run env SOURCE_BUNDLE_ZIP="$download_cache" SOURCE_BUNDLE_URL="file://$source_dir/source.zip" \
-    CI_MINIMAL_OUTPUT_PATH="$output_file" \
-    CI_MINIMAL_TEST_CVE_PATHS="$work_dir/testdata:$work_dir/groovy" \
-    "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh"
-  [ "$status" -eq 0 ]
-  [ -s "$download_cache" ]
 }
 
 @test "operation fingerprints change with selected payloads" {
@@ -352,42 +290,4 @@ PY
   [ "$status" -eq 0 ]
   unzip -p "$output_file" debian.json.zst | zstd -qdc |
     jq -es 'all(.[]; .Date == "2026-01-02T03:04:20Z")'
-}
-
-@test "only the historical cron findings in the original fixture are optional" {
-  cat > "$CI_MINIMAL_SCANNER_TEST_CASES" <<'JSON'
-[{"image":"quay.io/rhacs-eng/qa:apache-server-scannerci","namespace":"ubuntu:14.04","expected_features":[
-  {"Name":"cron","Version":"3.0pl1-124ubuntu2","Vulnerabilities":[{"Name":"CVE-2017-9525"}]}
-]}]
-JSON
-  run_generator
-  [ "$status" -eq 0 ]
-  for change in '.[0].image = "another-image"' '.[0].expected_features[0].Version = "1"'       '.[0].expected_features[0].Vulnerabilities[0].Name = "CVE-2017-9526"'; do
-    jq "$change" "$work_dir/scanner-cases.json" > "$work_dir/current.json"
-    CI_MINIMAL_SCANNER_TEST_CASES="$work_dir/current.json" run_generator
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'missing Scanner test findings'* ]]
-  done
-}
-
-@test "Spring coverage requires the advisory range for the installed branch" {
-  cat > "$CI_MINIMAL_SCANNER_TEST_CASES" <<'JSON'
-[{"namespace":"alpine:3.15","expected_features":[{"Name":"spring-webmvc","Version":"5.3.17",
-  "Location":"jar:app.war","Vulnerabilities":[{"Name":"CVE-2022-22965"}]}]}]
-JSON
-  echo CVE-2022-22965 >> "$work_dir/testdata/cves.txt"
-  zstd -qdc "$source_dir/manual.json.zst" > "$work_dir/manual.json"
-  for fix in 5.2.20.RELEASE 5.3.18; do
-    create_record vulnerability CVE-2022-22965 spring-webmvc '' '' "introduced=0&fixed=$fix" |
-      jq -c '.Vuln |= (del(.distribution) + {repository:{name:"maven"}})' >> "$work_dir/manual.json"
-    zstd -qc "$work_dir/manual.json" > "$source_dir/manual.json.zst"
-    (cd "$source_dir" && zip -qX source.zip manual.json.zst)
-    run_generator
-    if [[ "$fix" == 5.2.20.RELEASE ]]; then
-      [ "$status" -ne 0 ]
-      [[ "$output" == *'missing Scanner test findings'*'CVE-2022-22965'*'5.3.17'* ]]
-    else
-      [ "$status" -eq 0 ]
-    fi
-  done
 }

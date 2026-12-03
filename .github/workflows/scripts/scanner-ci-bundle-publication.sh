@@ -12,28 +12,17 @@ workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
 
 main() {
-    case "${1:?expected prepare, record, locate, or publish}" in
+    case "${1:?expected prepare, record, or publish}" in
         prepare) prepare ;;
         record) record ;;
-        locate) require_publisher; locate ;;
         publish) require_publisher; publish ;;
         *) echo "Unknown command: $1" >&2; exit 2 ;;
     esac
 }
 
 prepare() {
-    local generation previous_revision
-    curl --fail --silent --show-error --retry 3 --head \
-        --output "$workdir/source.headers" "$origin/dev/$archive?$probe"
-    generation=$(header X-Goog-Generation "$workdir/source.headers")
-    [[ "$generation" =~ ^[1-9][0-9]*$ ]] || { echo "Missing dev bundle generation" >&2; exit 1; }
     read_stable
-    previous_revision="$stable_revision"
-    {
-        echo "PRODUCTION_GENERATION=$generation"
-        echo "SOURCE_BUNDLE_URL=$origin/dev/$archive?generation=$generation"
-        echo "CI_MINIMAL_PREVIOUS_MEMBER_REVISION=$previous_revision"
-    } >> "$GITHUB_ENV"
+    echo "CI_MINIMAL_PREVIOUS_MEMBER_REVISION=$stable_revision" >> "$GITHUB_ENV"
 }
 
 record() {
@@ -48,41 +37,6 @@ record() {
         --arg production "${PRODUCTION_GENERATION:?}" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
         '{commit:$commit, filter_revision:$revision, sha256:$sha256, production_generation:$production, run:$run, attempt:$attempt}' \
         > "$artifact_dir/provenance.json"
-}
-
-locate() {
-    local event head run attempt kind number=0 count
-    jq -er '
-        .workflow_run | select(.conclusion == "success")
-        | select((.path | split("@")[0]) == ".github/workflows/scanner-db-integration-tests.yaml")
-        | select(.head_repository.full_name == "stackrox/stackrox")
-        | [.event, .head_sha, .id, .run_attempt, (.pull_requests[0].number // 0)]
-        | @tsv
-    ' "$GITHUB_EVENT_PATH" > "$workdir/source-run"
-    IFS=$'\t' read -r event head run attempt number < "$workdir/source-run"
-    [[ "$head" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
-    case "$event" in
-        push|schedule|workflow_dispatch)
-            [[ "$head" == "$(master_head)" ]] || return 0
-            kind=stable
-            ;;
-        *) return 0 ;;
-    esac
-
-    count=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
-        -f name="scanner-ci-bundle-$attempt" --jq '.total_count')
-    case "$count" in
-        0) echo "No validated bundle from source attempt."; return 0 ;;
-        1) ;;
-        *) echo "Unexpected number of validated artifacts ($count)" >&2; exit 1 ;;
-    esac
-    {
-        echo "kind=$kind"
-        echo "commit=$head"
-        echo "run=$run"
-        echo "attempt=$attempt"
-        echo "pr=$number"
-    } >> "$GITHUB_OUTPUT"
 }
 
 publish() {
@@ -116,23 +70,17 @@ publish_preview() {
     local candidate="$1" digest="$2" revision="$3" generation="$4" stream expiry status
     [[ "${SOURCE_PR:?}" =~ ^[1-9][0-9]*$ ]]
     pr_is_current "$SOURCE_PR" "$SOURCE_COMMIT" || { echo "Source PR head changed."; return; }
-    git fetch --no-tags --depth=1 origin "refs/pull/$SOURCE_PR/head"
-    [[ "$(git rev-parse FETCH_HEAD)" == "$SOURCE_COMMIT" && "$(filter_revision FETCH_HEAD)" == "$revision" ]]
     stream="ci-preview-pr-$SOURCE_PR-$SOURCE_COMMIT"
     status=$(read_headers "$stream" "$workdir/preview.headers")
-    case "$status" in
-        200)
-            validate_preview_headers "$SOURCE_PR" "$SOURCE_COMMIT" "$revision" "$workdir/preview.headers"
-            [[ "$digest" == "$(header X-Goog-Meta-Bundle-SHA256 "$workdir/preview.headers")" ]]
-            ;;
-        404)
-            expiry=$(date -u -d '+3 days' +%FT%TZ)
-            gcloud storage cp "$candidate" "gs://$bucket/$prefix/$stream/$archive" \
-                --if-generation-match=0 --content-type=application/zip --cache-control=no-cache \
-                --custom-metadata="bundle-sha256=$digest,filter-revision=$revision,production-generation=$generation,pr-number=$SOURCE_PR,pr-head-sha=$SOURCE_COMMIT,expires-at=$expiry"
-            ;;
-        *) echo "Unable to check preview (HTTP $status)" >&2; exit 1 ;;
-    esac
+    if [[ "$status" == 404 ]]; then
+        expiry=$(date -u -d '+3 days' +%FT%TZ)
+        gcloud storage cp "$candidate" "gs://$bucket/$prefix/$stream/$archive" \
+            --if-generation-match=0 --content-type=application/zip --cache-control=no-cache \
+            --custom-metadata="bundle-sha256=$digest,filter-revision=$revision,production-generation=$generation,pr-number=$SOURCE_PR,pr-head-sha=$SOURCE_COMMIT,expires-at=$expiry"
+    elif [[ "$status" != 200 ]]; then
+        echo "Unable to check preview (HTTP $status)" >&2
+        exit 1
+    fi
     verify_public "$stream" "$digest" "$revision"
 }
 
@@ -195,7 +143,7 @@ validate_preview_headers() {
     [[ "$(header X-Goog-Meta-PR-Number "$headers")" == "$number" &&
        "$(header X-Goog-Meta-PR-Head-SHA "$headers")" == "$head" &&
        "$(header X-Goog-Meta-Filter-Revision "$headers")" == "$revision" &&
-       "$(header X-Goog-Meta-Bundle-SHA256 "$headers")" =~ ^[0-9a-f]{64}$ ]] || return 1
+       "$(header X-Goog-Meta-Bundle-SHA256 "$headers")" == "${5:?}" ]] || return 1
     expiry_date=$(header X-Goog-Meta-Expires-At "$headers")
     [[ "$expiry_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || return 1
     expiry=$(date -u -d "$expiry_date" +%s) || return 1
@@ -209,7 +157,7 @@ verify_public() {
         --dump-header "$workdir/public.headers" --output "$workdir/public.zip" "$url?$probe"
     [[ "$(digest_file "$workdir/public.zip")" == "$digest" ]] || { echo "Public bundle checksum mismatch" >&2; exit 1; }
     if [[ "$stream" == ci-preview-pr-* ]]; then
-        validate_preview_headers "$SOURCE_PR" "$SOURCE_COMMIT" "${3:?}" "$workdir/public.headers" || {
+        validate_preview_headers "$SOURCE_PR" "$SOURCE_COMMIT" "${3:?}" "$workdir/public.headers" "$digest" || {
             echo "Public preview metadata verification failed" >&2
             exit 1
         }
@@ -289,7 +237,7 @@ require_publisher() {
         return
     fi
     [[ "$GITHUB_REPOSITORY" == stackrox/stackrox && "$GITHUB_REF" == refs/heads/master &&
-       "$GITHUB_EVENT_NAME" == workflow_run ]] || { echo "Publication requires the protected master workflow" >&2; exit 1; }
+       ( "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ]] || { echo "Publication requires the protected master workflow" >&2; exit 1; }
 }
 
 main "$@"
