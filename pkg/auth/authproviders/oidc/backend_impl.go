@@ -45,7 +45,8 @@ const (
 )
 
 var (
-	errNonceVerificationFailed = errors.New("nonce verification failed for ID token")
+	errNonceVerificationFailed = errox.NoCredentials.New("nonce verification failed for ID token")
+	errSubjectMismatch         = errox.NoCredentials.New("UserInfo and ID token require matching non-empty subjects")
 )
 
 type nonceVerificationSetting int
@@ -98,16 +99,16 @@ func (p *backendImpl) ExchangeToken(ctx context.Context, token, state string) (*
 	responseValues.Set("state", state)
 
 	_, clientState := idputil.SplitState(state)
-	authResp, err := p.processIDPResponse(ctx, responseValues)
+	authResp, err := withEmailFallback(p.processIDPResponse(ctx, responseValues))
 	return authResp, clientState, err
 }
 
 func (p *backendImpl) RefreshAccessToken(ctx context.Context, refreshTokenData authproviders.RefreshTokenData) (*authproviders.AuthResponse, error) {
 	switch t := refreshTokenData.Type(); t {
 	case "refresh_token":
-		return p.refreshWithRefreshToken(ctx, refreshTokenData.RefreshToken)
+		return withEmailFallback(p.refreshWithRefreshToken(ctx, refreshTokenData.RefreshToken))
 	case "access_token":
-		return p.refreshWithAccessToken(ctx, refreshTokenData.RefreshToken)
+		return withEmailFallback(p.refreshWithAccessToken(ctx, refreshTokenData.RefreshToken))
 	default:
 		return nil, errors.Errorf("invalid refresh token type %q", t)
 	}
@@ -215,6 +216,9 @@ func (p *backendImpl) claimsFromIDToken(ctx context.Context, idToken oidcIDToken
 		}
 
 		if !hasEmptyGroups(userInfoClaims) {
+			if externalClaims.UserID == "" || userInfoClaims.UserID != externalClaims.UserID {
+				return nil, "", errSubjectMismatch
+			}
 			externalClaims.Attributes[authproviders.GroupsAttribute] =
 				userInfoClaims.Attributes[authproviders.GroupsAttribute]
 		}
@@ -563,7 +567,7 @@ func (p *backendImpl) processIDPResponse(ctx context.Context, responseData url.V
 			return authResp, nil
 		}
 		combinedErr = multierror.Append(combinedErr, err)
-		if errors.Is(err, errNonceVerificationFailed) {
+		if errors.Is(err, errNonceVerificationFailed) || errors.Is(err, errSubjectMismatch) {
 			return nil, combinedErr
 		}
 		// If the code is missing or the exchange fails, try the other configured credentials.
@@ -583,12 +587,10 @@ func (p *backendImpl) processIDPResponse(ctx context.Context, responseData url.V
 		var err error
 		authRespIDToken, err = p.processIDPResponseForImplicitFlowWithIDToken(ctx, responseData)
 		if err != nil {
-			// In case a nonce verification failure occurred, we are short-circuiting and returning.
-			// This is due to the fact that the access token verification _may_ be successful, since no nonce
-			// will be verified for it and re-using identity tokens for multiple requests shall not be allowed.
-			if errors.Is(err, errNonceVerificationFailed) {
-				log.Warnf("Received a nonce verification failure: %v", err)
-				return nil, errox.InvalidArgs.CausedBy(err)
+			// Short-circuit on a nonce failure or subject mismatch because a valid access token cannot resolve either.
+			if errors.Is(err, errNonceVerificationFailed) || errors.Is(err, errSubjectMismatch) {
+				log.Warnf("OIDC ID token validation failed: %v", err)
+				return nil, err
 			}
 			combinedErr = multierror.Append(combinedErr, err)
 		}
@@ -597,6 +599,9 @@ func (p *backendImpl) processIDPResponse(ctx context.Context, responseData url.V
 	// If we got both a token and ID token response, choose the one that lasts for longer (if the server did
 	// not give us an expiration time for the access token, assume it lasts at least as long as the ID token).
 	if authRespToken != nil && authRespIDToken != nil {
+		if authRespIDToken.Claims.UserID == "" || authRespToken.Claims.UserID != authRespIDToken.Claims.UserID {
+			return nil, errSubjectMismatch
+		}
 		expiresInStr := responseData.Get("expires_in")
 		if expiresInStr == "" {
 			// No expiration for access token, trust it will be valid for long enough.
@@ -646,7 +651,7 @@ func (p *backendImpl) ProcessHTTPRequest(_ http.ResponseWriter, r *http.Request)
 		return nil, errors.Errorf("method %s not allowed for this URL", r.Method)
 	}
 
-	return p.processIDPResponse(r.Context(), values)
+	return withEmailFallback(p.processIDPResponse(r.Context(), values))
 }
 
 func (p *backendImpl) Validate(context.Context, *tokens.Claims) error {
@@ -669,12 +674,21 @@ func (p *backendImpl) extractExternalClaims(extractor claimExtractor) (*tokens.E
 		return nil, errors.Wrap(err, "failed to extract userinfo claims")
 	}
 
-	if userInfo.UID == "" && userInfo.EMail == "" {
-		return nil, errors.New("OIDC claims contain neither a subject nor an email")
+	claims := make(map[string]any)
+	if err := extractor.Claims(&claims); err != nil {
+		return nil, errors.Wrap(err, "failed to extract claims from IdP's token")
+	}
+	// A map lookup matches the OIDC claim name exactly, including its case.
+	subject, ok := claims["sub"].(string)
+	if !ok && claims["sub"] != nil {
+		return nil, errox.NoCredentials.New("OIDC subject must be a string")
+	}
+	if subject == "" && userInfo.EMail == "" {
+		return nil, errox.NoCredentials.New("OIDC claims contain neither a subject nor an email")
 	}
 
-	externalClaims := userInfoToExternalClaims(&userInfo)
-	if err := mapCustomClaims(externalClaims, p.mappings, extractor); err != nil {
+	externalClaims := userInfoToExternalClaims(&userInfo, subject)
+	if err := mapCustomClaims(externalClaims, p.mappings, claims); err != nil {
 		return nil, errors.Wrap(err, "failed to add custom mapped claims")
 	}
 	return externalClaims, nil
@@ -684,20 +698,24 @@ func (p *backendImpl) extractExternalClaims(extractor claimExtractor) (*tokens.E
 type userInfoType struct {
 	Name   string   `json:"name"`
 	EMail  string   `json:"email"`
-	UID    string   `json:"sub"`
 	Groups []string `json:"groups"`
 }
 
-func userInfoToExternalClaims(userInfo *userInfoType) *tokens.ExternalUserClaim {
+// Apply the legacy email fallback only after all OIDC subject comparisons.
+func withEmailFallback(resp *authproviders.AuthResponse, err error) (*authproviders.AuthResponse, error) {
+	if err == nil && resp.Claims.UserID == "" {
+		user := resp.Claims
+		user.UserID = user.Email
+		user.Attributes[authproviders.UseridAttribute] = append([]string{user.Email}, user.Attributes[authproviders.UseridAttribute]...)
+	}
+	return resp, err
+}
+
+func userInfoToExternalClaims(userInfo *userInfoType, subject string) *tokens.ExternalUserClaim {
 	claim := &tokens.ExternalUserClaim{
-		UserID:   userInfo.UID,
+		UserID:   subject,
 		FullName: userInfo.Name,
 		Email:    userInfo.EMail,
-	}
-
-	// If no user id, substitute email.
-	if claim.UserID == "" {
-		claim.UserID = userInfo.EMail
 	}
 
 	// Add all fields as attributes.
@@ -723,11 +741,7 @@ type claimExtractor interface {
 	Claims(v interface{}) error
 }
 
-func mapCustomClaims(externalUserClaim *tokens.ExternalUserClaim, mappings map[string]string, claimExtractor claimExtractor) error {
-	claims := make(map[string]interface{}, 0)
-	if err := claimExtractor.Claims(&claims); err != nil {
-		return errors.Wrap(err, "failed to extract claims from IdP's token")
-	}
+func mapCustomClaims(externalUserClaim *tokens.ExternalUserClaim, mappings map[string]string, claims map[string]any) error {
 	for fromClaimPath, toClaimName := range mappings {
 		val, err := extractClaimFromPath(fromClaimPath, claims)
 		if err != nil {

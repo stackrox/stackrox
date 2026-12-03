@@ -16,6 +16,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth/authproviders"
 	"github.com/stackrox/rox/pkg/auth/authproviders/oidc/internal/endpoint"
 	"github.com/stackrox/rox/pkg/auth/tokens"
+	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/set"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,9 +112,10 @@ func (m mockOAuth2Token) GetExtra(string) interface{} {
 }
 
 type claims struct {
-	name  string
-	email string
-	uid   string
+	groups []string
+	name   string
+	email  string
+	uid    string
 }
 
 type rawOIDCClaims string
@@ -124,8 +126,30 @@ func (c rawOIDCClaims) Claims(v any) error {
 
 func TestMissingOIDCIdentifier(t *testing.T) {
 	user, err := (&backendImpl{}).extractExternalClaims(rawOIDCClaims(`{}`))
-	require.ErrorContains(t, err, "neither a subject nor an email")
+	require.ErrorIs(t, err, errox.NoCredentials)
+	assert.ErrorContains(t, err, "neither a subject nor an email")
 	assert.Nil(t, user)
+}
+
+func TestOIDCSubjectClaimName(t *testing.T) {
+	backend := &backendImpl{}
+	for name, tc := range map[string]struct {
+		payload rawOIDCClaims
+		subject string
+	}{
+		"uppercase only": {`{"SUB":"other","email":"user@example.com"}`, ""},
+		"exact key":      {`{"sub":"user","SUB":"other"}`, "user"},
+		"last exact key": {`{"sub":"first","sub":"last"}`, "last"},
+		"last null":      {`{"sub":"first","sub":null,"email":"user@example.com"}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			user, err := backend.extractExternalClaims(tc.payload)
+			require.NoError(t, err)
+			assert.Equal(t, tc.subject, user.UserID)
+		})
+	}
+	_, err := backend.extractExternalClaims(rawOIDCClaims(`{"sub":7,"email":"user@example.com"}`))
+	require.ErrorIs(t, err, errox.NoCredentials)
 }
 
 func TestOIDCEmailFallback(t *testing.T) {
@@ -150,6 +174,60 @@ func TestOIDCEmailFallback(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, email, response.Claims.UserID)
 			assert.Equal(t, []string{email}, response.Claims.Attributes[authproviders.UseridAttribute])
+		})
+	}
+}
+
+func TestUserInfoSubjectBinding(t *testing.T) {
+	const email = "user@example.com"
+	for name, tc := range map[string]struct {
+		responseTypes  []string
+		idSub, infoSub string
+		infoGroups     []string
+		wantError      bool
+	}{
+		"matching subjects enrich groups":                          {[]string{"id_token"}, "User", "User", []string{"team"}, false},
+		"group enrichment is case sensitive":                       {[]string{"id_token"}, "User", "user", []string{"team"}, true},
+		"same email cannot bind two missing subjects":              {[]string{"id_token"}, "", "", []string{"team"}, true},
+		"unused UserInfo leaves ID token fallback available":       {[]string{"code"}, "", "", nil, false},
+		"implicit access token cannot hide group subject mismatch": {[]string{"id_token", "token"}, "user", "other", []string{"team"}, true},
+		"implicit flow cannot select by email":                     {[]string{"id_token", "token"}, email, "", nil, true},
+		"hybrid flow cannot bind email to subject":                 {[]string{"code", "token"}, "", email, []string{"team"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := NewFactory("/callback").(*factory)
+			nonce, err := f.noncePool.IssueNonce()
+			require.NoError(t, err)
+			idToken := claims{uid: tc.idSub, email: email}.serialize(nonce)
+			provider := &mockOIDCProvider{
+				t:                          t,
+				userInfoAssertAccessToken:  "mock-access-token",
+				claimsFromUserInfoEndpoint: claims{uid: tc.infoSub, email: email, groups: tc.infoGroups},
+			}
+			backend := &backendImpl{
+				provider:        &informedProvider{oidcProvider: provider},
+				idTokenVerifier: mockVerifier{},
+				noncePool:       f.noncePool,
+				responseTypes:   set.NewFrozenStringSet(tc.responseTypes...),
+				oauthExchange: func(context.Context, *oauth2.Config, string) (oauth2Token, error) {
+					return mockOAuth2Token{idToken: idToken}, nil
+				},
+			}
+			values := url.Values{"code": {"mock-code"}, "id_token": {idToken}, "access_token": {"mock-access-token"}}
+			response, _, err := backend.ExchangeToken(t.Context(), "#"+values.Encode(), "")
+			if tc.wantError {
+				require.ErrorIs(t, err, errSubjectMismatch)
+				assert.ErrorIs(t, err, errox.NoCredentials)
+				assert.Nil(t, response)
+				return
+			}
+			require.NoError(t, err)
+			if tc.idSub == "" {
+				assert.Equal(t, email, response.Claims.UserID)
+			} else {
+				assert.Equal(t, tc.idSub, response.Claims.UserID)
+			}
+			assert.Equal(t, tc.infoGroups, response.Claims.Attributes[authproviders.GroupsAttribute])
 		})
 	}
 }
@@ -213,6 +291,35 @@ func TestHybridFlowCodeFallback(t *testing.T) {
 	}
 }
 
+func TestAccessTokenFallbackForMissingOIDCIdentifier(t *testing.T) {
+	for name, responseType := range map[string]string{
+		"ID token from code exchange": "code",
+		"ID token from callback":      "id_token",
+	} {
+		t.Run(name, func(t *testing.T) {
+			pool := NewFactory("/callback").(*factory).noncePool
+			nonce, err := pool.IssueNonce()
+			require.NoError(t, err)
+			idToken := claims{}.serialize(nonce)
+			backend := &backendImpl{
+				responseTypes:   set.NewFrozenStringSet(responseType, "token"),
+				noncePool:       pool,
+				idTokenVerifier: mockVerifier{},
+				oauthExchange: func(context.Context, *oauth2.Config, string) (oauth2Token, error) {
+					return mockOAuth2Token{idToken: idToken}, nil
+				},
+				provider: &informedProvider{oidcProvider: &mockOIDCProvider{
+					t: t, userInfoAssertAccessToken: "mock-access-token", claimsFromUserInfoEndpoint: claims{uid: "user"},
+				}},
+			}
+			values := url.Values{"code": {"mock-code"}, "id_token": {idToken}, "access_token": {"mock-access-token"}}
+			resp, err := backend.processIDPResponse(t.Context(), values)
+			require.NoError(t, err)
+			assert.Equal(t, "user", resp.Claims.UserID)
+		})
+	}
+}
+
 func TestHybridFlowCodeNonceFailure(t *testing.T) {
 	backend := &backendImpl{
 		responseTypes:   set.NewFrozenStringSet("code", "token"),
@@ -227,6 +334,7 @@ func TestHybridFlowCodeNonceFailure(t *testing.T) {
 	}
 	resp, err := backend.processIDPResponse(t.Context(), url.Values{"code": {"mock-code"}, "access_token": {"mock-access-token"}})
 	require.ErrorIs(t, err, errNonceVerificationFailed)
+	assert.ErrorIs(t, err, errox.NoCredentials)
 	assert.Nil(t, resp)
 }
 
@@ -248,6 +356,7 @@ func TestHybridFlowIDTokenAfterExchangeTimeout(t *testing.T) {
 	assert.Equal(t, "user", resp.Claims.UserID)
 	resp, err = backend.processIDPResponse(t.Context(), values)
 	require.ErrorIs(t, err, errNonceVerificationFailed)
+	assert.ErrorIs(t, err, errox.NoCredentials)
 	assert.Nil(t, resp)
 }
 
@@ -264,7 +373,7 @@ func TestBackend(t *testing.T) {
 	}
 	// Claims supplied by the method which is supposed to NOT be selected by the given test case
 	alternativeSuppliedClaims := claims{
-		uid:   "mock-uid2",
+		uid:   suppliedClaims.uid,
 		name:  "Mock Name2",
 		email: "mock2@e-mail.com",
 	}
@@ -585,7 +694,7 @@ func TestBackend(t *testing.T) {
 			idpResponseTemplate: map[string]responseValueProvider{
 				"id_token": suppliedClaims,
 			},
-			wantProcessIDPResponseError: "invalid arguments: failed to authenticate with ID token: verifying ID token: nonce verification failed for ID token",
+			wantProcessIDPResponseError: "failed to authenticate with ID token: verifying ID token: nonce verification failed for ID token",
 		},
 		"mode fragment with both token and id_token": {
 			config: map[string]string{
@@ -1027,7 +1136,7 @@ func TestBackend(t *testing.T) {
 				"id_token":     alternativeSuppliedClaims,
 				"access_token": literalValue{mockAccessToken},
 			},
-			wantProcessIDPResponseError: "invalid arguments: failed to authenticate with ID token: verifying ID token: nonce verification failed for ID token",
+			wantProcessIDPResponseError: "failed to authenticate with ID token: verifying ID token: nonce verification failed for ID token",
 		},
 	}
 	for name, tt := range tests {
@@ -1161,11 +1270,11 @@ type mockOIDCUserInfo struct {
 func (m mockOIDCUserInfo) Claims(v interface{}) error {
 	switch u := v.(type) {
 	case *userInfoType:
-		u.UID = m.claims.uid
+		u.Groups = m.claims.groups
 		u.Name = m.claims.name
 		u.EMail = m.claims.email
-	case map[string]interface{}, *map[string]interface{}:
-		return nil
+	case *map[string]interface{}:
+		(*u)["sub"] = m.claims.uid
 	default:
 		return errors.Errorf("unsupported type %T", v)
 	}
@@ -1209,11 +1318,10 @@ func (m mockOIDCToken) GetNonce() string {
 func (m mockOIDCToken) Claims(v interface{}) error {
 	switch u := v.(type) {
 	case *userInfoType:
-		u.UID = m.uid
 		u.Name = m.name
 		u.EMail = m.email
-	case map[string]interface{}, *map[string]interface{}:
-		return nil
+	case *map[string]interface{}:
+		(*u)["sub"] = m.uid
 	default:
 		return errors.Errorf("unsupported type %T", v)
 	}
