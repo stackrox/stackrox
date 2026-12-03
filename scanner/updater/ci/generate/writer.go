@@ -124,19 +124,19 @@ func checkRecord(record []byte) error {
 	if err := json.Unmarshal(record, &envelope); err != nil {
 		return fmt.Errorf("invalid importer record: %w", err)
 	}
-	if envelope.Updater != nil && envelope.Ref != nil && envelope.Date != nil && envelope.Fingerprint != nil {
-		switch envelope.Kind {
-		case driver.VulnerabilityKind:
-			if envelope.Vuln != nil && envelope.Vuln.Package != nil && envelope.Vuln.Package.Name != nil {
-				return nil
-			}
-		case driver.EnrichmentKind:
-			if enrichment := envelope.Enrichment; enrichment != nil && (enrichment.Tags == nil) == (enrichment.Enrichment == nil) {
-				return nil
-			}
-		}
+	var validPayload bool
+	switch envelope.Kind {
+	case driver.VulnerabilityKind:
+		vulnerability := envelope.Vuln
+		validPayload = vulnerability != nil && vulnerability.Package != nil && vulnerability.Package.Name != nil
+	case driver.EnrichmentKind:
+		enrichment := envelope.Enrichment
+		validPayload = enrichment != nil && (enrichment.Tags == nil) == (enrichment.Enrichment == nil)
 	}
-	return errors.New("invalid importer record")
+	if !validPayload || envelope.Updater == nil || envelope.Ref == nil || envelope.Date == nil || envelope.Fingerprint == nil {
+		return errors.New("invalid importer record")
+	}
+	return nil
 }
 
 func writeArchive(ctx context.Context, output io.Writer, revision time.Time, members []string, visit func(string, recordConsumer) error) error {
@@ -176,15 +176,15 @@ func writeMember(ctx context.Context, output io.Writer, revision time.Time, visi
 	encoder.SetEscapeHTML(false)
 
 	var current retainedOperation
-	if err := visit(func(operation *driver.UpdateOperation, vulnerability *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
+	retain := func(operation *driver.UpdateOperation, vulnerability *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("retain update record: %w", err)
 		}
-		if current.metadata == nil || current.metadata.Ref != operation.Ref {
-			if current.metadata != nil {
-				if err := writeOperation(ctx, encoder, revision, current); err != nil {
-					return err
-				}
+		if current.metadata == nil {
+			current.metadata = operation
+		} else if current.metadata.Ref != operation.Ref {
+			if err := writeOperation(ctx, encoder, revision, current); err != nil {
+				return err
 			}
 			current = retainedOperation{metadata: operation}
 		}
@@ -194,7 +194,8 @@ func writeMember(ctx context.Context, output io.Writer, revision time.Time, visi
 			current.enrichments = append(current.enrichments, *enrichment)
 		}
 		return nil
-	}); err != nil {
+	}
+	if err := visit(retain); err != nil {
 		return err
 	}
 	if current.metadata == nil {

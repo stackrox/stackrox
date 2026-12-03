@@ -45,6 +45,14 @@ type fixtureFinding struct {
 	id, scope, pkg, image, version, arch string
 }
 
+type bundleValidation struct {
+	required  idSet
+	qaMatches idSet
+	nginxIDs  idSet
+	nvdIDs    idSet
+	unmatched map[fixtureIdentity][]fixtureFinding
+}
+
 func validateBundle(ctx context.Context, path string, config selectionConfig) error {
 	archive, err := zip.OpenReader(path)
 	if err != nil {
@@ -56,124 +64,178 @@ func validateBundle(ctx context.Context, path string, config selectionConfig) er
 	if err != nil {
 		return err
 	}
-	pending := make(map[fixtureIdentity][]fixtureFinding)
+	validation := newBundleValidation(expected, config.testIDs)
+	for _, member := range archive.File {
+		if err := validation.readSource(ctx, member); err != nil {
+			return err
+		}
+	}
+	return validation.checkCoverage()
+}
+
+func newBundleValidation(expected map[fixtureFinding]struct{}, testIDs idSet) *bundleValidation {
+	validation := &bundleValidation{
+		required:  newIDSet(requiredMemberNames()...),
+		qaMatches: newIDSet(),
+		nginxIDs:  newIDSet(),
+		nvdIDs:    newIDSet(),
+		unmatched: make(map[fixtureIdentity][]fixtureFinding),
+	}
 	for finding := range expected {
 		key := fixtureIdentity{finding.id, finding.scope, finding.pkg}
-		pending[key] = append(pending[key], finding)
+		validation.unmatched[key] = append(validation.unmatched[key], finding)
 	}
-	required := newIDSet(requiredMemberNames()...)
-	qaMatches := newIDSet()
 	for _, id := range qaIDs {
-		if config.testIDs[id] {
-			qaMatches[id] = false
+		if testIDs[id] {
+			validation.qaMatches[id] = false
 		}
 	}
-	nginxIDs := newIDSet()
-	nvdIDs := newIDSet()
+	return validation
+}
 
-	for _, member := range archive.File {
-		name := member.Name
-		if strings.Contains(name, "synthetic") {
-			return fmt.Errorf("generated bundle contains a synthetic source")
+func (v *bundleValidation) readSource(ctx context.Context, member *zip.File) error {
+	name := member.Name
+	if strings.Contains(name, "synthetic") {
+		return fmt.Errorf("generated bundle contains a synthetic source")
+	}
+	if !v.required[name] {
+		return fmt.Errorf("generated bundle contains an unexpected or duplicate source: %s", name)
+	}
+	delete(v.required, name)
+	var present bool
+	err := readMember(ctx, member, func(_ *driver.UpdateOperation, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
+		present = true
+		if name == "nvd.json.zst" && enrichment != nil && len(enrichment.Enrichment) != 0 {
+			return v.recordNVDEnrichment(enrichment)
 		}
-		if !required[name] {
-			return fmt.Errorf("generated bundle contains an unexpected or duplicate source: %s", name)
+		if vuln == nil || vuln.Package == nil {
+			return nil
 		}
-		delete(required, name)
-		var present bool
-		err := readMember(ctx, member, func(_ *driver.UpdateOperation, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
-			present = true
-			if name == "nvd.json.zst" && enrichment != nil && len(enrichment.Enrichment) != 0 {
-				var entry struct {
-					ID string `json:"id"`
-				}
-				if err := json.Unmarshal(enrichment.Enrichment, &entry); err != nil {
-					return fmt.Errorf("decoding NVD enrichment: %w", err)
-				}
-				nvdIDs[entry.ID] = true
-			}
-			if vuln == nil || vuln.Package == nil {
-				return nil
-			}
-			if name == "alpine.json.zst" && vuln.Package.Name == "nginx" && vuln.Dist != nil &&
-				vuln.Dist.DID == "alpine" && vuln.Dist.VersionID == alpineDistroVersion && vuln.FixedInVersion != "" {
-				nginxIDs[vuln.Name] = true
-			}
-			if vuln.Invert {
-				return nil
-			}
-			scope := vulnerabilityScope(vuln)
-			var matchErr error
-			vulnerabilityIDs(vuln, func(id string) {
-				if _, want := qaMatches[id]; want {
-					qaMatches[id] = true
-				}
-				for _, pkg := range []string{vuln.Package.Name, fixtureSourcePackages[scope][vuln.Package.Name]} {
-					for _, finding := range pending[fixtureIdentity{id, scope, pkg}] {
-						if _, want := expected[finding]; !want || matchErr != nil {
-							continue
-						}
-						matched, err := finding.matchesVersion(ctx, vuln)
-						if err != nil {
-							matchErr = fmt.Errorf("checking %s for %s version %s in %s: %w", id, pkg, finding.version, finding.image, err)
-						} else if matched {
-							delete(expected, finding)
-						}
-					}
-				}
-			})
-			return matchErr
-		})
+		return v.recordVulnerability(ctx, name, vuln)
+	})
+	if err != nil {
+		return fmt.Errorf("validating generated source %s: %w", name, err)
+	}
+	if !present {
+		return fmt.Errorf("generated bundle source is empty: %s", name)
+	}
+	return nil
+}
+
+func (v *bundleValidation) recordNVDEnrichment(enrichment *driver.EnrichmentRecord) error {
+	var entry struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(enrichment.Enrichment, &entry); err != nil {
+		return fmt.Errorf("decoding NVD enrichment: %w", err)
+	}
+	v.nvdIDs[entry.ID] = true
+	return nil
+}
+
+func (v *bundleValidation) recordVulnerability(ctx context.Context, member string, vuln *claircore.Vulnerability) error {
+	pkg := vuln.Package.Name
+	if member == "alpine.json.zst" && pkg == "nginx" && vuln.Dist != nil &&
+		vuln.Dist.DID == "alpine" && vuln.Dist.VersionID == alpineDistroVersion && vuln.FixedInVersion != "" {
+		v.nginxIDs[vuln.Name] = true
+	}
+	if vuln.Invert {
+		return nil
+	}
+	scope := vulnerabilityScope(vuln)
+	binary := fixtureSourcePackages[scope][pkg]
+	var matchErr error
+	vulnerabilityIDs(vuln, func(id string) {
+		if _, want := v.qaMatches[id]; want {
+			v.qaMatches[id] = true
+		}
+		if matchErr != nil {
+			return
+		}
+		matchErr = v.matchFindings(ctx, fixtureIdentity{id, scope, pkg}, vuln)
+		if matchErr == nil {
+			matchErr = v.matchFindings(ctx, fixtureIdentity{id, scope, binary}, vuln)
+		}
+	})
+	return matchErr
+}
+
+func (v *bundleValidation) matchFindings(ctx context.Context, key fixtureIdentity, vuln *claircore.Vulnerability) error {
+	findings := v.unmatched[key]
+	if len(findings) == 0 {
+		return nil
+	}
+	unmatched := findings[:0]
+	for _, finding := range findings {
+		matched, err := finding.matchesVersion(ctx, vuln)
 		if err != nil {
-			return fmt.Errorf("validating generated source %s: %w", name, err)
+			return fmt.Errorf("checking %s for %s version %s in %s: %w", key.id, key.pkg, finding.version, finding.image, err)
 		}
-		if !present {
-			return fmt.Errorf("generated bundle source is empty: %s", name)
+		if !matched {
+			unmatched = append(unmatched, finding)
 		}
 	}
+	if len(unmatched) == 0 {
+		delete(v.unmatched, key)
+	} else {
+		v.unmatched[key] = unmatched
+	}
+	return nil
+}
 
+func (v *bundleValidation) checkCoverage() error {
 	for _, name := range requiredMemberNames() {
-		if required[name] {
+		if v.required[name] {
 			return fmt.Errorf("generated bundle is missing required source: %s", name)
 		}
 	}
 	for _, id := range additionalIDs {
-		if !nvdIDs[id] {
+		if !v.nvdIDs[id] {
 			return fmt.Errorf("missing required NVD enrichment: %s", id)
 		}
 	}
-	if len(nginxIDs) == 0 {
-		return fmt.Errorf("missing Alpine 3.9 nginx fix")
+	if err := v.checkNginxCoverage(); err != nil {
+		return err
 	}
-	var nginxEnriched bool
-	for id := range nginxIDs {
-		if nvdIDs[id] {
-			nginxEnriched = true
-			break
-		}
-	}
-	if !nginxEnriched {
-		return fmt.Errorf("missing NVD enrichment for an Alpine 3.9 nginx fix")
-	}
-	if len(expected) != 0 {
-		missing := make([]string, 0, len(expected))
-		for finding := range expected {
-			missing = append(missing, strings.Join([]string{finding.id, finding.scope, finding.pkg, finding.version, finding.image}, "\t"))
-		}
-		slices.Sort(missing)
-		return fmt.Errorf("missing Scanner test findings (advisory, distribution or repository, package):\n%s", strings.Join(missing, "\n"))
+	if len(v.unmatched) != 0 {
+		return v.missingFindingsError()
 	}
 	for _, id := range qaIDs {
-		if matched, want := qaMatches[id]; want {
-			if !matched {
-				return fmt.Errorf("missing QA vulnerability: %s", id)
-			}
-			if !nvdIDs[id] {
-				return fmt.Errorf("missing QA enrichment: %s", id)
-			}
+		matched, want := v.qaMatches[id]
+		if !want {
+			continue
+		}
+		if !matched {
+			return fmt.Errorf("missing QA vulnerability: %s", id)
+		}
+		if !v.nvdIDs[id] {
+			return fmt.Errorf("missing QA enrichment: %s", id)
 		}
 	}
 	return nil
+}
+
+func (v *bundleValidation) checkNginxCoverage() error {
+	if len(v.nginxIDs) == 0 {
+		return fmt.Errorf("missing Alpine 3.9 nginx fix")
+	}
+	for id := range v.nginxIDs {
+		if v.nvdIDs[id] {
+			return nil
+		}
+	}
+	return fmt.Errorf("missing NVD enrichment for an Alpine 3.9 nginx fix")
+}
+
+func (v *bundleValidation) missingFindingsError() error {
+	var missing []string
+	for _, findings := range v.unmatched {
+		for _, finding := range findings {
+			missing = append(missing, strings.Join([]string{finding.id, finding.scope, finding.pkg, finding.version, finding.image}, "\t"))
+		}
+	}
+	slices.Sort(missing)
+	return fmt.Errorf("missing Scanner test findings (advisory, distribution or repository, package):\n%s", strings.Join(missing, "\n"))
 }
 
 // The distribution or repository and package identity have already been
@@ -253,51 +315,64 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	return affected, nil
 }
 
+type scannerFixture struct {
+	Image          string `json:"image"`
+	Namespace      string `json:"namespace"`
+	DisabledReason string `json:"disabled_reason"`
+	Features       []struct {
+		Name            string
+		Version         string
+		Arch            string
+		Location        string
+		Vulnerabilities []struct{ Name string }
+	} `json:"expected_features"`
+}
+
 func loadFixtureFindings(path string) (map[fixtureFinding]struct{}, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("reading Scanner test cases: %w", err)
 	}
-	var fixtures []struct {
-		Image          string `json:"image"`
-		Namespace      string `json:"namespace"`
-		DisabledReason string `json:"disabled_reason"`
-		Features       []struct {
-			Name            string
-			Version         string
-			Arch            string
-			Location        string
-			Vulnerabilities []struct{ Name string }
-		} `json:"expected_features"`
-	}
+	var fixtures []scannerFixture
 	if err := json.Unmarshal(data, &fixtures); err != nil {
 		return nil, fmt.Errorf("parsing Scanner test cases: %w", err)
 	}
 	expected := make(map[fixtureFinding]struct{})
 	for _, fixture := range fixtures {
-		if fixture.DisabledReason != "" {
-			continue
-		}
-		for _, feature := range fixture.Features {
-			scope := fixture.Namespace
-			detector, _, _ := strings.Cut(feature.Location, ":")
-			switch detector {
-			case "jar", "maven":
-				scope = "maven"
-			case "nodejs":
-				scope = "npm"
-			case "go":
-				scope = "go"
-			}
-			for _, finding := range feature.Vulnerabilities {
-				if isHistoricalFinding(fixture.Image, scope, feature.Name, feature.Version, finding.Name) {
-					continue
-				}
-				expected[fixtureFinding{id: finding.Name, scope: scope, pkg: feature.Name, image: fixture.Image, version: feature.Version, arch: feature.Arch}] = struct{}{}
-			}
+		if fixture.DisabledReason == "" {
+			fixture.addFindings(expected)
 		}
 	}
 	return expected, nil
+}
+
+func (f scannerFixture) addFindings(expected map[fixtureFinding]struct{}) {
+	for _, feature := range f.Features {
+		scope := fixtureScope(f.Namespace, feature.Location)
+		for _, finding := range feature.Vulnerabilities {
+			if isHistoricalFinding(f.Image, scope, feature.Name, feature.Version, finding.Name) {
+				continue
+			}
+			expected[fixtureFinding{
+				id: finding.Name, scope: scope, pkg: feature.Name,
+				image: f.Image, version: feature.Version, arch: feature.Arch,
+			}] = struct{}{}
+		}
+	}
+}
+
+func fixtureScope(namespace, location string) string {
+	detector, _, _ := strings.Cut(location, ":")
+	switch detector {
+	case "jar", "maven":
+		return "maven"
+	case "nodejs":
+		return "npm"
+	case "go":
+		return "go"
+	default:
+		return namespace
+	}
 }
 
 func vulnerabilityScope(v *claircore.Vulnerability) string {

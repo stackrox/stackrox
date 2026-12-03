@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/quay/claircore/toolkit/types/cpe"
 	"github.com/quay/claircore/ubuntu"
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
+	nvdmedia "github.com/stackrox/rox/pkg/scannerv4/enricher/nvd"
 	"github.com/stackrox/rox/pkg/scannerv4/mappers"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stackrox/rox/scanner/datastore/postgres"
@@ -114,13 +116,8 @@ func hasFinding(vr *claircore.VulnerabilityReport, name string) bool {
 	for _, ids := range vr.PackageVulnerabilities {
 		for _, id := range ids {
 			v := vr.Vulnerabilities[id]
-			if v.Name == name {
+			if v.Name == name || hasAlias(v, name) {
 				return true
-			}
-			for _, a := range v.Aliases {
-				if a.Valid() && a.String() == name {
-					return true
-				}
 			}
 		}
 	}
@@ -146,21 +143,23 @@ func checkMatching(t *testing.T, ctx context.Context, lv *libvuln.Libvuln) {
 			vr, err := lv.Scan(ctx, ir)
 			require.NoError(t, err)
 			require.Equal(t, tc.affected, hasFinding(vr, "CVE-2019-20372"))
-			if tc.affected {
-				require.NotEmpty(t, vr.Enrichments)
-				converted, err := mappers.ToProtoV4VulnerabilityReport(ctx, vr)
-				require.NoError(t, err)
-				var important bool
-				for _, v := range converted.GetVulnerabilities() {
-					if v.GetFixedInVersion() != "" && v.GetCvss().GetV3().GetBaseScore() >= 7 {
-						important = true
-					}
+			if !tc.affected {
+				return
+			}
+			require.NotEmpty(t, vr.Enrichments)
+			converted, err := mappers.ToProtoV4VulnerabilityReport(ctx, vr)
+			require.NoError(t, err)
+			var important bool
+			for _, v := range converted.GetVulnerabilities() {
+				if v.GetFixedInVersion() != "" && v.GetCvss().GetV3().GetBaseScore() >= 7 {
+					important = true
+					break
 				}
-				require.True(t, important, "nginx must have a fixable Important-or-higher CVSS")
-				for _, v := range vr.Vulnerabilities {
-					if v.Name == "CVE-2019-20372" {
-						require.Equal(t, "1.14.2-r5", v.FixedInVersion)
-					}
+			}
+			require.True(t, important, "nginx must have a fixable Important-or-higher CVSS")
+			for _, v := range vr.Vulnerabilities {
+				if v.Name == "CVE-2019-20372" {
+					require.Equal(t, "1.14.2-r5", v.FixedInVersion)
 				}
 			}
 		})
@@ -227,37 +226,14 @@ func checkMatching(t *testing.T, ctx context.Context, lv *libvuln.Libvuln) {
 		// Same input and expectations as TestImage/sandbox-scannerremovejar.
 		vr, err := lv.Scan(ctx, singlePackageReport(&claircore.Package{Name: "com.fasterxml.jackson.core:jackson-databind", Version: "2.9.10.4", Kind: types.BinaryPackage}, nil, &claircore.Repository{Name: "maven"}))
 		require.NoError(t, err)
-		var found bool
+		const cve = "CVE-2020-24616"
+		require.True(t, hasFinding(vr, cve))
 		for _, v := range vr.Vulnerabilities {
-			for _, a := range v.Aliases {
-				if a.Valid() && a.String() == "CVE-2020-24616" {
-					require.Equal(t, "Code Injection in jackson-databind", v.Description)
-					found = true
-				}
+			if hasAlias(v, cve) {
+				require.Equal(t, "Code Injection in jackson-databind", v.Description)
 			}
 		}
-		require.True(t, found)
-		var scored bool
-		for _, blobs := range vr.Enrichments {
-			for _, blob := range blobs {
-				var payload map[string][]schema.CVEAPIJSON20CVEItem
-				require.NoError(t, json.Unmarshal(blob, &payload))
-				for _, items := range payload {
-					for _, item := range items {
-						if item.ID != "CVE-2020-24616" || item.Metrics == nil {
-							continue
-						}
-						for _, metric := range item.Metrics.CvssMetricV31 {
-							if metric.CvssData != nil && metric.CvssData.BaseScore == 8.1 {
-								require.Equal(t, "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H", metric.CvssData.VectorString)
-								scored = true
-							}
-						}
-					}
-				}
-			}
-		}
-		require.True(t, scored, "NVD CVSS must remain connected to matching records")
+		checkJacksonCVSS(t, vr, cve)
 	})
 	t.Run("struts aggregate", func(t *testing.T) {
 		// Installed packages contributing findings in the amd64 qa-multi-arch:struts-app image.
@@ -304,4 +280,39 @@ func checkMatching(t *testing.T, ctx context.Context, lv *libvuln.Libvuln) {
 		}
 		require.True(t, excluded, "must exercise the unaffected record, not merely return no findings")
 	})
+}
+
+func hasAlias(vulnerability *claircore.Vulnerability, name string) bool {
+	return slices.ContainsFunc(vulnerability.Aliases, func(alias claircore.Alias) bool {
+		return alias.Valid() && alias.String() == name
+	})
+}
+
+func checkJacksonCVSS(t *testing.T, vr *claircore.VulnerabilityReport, cve string) {
+	t.Helper()
+	var matchingItems []schema.CVEAPIJSON20CVEItem
+	for _, blob := range vr.Enrichments[nvdmedia.Type] {
+		var payload map[string][]schema.CVEAPIJSON20CVEItem
+		require.NoError(t, json.Unmarshal(blob, &payload))
+		for id, items := range payload {
+			if vulnerability := vr.Vulnerabilities[id]; vulnerability != nil && hasAlias(vulnerability, cve) {
+				matchingItems = append(matchingItems, items...)
+			}
+		}
+	}
+
+	var scored bool
+	for _, item := range matchingItems {
+		if item.ID != cve || item.Metrics == nil {
+			continue
+		}
+		for _, metric := range item.Metrics.CvssMetricV31 {
+			if metric == nil || metric.CvssData == nil || metric.CvssData.BaseScore != 8.1 {
+				continue
+			}
+			require.Equal(t, "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H", metric.CvssData.VectorString)
+			scored = true
+		}
+	}
+	require.True(t, scored, "NVD CVSS must remain connected to matching records")
 }

@@ -33,6 +33,7 @@ const (
 	selectAlpinePackages
 	selectAllVulnerabilities
 	selectEnrichment
+	selectRHEL
 )
 
 var (
@@ -47,7 +48,7 @@ var (
 		{"ubuntu.json.zst", selectPackages},
 		{"osv.json.zst", selectPackages},
 		{"manual.json.zst", selectAllVulnerabilities},
-		{"rhel-vex.json.zst", selectVulnerabilities},
+		{"rhel-vex.json.zst", selectRHEL},
 		{"aws.json.zst", selectVulnerabilities},
 		{"oracle.json.zst", selectVulnerabilities},
 		{"photon.json.zst", selectVulnerabilities},
@@ -99,27 +100,29 @@ func loadSelection() (selectionConfig, error) {
 	}
 
 	for _, path := range paths {
-		err := filepath.WalkDir(path, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if !entry.Type().IsRegular() {
-				return nil
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return fmt.Errorf("reading corpus file %q: %w", path, err)
-			}
-			for _, id := range identities.FindAll(data, -1) {
-				config.testIDs[string(id)] = true
-			}
-			return nil
-		})
+		err := filepath.WalkDir(path, config.collectFixtureIDs)
 		if err != nil {
 			return selectionConfig{}, fmt.Errorf("reading vulnerability test corpus: %w", err)
 		}
 	}
 	return config, nil
+}
+
+func (c selectionConfig) collectFixtureIDs(path string, entry fs.DirEntry, err error) error {
+	if err != nil {
+		return err
+	}
+	if !entry.Type().IsRegular() {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("reading corpus file %q: %w", path, err)
+	}
+	for _, id := range identities.FindAll(data, -1) {
+		c.testIDs.add(string(id))
+	}
+	return nil
 }
 
 func buildBundle(ctx context.Context, source *zip.Reader, output io.Writer, revision time.Time, config selectionConfig) error {
@@ -134,53 +137,59 @@ func buildBundle(ctx context.Context, source *zip.Reader, output io.Writer, revi
 	for _, member := range memberSelection {
 		modes[member.name] = member.mode
 	}
-	return writeArchive(ctx, output, revision, names, func(name string, emit recordConsumer) error {
-		mode := modes[name]
-		member := members[name]
-		var rhelIDs idSet
-		if name == "rhel-vex.json.zst" {
-			// The second pass keeps all matching CVE records for advisory hits,
-			// including unaffected ranges with no advisory link.
-			rhelIDs = make(idSet)
-			if err := readMember(ctx, member, func(_ *driver.UpdateOperation, vuln *claircore.Vulnerability, _ *driver.EnrichmentRecord) error {
-				if config.keepVulnerability(vuln, mode) {
-					vulnerabilityIDs(vuln, func(id string) { rhelIDs[id] = true })
-				}
-				return nil
-			}); err != nil {
-				return err
-			}
-		}
-		var retained bool
-		err := readMember(ctx, member, func(op *driver.UpdateOperation, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
-			var keep bool
-			switch {
-			case mode == selectEnrichment:
-				keep = enrichment != nil && slices.ContainsFunc(enrichment.Tags, func(tag string) bool { return enrichmentIDs[tag] })
-			case rhelIDs != nil:
-				keep = vuln != nil && vuln.Package != nil && vuln.Package.Name != "" &&
-					(rhelIDs[vuln.Name] || config.packages.contains(vuln))
-			default:
-				keep = config.keepVulnerability(vuln, mode)
-			}
-			if !keep {
-				return nil
-			}
-			retained = true
-			if vuln != nil {
-				vulnerabilityIDs(vuln, func(id string) { enrichmentIDs[id] = true })
-			}
-			return emit(op, vuln, enrichment)
-		})
-		if err != nil {
-			return err
-		}
-		if !retained {
-			return fmt.Errorf("required selection is empty: %s", name)
+	// A second pass over RHEL keeps all ranges for each selected CVE,
+	// including unaffected ranges that carry no advisory link.
+	rhelIDs := make(idSet)
+	err = readMember(ctx, members["rhel-vex.json.zst"], func(_ *driver.UpdateOperation, vuln *claircore.Vulnerability, _ *driver.EnrichmentRecord) error {
+		if config.keepVulnerability(vuln, selectVulnerabilities) {
+			vulnerabilityIDs(vuln, rhelIDs.add)
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return writeArchive(ctx, output, revision, names, func(name string, emit recordConsumer) error {
+		return config.filterMember(ctx, members[name], modes[name], rhelIDs, enrichmentIDs, emit)
+	})
 }
+
+func (c selectionConfig) filterMember(ctx context.Context, member *zip.File, mode selectionMode, rhelIDs, enrichmentIDs idSet, emit recordConsumer) error {
+	retained := false
+	err := readMember(ctx, member, func(op *driver.UpdateOperation, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
+		if !c.keepRecord(mode, vuln, enrichment, rhelIDs, enrichmentIDs) {
+			return nil
+		}
+		retained = true
+		if vuln != nil {
+			vulnerabilityIDs(vuln, enrichmentIDs.add)
+		}
+		return emit(op, vuln, enrichment)
+	})
+	if err != nil {
+		return err
+	}
+	if !retained {
+		return fmt.Errorf("required selection is empty: %s", member.Name)
+	}
+	return nil
+}
+
+func (c selectionConfig) keepRecord(mode selectionMode, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord, rhelIDs, enrichmentIDs idSet) bool {
+	switch mode {
+	case selectEnrichment:
+		return enrichment != nil && slices.ContainsFunc(enrichment.Tags, func(tag string) bool { return enrichmentIDs[tag] })
+	case selectRHEL:
+		if vuln == nil || vuln.Package == nil || vuln.Package.Name == "" {
+			return false
+		}
+		return rhelIDs[vuln.Name] || c.packages.contains(vuln)
+	default:
+		return c.keepVulnerability(vuln, mode)
+	}
+}
+
+func (ids idSet) add(id string) { ids[id] = true }
 
 func requiredMemberNames() []string {
 	names := make([]string, 0, len(memberSelection))

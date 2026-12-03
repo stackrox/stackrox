@@ -47,56 +47,13 @@ func TestArchiveWriterRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 
 	revision := time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
-	build := func(revision time.Time) []byte {
-		t.Helper()
-		var archive bytes.Buffer
-		var visited []string
-		err := writeArchive(ctx, &archive, revision, members, func(name string, emit recordConsumer) error {
-			visited = append(visited, name)
-			return readMember(ctx, source[name], func(op *driver.UpdateOperation, v *claircore.Vulnerability, e *driver.EnrichmentRecord) error {
-				if v != nil && v.Name != vulnerability.Name {
-					return nil
-				}
-				return emit(op, v, e)
-			})
-		})
-		require.NoError(t, err)
-		require.Equal(t, members, visited)
-		return archive.Bytes()
-	}
-
-	first := build(revision)
-	require.Equal(t, first, build(revision))
-
-	readFingerprints := func(archive []byte, revision time.Time) []driver.Fingerprint {
-		t.Helper()
-		reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
-		require.NoError(t, err)
-		require.Len(t, reader.File, 2)
-		var fingerprints []driver.Fingerprint
-		for i, member := range reader.File {
-			require.Equal(t, members[i], member.Name)
-			require.True(t, revision.Equal(member.Modified))
-			err := readMember(ctx, member, func(op *driver.UpdateOperation, v *claircore.Vulnerability, e *driver.EnrichmentRecord) error {
-				require.True(t, revision.Equal(op.Date))
-				require.NotEmpty(t, op.Ref)
-				fingerprints = append(fingerprints, op.Fingerprint)
-				if member.Name == vulnerabilityMember {
-					require.Equal(t, vulnerability, v)
-				} else {
-					require.Equal(t, &enrichment, e)
-				}
-				return nil
-			})
-			require.NoError(t, err)
-		}
-		require.Len(t, fingerprints, 2)
-		return fingerprints
-	}
+	first := buildSelectedTestArchive(t, revision, source, members, vulnerability.Name)
+	require.Equal(t, first, buildSelectedTestArchive(t, revision, source, members, vulnerability.Name))
 
 	nextRevision := revision.Add(2 * time.Second)
-	original := readFingerprints(first, revision)
-	republished := readFingerprints(build(nextRevision), nextRevision)
+	next := buildSelectedTestArchive(t, nextRevision, source, members, vulnerability.Name)
+	original := readArchiveFingerprints(t, first, revision, members, vulnerability, &enrichment)
+	republished := readArchiveFingerprints(t, next, nextRevision, members, vulnerability, &enrichment)
 	require.NotEqual(t, original[0], republished[0])
 	require.NotEqual(t, original[1], republished[1])
 }
@@ -125,6 +82,51 @@ func TestArchiveWriterRejectsBadInput(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "invalid importer record")
 	require.Equal(t, 1, calls)
+}
+
+func buildSelectedTestArchive(t *testing.T, revision time.Time, source map[string]*zip.File, members []string, retainedVulnerability string) []byte {
+	t.Helper()
+	ctx := t.Context()
+	var archive bytes.Buffer
+	var visited []string
+	visit := func(name string, emit recordConsumer) error {
+		visited = append(visited, name)
+		return readMember(ctx, source[name], func(op *driver.UpdateOperation, v *claircore.Vulnerability, e *driver.EnrichmentRecord) error {
+			if v != nil && v.Name != retainedVulnerability {
+				return nil
+			}
+			return emit(op, v, e)
+		})
+	}
+	require.NoError(t, writeArchive(ctx, &archive, revision, members, visit))
+	require.Equal(t, members, visited)
+	return archive.Bytes()
+}
+
+func readArchiveFingerprints(t *testing.T, archive []byte, revision time.Time, members []string, vulnerability *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) []driver.Fingerprint {
+	t.Helper()
+	reader, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	require.NoError(t, err)
+	require.Len(t, reader.File, len(members))
+	var fingerprints []driver.Fingerprint
+	for i, member := range reader.File {
+		require.Equal(t, members[i], member.Name)
+		require.True(t, revision.Equal(member.Modified))
+		err := readMember(t.Context(), member, func(op *driver.UpdateOperation, v *claircore.Vulnerability, e *driver.EnrichmentRecord) error {
+			require.True(t, revision.Equal(op.Date))
+			require.NotEmpty(t, op.Ref)
+			fingerprints = append(fingerprints, op.Fingerprint)
+			if i == 0 {
+				require.Equal(t, vulnerability, v)
+			} else {
+				require.Equal(t, enrichment, e)
+			}
+			return nil
+		})
+		require.NoError(t, err)
+	}
+	require.Len(t, fingerprints, len(members))
+	return fingerprints
 }
 
 type testArchiveMember struct {

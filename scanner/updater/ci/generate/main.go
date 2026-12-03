@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,11 +19,7 @@ import (
 	"github.com/stackrox/rox/pkg/utils"
 )
 
-const (
-	devBundleURL = "https://definitions.stackrox.io/v4/vulnerability-bundles/dev/vulnerabilities.zip"
-	minZIPTime   = 315532800  // 1980-01-01 00:00:00 UTC.
-	maxZIPTime   = 4354819198 // 2107-12-31 23:59:58 UTC.
-)
+const devBundleURL = "https://definitions.stackrox.io/v4/vulnerability-bundles/dev/vulnerabilities.zip"
 
 func main() {
 	checkReproducible := flag.Bool("check-reproducible", false, "generate twice and compare archive checksums")
@@ -276,18 +273,18 @@ func archiveRevision(modified time.Time, previousValue string) (time.Time, error
 	previous := int64(0)
 	if previousValue != "" {
 		parsed, err := strconv.ParseInt(previousValue, 10, 64)
-		if err != nil || parsed < 0 || parsed > maxZIPTime {
+		if err != nil || parsed < 0 || parsed > math.MaxUint32 {
 			return time.Time{}, fmt.Errorf("invalid previous bundle member revision: %q", previousValue)
 		}
 		previous = parsed
 	}
 	revision := max(modified.Unix(), previous+2)
-	// ZIP DOS timestamps only represent even seconds.
-	revision += revision % 2
-	if revision < minZIPTime || revision > maxZIPTime {
+	// Go writes both a DOS date (starting in 1980) and unsigned 32-bit Unix seconds.
+	// Round up to the next even second for DOS readers.
+	if revision >= math.MaxUint32 || time.Unix(revision, 0).UTC().Year() < 1980 {
 		return time.Time{}, fmt.Errorf("bundle member revision is out of range for ZIP: %d", revision)
 	}
-	return time.Unix(revision, 0).UTC(), nil
+	return time.Unix(revision+revision%2, 0).UTC(), nil
 }
 
 func verifySourceChecksum(input io.Reader, expected string) error {
