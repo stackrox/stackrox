@@ -17,7 +17,7 @@ echo "
       key-chain.yaml: |
         keyMap:
           0: $key_string
-        activeKeyId: 0
+        activeKeyIndex: 0
     kind: Secret
     metadata:
       name: central-encryption-key-chain
@@ -30,4 +30,4 @@ echo "The operator will restart Central with ROX_ENC_NOTIFIER_CREDS=true and the
 kubectl -n stackrox patch central stackrox-central-services --type=merge \
   -p '{"spec":{"central":{"notifierSecretsEncryption":{"enabled":true}}}}'
 
-echo "Done. Notifier secrets stored in the Central DB are now encrypted with the test key chain."
+echo "Done. Once the operator has rolled out Central, notifier secrets in the Central DB will be encrypted with the test key chain."
