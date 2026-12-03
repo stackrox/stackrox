@@ -67,20 +67,16 @@ test_ui_e2e() {
     # deploy the optional components before stackrox
     deploy_optional_e2e_components
     ensure_roxie_on_path
-    local resource_profile=ci
-    if [[ "${KUBERNETES_PROVIDER:-}" == "gke" ]]; then
-        resource_profile=tiny
-    fi
     local roxie_config; roxie_config="$(mktemp)"
     cat <<EOF > "${roxie_config}"
 central:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: ${resource_profile}
+  resourceProfile: tiny
 securedCluster:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: ${resource_profile}
+  resourceProfile: tiny
 EOF
 
     deploy_stackrox_with_roxie_compat "$roxie_config"
