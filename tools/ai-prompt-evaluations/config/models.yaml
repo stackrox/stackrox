@@ -1,5 +1,4 @@
-# Candidate models to compare. Each is generated independently and scored by the
-# judge configured in system.yaml. Edit this list freely — it is the switch point
+# Candidate models to compare. Each is generated independently. Edit this list freely — it is the switch point
 # for comparing models; nothing else needs to change.
 #
 # Fields per candidate:

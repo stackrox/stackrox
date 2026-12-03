@@ -2,10 +2,8 @@
 
 For every deployment prompt (data/prompts/{id}.txt) and every candidate model in
 config/models.yaml, this emits one row pairing the prompt with that model's
-generated response (data/responses/{model}/{id}.txt).
-
-Unlike output/results_{long,pivot}.csv (which hold judge *scores*), this captures
-the raw prompt and response *text* side by side for eyeball comparison.
+generated response (data/responses/{model}/{id}.txt), capturing the raw prompt
+and response text side by side for eyeball comparison.
 
 Output (long shape, one row per model):
   output/combined.csv   columns: deployment_id, deployment_name, prompt, model, response

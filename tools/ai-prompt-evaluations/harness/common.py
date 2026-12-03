@@ -8,7 +8,6 @@ from pathlib import Path
 EVAL_DIR = Path(__file__).resolve().parents[1]
 
 CONFIG_DIR = EVAL_DIR / "config"
-SYSTEM_CONFIG = CONFIG_DIR / "system.yaml"
 MODELS_CONFIG = CONFIG_DIR / "models.yaml"
 
 DATA_DIR = EVAL_DIR / "data"

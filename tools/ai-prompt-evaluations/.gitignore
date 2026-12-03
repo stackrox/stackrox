@@ -6,7 +6,6 @@
 /data/prompts/
 /data/responses/
 /output/
-/evaluations/
 
 # Python
 __pycache__/
