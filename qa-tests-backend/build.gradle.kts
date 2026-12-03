@@ -82,6 +82,8 @@ dependencies {
     // Gradle 9 requires the JUnit Platform launcher explicitly.
     runtimeOnly("org.junit.platform:junit-platform-launcher")
     implementation(libs.rest.assured)
+    implementation(libs.rest.assured.json.path)
+    implementation(libs.rest.assured.xml.path)
     testImplementation(libs.snakeyaml)
     implementation(libs.logback.classic)
     testImplementation(libs.jackson.core)

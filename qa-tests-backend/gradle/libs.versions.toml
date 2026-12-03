@@ -1,4 +1,5 @@
 [versions]
+rest-assured = "7.0.0"
 grpc = "1.69.0"
 protobuf = "4.36.2" # If the proto versions are changed, be sure it is also changed in make/protogen.mk.
 netty-tcnative = "2.0.61.Final"
@@ -21,7 +22,9 @@ groovy-json = { module = "org.apache.groovy:groovy-json", version.ref = "groovy"
 spock-bom = { module = "org.spockframework:spock-bom", version = "2.5-groovy-5.0" }
 spock-core = { module = "org.spockframework:spock-core" }
 spock-junit4 = { module = "org.spockframework:spock-junit4" }
-rest-assured = { module = "io.rest-assured:rest-assured", version = "7.0.0" }
+rest-assured = { module = "io.rest-assured:rest-assured", version.ref = "rest-assured" }
+rest-assured-json-path = { module = "io.rest-assured:json-path", version.ref = "rest-assured" }
+rest-assured-xml-path = { module = "io.rest-assured:xml-path", version.ref = "rest-assured" }
 snakeyaml = { module = "org.yaml:snakeyaml", version = "2.7" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version = "1.6.8" }
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
