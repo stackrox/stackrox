@@ -75,6 +75,7 @@ dependencies {
 
     implementation(platform(libs.groovy.bom))
     implementation(libs.groovy)
+    implementation(libs.groovy.json)
     implementation(platform(libs.spock.bom))
     implementation(libs.spock.core)
     implementation(libs.spock.junit4)
