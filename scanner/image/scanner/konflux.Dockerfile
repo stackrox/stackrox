@@ -10,6 +10,8 @@ ENV GOTAGS="release,no_openssl"
 ENV CI=1
 ENV GOFIPS140=certified
 ENV GOLANG_FIPS=0
+# Require Go FIPS mode at startup on FIPS-enabled hosts.
+ENV GOEXPERIMENT=strictfipsruntime
 
 COPY . /src
 WORKDIR /src

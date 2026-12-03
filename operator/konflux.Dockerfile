@@ -13,6 +13,8 @@ ENV GOTAGS="release,no_openssl"
 ENV CI=1 GOFLAGS="" CGO_ENABLED=0
 ENV GOFIPS140=certified
 ENV GOLANG_FIPS=0
+# Require Go FIPS mode at startup on FIPS-enabled hosts.
+ENV GOEXPERIMENT=strictfipsruntime
 
 RUN GOOS=linux GOARCH=$(go env GOARCH) scripts/go-build-file.sh operator/cmd/main.go image/bin/operator
 

@@ -20,6 +20,8 @@ ENV CI=1
 ENV CGO_ENABLED=0
 ENV GOFIPS140=certified
 ENV GOLANG_FIPS=0
+# Require Go FIPS mode at startup on FIPS-enabled hosts.
+ENV GOEXPERIMENT=strictfipsruntime
 
 # TODO(ROX-13200): make sure roxctl cli is built without running go mod tidy.
 RUN make roxctl-build
