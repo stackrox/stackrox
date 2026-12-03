@@ -16,9 +16,11 @@ on:
     - opened
     - reopened
     - synchronize
+    - labeled
 
 jobs:
   detect-changes:
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci-scanner-preview'
     uses: ./.github/workflows/detect-changes.yml
 
   db-integration-tests:
@@ -58,7 +60,7 @@ jobs:
     needs: detect-changes
     if: >-
       (github.event_name != 'schedule' || github.repository == 'stackrox/stackrox') &&
-      (github.event.pull_request.number == 23544 ||
+      (contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview') ||
        !needs.detect-changes.outputs.files ||
        contains(needs.detect-changes.outputs.files, '^scanner/') ||
        contains(needs.detect-changes.outputs.files, '^pkg/scannerv4/') ||
@@ -98,7 +100,7 @@ jobs:
       if: >-
         github.repository == 'stackrox/stackrox' &&
         (github.ref == 'refs/heads/master' ||
-         (github.event.pull_request.number == 23544 &&
+         (contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview') &&
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.event.pull_request.user.login != 'dependabot[bot]'))
       run: |
@@ -144,6 +146,44 @@ jobs:
         disable_search: true
         flags: scanner-ci-generator
         token: ${{ secrets.CODECOV_TOKEN }}
+
+  publish-preview:
+    needs: ci-minimal-bundle
+    if: >-
+      github.repository == 'stackrox/stackrox' && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      contains(github.event.pull_request.labels.*.name, 'ci-scanner-preview')
+    runs-on: ubuntu-24.04
+    environment: scanner-ci-preview-publisher
+    permissions:
+      contents: read
+      pull-requests: read
+    env:
+      PUBLICATION_KIND: preview
+      SOURCE_PR: ${{ github.event.pull_request.number }}
+      SOURCE_COMMIT: ${{ github.event.pull_request.head.sha }}
+      SOURCE_RUN: ${{ github.run_id }}
+      SOURCE_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # ratchet:actions/download-artifact@v8
+      with:
+        name: scanner-ci-bundle-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/scanner-ci-tested-bundle
+    - name: Authenticate preview publisher
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
+      with:
+        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_CI_PREVIEW_UPLOADER }}
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
+    - name: Publish and verify public bundle
+      env:
+        CI_BUNDLE_ARTIFACT_DIR: ${{ runner.temp }}/scanner-ci-tested-bundle
+        GH_TOKEN: ${{ github.token }}
+      run: .github/workflows/scripts/scanner-ci-bundle-publication.sh publish
 
   notify-on-failure:
     needs: [detect-changes, ci-minimal-bundle]

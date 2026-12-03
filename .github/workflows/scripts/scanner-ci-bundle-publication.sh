@@ -62,11 +62,6 @@ locate() {
     IFS=$'\t' read -r event head run attempt number < "$workdir/source-run"
     [[ "$head" =~ ^[0-9a-f]{40}$ && "$run" =~ ^[1-9][0-9]*$ && "$attempt" =~ ^[1-9][0-9]*$ ]]
     case "$event" in
-        pull_request)
-            [[ "$number" == 23544 ]] || return 0
-            pr_is_current "$number" "$head" || return 0
-            kind=preview
-            ;;
         push|schedule|workflow_dispatch)
             [[ "$head" == "$(master_head)" ]] || return 0
             kind=stable
@@ -119,7 +114,7 @@ publish() {
 
 publish_preview() {
     local candidate="$1" digest="$2" revision="$3" generation="$4" stream expiry status
-    [[ "${SOURCE_PR:?}" == 23544 ]]
+    [[ "${SOURCE_PR:?}" =~ ^[1-9][0-9]*$ ]]
     pr_is_current "$SOURCE_PR" "$SOURCE_COMMIT" || { echo "Source PR head changed."; return; }
     git fetch --no-tags --depth=1 origin "refs/pull/$SOURCE_PR/head"
     [[ "$(git rev-parse FETCH_HEAD)" == "$SOURCE_COMMIT" && "$(filter_revision FETCH_HEAD)" == "$revision" ]]
@@ -128,17 +123,10 @@ publish_preview() {
     case "$status" in
         200)
             validate_preview_headers "$SOURCE_PR" "$SOURCE_COMMIT" "$revision" "$workdir/preview.headers"
-            digest=$(header X-Goog-Meta-Bundle-SHA256 "$workdir/preview.headers")
+            [[ "$digest" == "$(header X-Goog-Meta-Bundle-SHA256 "$workdir/preview.headers")" ]]
             ;;
         404)
-            local committed now
-            committed=$(git show -s --format=%ct FETCH_HEAD)
-            now=$(date -u +%s)
-            if (( now - committed >= 7 * 24 * 3600 )); then
-                echo "The PR head is already seven days old; skipping preview creation."
-                return
-            fi
-            expiry=$(date -u -d '+7 days' +%FT%TZ)
+            expiry=$(date -u -d '+3 days' +%FT%TZ)
             gcloud storage cp "$candidate" "gs://$bucket/$prefix/$stream/$archive" \
                 --if-generation-match=0 --content-type=application/zip --cache-control=no-cache \
                 --custom-metadata="bundle-sha256=$digest,filter-revision=$revision,production-generation=$generation,pr-number=$SOURCE_PR,pr-head-sha=$SOURCE_COMMIT,expires-at=$expiry"
@@ -238,7 +226,7 @@ pr_is_current() {
     gh api "repos/$GITHUB_REPOSITORY/pulls/$1" | jq -e --arg head "$2" '
         .state == "open" and .head.sha == $head
         and .head.repo.full_name == "stackrox/stackrox" and .base.repo.full_name == "stackrox/stackrox"
-        and .user.login != "dependabot[bot]"
+        and any(.labels[]?; .name == "ci-scanner-preview") and .user.login != "dependabot[bot]"
     ' >/dev/null
 }
 
@@ -296,6 +284,10 @@ digest_file() {
 }
 
 require_publisher() {
+    if [[ "${PUBLICATION_KIND:-}" == preview ]]; then
+        [[ "$GITHUB_REPOSITORY" == stackrox/stackrox && "$GITHUB_EVENT_NAME" == pull_request ]]
+        return
+    fi
     [[ "$GITHUB_REPOSITORY" == stackrox/stackrox && "$GITHUB_REF" == refs/heads/master &&
        "$GITHUB_EVENT_NAME" == workflow_run ]] || { echo "Publication requires the protected master workflow" >&2; exit 1; }
 }

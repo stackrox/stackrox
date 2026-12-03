@@ -16,11 +16,11 @@ scanner_ci_bundle_stream() (
 
     if [[ "${GITHUB_EVENT_NAME:-}" == pull_request && -r "${GITHUB_EVENT_PATH:-}" ]]; then
         number="$(jq -r '.number // empty' "$GITHUB_EVENT_PATH")" || return 1
-        [[ "$number" == 23544 ]] || return 0
+        [[ "$number" =~ ^[1-9][0-9]*$ ]] || return 0
         details="$(jq -ce '.pull_request' "$GITHUB_EVENT_PATH")" || return 1
         head="$(jq -er '.head.sha' <<< "$details")" || return 1
         base="$(jq -er '.base.sha' <<< "$details")" || return 1
-    elif [[ "${PULL_NUMBER:-}" == 23544 || -n "${JOB_SPEC:-}${CLONEREFS_OPTIONS:-}" ]]; then
+    elif [[ -n "${PULL_NUMBER:-}" || -n "${JOB_SPEC:-}${CLONEREFS_OPTIONS:-}" ]]; then
         number="${PULL_NUMBER:-}"
         head="${PULL_PULL_SHA:-}"
         base="${PULL_BASE_SHA:-}"
@@ -34,7 +34,7 @@ scanner_ci_bundle_stream() (
             head="$(jq -r '.refs[0].pulls[0].sha // empty' <<< "$CLONEREFS_OPTIONS")"
             base="$(jq -r '.refs[0].base_sha // empty' <<< "$CLONEREFS_OPTIONS")"
         fi
-        [[ "$number" == 23544 ]] || return 0
+        [[ "$number" =~ ^[1-9][0-9]*$ ]] || return 0
         if ! declare -F get_pr_details >/dev/null; then
             # Roxie already sources this library. Avoid analyzing it twice in callers.
             # shellcheck source=/dev/null
@@ -47,16 +47,17 @@ scanner_ci_bundle_stream() (
         return
     fi
 
-    [[ "$number" == 23544 ]] || return 0
+    [[ "$number" =~ ^[1-9][0-9]*$ ]] || return 0
     if [[ ! "$head" =~ ^[0-9a-f]{40}$ ]] || ! jq -e --arg head "$head" '
         .head.sha == $head and .base.repo.full_name == "stackrox/stackrox"
         and .head.repo.full_name == .base.repo.full_name and .state == "open"
         and (.user.login | type == "string" and length > 0 and . != "dependabot[bot]")
     ' <<< "$details" >/dev/null; then
-        [[ "$compare" != preview ]] || echo "Scanner preview requires the current trusted head of PR #23544" >&2
+        [[ "$compare" != preview ]] || echo "Scanner preview requires the current trusted head of the labeled PR" >&2
         [[ "$compare" != preview ]]
         return
     fi
+    jq -e 'any(.labels[]?; .name == "ci-scanner-preview")' <<< "$details" >/dev/null || return 0
     if jq -e 'any(.labels[]?; .name == "ci-scanner-full-bundle")' <<< "$details" >/dev/null; then
         [[ "$compare" != preview ]] || echo production
         return
@@ -98,10 +99,11 @@ scanner_ci_prepare_stream() (
     set -o pipefail
     local stream="${1:?expected stream}"
     [[ "$stream" != production && -n "$stream" ]] || return 0
-    local head=""
+    local head="" number=""
     if [[ "$stream" != ci-minimal ]]; then
-        [[ "$stream" =~ ^ci-preview-pr-23544-([0-9a-f]{40})$ ]] || return 1
-        head="${BASH_REMATCH[1]}"
+        [[ "$stream" =~ ^ci-preview-pr-([1-9][0-9]*)-([0-9a-f]{40})$ ]] || return 1
+        number="${BASH_REMATCH[1]}"
+        head="${BASH_REMATCH[2]}"
     fi
     local url="https://definitions.stackrox.io/v4/vulnerability-bundles/$stream/vulnerabilities.zip"
     local wait="${SCANNER_CI_BUNDLE_WAIT_SECONDS:-300}"
@@ -122,7 +124,7 @@ scanner_ci_prepare_stream() (
                 return 1
             fi
             if [[ -n "$head" ]]; then
-                if [[ "$(_scanner_ci_header x-goog-meta-pr-number "$workdir/headers")" != 23544 ||
+                if [[ "$(_scanner_ci_header x-goog-meta-pr-number "$workdir/headers")" != "$number" ||
                       "$(_scanner_ci_header x-goog-meta-pr-head-sha "$workdir/headers")" != "$head" ]]; then
                     echo "Scanner V4 bundle $stream has mismatched PR provenance" >&2
                     return 1
@@ -138,8 +140,8 @@ scanner_ci_prepare_stream() (
                     echo "Scanner V4 preview $stream expired. Push a new PR head to publish a fresh preview." >&2
                     return 1
                 fi
-                if (( expires > now + 7 * 86400 )); then
-                    echo "Scanner V4 bundle $stream exceeds its seven-day expiry" >&2
+                if (( expires > now + 3 * 86400 )); then
+                    echo "Scanner V4 bundle $stream exceeds its three-day expiry" >&2
                     return 1
                 fi
             fi

@@ -18,10 +18,12 @@ write_pr() {
         > "$GITHUB_EVENT_PATH"
 }
 
-@test "only the trusted trial PR gets an explicit preview selection" {
-    write_pr
+@test "only a labeled same-repository PR gets an explicit preview selection" {
+    write_pr 23544 '[{"name":"ci-scanner-preview"}]'
     [[ "$(SCANNER_CI_BUNDLE_COMPARE=preview scanner_ci_bundle_stream)" == "$PREVIEW_STREAM" ]]
 
+    write_pr 23545 '[{"name":"ci-scanner-preview"}]'
+    [[ "$(SCANNER_CI_BUNDLE_COMPARE=preview scanner_ci_bundle_stream)" == "ci-preview-pr-23545-$HEAD_SHA" ]]
     write_pr 23545
     [[ -z "$(scanner_ci_bundle_stream)" ]]
     write_pr 23544 '[]' user/stackrox
@@ -31,13 +33,13 @@ write_pr() {
 }
 
 @test "ingestion uses production while its separate comparison can use preview" {
-    write_pr
+    write_pr 23544 '[{"name":"ci-scanner-preview"}]'
     scanner_ci_ingestion_changed() { return 0; }
     [[ -z "$(scanner_ci_bundle_stream)" ]]
     [[ "$(SCANNER_CI_BUNDLE_COMPARE=preview scanner_ci_bundle_stream)" == "$PREVIEW_STREAM" ]]
     [[ "$(SCANNER_CI_BUNDLE_COMPARE=production scanner_ci_bundle_stream)" == production ]]
 
-    write_pr 23544 '[{"name":"ci-scanner-full-bundle"}]'
+    write_pr 23544 '[{"name":"ci-scanner-preview"},{"name":"ci-scanner-full-bundle"}]'
     [[ -z "$(scanner_ci_bundle_stream)" ]]
     [[ "$(SCANNER_CI_BUNDLE_COMPARE=preview scanner_ci_bundle_stream)" == production ]]
     [[ "$(SCANNER_V4_FULL_BUNDLE=true SCANNER_CI_BUNDLE_COMPARE=preview scanner_ci_bundle_stream)" == production ]]
@@ -66,15 +68,15 @@ mock_preview_origin() {
     }
 }
 
-@test "preview preflight verifies the exact head, digest and seven-day expiry" {
+@test "preview preflight verifies the exact head, digest and three-day expiry" {
     mock_preview_origin
     run scanner_ci_prepare_stream "$PREVIEW_STREAM"
     [[ "$status" -eq 0 && "${lines[-1]}" =~ ^[0-9a-f]{64}$ ]]
 
     MOCK_EXPIRY='yesterday' run scanner_ci_prepare_stream "$PREVIEW_STREAM"
     [[ "$status" -ne 0 && "$output" == *'Push a new PR head'* ]]
-    MOCK_EXPIRY='8 days' run scanner_ci_prepare_stream "$PREVIEW_STREAM"
-    [[ "$status" -ne 0 && "$output" == *'seven-day expiry'* ]]
+    MOCK_EXPIRY='4 days' run scanner_ci_prepare_stream "$PREVIEW_STREAM"
+    [[ "$status" -ne 0 && "$output" == *'three-day expiry'* ]]
     MOCK_HEAD=wrong run scanner_ci_prepare_stream "$PREVIEW_STREAM"
     [[ "$status" -ne 0 && "$output" == *'mismatched PR provenance'* ]]
     MOCK_DIGEST="$(printf '0%.0s' {1..64})" run scanner_ci_prepare_stream "$PREVIEW_STREAM"
