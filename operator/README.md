@@ -63,33 +63,6 @@ kubectl delete centrals.platform.stackrox.io stackrox-central-services
 kubectl delete securedclusters.platform.stackrox.io stackrox-secured-cluster-services
 ```
 
-## Restoring the Vulnerability Management 1.0 Dashboard entry
-
-StackRox 5.1 hides the deprecated **Vulnerability Management > Dashboard** entry
-by default on new installations and upgrades.
-
-To restore it, edit the existing Central custom resource in your installation
-namespace. Add the following entry under `spec.customize.envVars` alongside any
-existing environment variables. If the variable is already present, update its
-value.
-
-```yaml
-spec:
-  customize:
-    envVars:
-      - name: ROX_VULN_MGMT_LEGACY_NAV
-        value: "true"
-```
-
-Save the change and wait for the Operator to reconcile and roll out Central,
-then reload the portal. With an account that can already access Vulnerability
-Management 1.0, verify that **Vulnerability Management > Dashboard** is visible
-and that a saved Vulnerability Management 1.0 URL opens.
-
-To return to the default, remove only the `ROX_VULN_MGMT_LEGACY_NAV` entry
-from the Central custom resource. After the Operator rolls out Central, reload
-the portal and verify that the entry is hidden and the saved URL still opens.
-
 ## Automated testing
 
 This runs unit and integration tests using a minimum k8s control plane (just apiserver and etcd).
