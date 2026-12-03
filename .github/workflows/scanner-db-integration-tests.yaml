@@ -144,3 +144,20 @@ jobs:
         disable_search: true
         flags: scanner-ci-generator
         token: ${{ secrets.CODECOV_TOKEN }}
+
+  notify-on-failure:
+    needs: [detect-changes, ci-minimal-bundle]
+    if: failure() && github.repository == 'stackrox/stackrox' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - uses: ./.github/actions/notify-slack-on-failure
+      with:
+        slack-webhook: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
+        context: Nightly ci-minimal bundle validation failed.

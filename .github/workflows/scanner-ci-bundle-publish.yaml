@@ -84,3 +84,20 @@ jobs:
         CI_BUNDLE_ARTIFACT_DIR: ${{ runner.temp }}/scanner-ci-tested-bundle
         GH_TOKEN: ${{ github.token }}
       run: .github/workflows/scripts/scanner-ci-bundle-publication.sh publish
+
+  notify-on-failure:
+    needs: [locate, publish]
+    if: failure() && github.repository == 'stackrox/stackrox' && github.event.workflow_run.event == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: read
+      actions: read
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - uses: ./.github/actions/notify-slack-on-failure
+      with:
+        slack-webhook: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
+        context: Nightly ci-minimal bundle publication failed.
