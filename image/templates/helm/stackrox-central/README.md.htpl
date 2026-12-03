@@ -174,48 +174,6 @@ Alternatively, you can also use the `--reuse-values` for the `helm upgrade` comm
 causes values which were previously passed via `--values / -f`, `--set` or `--set-file` to be
 automatically passed again to the Helm chart rendering.
 
-### Restoring the Vulnerability Management 1.0 Dashboard entry
-
-StackRox 5.1 hides the deprecated **Vulnerability Management > Dashboard** entry
-by default on new installations and upgrades.
-
-Use the installed chart version for both operations. In the commands below,
-set `RELEASE`, `NAMESPACE`, and `CHART_VERSION` to the values for your release.
-
-To restore the entry, reuse the release's stored values and set the environment
-variable on Central.
-
-```sh
-helm upgrade "$RELEASE" stackrox/stackrox-central-services \
-    --namespace "$NAMESPACE" --version "$CHART_VERSION" --reuse-values \
-    --set-string customize.central.envVars.ROX_VULN_MGMT_LEGACY_NAV=true
-```
-
-Wait for the Central Deployment rollout to complete, then reload the portal.
-With an account that can access Vulnerability Management 1.0, verify that
-**Vulnerability Management > Dashboard** is visible and that a saved
-Vulnerability Management 1.0 URL opens.
-
-To return to the default, export the release's current user-supplied values.
-The export can contain credentials. Save it in a private location.
-
-```sh
-(umask 077; helm get values "$RELEASE" --namespace "$NAMESPACE" -o yaml > vm1-reset-values.yaml)
-```
-
-Remove only `customize.central.envVars.ROX_VULN_MGMT_LEGACY_NAV` from the
-exported file. Apply the edited file with `--reset-values` so Helm reads the
-remaining overrides from the file and drops the stored Dashboard override.
-
-```sh
-helm upgrade "$RELEASE" stackrox/stackrox-central-services \
-    --namespace "$NAMESPACE" --version "$CHART_VERSION" --reset-values \
-    -f vm1-reset-values.yaml
-```
-
-After Central rolls out, reload the portal. Verify that the entry is hidden
-and that the saved URL still opens.
-
 ### Passing Generated Values
 
 The Helm chart can conveniently automatically generate certain sensitive data objects. This includes
