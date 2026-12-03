@@ -73,6 +73,7 @@ type Sensor struct {
 	webhookServer   pkgGRPC.API
 	profilingServer *http.Server
 	proxyServer     *http.Server
+	proxyHandler    *centralproxy.Handler
 
 	pubSub           *internalmessage.MessageSubscriber
 	pubSubDispatcher common.PubSubDispatcher
@@ -263,6 +264,7 @@ func (s *Sensor) Start() {
 		} else {
 			handler.SetCentralGRPCClient(s.centralConnection)
 			s.AddNotifiable(handler)
+			s.proxyHandler = handler
 			s.proxyServer, err = centralproxy.StartProxyServer(handler)
 			if err != nil {
 				utils.Should(errors.Wrap(err, "starting proxy server"))
@@ -416,6 +418,12 @@ func (s *Sensor) Stop() {
 		if err := s.proxyServer.Close(); err != nil && err != http.ErrServerClosed {
 			log.Errorf("Error closing proxy server: %v", err)
 		}
+	}
+	// Stop the handler after its server so that no in-flight request meets a torn-down policy.
+	// The handler is stopped even when the proxy server failed to start, as the
+	// client policy watches run independently of the listener.
+	if s.proxyHandler != nil {
+		s.proxyHandler.Stop()
 	}
 
 	if s.server != nil && !s.server.Stop() {

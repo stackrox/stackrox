@@ -280,6 +280,23 @@ func TestNotify(t *testing.T) {
 	})
 }
 
+func TestStop(t *testing.T) {
+	t.Run("stopped policy rejects requests", func(t *testing.T) {
+		f := newProxyTestFixture(t, newAllowingAuthorizer(t))
+		f.handler.Stop()
+		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+			"Authorization": "Bearer test-token",
+		})
+		assert.False(t, f.proxyCalled, "proxy should not be called after handler stop")
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		assert.Contains(t, w.Body.String(), "client policy is not initialized")
+	})
+
+	t.Run("nil policy is safe", func(t *testing.T) {
+		(&Handler{}).Stop()
+	})
+}
+
 func TestExtractBearerToken(t *testing.T) {
 	tests := []struct {
 		name        string
