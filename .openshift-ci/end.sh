@@ -180,14 +180,29 @@ classify_installer_failure() {
             # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/pkg/gather/service/analyze.go#L104
             # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/cmd/openshift-install/create.go#L544-L550
             # https://github.com/openshift/installer/blob/708707bc0268fda849404e86fe81dc83f33f37f6/cmd/openshift-install/create.go#L648
-            if (line ~ /level=(fatal|error) msg="(Bootstrap failed to complete|The bootstrap machine failed to |failed to initialize the cluster:|Cluster initialization failed)/ && !phase) {
-                phase = (line ~ /msg="(Bootstrap|The bootstrap)/ ? "Bootstrap" : "Cluster initialization")
+            message = $0
+            if (!sub(/^(time="[^"]+" )?level=(fatal|error) msg="/, "", message))
+                next
+            sub(/"$/, "", message)
+            # Prefer the bootstrap diagnosis over the generic wait failure.
+            if (message ~ /^The bootstrap machine failed to /)
+                rank = 2
+            else if (message ~ /^(Bootstrap failed to complete|failed to initialize the cluster:|Cluster initialization failed)/)
+                rank = 1
+            else
+                next
+            if (rank > best) {
+                best = rank
+                phase = (message ~ /^(Bootstrap|The bootstrap)/ ? "Bootstrap" : "Cluster initialization")
+                # The suffix often contains a cluster URL or multiline troubleshooting advice.
+                sub(/: .*|\\n.*/, "", message)
+                title = message
                 evidence = $0
             }
         }
         END {
             if (!found && phase)
-                print "OpenShift installer\t" phase "\t" evidence
+                print phase "\t" title "\t" evidence
             else if (!found)
                 exit 1
         }

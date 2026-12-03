@@ -8,7 +8,15 @@ setup() {
 @test "unfamiliar bootstrap error retains the installer phase" {
     echo 'level=error msg="Bootstrap failed to complete: previously unseen reason"' > "$debug"
     generate_cluster_junit
-    grep -F 'name="Bootstrap" classname="OpenShift installer"' "$ARTIFACT_DIR/junit-misc/junit-OpenShift installer.xml"
+    grep -F 'name="Bootstrap failed to complete" classname="Bootstrap"' "$ARTIFACT_DIR/junit-misc/junit-Bootstrap.xml"
+}
+
+@test "bootstrap diagnosis takes priority over wait and gather errors" {
+    printf '%s\n' 'level=error msg="Bootstrap failed to complete: Get https://cluster.example/version: EOF"' \
+        'level=error msg="The bootstrap machine failed to download the release image"' \
+        'level=error msg="Invalid log bundle"' > "$debug"
+    generate_cluster_junit
+    grep -F 'name="The bootstrap machine failed to download the release image" classname="Bootstrap"' "$ARTIFACT_DIR/junit-misc/junit-Bootstrap.xml"
 }
 
 @test "unseen installer asset and error are reported without a mapping" {
