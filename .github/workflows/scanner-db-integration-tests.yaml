@@ -1,6 +1,9 @@
 name: Scanner DB integration tests
 
 on:
+  workflow_dispatch:
+  schedule:
+  - cron: "20 3 * * *"
   push:
     tags:
     - '*'
@@ -20,7 +23,7 @@ jobs:
 
   db-integration-tests:
     needs: detect-changes
-    if: ${{ !needs.detect-changes.outputs.ui_only }}
+    if: ${{ contains(fromJSON('["push","pull_request"]'), github.event_name) && !needs.detect-changes.outputs.ui_only }}
     runs-on: ubuntu-24.04
     container:
       image: quay.io/stackrox-io/apollo-ci:scanner-test-0.5.11@sha256:cea78f2b3a5a38c9ccda678712daaed90b7c372d6b5df963feb758b32dccebe1 # ratchet:quay.io/stackrox-io/apollo-ci:scanner-test-0.5.11
@@ -54,15 +57,19 @@ jobs:
     name: Validate CI-minimal bundle from dev definitions
     needs: detect-changes
     if: >-
-      !needs.detect-changes.outputs.files ||
-      contains(needs.detect-changes.outputs.files, '^scanner/') ||
-      contains(needs.detect-changes.outputs.files, '^pkg/scannerv4/') ||
-      contains(needs.detect-changes.outputs.files, '^generated/internalapi/scanner/') ||
-      contains(needs.detect-changes.outputs.files, '^proto/internalapi/scanner/') ||
-      contains(needs.detect-changes.outputs.files, '^qa-tests-backend/src/test/groovy/') ||
-      contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-db-integration-tests.yaml$') ||
-      contains(needs.detect-changes.outputs.files, '^go.mod$') ||
-      contains(needs.detect-changes.outputs.files, '^go.sum$')
+      (github.event_name != 'schedule' || github.repository == 'stackrox/stackrox') &&
+      (github.event.pull_request.number == 23544 ||
+       !needs.detect-changes.outputs.files ||
+       contains(needs.detect-changes.outputs.files, '^scanner/') ||
+       contains(needs.detect-changes.outputs.files, '^pkg/scannerv4/') ||
+       contains(needs.detect-changes.outputs.files, '^generated/internalapi/scanner/') ||
+       contains(needs.detect-changes.outputs.files, '^proto/internalapi/scanner/') ||
+       contains(needs.detect-changes.outputs.files, '^qa-tests-backend/src/test/groovy/') ||
+       contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-db-integration-tests.yaml$') ||
+       contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-ci-bundle-publish.yaml$') ||
+       contains(needs.detect-changes.outputs.files, '^.github/workflows/scripts/scanner-ci-bundle-publication.sh$') ||
+       contains(needs.detect-changes.outputs.files, '^go.mod$') ||
+       contains(needs.detect-changes.outputs.files, '^go.sum$'))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -74,17 +81,32 @@ jobs:
     env:
       CI_MINIMAL_OUTPUT_PATH: /tmp/ci-minimal.zip
       CI_MINIMAL_BUNDLE_PATH: /tmp/ci-minimal.zip
+      CI_BUNDLE_ARTIFACT_DIR: /tmp/scanner-ci-tested-bundle
       SCANNER_CI_TEST_DB: postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable
     steps:
     - name: Checkout
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
       with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
 
-    - name: Generate from the public dev snapshot
+    - name: Trust the runner-mounted checkout
+      run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+    - name: Prepare publication inputs
+      id: publication
+      if: >-
+        github.repository == 'stackrox/stackrox' &&
+        (github.ref == 'refs/heads/master' ||
+         (github.event.pull_request.number == 23544 &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login != 'dependabot[bot]'))
       run: |
-        git config --global --add safe.directory "$GITHUB_WORKSPACE"
-        scanner/updater/ci/generate-ci-minimal-bundle.sh
+        .github/workflows/scripts/scanner-ci-bundle-publication.sh prepare
+        echo "requested=true" >> "$GITHUB_OUTPUT"
+
+    - name: Generate from the public dev snapshot
+      run: scanner/updater/ci/generate-ci-minimal-bundle.sh
 
     - name: Start disposable Postgres
       run: |
@@ -95,3 +117,16 @@ jobs:
       run: |
         go test -v ./scanner/updater/ci/generate -run '^TestFixtureMatching$' -count=1 | tee /tmp/scanner-fixture-test.log
         grep -q '^--- PASS: TestFixtureMatching ' /tmp/scanner-fixture-test.log
+
+    - name: Record validated bundle provenance
+      if: steps.publication.outputs.requested == 'true'
+      run: .github/workflows/scripts/scanner-ci-bundle-publication.sh record
+
+    - name: Upload validated bundle for the protected publisher
+      if: steps.publication.outputs.requested == 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v7
+      with:
+        name: scanner-ci-bundle-${{ github.run_attempt }}
+        path: ${{ env.CI_BUNDLE_ARTIFACT_DIR }}/
+        if-no-files-found: error
+        retention-days: 7

@@ -51,6 +51,17 @@ generated bundle ZIPs.
 2. Merge the deployment change in a separate adoption PR that consumes the
    rolling URL. Run the affected CI deployment tests against that URL.
 
+### Publishing credentials
+
+Install the publisher workflow on `master` before starting the trial. GitHub
+runs it from the default branch after the Scanner DB workflow succeeds.
+Restrict both publisher environments to `master`. Require approval for the
+exact trial head in `scanner-ci-preview-publisher`. Its environment secret
+`GOOGLE_SA_STACKROX_CI_PREVIEW_UPLOADER` needs object creation only under
+the trial prefix. Scope `GOOGLE_SA_STACKROX_CI_STABLE_UPLOADER` in
+`scanner-ci-stable-publisher` to replacing the single `ci-minimal` ZIP.
+The source dev ZIP and published bundles are read over public HTTPS.
+
 ### Preview expiration
 
 Before publishing the trial preview, have the `definitions.stackrox.io`
