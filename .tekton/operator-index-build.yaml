@@ -193,7 +193,7 @@ spec:
         - name: name
           value: git-clone-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:979cd15f84793cc5175f3b56f56caceb1ecd2bc600edf99a182d524c60ff38ec
+          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:0c1d60aa0dac578499491fdd69853052c68578c91a551b0fe6ae49d633c72357
         - name: kind
           value: task
         resolver: bundles
@@ -412,7 +412,7 @@ spec:
         - name: name
           value: buildah-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.0@sha256:fc63c25f14edf295910e0729a57afb3a3a9c918095429f7a59e3b248552520cd
+          value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.1@sha256:d1b574dddd0e435d2588ceb7f66bd3b2b6f72c5a32c4b9ed85afdbaa45de413e
         - name: kind
           value: task
         resolver: bundles
