@@ -148,7 +148,6 @@ import (
 	"github.com/stackrox/rox/central/role/sachelper"
 	roleService "github.com/stackrox/rox/central/role/service"
 	centralSAC "github.com/stackrox/rox/central/sac"
-	"github.com/stackrox/rox/central/scanner"
 	scannerDefinitionsHandler "github.com/stackrox/rox/central/scannerdefinitions/handler"
 	searchService "github.com/stackrox/rox/central/search/service"
 	secretService "github.com/stackrox/rox/central/secret/service"
@@ -782,12 +781,6 @@ func uiRoute() routes.CustomRoute {
 func customRoutes() (customRoutes []routes.CustomRoute) {
 	customRoutes = []routes.CustomRoute{
 		uiRoute(),
-		{
-			Route:         "/api/extensions/scanner/zip",
-			Authorizer:    user.With(permissions.View(resources.Administration)),
-			ServerHandler: scanner.Handler(),
-			Compression:   false,
-		},
 		{
 			Route:         "/api/cli/download/",
 			Authorizer:    user.Authenticated(),

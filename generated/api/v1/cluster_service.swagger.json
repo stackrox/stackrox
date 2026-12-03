@@ -16,29 +16,6 @@
     "application/json"
   ],
   "paths": {
-    "/v1/cluster-defaults": {
-      "get": {
-        "summary": "GetClusterDefaultValues is deprecated. Use operator-based installation with CRS instead.",
-        "operationId": "ClustersService_GetClusterDefaultValues",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1ClusterDefaultsResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/googleRpcStatus"
-            }
-          }
-        },
-        "tags": [
-          "ClustersService"
-        ]
-      }
-    },
     "/v1/clusters": {
       "get": {
         "operationId": "ClustersService_GetClusters",
@@ -64,29 +41,6 @@
             "type": "string"
           }
         ],
-        "tags": [
-          "ClustersService"
-        ]
-      }
-    },
-    "/v1/clusters-env/kernel-support-available": {
-      "get": {
-        "summary": "GetKernelSupportAvailable is deprecated in favor of GetClusterDefaultValues.",
-        "operationId": "ClustersService_GetKernelSupportAvailable",
-        "responses": {
-          "200": {
-            "description": "A successful response.",
-            "schema": {
-              "$ref": "#/definitions/v1KernelSupportAvailableResponse"
-            }
-          },
-          "default": {
-            "description": "An unexpected error response.",
-            "schema": {
-              "$ref": "#/definitions/googleRpcStatus"
-            }
-          }
-        },
         "tags": [
           "ClustersService"
         ]
@@ -776,20 +730,6 @@
         }
       }
     },
-    "v1ClusterDefaultsResponse": {
-      "type": "object",
-      "properties": {
-        "mainImageRepository": {
-          "type": "string"
-        },
-        "collectorImageRepository": {
-          "type": "string"
-        },
-        "kernelSupportAvailable": {
-          "type": "boolean"
-        }
-      }
-    },
     "v1ClusterResponse": {
       "type": "object",
       "properties": {
@@ -837,14 +777,6 @@
     },
     "v1Empty": {
       "type": "object"
-    },
-    "v1KernelSupportAvailableResponse": {
-      "type": "object",
-      "properties": {
-        "kernelSupportAvailable": {
-          "type": "boolean"
-        }
-      }
     }
   }
 }

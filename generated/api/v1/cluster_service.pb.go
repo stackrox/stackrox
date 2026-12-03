@@ -23,56 +23,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Deprecated: Marked as deprecated in api/v1/cluster_service.proto.
-type DeploymentFormat int32
-
-const (
-	DeploymentFormat_KUBECTL     DeploymentFormat = 0
-	DeploymentFormat_HELM        DeploymentFormat = 1
-	DeploymentFormat_HELM_VALUES DeploymentFormat = 2
-)
-
-// Enum value maps for DeploymentFormat.
-var (
-	DeploymentFormat_name = map[int32]string{
-		0: "KUBECTL",
-		1: "HELM",
-		2: "HELM_VALUES",
-	}
-	DeploymentFormat_value = map[string]int32{
-		"KUBECTL":     0,
-		"HELM":        1,
-		"HELM_VALUES": 2,
-	}
-)
-
-func (x DeploymentFormat) Enum() *DeploymentFormat {
-	p := new(DeploymentFormat)
-	*p = x
-	return p
-}
-
-func (x DeploymentFormat) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (DeploymentFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_api_v1_cluster_service_proto_enumTypes[0].Descriptor()
-}
-
-func (DeploymentFormat) Type() protoreflect.EnumType {
-	return &file_api_v1_cluster_service_proto_enumTypes[0]
-}
-
-func (x DeploymentFormat) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use DeploymentFormat.Descriptor instead.
-func (DeploymentFormat) EnumDescriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{0}
-}
-
 type LoadBalancerType int32
 
 const (
@@ -109,11 +59,11 @@ func (x LoadBalancerType) String() string {
 }
 
 func (LoadBalancerType) Descriptor() protoreflect.EnumDescriptor {
-	return file_api_v1_cluster_service_proto_enumTypes[1].Descriptor()
+	return file_api_v1_cluster_service_proto_enumTypes[0].Descriptor()
 }
 
 func (LoadBalancerType) Type() protoreflect.EnumType {
-	return &file_api_v1_cluster_service_proto_enumTypes[1]
+	return &file_api_v1_cluster_service_proto_enumTypes[0]
 }
 
 func (x LoadBalancerType) Number() protoreflect.EnumNumber {
@@ -122,7 +72,7 @@ func (x LoadBalancerType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LoadBalancerType.Descriptor instead.
 func (LoadBalancerType) EnumDescriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{1}
+	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{0}
 }
 
 // next available tag: 3
@@ -264,66 +214,6 @@ func (x *ClusterResponse) GetClusterRetentionInfo() *DecommissionedClusterRetent
 	return nil
 }
 
-type ClusterDefaultsResponse struct {
-	state                    protoimpl.MessageState `protogen:"open.v1"`
-	MainImageRepository      string                 `protobuf:"bytes,1,opt,name=main_image_repository,json=mainImageRepository,proto3" json:"main_image_repository,omitempty"`
-	CollectorImageRepository string                 `protobuf:"bytes,2,opt,name=collector_image_repository,json=collectorImageRepository,proto3" json:"collector_image_repository,omitempty"`
-	KernelSupportAvailable   bool                   `protobuf:"varint,3,opt,name=kernel_support_available,json=kernelSupportAvailable,proto3" json:"kernel_support_available,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
-}
-
-func (x *ClusterDefaultsResponse) Reset() {
-	*x = ClusterDefaultsResponse{}
-	mi := &file_api_v1_cluster_service_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ClusterDefaultsResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ClusterDefaultsResponse) ProtoMessage() {}
-
-func (x *ClusterDefaultsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_cluster_service_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ClusterDefaultsResponse.ProtoReflect.Descriptor instead.
-func (*ClusterDefaultsResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *ClusterDefaultsResponse) GetMainImageRepository() string {
-	if x != nil {
-		return x.MainImageRepository
-	}
-	return ""
-}
-
-func (x *ClusterDefaultsResponse) GetCollectorImageRepository() string {
-	if x != nil {
-		return x.CollectorImageRepository
-	}
-	return ""
-}
-
-func (x *ClusterDefaultsResponse) GetKernelSupportAvailable() bool {
-	if x != nil {
-		return x.KernelSupportAvailable
-	}
-	return false
-}
-
 type ClustersList struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Clusters []*storage.Cluster     `protobuf:"bytes,1,rep,name=clusters,proto3" json:"clusters,omitempty"`
@@ -335,7 +225,7 @@ type ClustersList struct {
 
 func (x *ClustersList) Reset() {
 	*x = ClustersList{}
-	mi := &file_api_v1_cluster_service_proto_msgTypes[3]
+	mi := &file_api_v1_cluster_service_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +237,7 @@ func (x *ClustersList) String() string {
 func (*ClustersList) ProtoMessage() {}
 
 func (x *ClustersList) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_cluster_service_proto_msgTypes[3]
+	mi := &file_api_v1_cluster_service_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +250,7 @@ func (x *ClustersList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClustersList.ProtoReflect.Descriptor instead.
 func (*ClustersList) Descriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{3}
+	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ClustersList) GetClusters() []*storage.Cluster {
@@ -386,7 +276,7 @@ type GetClustersRequest struct {
 
 func (x *GetClustersRequest) Reset() {
 	*x = GetClustersRequest{}
-	mi := &file_api_v1_cluster_service_proto_msgTypes[4]
+	mi := &file_api_v1_cluster_service_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -398,7 +288,7 @@ func (x *GetClustersRequest) String() string {
 func (*GetClustersRequest) ProtoMessage() {}
 
 func (x *GetClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_cluster_service_proto_msgTypes[4]
+	mi := &file_api_v1_cluster_service_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -411,7 +301,7 @@ func (x *GetClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClustersRequest.ProtoReflect.Descriptor instead.
 func (*GetClustersRequest) Descriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{4}
+	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *GetClustersRequest) GetQuery() string {
@@ -419,51 +309,6 @@ func (x *GetClustersRequest) GetQuery() string {
 		return x.Query
 	}
 	return ""
-}
-
-// Deprecated: Marked as deprecated in api/v1/cluster_service.proto.
-type KernelSupportAvailableResponse struct {
-	state                  protoimpl.MessageState `protogen:"open.v1"`
-	KernelSupportAvailable bool                   `protobuf:"varint,1,opt,name=kernel_support_available,json=kernelSupportAvailable,proto3" json:"kernel_support_available,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *KernelSupportAvailableResponse) Reset() {
-	*x = KernelSupportAvailableResponse{}
-	mi := &file_api_v1_cluster_service_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *KernelSupportAvailableResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*KernelSupportAvailableResponse) ProtoMessage() {}
-
-func (x *KernelSupportAvailableResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_api_v1_cluster_service_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use KernelSupportAvailableResponse.ProtoReflect.Descriptor instead.
-func (*KernelSupportAvailableResponse) Descriptor() ([]byte, []int) {
-	return file_api_v1_cluster_service_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *KernelSupportAvailableResponse) GetKernelSupportAvailable() bool {
-	if x != nil {
-		return x.KernelSupportAvailable
-	}
-	return false
 }
 
 var File_api_v1_cluster_service_proto protoreflect.FileDescriptor
@@ -478,11 +323,7 @@ const file_api_v1_cluster_service_proto_rawDesc = "" +
 	"\rRetentionInfo\"\x9b\x01\n" +
 	"\x0fClusterResponse\x12*\n" +
 	"\acluster\x18\x01 \x01(\v2\x10.storage.ClusterR\acluster\x12\\\n" +
-	"\x16cluster_retention_info\x18\x02 \x01(\v2&.v1.DecommissionedClusterRetentionInfoR\x14clusterRetentionInfo\"\xc5\x01\n" +
-	"\x17ClusterDefaultsResponse\x122\n" +
-	"\x15main_image_repository\x18\x01 \x01(\tR\x13mainImageRepository\x12<\n" +
-	"\x1acollector_image_repository\x18\x02 \x01(\tR\x18collectorImageRepository\x128\n" +
-	"\x18kernel_support_available\x18\x03 \x01(\bR\x16kernelSupportAvailable\"\xa1\x02\n" +
+	"\x16cluster_retention_info\x18\x02 \x01(\v2&.v1.DecommissionedClusterRetentionInfoR\x14clusterRetentionInfo\"\xa1\x02\n" +
 	"\fClustersList\x12,\n" +
 	"\bclusters\x18\x01 \x03(\v2\x10.storage.ClusterR\bclusters\x12n\n" +
 	"\x1ccluster_id_to_retention_info\x18\x02 \x03(\v2..v1.ClustersList.ClusterIdToRetentionInfoEntryR\x18clusterIdToRetentionInfo\x1as\n" +
@@ -490,25 +331,17 @@ const file_api_v1_cluster_service_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12<\n" +
 	"\x05value\x18\x02 \x01(\v2&.v1.DecommissionedClusterRetentionInfoR\x05value:\x028\x01\"*\n" +
 	"\x12GetClustersRequest\x12\x14\n" +
-	"\x05query\x18\x01 \x01(\tR\x05query\"^\n" +
-	"\x1eKernelSupportAvailableResponse\x128\n" +
-	"\x18kernel_support_available\x18\x01 \x01(\bR\x16kernelSupportAvailable:\x02\x18\x01*>\n" +
-	"\x10DeploymentFormat\x12\v\n" +
-	"\aKUBECTL\x10\x00\x12\b\n" +
-	"\x04HELM\x10\x01\x12\x0f\n" +
-	"\vHELM_VALUES\x10\x02\x1a\x02\x18\x01*I\n" +
+	"\x05query\x18\x01 \x01(\tR\x05query*I\n" +
 	"\x10LoadBalancerType\x12\b\n" +
 	"\x04NONE\x10\x00\x12\x11\n" +
 	"\rLOAD_BALANCER\x10\x01\x12\r\n" +
 	"\tNODE_PORT\x10\x02\x12\t\n" +
-	"\x05ROUTE\x10\x032\xe0\x03\n" +
+	"\x05ROUTE\x10\x032\xf9\x01\n" +
 	"\x0fClustersService\x12M\n" +
 	"\vGetClusters\x12\x16.v1.GetClustersRequest\x1a\x10.v1.ClustersList\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/clusters\x12N\n" +
 	"\n" +
 	"GetCluster\x12\x10.v1.ResourceByID\x1a\x13.v1.ClusterResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/clusters/{id}\x12G\n" +
-	"\rDeleteCluster\x12\x10.v1.ResourceByID\x1a\t.v1.Empty\"\x19\x82\xd3\xe4\x93\x02\x13*\x11/v1/clusters/{id}\x12\x80\x01\n" +
-	"\x19GetKernelSupportAvailable\x12\t.v1.Empty\x1a\".v1.KernelSupportAvailableResponse\"4\x82\xd3\xe4\x93\x02+\x12)/v1/clusters-env/kernel-support-available\x88\x02\x01\x12b\n" +
-	"\x17GetClusterDefaultValues\x12\t.v1.Empty\x1a\x1b.v1.ClusterDefaultsResponse\"\x1f\x82\xd3\xe4\x93\x02\x16\x12\x14/v1/cluster-defaults\x88\x02\x01B'\n" +
+	"\rDeleteCluster\x12\x10.v1.ResourceByID\x1a\t.v1.Empty\"\x19\x82\xd3\xe4\x93\x02\x13*\x11/v1/clusters/{id}B'\n" +
 	"\x18io.stackrox.proto.api.v1Z\v./api/v1;v1X\x02b\x06proto3"
 
 var (
@@ -523,43 +356,36 @@ func file_api_v1_cluster_service_proto_rawDescGZIP() []byte {
 	return file_api_v1_cluster_service_proto_rawDescData
 }
 
-var file_api_v1_cluster_service_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_api_v1_cluster_service_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_api_v1_cluster_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_api_v1_cluster_service_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_api_v1_cluster_service_proto_goTypes = []any{
-	(DeploymentFormat)(0),                      // 0: v1.DeploymentFormat
-	(LoadBalancerType)(0),                      // 1: v1.LoadBalancerType
-	(*DecommissionedClusterRetentionInfo)(nil), // 2: v1.DecommissionedClusterRetentionInfo
-	(*ClusterResponse)(nil),                    // 3: v1.ClusterResponse
-	(*ClusterDefaultsResponse)(nil),            // 4: v1.ClusterDefaultsResponse
-	(*ClustersList)(nil),                       // 5: v1.ClustersList
-	(*GetClustersRequest)(nil),                 // 6: v1.GetClustersRequest
-	(*KernelSupportAvailableResponse)(nil),     // 7: v1.KernelSupportAvailableResponse
-	nil,                                        // 8: v1.ClustersList.ClusterIdToRetentionInfoEntry
-	(*storage.Cluster)(nil),                    // 9: storage.Cluster
-	(*ResourceByID)(nil),                       // 10: v1.ResourceByID
-	(*Empty)(nil),                              // 11: v1.Empty
+	(LoadBalancerType)(0),                      // 0: v1.LoadBalancerType
+	(*DecommissionedClusterRetentionInfo)(nil), // 1: v1.DecommissionedClusterRetentionInfo
+	(*ClusterResponse)(nil),                    // 2: v1.ClusterResponse
+	(*ClustersList)(nil),                       // 3: v1.ClustersList
+	(*GetClustersRequest)(nil),                 // 4: v1.GetClustersRequest
+	nil,                                        // 5: v1.ClustersList.ClusterIdToRetentionInfoEntry
+	(*storage.Cluster)(nil),                    // 6: storage.Cluster
+	(*ResourceByID)(nil),                       // 7: v1.ResourceByID
+	(*Empty)(nil),                              // 8: v1.Empty
 }
 var file_api_v1_cluster_service_proto_depIdxs = []int32{
-	9,  // 0: v1.ClusterResponse.cluster:type_name -> storage.Cluster
-	2,  // 1: v1.ClusterResponse.cluster_retention_info:type_name -> v1.DecommissionedClusterRetentionInfo
-	9,  // 2: v1.ClustersList.clusters:type_name -> storage.Cluster
-	8,  // 3: v1.ClustersList.cluster_id_to_retention_info:type_name -> v1.ClustersList.ClusterIdToRetentionInfoEntry
-	2,  // 4: v1.ClustersList.ClusterIdToRetentionInfoEntry.value:type_name -> v1.DecommissionedClusterRetentionInfo
-	6,  // 5: v1.ClustersService.GetClusters:input_type -> v1.GetClustersRequest
-	10, // 6: v1.ClustersService.GetCluster:input_type -> v1.ResourceByID
-	10, // 7: v1.ClustersService.DeleteCluster:input_type -> v1.ResourceByID
-	11, // 8: v1.ClustersService.GetKernelSupportAvailable:input_type -> v1.Empty
-	11, // 9: v1.ClustersService.GetClusterDefaultValues:input_type -> v1.Empty
-	5,  // 10: v1.ClustersService.GetClusters:output_type -> v1.ClustersList
-	3,  // 11: v1.ClustersService.GetCluster:output_type -> v1.ClusterResponse
-	11, // 12: v1.ClustersService.DeleteCluster:output_type -> v1.Empty
-	7,  // 13: v1.ClustersService.GetKernelSupportAvailable:output_type -> v1.KernelSupportAvailableResponse
-	4,  // 14: v1.ClustersService.GetClusterDefaultValues:output_type -> v1.ClusterDefaultsResponse
-	10, // [10:15] is the sub-list for method output_type
-	5,  // [5:10] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	6, // 0: v1.ClusterResponse.cluster:type_name -> storage.Cluster
+	1, // 1: v1.ClusterResponse.cluster_retention_info:type_name -> v1.DecommissionedClusterRetentionInfo
+	6, // 2: v1.ClustersList.clusters:type_name -> storage.Cluster
+	5, // 3: v1.ClustersList.cluster_id_to_retention_info:type_name -> v1.ClustersList.ClusterIdToRetentionInfoEntry
+	1, // 4: v1.ClustersList.ClusterIdToRetentionInfoEntry.value:type_name -> v1.DecommissionedClusterRetentionInfo
+	4, // 5: v1.ClustersService.GetClusters:input_type -> v1.GetClustersRequest
+	7, // 6: v1.ClustersService.GetCluster:input_type -> v1.ResourceByID
+	7, // 7: v1.ClustersService.DeleteCluster:input_type -> v1.ResourceByID
+	3, // 8: v1.ClustersService.GetClusters:output_type -> v1.ClustersList
+	2, // 9: v1.ClustersService.GetCluster:output_type -> v1.ClusterResponse
+	8, // 10: v1.ClustersService.DeleteCluster:output_type -> v1.Empty
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_cluster_service_proto_init() }
@@ -578,8 +404,8 @@ func file_api_v1_cluster_service_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_cluster_service_proto_rawDesc), len(file_api_v1_cluster_service_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   7,
+			NumEnums:      1,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
