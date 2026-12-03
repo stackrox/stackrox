@@ -59,10 +59,9 @@ generated bundle ZIPs.
 ### Publishing credentials
 
 Apply `ci-scanner-preview` to a same-repository PR to publish its validated
-head and each subsequent push. Allow PR jobs in `scanner-ci-preview-publisher`.
-Grant its `GOOGLE_SA_STACKROX_CI_PREVIEW_UPLOADER` secret object creation only
-under the preview prefix. Restrict the stable publisher environment to master. Scope `GOOGLE_SA_STACKROX_CI_STABLE_UPLOADER` in
-`scanner-ci-stable-publisher` to replacing the single `ci-minimal` ZIP.
+head and each subsequent push. The publisher runs from master after validation and uses
+`GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER` for the preview and rolling objects.
+Install the publisher on master before triggering the first preview.
 The source dev ZIP and published bundles are read over public HTTPS.
 
 ### Preview expiration
