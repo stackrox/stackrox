@@ -22,7 +22,6 @@ import (
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/sac"
-	"github.com/stackrox/rox/pkg/sac/effectiveaccessscope"
 	"github.com/stackrox/rox/pkg/sac/observe"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
@@ -42,16 +41,12 @@ const (
 
 var (
 	cluster1 = &storage.Cluster{
-		Id: firstClusterID,
+		Id:   firstClusterID,
 		Name: firstClusterName,
 	}
 	cluster2 = &storage.Cluster{
-		Id: secondClusterID,
+		Id:   secondClusterID,
 		Name: secondClusterName,
-	}
-	smokeClusters = []effectiveaccessscope.Cluster{
-		cluster1,
-		cluster2,
 	}
 
 	namespace1 = &storage.NamespaceMetadata{
@@ -65,10 +60,6 @@ var (
 		Name:        secondNamespaceName,
 		ClusterId:   firstClusterID,
 		ClusterName: firstClusterName,
-	}
-	smokeNamespaces = []effectiveaccessscope.Namespace{
-		namespace1,
-		namespace2,
 	}
 )
 

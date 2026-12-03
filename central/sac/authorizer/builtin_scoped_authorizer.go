@@ -31,7 +31,7 @@ var (
 func NewBuiltInScopeChecker(
 	ctx context.Context,
 	roles []permissions.ResolvedRole,
-	db postgres.DB, //globaldb.GetPostgres()
+	db postgres.DB,
 ) (sac.ScopeCheckerCore, error) {
 	trace := observe.AuthzTraceFromContext(ctx)
 	if trace != nil {
