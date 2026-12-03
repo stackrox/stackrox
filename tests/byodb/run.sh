@@ -40,7 +40,6 @@ test_byodb() {
     QUAY_REPO="stackrox-io"
     REGISTRY="quay.io/$QUAY_REPO"
 
-    export OUTPUT_FORMAT="helm"
     export CLUSTER_TYPE_FOR_TEST=K8S
     export ROX_ACTIVE_VULN_REFRESH_INTERVAL=1m
     export ROX_NETPOL_FIELDS=true
