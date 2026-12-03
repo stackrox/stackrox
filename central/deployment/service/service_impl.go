@@ -341,10 +341,16 @@ func (s *serviceImpl) GetDeploymentRiskAISummary(ctx context.Context, request *v
 		}, nil
 	}
 
-	query := aiSummaryPrompt + "\n\nDEPLOYMENT AND RISK DATA:\n" + contextJSON
-	olsResp, err := s.lightspeedClient.Query(ctx, &olsClient.QueryRequest{
-		Query: query,
-	})
+	queryReq := &olsClient.QueryRequest{
+		Query: aiSummaryPrompt,
+		Attachments: []olsClient.QueryAttachment{
+			{
+				Filename: "deployment_risk_data.json",
+				Content:  contextJSON,
+			},
+		},
+	}
+	olsResp, err := s.lightspeedClient.Query(ctx, queryReq)
 	if err != nil {
 		log.Errorf("Lightspeed query failed for deployment %s: %v", request.GetId(), err)
 		return nil, status.Error(codes.Unavailable, "AI service unavailable")
