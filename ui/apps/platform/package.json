@@ -196,7 +196,7 @@
         "react-dropzone": "14.3.2",
         "js-yaml": "^4.3.2",
         "@redocly/openapi-core": {
-            "minimatch": "^11.0.7"
+            "minimatch": "^11.0.10"
         }
     },
     "browserslist": [
