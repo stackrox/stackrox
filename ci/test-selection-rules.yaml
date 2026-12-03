@@ -1,5 +1,27 @@
 # Semantics and syntax: ci/select/README.md. Every job must be decided exactly
 # once (always_run or one rule), which validation enforces.
+
+# Global override: when any trigger fires, every job runs regardless of the
+# rules below. critical-paths matches only inputs a broad number of suite consumes:
+# the module graph, the make entry points, the shared test/build harness,
+# the e2e cluster setup, and the CI definitions gating the suites.
+run_all:
+  triggers:
+    - name: force-all
+      labels: [ci-run-all-tests]
+    - name: critical-paths
+      if_changed:
+        - '^go\.(mod|sum)$'
+        - '^proto/'
+        - '^generated/'
+        - '^Makefile$'
+        - '^make/'
+        - '^scripts/(go-test|go-build|go-files-to-packages|docker-build|lib)\.sh$'
+        - '^scripts/ci/(lib|gke)\.sh$'
+        - '^\.github/workflows/(detect-changes|ci-select)\.ya?ml$'
+        - '^\.openshift-ci/'
+        - '^\.konflux/'
+
 jobs:
   - go
   - go-postgres

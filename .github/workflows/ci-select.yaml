@@ -30,4 +30,7 @@ jobs:
           FILES: ${{ needs.detect-changes.outputs.files }}
         run: sed -e 's/^\^//' -e 's/\$$//' <<<"$FILES" > changed.txt
       - name: Print CI selection plan
-        run: ci/select/bin/ci-select plan --rules ci/test-selection-rules.yaml --files-file changed.txt
+        env:
+          # Empty on non-PR events (workflow_dispatch), which means no labels.
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: ci/select/bin/ci-select plan --rules ci/test-selection-rules.yaml --files-file changed.txt --labels "$LABELS"
