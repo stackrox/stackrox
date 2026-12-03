@@ -1144,6 +1144,13 @@ spec:
           The default is: AutoSense.
         displayName: Scanner V4 component
         path: scannerV4.scannerComponent
+      - description: |-
+          Enables the proxy for configured clients on Kubernetes and OpenShift.
+          Clients also need ingress access and an entry in the Sensor namespace's proxy client policy ConfigMap.
+          On Kubernetes, provision the sensor-proxy-tls Secret with a serving certificate and key.
+          When unset, the proxy is enabled on OpenShift and disabled on Kubernetes.
+        displayName: Enabled
+        path: sensor.centralProxy.enabled
       - description: Settings for the virtual machine scraper running in Sensor.
         displayName: Scraper
         path: virtualMachines.scraper
@@ -1230,13 +1237,9 @@ spec:
           The default is: 3.
         displayName: Default Replicas
         path: scannerV4.indexer.scaling.replicas
-      - description: |-
-          Enables the Sensor Central API proxy for configured clients on Kubernetes and OpenShift.
-          Clients also need ingress access and an entry in the Sensor namespace's proxy client policy ConfigMap.
-          On Kubernetes, provision the sensor-proxy-tls Secret with a serving certificate and key.
-          When unset, the proxy is enabled on OpenShift and disabled on Kubernetes.
+      - description: Settings for the Sensor Central API proxy.
         displayName: Central API Proxy
-        path: sensor.centralProxyEnabled
+        path: sensor.centralProxy
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:advanced
       - description: |-
