@@ -1,82 +1,64 @@
 package tokens
 
 import (
-	"net/url"
+	"fmt"
 	"testing"
 
-	"github.com/stackrox/rox/pkg/grpc/requestinfo"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestAllowsHTTPRequest(t *testing.T) {
-	scopes := HTTPRequestScopes{
-		"/metrics":       {"GET"},
-		"/v1/telemetry/": {"GET"},
-		"/api/graphql":   {"POST"},
+func TestValidateHTTPRequestScopeGroups(t *testing.T) {
+	valid := func() []HTTPRequestScopes {
+		return []HTTPRequestScopes{
+			{"/v1/": {"GET"}},
+			{"/v1/images": {"POST"}},
+		}
 	}
-	for name, tc := range map[string]struct {
-		method  string
-		path    string
-		rawPath string
-		allowed bool
-	}{
-		"metrics":           {method: "GET", path: "/metrics", allowed: true},
-		"query":             {method: "POST", path: "/api/graphql", allowed: true},
-		"different method":  {method: "POST", path: "/metrics"},
-		"different path":    {method: "GET", path: "/v1/metadata"},
-		"prefix descendant": {method: "GET", path: "/v1/telemetry/config", allowed: true},
-		"prefix confusion":  {method: "GET", path: "/v1/telemetry-other/config"},
-		"exact confusion":   {method: "GET", path: "/metrics/other"},
-		"dot segment":       {method: "GET", path: "/v1/telemetry/../metadata"},
-		"duplicate slash":   {method: "GET", path: "/v1/telemetry//config"},
-		"encoded segment":   {method: "GET", path: "/metrics", rawPath: "/%6detrics"},
-		"encoded slash":     {method: "GET", path: "/v1/telemetry/config", rawPath: "/v1%2Ftelemetry/config"},
-		"backslash":         {method: "GET", path: "/v1/telemetry/\\config"},
+	groups := valid()
+	require.NoError(t, ValidateHTTPRequestScopeGroups(groups))
+	require.NoError(t, ValidateHTTPRequestScopeGroups(nil))
+
+	for name, change := range map[string]func([]HTTPRequestScopes){
+		"empty methods deny": func(g []HTTPRequestScopes) { g[1]["/v1/images"] = []string{} },
+		"nil methods deny":   func(g []HTTPRequestScopes) { g[1]["/v1/images"] = nil },
+		"same route across groups": func(g []HTTPRequestScopes) {
+			g[1]["/v1/"] = []string{"GET"}
+		},
+		"unscoped first": func(g []HTTPRequestScopes) { g[0] = nil },
+		"unscoped last":  func(g []HTTPRequestScopes) { g[1] = nil },
+		"all unscoped":   func(g []HTTPRequestScopes) { g[0] = nil; g[1] = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
-			ri := requestinfo.RequestInfo{HTTPRequest: &requestinfo.HTTPRequest{
-				Method: tc.method,
-				URL:    &url.URL{Path: tc.path, RawPath: tc.rawPath},
-			}}
-			assert.Equal(t, tc.allowed, AllowsHTTPRequest(scopes, ri))
+			groups := valid()
+			change(groups)
+			require.NoError(t, ValidateHTTPRequestScopeGroups(groups))
 		})
 	}
-	assert.False(t, AllowsHTTPRequest(scopes, requestinfo.RequestInfo{}))
-	assert.False(t, AllowsHTTPRequest(nil, requestinfo.RequestInfo{HTTPRequest: &requestinfo.HTTPRequest{
-		Method: "GET", URL: &url.URL{Path: "/metrics"},
-	}}))
-}
 
-func TestAllowsHTTPRequestMostSpecificPath(t *testing.T) {
-	scopes := HTTPRequestScopes{
-		"/":              {"GET"},
-		"/path/":         {"GET", "POST"},
-		"/path/subpath":  {"GET"},
-		"/path/blocked/": {},
-	}
-	for name, tc := range map[string]struct {
-		method  string
-		path    string
-		rawPath string
-		allowed bool
-	}{
-		"root path":            {method: "GET", path: "/", allowed: true},
-		"root prefix":          {method: "GET", path: "/other", allowed: true},
-		"root wrong method":    {method: "POST", path: "/other"},
-		"root encoded path":    {method: "GET", path: "/metrics", rawPath: "/%6detrics"},
-		"exact path GET":       {method: "GET", path: "/path/subpath", allowed: true},
-		"exact path POST":      {method: "POST", path: "/path/subpath"},
-		"prefix descendant":    {method: "POST", path: "/path/another", allowed: true},
-		"prefix itself":        {method: "POST", path: "/path/", allowed: true},
-		"empty methods GET":    {method: "GET", path: "/path/blocked/item"},
-		"empty methods POST":   {method: "POST", path: "/path/blocked/item"},
-		"empty methods prefix": {method: "GET", path: "/path/blocked/"},
-		"unrelated endpoint":   {method: "POST", path: "/pathology"},
+	for name, change := range map[string]func([]HTTPRequestScopes){
+		"empty scope":    func(g []HTTPRequestScopes) { g[1] = HTTPRequestScopes{} },
+		"invalid path":   func(g []HTTPRequestScopes) { g[0] = HTTPRequestScopes{"/%76": {"GET"}} },
+		"invalid method": func(g []HTTPRequestScopes) { g[0] = HTTPRequestScopes{"/": {"Get"}} },
+		"duplicate method within group": func(g []HTTPRequestScopes) {
+			g[0] = HTTPRequestScopes{"/": {"GET", "GET"}}
+		},
+		"too many paths across groups": func(g []HTTPRequestScopes) {
+			for i := range 31 {
+				g[0][fmt.Sprintf("/path%d", i)] = []string{"GET"}
+			}
+		},
+		"too many methods across groups": func(g []HTTPRequestScopes) {
+			for i := range 16 {
+				g[0][fmt.Sprintf("/path%d", i)] = []string{"GET"}
+				g[1][fmt.Sprintf("/path%d", i)] = []string{"GET"}
+			}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.allowed, AllowsHTTPRequest(scopes, requestinfo.RequestInfo{
-				HTTPRequest: &requestinfo.HTTPRequest{Method: tc.method, URL: &url.URL{Path: tc.path, RawPath: tc.rawPath}},
-			}))
+			groups := valid()
+			change(groups)
+			require.Error(t, ValidateHTTPRequestScopeGroups(groups))
 		})
 	}
 }
