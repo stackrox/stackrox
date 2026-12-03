@@ -1,0 +1,40 @@
+{
+  "distributions": {
+    "alpine/3.14": {
+      "busybox": true
+    },
+    "alpine/3.15": {
+      "busybox": true
+    },
+    "alpine/3.16": {
+      "busybox": true,
+      "openssl": true
+    },
+    "alpine/3.17": {
+      "libx11": true,
+      "nghttp2": true
+    },
+    "ubuntu/20.04": {
+      "curl": true,
+      "expat": true,
+      "libexpat1": true,
+      "openssl": true
+    }
+  },
+  "repositories": {
+    "cpe:2.3:a:redhat:openshift:4.10:*:el8:*:*:*:*:*": {
+      "jenkins-2-plugins": true
+    },
+    "cpe:2.3:o:redhat:enterprise_linux:8:*:baseos:*:*:*:*:*": {
+      "freetype": true
+    },
+    "cpe:2.3:o:redhat:enterprise_linux:9:*:baseos:*:*:*:*:*": {
+      "python3-urllib3": true,
+      "vim-minimal": true
+    },
+    "maven": {
+      "org.apache.struts:struts2-core": true,
+      "org.drools:drools-core": true
+    }
+  }
+}
