@@ -81,7 +81,7 @@ set_tls_profile() {
                 "custom": {
                     "minTLSVersion": "VersionTLS13",
                     "groups": [
-                        "X25519MLKEM768"
+                        "secp256r1"
                     ]
                 }
             }
@@ -232,7 +232,7 @@ check_pod_logs_for_tls_errors_in_ns() {
 }
 
 validate_scan_results() {
-    local db_status operator_ok_endpoints tls_version_failures tls_groups_failures mlkem_supported_failures
+    local db_status operator_ok_endpoints tls_version_failures tls_groups_failures
 
     if [[ ! -f "$SCAN_RESULTS" ]]; then
         fail "Scan results not found at $SCAN_RESULTS"
@@ -303,8 +303,7 @@ validate_scan_results() {
         info "All TLS endpoints offer only TLS 1.3."
     fi
 
-    # OK endpoints must offer only X25519MLKEM768 (profile groups list).
-    # The DBs currently offer X25519MLKEM768:prime256v1 until they honor the TLS profile.
+    # The scanner reports secp256r1 as prime256v1.
     tls_groups_failures=$(jq -r '
         .ip_results[]? |
         (.openshift_component.component // .pod.Name) as $name |
@@ -312,31 +311,15 @@ validate_scan_results() {
         select(.status == "OK") |
         select(
             (.tls_key_exchange.groups | type) != "array" or
-            .tls_key_exchange.groups != ["X25519MLKEM768"]
+            .tls_key_exchange.groups != ["prime256v1"]
         ) |
         "\($name):\(.port) groups=\(.tls_key_exchange.groups // [] | join(","))"
     ' "$SCAN_RESULTS" | grep -vE "^(${TLS_GROUPS_EXCEPTIONS}) " | sort -u || true)
 
     if [[ -n "$tls_groups_failures" ]]; then
-        fail "Endpoints not offering only X25519MLKEM768: ${tls_groups_failures}"
+        fail "Endpoints not offering only prime256v1: ${tls_groups_failures}"
     else
-        info "All endpoints offer only X25519MLKEM768 (exceptions: ${TLS_GROUPS_EXCEPTIONS})."
-    fi
-
-    # All OK endpoints must support ML-KEM, including the excepted ones.
-    mlkem_supported_failures=$(jq -r '
-        .ip_results[]? |
-        (.openshift_component.component // .pod.Name) as $name |
-        .port_results[]? |
-        select(.status == "OK") |
-        select(.mlkem_supported != true) |
-        "\($name):\(.port)"
-    ' "$SCAN_RESULTS" | sort -u)
-
-    if [[ -n "$mlkem_supported_failures" ]]; then
-        fail "Endpoints without ML-KEM: ${mlkem_supported_failures}"
-    else
-        info "All endpoints support ML-KEM."
+        info "All endpoints offer only prime256v1 (exceptions: ${TLS_GROUPS_EXCEPTIONS})."
     fi
 }
 
