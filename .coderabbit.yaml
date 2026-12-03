@@ -1,0 +1,10 @@
+# CodeRabbit configuration.
+# Reference: https://docs.coderabbit.ai/reference/configuration
+#
+# Uses the V2 schema (default). Note that V3 does not yet support
+# author-based review skipping, so do not bump the version here.
+reviews:
+  auto_review:
+    ignore_usernames:
+      # Konflux bot PRs are machine-generated; skip reviewing them.
+      - "red-hat-konflux[bot]"
