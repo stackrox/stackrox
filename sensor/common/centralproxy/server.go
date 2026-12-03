@@ -42,10 +42,6 @@ func StartProxyServer(h http.Handler) (*http.Server, error) {
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
-	if ok && proxyHandler.policy != nil {
-		server.RegisterOnShutdown(proxyHandler.policy.Stop)
-	}
-
 	go func() {
 		log.Infof("Starting proxy server on %s", env.CentralProxyPort.Setting())
 		if err := server.ListenAndServeTLS("", ""); err != nil && err != http.ErrServerClosed {

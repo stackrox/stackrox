@@ -120,6 +120,13 @@ func (h *Handler) Notify(e common.SensorComponentEvent) {
 	}
 }
 
+// Stop releases the handler-owned client policy watches. Sensor calls it during
+// teardown, after the proxy server has stopped serving requests.
+func (h *Handler) Stop() {
+	// ClientPolicy.Stop tolerates a nil policy.
+	h.policy.Stop()
+}
+
 // validateRequest validates the incoming request and returns an error if validation fails.
 func (h *Handler) validateRequest(request *http.Request) error {
 	if !h.centralReachable.Load() {
