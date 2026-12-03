@@ -22,6 +22,7 @@ import (
 	"github.com/quay/claircore/oracle"
 	"github.com/quay/claircore/photon"
 	"github.com/quay/claircore/rhel"
+	"github.com/quay/claircore/rhel/rhcc"
 	"github.com/quay/claircore/toolkit/types"
 	"github.com/quay/claircore/toolkit/types/cpe"
 	"github.com/quay/claircore/ubuntu"
@@ -170,7 +171,7 @@ func (v *bundleValidation) matchVulnerabilityID(ctx context.Context, id, scope, 
 	}
 	// Product CPEs can omit the underlying RHEL release. Fixtures declaring
 	// their own CPE let the production matcher decide the repository match.
-	if vuln.Repo != nil && vuln.Repo.Key == rhelRepositoryKey {
+	if isRHELRepository(vuln.Repo) {
 		return v.matchPackageFindings(ctx, id, rhelRepositoryKey, pkg, binary, vuln)
 	}
 	return nil
@@ -325,19 +326,16 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	return affected, nil
 }
 
+func isRHELRepository(repo *claircore.Repository) bool {
+	return repo != nil && (repo.Key == rhelRepositoryKey || repo.Key == rhcc.RepositoryKey)
+}
+
 func (f fixtureFinding) matchesRHELVersion(ctx context.Context, record *claircore.IndexRecord, vuln *claircore.Vulnerability) (bool, error) {
-	if vuln.Repo == nil || vuln.Repo.Key != rhelRepositoryKey {
+	if !isRHELRepository(vuln.Repo) {
 		return false, nil
 	}
 	if f.repositoryCPE == "" {
-		// Legacy image fixtures have a distribution but no indexed repository
-		// CPE. AWS uses the same RPM version/architecture predicate as RHEL,
-		// without testing repository applicability.
-		affected, err := (&aws.Matcher{}).Vulnerable(ctx, record, vuln)
-		if err != nil {
-			return false, fmt.Errorf("matching RPM advisory %q: %w", vuln.Name, err)
-		}
-		return affected, nil
+		return f.matchesLegacyRHELVersion(ctx, record, vuln)
 	}
 	repoCPE, err := cpe.Unbind(f.repositoryCPE)
 	if err != nil {
@@ -352,13 +350,34 @@ func (f fixtureFinding) matchesRHELVersion(ctx context.Context, record *claircor
 	}
 	record.Repository = &claircore.Repository{
 		Name: f.repositoryCPE,
-		Key:  rhelRepositoryKey,
+		Key:  vuln.Repo.Key,
 		CPE:  repoCPE,
 	}
 	// ClairCore normalizes the advisory CPE in place.
 	advisory, repo := *vuln, *vuln.Repo
 	advisory.Repo = &repo
-	affected, err := (&rhel.Matcher{}).Vulnerable(ctx, record, &advisory)
+	var matcher driver.Matcher = &rhel.Matcher{}
+	if vuln.Repo.Key == rhcc.RepositoryKey {
+		matcher = rhcc.Matcher
+	}
+	affected, err := matcher.Vulnerable(ctx, record, &advisory)
+	if err != nil {
+		return false, fmt.Errorf("matching %s advisory %q: %w", f.scope, vuln.Name, err)
+	}
+	return affected, nil
+}
+
+// Legacy fixtures have no indexed repository context. Check only the version
+// and, for RPM packages, the architecture.
+func (f fixtureFinding) matchesLegacyRHELVersion(ctx context.Context, record *claircore.IndexRecord, vuln *claircore.Vulnerability) (bool, error) {
+	// AWS uses the same RPM version/architecture predicate as RHEL without
+	// testing repository applicability.
+	var matcher driver.Matcher = &aws.Matcher{}
+	if vuln.Repo.Key == rhcc.RepositoryKey {
+		matcher = rhcc.Matcher
+		record.Repository = &rhcc.GoldRepo
+	}
+	affected, err := matcher.Vulnerable(ctx, record, vuln)
 	if err != nil {
 		return false, fmt.Errorf("matching %s advisory %q: %w", f.scope, vuln.Name, err)
 	}

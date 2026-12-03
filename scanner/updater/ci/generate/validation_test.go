@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/quay/claircore"
+	"github.com/quay/claircore/rhel/rhcc"
 	"github.com/quay/claircore/toolkit/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -55,6 +56,23 @@ func TestRHELFixtureUsesDeclaredRepository(t *testing.T) {
 			assert.Equal(t, test.affected, len(validator.unmatched) == 0)
 		})
 	}
+}
+
+func TestLegacyRHELContainerUsesContainerVersion(t *testing.T) {
+	finding := fixtureFinding{scope: "rhel:8", pkg: "image", version: "4.4.0"}
+	advisory := &claircore.Vulnerability{
+		Package:        &claircore.Package{Name: finding.pkg, Kind: types.AncestryPackage},
+		FixedInVersion: "4.5.0",
+		Repo:           &claircore.Repository{Key: rhcc.RepositoryKey},
+	}
+	affected, err := finding.matchesVersion(t.Context(), advisory)
+	require.NoError(t, err)
+	assert.True(t, affected)
+
+	finding.version = advisory.FixedInVersion
+	affected, err = finding.matchesVersion(t.Context(), advisory)
+	require.NoError(t, err)
+	assert.False(t, affected)
 }
 
 func TestNginxCoverageRequiresRealFixedVersion(t *testing.T) {

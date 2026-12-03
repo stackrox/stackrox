@@ -110,7 +110,7 @@ jobs:
         GOCOVERDIR: /tmp/scanner-generator-coverage
       run: |
         mkdir -p "$GOCOVERDIR"
-        go build -cover -coverpkg=./scanner/updater/ci/generate -o /tmp/scanner-ci-generate ./scanner/updater/ci/generate
+        go build -buildvcs=false -cover -coverpkg=./scanner/updater/ci/generate -o /tmp/scanner-ci-generate ./scanner/updater/ci/generate
         /tmp/scanner-ci-generate
         go tool covdata textfmt -i="$GOCOVERDIR" -o=/tmp/scanner-generator-coverage.out
 

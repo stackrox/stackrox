@@ -7,7 +7,7 @@ and validates required feed members and enrichment before replacing the local ou
 
 RHEL fixture packages can declare their indexed repository as `RepositoryCPE`
 to validate it with the RHEL matcher. Legacy fixtures with only a RHEL
-distribution are checked for distribution, version, and architecture.
+distribution are checked for distribution, version, and package architecture where applicable.
 Their repository applicability remains unverified.
 
 The shell entry point runs the Go command in `generate/`. It reads operations
