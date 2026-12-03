@@ -33,7 +33,6 @@ import (
 	baseImageService "github.com/stackrox/rox/central/baseimage/service"
 	baseImageWatcher "github.com/stackrox/rox/central/baseimage/watcher"
 	centralHealthService "github.com/stackrox/rox/central/centralhealth/service"
-	"github.com/stackrox/rox/central/certgen"
 	certHandler "github.com/stackrox/rox/central/certs/handlers"
 	"github.com/stackrox/rox/central/cli"
 	"github.com/stackrox/rox/central/cloudproviders/gcp"
@@ -418,7 +417,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 		authService.Singleton(),
 		backupRestoreService.Singleton(),
 		centralHealthService.Singleton(),
-		certgen.ServiceSingleton(),
 		cloudSourcesService.Singleton(),
 		clusterCVEService.Singleton(),
 		clusterInitService.Singleton(),
