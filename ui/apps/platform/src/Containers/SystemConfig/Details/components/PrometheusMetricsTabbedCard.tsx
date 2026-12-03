@@ -193,7 +193,7 @@ function PrometheusMetricsFilterGroup({
     );
 }
 
-function PrometheusMetricsRequiredAccessHint({
+export function PrometheusMetricsRequiredAccessHint({
     category,
 }: {
     category: MetricsCategory;
@@ -205,28 +205,19 @@ function PrometheusMetricsRequiredAccessHint({
             isInline
             variant="info"
             component="p"
+            className="pf-v6-u-mb-md"
             title={
-                <span>
-                    Metrics in this category are collected with the permissions of the client that
-                    scrapes <code>/metrics</code>. Grant that client read access to:
-                </span>
-            }
-        >
-            <LabelGroup isCompact numLabels={Infinity}>
-                {resources.map((resource) => {
-                    return (
-                        <Label isCompact key={resource}>
+                <>
+                    Grant the metrics scraping client read access to:
+                    {resources.map((resource) => (
+                        <Label isCompact key={resource} className="pf-v6-u-ml-sm">
                             {resource}
                         </Label>
-                    );
-                })}
-            </LabelGroup>
-            {hasGlobalResource && (
-                <p>
-                    Global resources are not restricted by the client&apos;s access scope, so its
-                    permission set must grant them directly.
-                </p>
-            )}
+                    ))}
+                </>
+            }
+        >
+            {hasGlobalResource && <p>Includes global resources.</p>}
         </Alert>
     );
 }
@@ -364,7 +355,6 @@ export function PrometheusMetricsTable({
 
     return (
         <>
-            <PrometheusMetricsRequiredAccessHint category={category} />
             <Table aria-label={`${category}-metrics-descriptors`} variant="compact">
                 <Thead>
                     <Tr key={`${category}-metrics-descriptor-header`}>
@@ -502,6 +492,7 @@ export default function PrometheusMetricsTabbedCard({
                             <CardBody>
                                 {hasMetrics ? (
                                     <>
+                                        <PrometheusMetricsRequiredAccessHint category={category} />
                                         <DescriptionList
                                             isCompact
                                             isHorizontal

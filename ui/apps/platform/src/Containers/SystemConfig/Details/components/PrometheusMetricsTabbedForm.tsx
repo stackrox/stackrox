@@ -19,6 +19,7 @@ import type { PrivateConfig, PrometheusMetricsCategory } from 'types/config.prot
 
 import {
     MetricCountBadge,
+    PrometheusMetricsRequiredAccessHint,
     PrometheusMetricsTable,
     categoryTitles,
     getMetricCount,
@@ -103,6 +104,11 @@ export default function PrometheusMetricsTabbedForm({
                             <CardBody>
                                 <FormSection>
                                     <Grid hasGutter>
+                                        <GridItem md={12}>
+                                            <PrometheusMetricsRequiredAccessHint
+                                                category={category}
+                                            />
+                                        </GridItem>
                                         {!alwaysOn && (
                                             <GridItem md={12}>
                                                 <PrometheusMetricsPeriodForm
