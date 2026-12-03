@@ -16,6 +16,7 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
+	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -41,6 +42,8 @@ var (
 			sac.ResourceScopeKeys(resources.Cluster),
 		),
 	)
+
+	log = logging.LoggerForModule()
 )
 
 type serviceImpl struct {
@@ -75,6 +78,7 @@ func (s *serviceImpl) GenerateTokenForPermissionsAndScope(
 	req *v1.GenerateTokenForPermissionsAndScopeRequest,
 ) (*v1.GenerateTokenForPermissionsAndScopeResponse, error) {
 	start := time.Now()
+	log.Info("Token requested")
 
 	// Enable dynamic RBAC pruning.
 	pruning.EnableDynamicRBACPruning()
