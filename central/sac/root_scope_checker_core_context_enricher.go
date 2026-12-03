@@ -22,7 +22,7 @@ var (
 
 func initialize() {
 	enricher = &Enricher{
-		db: globaldb.GetPostgres(),
+		DB: globaldb.GetPostgres,
 	}
 }
 
@@ -34,7 +34,7 @@ func GetEnricher() *Enricher {
 
 // Enricher returns a object which will enrich a context with a cached root scope checker core
 type Enricher struct {
-	db postgres.DB
+	DB func() postgres.DB
 }
 
 // getRootScopeCheckerCore adds a scope checker to the context for later use in
@@ -54,7 +54,7 @@ func (se *Enricher) getRootScopeCheckerCore(ctx context.Context) (context.Contex
 		// User has no valid role => deny all.
 		return sac.WithGlobalAccessScopeChecker(ctx, sac.DenyAllAccessScopeChecker()), observe.ScopeCheckerDenyForNoID, nil
 	}
-	scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, id.Roles(), se.db)
+	scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, id.Roles(), se.DB())
 	if err != nil {
 		return nil, observe.ScopeCheckerNone, errors.Wrap(err, "creating scoped authorizer for identity")
 	}

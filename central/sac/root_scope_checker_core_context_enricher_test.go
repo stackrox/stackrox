@@ -251,7 +251,7 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 	}
 	for name, tc := range tests {
 		s.Run(name, func() {
-			baseEnricher := &Enricher{db: s.db}
+			baseEnricher := &Enricher{DB: func() postgres.DB { return s.db }}
 			contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
 			enrichedCtx, err := contextEnricher(tc.ctx)
 			s.Require().NoError(err)
@@ -268,7 +268,7 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 }
 
 func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestAuthzTraceAddedOnlyForActiveSink() {
-	baseEnricher := &Enricher{s.db}
+	baseEnricher := &Enricher{DB: func() postgres.DB { s.db }}
 	contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
 	ctx := basic.ContextWithAdminIdentity(s.T(), s.authProvider)
 
