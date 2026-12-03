@@ -23,6 +23,9 @@ ENV GOLANG_FIPS=0
 # Require Go FIPS mode at startup on FIPS-enabled hosts.
 ENV GOEXPERIMENT=strictfipsruntime
 
+# Red Hat Go reads the node FIPS flag when the compiled default is auto.
+RUN go mod edit -godebug=fips140=auto
+
 # TODO(ROX-13200): make sure roxctl cli is built without running go mod tidy.
 RUN make roxctl-build
 

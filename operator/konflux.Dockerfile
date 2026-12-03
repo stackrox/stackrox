@@ -16,6 +16,9 @@ ENV GOLANG_FIPS=0
 # Require Go FIPS mode at startup on FIPS-enabled hosts.
 ENV GOEXPERIMENT=strictfipsruntime
 
+# Red Hat Go reads the node FIPS flag when the compiled default is auto.
+RUN go mod edit -godebug=fips140=auto
+
 RUN GOOS=linux GOARCH=$(go env GOARCH) scripts/go-build-file.sh operator/cmd/main.go image/bin/operator
 
 
