@@ -17,6 +17,7 @@ import (
 	"github.com/quay/claircore"
 	"github.com/quay/claircore/libvuln/driver"
 	"github.com/quay/claircore/libvuln/jsonblob"
+	"github.com/stackrox/rox/pkg/utils"
 	importer "github.com/stackrox/rox/scanner/updater/jsonblob"
 )
 
@@ -49,12 +50,12 @@ func readSourceMembers(source *zip.Reader, names []string) (map[string]*zip.File
 func readMember(ctx context.Context, source *zip.File, consume recordConsumer) error {
 	compressed, err := source.Open()
 	if err != nil {
-		return err
+		return fmt.Errorf("open ZIP member %q: %w", source.Name, err)
 	}
-	defer compressed.Close()
+	defer utils.IgnoreError(compressed.Close)
 	reader, err := zstd.NewReader(compressed, zstd.WithDecoderConcurrency(1))
 	if err != nil {
-		return err
+		return fmt.Errorf("create zstd reader for %q: %w", source.Name, err)
 	}
 	defer reader.Close()
 
@@ -65,7 +66,7 @@ func readMember(ctx context.Context, source *zip.File, consume recordConsumer) e
 		}
 		for vulnerability, enrichment := range records {
 			if err := ctx.Err(); err != nil {
-				return err
+				return fmt.Errorf("read ZIP member %q: %w", source.Name, err)
 			}
 			if vulnerability == nil && enrichment == nil {
 				return fmt.Errorf("unsupported update kind %q in %q", operation.Kind, source.Name)
@@ -75,7 +76,10 @@ func readMember(ctx context.Context, source *zip.File, consume recordConsumer) e
 			}
 		}
 	}
-	return readErr()
+	if err := readErr(); err != nil {
+		return fmt.Errorf("read ZIP member %q: %w", source.Name, err)
+	}
+	return nil
 }
 
 // checkedRecords verifies each envelope before the production reader decodes
@@ -90,7 +94,10 @@ func (r *checkedRecords) Read(output []byte) (int, error) {
 	if len(r.pending) == 0 {
 		var record json.RawMessage
 		if err := r.decoder.Decode(&record); err != nil {
-			return 0, err
+			if errors.Is(err, io.EOF) {
+				return 0, io.EOF
+			}
+			return 0, fmt.Errorf("decode importer record: %w", err)
 		}
 		if err := checkRecord(record); err != nil {
 			return 0, err
@@ -139,11 +146,11 @@ func writeArchive(ctx context.Context, output io.Writer, revision time.Time, mem
 		header.SetMode(0o644)
 		member, err := archive.CreateHeader(header)
 		if err != nil {
-			return err
+			return fmt.Errorf("create ZIP member %q: %w", name, err)
 		}
 		compressed, err := zstd.NewWriter(member, zstd.WithEncoderConcurrency(1))
 		if err != nil {
-			return err
+			return fmt.Errorf("create zstd writer for %q: %w", name, err)
 		}
 		err = writeMember(ctx, compressed, revision.UTC(), func(emit recordConsumer) error {
 			return visit(name, emit)
@@ -152,7 +159,10 @@ func writeArchive(ctx context.Context, output io.Writer, revision time.Time, mem
 			return fmt.Errorf("writing %s: %w", name, err)
 		}
 	}
-	return archive.Close()
+	if err := archive.Close(); err != nil {
+		return fmt.Errorf("close output ZIP: %w", err)
+	}
+	return nil
 }
 
 type retainedOperation struct {
@@ -168,7 +178,7 @@ func writeMember(ctx context.Context, output io.Writer, revision time.Time, visi
 	var current retainedOperation
 	if err := visit(func(operation *driver.UpdateOperation, vulnerability *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
 		if err := ctx.Err(); err != nil {
-			return err
+			return fmt.Errorf("retain update record: %w", err)
 		}
 		if current.metadata == nil || current.metadata.Ref != operation.Ref {
 			if current.metadata != nil {
@@ -196,7 +206,7 @@ func writeMember(ctx context.Context, output io.Writer, revision time.Time, visi
 func writeOperation(ctx context.Context, output *json.Encoder, revision time.Time, operation retainedOperation) error {
 	store, err := jsonblob.New()
 	if err != nil {
-		return err
+		return fmt.Errorf("create update serializer: %w", err)
 	}
 
 	// Re-publishing an earlier payload must have a new fingerprint because the
@@ -205,10 +215,10 @@ func writeOperation(ctx context.Context, output *json.Encoder, revision time.Tim
 	fmt.Fprintf(digest, "%s\n%s\n%s\n", revision.Format(time.RFC3339Nano), operation.metadata.Kind, operation.metadata.Updater)
 	payload := json.NewEncoder(digest)
 	if err := payload.Encode(operation.vulnerabilities); err != nil {
-		return err
+		return fmt.Errorf("hash vulnerabilities: %w", err)
 	}
 	if err := payload.Encode(operation.enrichments); err != nil {
-		return err
+		return fmt.Errorf("hash enrichments: %w", err)
 	}
 	fingerprint := driver.Fingerprint(fmt.Sprintf("sha256:%x", digest.Sum(nil)))
 	switch operation.metadata.Kind {
@@ -220,22 +230,22 @@ func writeOperation(ctx context.Context, output *json.Encoder, revision time.Tim
 		return fmt.Errorf("unsupported update kind %q", operation.metadata.Kind)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("prepare update for %q: %w", operation.metadata.Updater, err)
 	}
 
 	// The production serializer generates a random reference and a wall-clock
 	// date. Replace only those envelope values so the archive is reproducible.
 	var serialized bytes.Buffer
 	if err := store.Store(&serialized); err != nil {
-		return err
+		return fmt.Errorf("serialize update for %q: %w", operation.metadata.Updater, err)
 	}
 	ref, err := json.Marshal(uuid.NewSHA1(operation.metadata.Ref, []byte(fingerprint)))
 	if err != nil {
-		return err
+		return fmt.Errorf("encode update reference: %w", err)
 	}
 	date, err := revision.MarshalJSON()
 	if err != nil {
-		return err
+		return fmt.Errorf("encode update revision: %w", err)
 	}
 	decoder := json.NewDecoder(&serialized)
 	for {
@@ -244,12 +254,12 @@ func writeOperation(ctx context.Context, output *json.Encoder, revision time.Tim
 			if errors.Is(err, io.EOF) {
 				return nil
 			}
-			return err
+			return fmt.Errorf("decode serialized update record: %w", err)
 		}
 		record["Ref"] = ref
 		record["Date"] = date
 		if err := output.Encode(record); err != nil {
-			return err
+			return fmt.Errorf("write update record: %w", err)
 		}
 	}
 }

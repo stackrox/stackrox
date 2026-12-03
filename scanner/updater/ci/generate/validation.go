@@ -190,12 +190,15 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	}
 	if f.scope == "go" {
 		version, err := gobin.ParseVersion(f.version)
-		return err == nil && vuln.Range.Contains(&version), err
+		if err != nil {
+			return false, fmt.Errorf("parsing Go version %q: %w", f.version, err)
+		}
+		return vuln.Range.Contains(&version), nil
 	}
 	if f.scope == "npm" {
 		parsed, err := semver.NewVersion(f.version)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("parsing npm version %q: %w", f.version, err)
 		}
 		version := claircore.FromSemver(parsed)
 		return vuln.Range.Contains(&version), nil
@@ -243,7 +246,11 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	if !matcher.Filter(record) {
 		return false, nil
 	}
-	return matcher.Vulnerable(ctx, record, vuln)
+	affected, err := matcher.Vulnerable(ctx, record, vuln)
+	if err != nil {
+		return false, fmt.Errorf("matching %s advisory %q: %w", f.scope, vuln.Name, err)
+	}
+	return affected, nil
 }
 
 func loadFixtureFindings(path string) (map[fixtureFinding]struct{}, error) {

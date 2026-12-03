@@ -116,8 +116,8 @@ func TestArchiveWriterRejectsBadInput(t *testing.T) {
 		[]*claircore.Vulnerability{{Name: "CVE-2026-0001", Package: &claircore.Package{Name: "example"}}})
 	require.NoError(t, err)
 	require.NoError(t, store.Store(&records))
-	records.WriteString(`{"Kind":"vulnerability"}`)
-	input = buildSourceArchive(t, []testArchiveMember{{Name: member, Records: records.Bytes()}})
+	malformedRecords := append(records.Bytes(), `{"Kind":"vulnerability"}`...)
+	input = buildSourceArchive(t, []testArchiveMember{{Name: member, Records: malformedRecords}})
 	calls := 0
 	err = readMember(t.Context(), input.File[0], func(*driver.UpdateOperation, *claircore.Vulnerability, *driver.EnrichmentRecord) error {
 		calls++

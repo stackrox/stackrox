@@ -108,7 +108,7 @@ func loadSelection() (selectionConfig, error) {
 			}
 			data, err := os.ReadFile(path)
 			if err != nil {
-				return err
+				return fmt.Errorf("reading corpus file %q: %w", path, err)
 			}
 			for _, id := range identities.FindAll(data, -1) {
 				config.testIDs[string(id)] = true

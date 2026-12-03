@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
+	"github.com/stackrox/rox/pkg/utils"
 )
 
 const (
@@ -45,9 +46,9 @@ func run(ctx context.Context, checkReproducible bool) error {
 	if source == "" {
 		temporary, err := os.MkdirTemp("", "scanner-ci-source-*")
 		if err != nil {
-			return err
+			return fmt.Errorf("create temporary source directory: %w", err)
 		}
-		defer os.RemoveAll(temporary)
+		defer utils.IgnoreError(func() error { return os.RemoveAll(temporary) })
 		source = filepath.Join(temporary, "vulnerabilities.zip")
 	}
 	if err := requireDistinctArchives(source, output); err != nil {
@@ -62,7 +63,7 @@ func run(ctx context.Context, checkReproducible bool) error {
 	if err != nil {
 		return err
 	}
-	defer input.Close()
+	defer utils.IgnoreError(input.Close)
 	revision, err := archiveRevision(info.ModTime(), os.Getenv("CI_MINIMAL_PREVIOUS_MEMBER_REVISION"))
 	if err != nil {
 		return err
@@ -73,13 +74,13 @@ func run(ctx context.Context, checkReproducible bool) error {
 	}
 	outputDir := filepath.Dir(output)
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return err
+		return fmt.Errorf("create output directory: %w", err)
 	}
 	staged, err := stageArchive(ctx, archive, outputDir, revision, config)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(staged)
+	defer utils.IgnoreError(func() error { return os.Remove(staged) })
 	digest, err := archiveChecksum(staged)
 	if err != nil {
 		return err
@@ -89,7 +90,7 @@ func run(ctx context.Context, checkReproducible bool) error {
 		if err != nil {
 			return err
 		}
-		defer os.Remove(repeated)
+		defer utils.IgnoreError(func() error { return os.Remove(repeated) })
 		repeatedDigest, err := archiveChecksum(repeated)
 		if err != nil {
 			return err
@@ -112,7 +113,7 @@ func run(ctx context.Context, checkReproducible bool) error {
 func stageArchive(ctx context.Context, source *zip.Reader, dir string, revision time.Time, config selectionConfig) (string, error) {
 	file, err := os.CreateTemp(dir, ".vulnerabilities.zip.*")
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("create staged output archive: %w", err)
 	}
 	name := file.Name()
 	buildErr := buildBundle(ctx, source, file, revision, config)
@@ -123,7 +124,7 @@ func stageArchive(ctx context.Context, source *zip.Reader, dir string, revision 
 	}
 	if closeErr != nil {
 		_ = os.Remove(name)
-		return "", closeErr
+		return "", fmt.Errorf("close staged output archive: %w", closeErr)
 	}
 	return name, nil
 }
@@ -131,11 +132,11 @@ func stageArchive(ctx context.Context, source *zip.Reader, dir string, revision 
 func requireDistinctArchives(source, output string) error {
 	sourcePath, err := filepath.Abs(source)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve source archive path: %w", err)
 	}
 	outputPath, err := filepath.Abs(output)
 	if err != nil {
-		return err
+		return fmt.Errorf("resolve output archive path: %w", err)
 	}
 	if sourceDir, err := filepath.EvalSymlinks(filepath.Dir(sourcePath)); err == nil {
 		sourcePath = filepath.Join(sourceDir, filepath.Base(sourcePath))
@@ -165,20 +166,21 @@ func openSource(ctx context.Context, path, url, expectedDigest string) (*os.File
 			return nil, nil, err
 		}
 	} else if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("stat source archive: %w", err)
 	} else if !info.Mode().IsRegular() {
 		return nil, nil, fmt.Errorf("source archive is not a regular file: %s", path)
 	}
 
 	input, err := os.Open(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, fmt.Errorf("open source archive: %w", err)
 	}
 	info, err = input.Stat()
-	if err == nil && info.Size() == 0 {
+	if err != nil {
+		err = fmt.Errorf("stat open source archive: %w", err)
+	} else if info.Size() == 0 {
 		err = fmt.Errorf("source archive is empty: %s", path)
-	}
-	if err == nil {
+	} else {
 		err = verifySourceChecksum(io.NewSectionReader(input, 0, info.Size()), expectedDigest)
 	}
 	if err != nil {
@@ -191,37 +193,26 @@ func openSource(ctx context.Context, path, url, expectedDigest string) (*os.File
 func downloadSource(ctx context.Context, path, url, expectedDigest string) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return fmt.Errorf("create source archive directory: %w", err)
 	}
 	staged, err := os.CreateTemp(dir, ".source-bundle.zip.*")
 	if err != nil {
-		return err
+		return fmt.Errorf("create staged source archive: %w", err)
 	}
-	defer os.Remove(staged.Name())
-	defer staged.Close()
+	defer utils.IgnoreError(func() error { return os.Remove(staged.Name()) })
+	defer utils.IgnoreError(staged.Close)
 
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
+		return fmt.Errorf("create source archive request: %w", err)
+	}
+	source, modified, err := openSourceURL(request)
+	if err != nil {
 		return err
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.RegisterProtocol("file", http.NewFileTransport(http.Dir("/")))
-	defer transport.CloseIdleConnections()
-	client := retryablehttp.NewClient()
-	client.RetryMax = 3
-	client.Logger = nil
-	client.HTTPClient = &http.Client{Timeout: 15 * time.Minute, Transport: transport}
-	response, err := client.StandardClient().Do(request)
-	if err != nil {
-		return fmt.Errorf("download source archive: %w", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("download source archive: HTTP %s", response.Status)
-	}
-
+	defer utils.IgnoreError(source.Close)
 	hash := sha256.New()
-	written, err := io.Copy(io.MultiWriter(staged, hash), response.Body)
+	written, err := io.Copy(io.MultiWriter(staged, hash), source)
 	if err != nil {
 		return fmt.Errorf("read source archive: %w", err)
 	}
@@ -232,14 +223,53 @@ func downloadSource(ctx context.Context, path, url, expectedDigest string) error
 		return err
 	}
 	if err := staged.Close(); err != nil {
-		return err
+		return fmt.Errorf("close staged source archive: %w", err)
 	}
-	if modified, err := http.ParseTime(response.Header.Get("Last-Modified")); err == nil {
+	if !modified.IsZero() {
 		if err := os.Chtimes(staged.Name(), modified, modified); err != nil {
-			return err
+			return fmt.Errorf("set staged source archive modification time: %w", err)
 		}
 	}
-	return os.Rename(staged.Name(), path)
+	if err := os.Rename(staged.Name(), path); err != nil {
+		return fmt.Errorf("replace cached source archive: %w", err)
+	}
+	return nil
+}
+
+func openSourceURL(request *http.Request) (io.ReadCloser, time.Time, error) {
+	if request.URL.Scheme == "file" {
+		path, host := request.URL.Path, request.URL.Host
+		if (host != "" && !strings.EqualFold(host, "localhost")) || !filepath.IsAbs(path) {
+			return nil, time.Time{}, fmt.Errorf("source file URL must refer to an absolute local path")
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, time.Time{}, fmt.Errorf("stat source archive from file URL: %w", err)
+		}
+		if !info.Mode().IsRegular() {
+			return nil, time.Time{}, fmt.Errorf("source archive is not a regular file: %s", path)
+		}
+		source, err := os.Open(path)
+		if err != nil {
+			return nil, time.Time{}, fmt.Errorf("open source archive from file URL: %w", err)
+		}
+		return source, info.ModTime(), nil
+	}
+
+	client := retryablehttp.NewClient()
+	client.RetryMax = 3
+	client.Logger = nil
+	client.HTTPClient = &http.Client{Timeout: 15 * time.Minute}
+	response, err := client.StandardClient().Do(request)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("download source archive: %w", err)
+	}
+	if response.StatusCode != http.StatusOK {
+		utils.IgnoreError(response.Body.Close)
+		return nil, time.Time{}, fmt.Errorf("download source archive: HTTP %s", response.Status)
+	}
+	modified, _ := http.ParseTime(response.Header.Get("Last-Modified"))
+	return response.Body, modified, nil
 }
 
 func archiveRevision(modified time.Time, previousValue string) (time.Time, error) {
@@ -281,16 +311,16 @@ func checkSourceDigest(actual, expected string) error {
 func archiveChecksum(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open archive for checksum: %w", err)
 	}
-	defer file.Close()
+	defer utils.IgnoreError(file.Close)
 	return checksum(file)
 }
 
 func checksum(input io.Reader) (string, error) {
 	hash := sha256.New()
 	if _, err := io.Copy(hash, input); err != nil {
-		return "", err
+		return "", fmt.Errorf("read archive for checksum: %w", err)
 	}
 	return fmt.Sprintf("%x", hash.Sum(nil)), nil
 }
