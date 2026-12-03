@@ -73,6 +73,7 @@ const WorkflowEntityPageLayout = () => {
     return (
         <workflowStateContext.Provider value={pageState}>
             <div className="flex flex-1 flex-col" style={style}>
+                <LegacyVulnerabilityManagementNotice />
                 <PageHeader
                     header={entityName}
                     subHeader={subheaderText}
@@ -89,7 +90,6 @@ const WorkflowEntityPageLayout = () => {
                         </div>
                     </div>
                 </PageHeader>
-                <LegacyVulnerabilityManagementNotice />
                 <EntityTabs entityType={pageEntityType} activeTab={pageListType} />
                 <div className="flex flex-1 w-full h-full relative z-0 overflow-hidden">
                     <div className="h-full w-full overflow-auto">
