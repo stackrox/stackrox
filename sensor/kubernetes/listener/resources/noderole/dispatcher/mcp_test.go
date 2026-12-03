@@ -25,9 +25,15 @@ func (f *fakePublisher) Publish(_ pubsub.Event) error {
 }
 
 func mcpObject(t *testing.T, name string, spec *mcpv1.MachineConfigPoolSpec) *unstructured.Unstructured {
+	return mcpObjectWithMachineCount(t, name, spec, 1)
+}
+
+func mcpObjectWithMachineCount(t *testing.T, name string, spec *mcpv1.MachineConfigPoolSpec, machineCount int32) *unstructured.Unstructured {
 	t.Helper()
 	mcp := &mcpv1.MachineConfigPool{
 		ObjectMeta: metav1.ObjectMeta{Name: name},
+		// Pools are assumed to have machines unless a test says otherwise.
+		Status: mcpv1.MachineConfigPoolStatus{MachineCount: machineCount},
 	}
 	if spec != nil {
 		mcp.Spec = *spec
@@ -106,6 +112,19 @@ func TestProcessEvent(t *testing.T) {
 			obj:                mcpObject(t, "worker", &mcpv1.MachineConfigPoolSpec{}),
 			action:             central.ResourceAction_CREATE_RESOURCE,
 			expectPublishCalls: 0,
+			wantRoles:          nil,
+		},
+		"add MCP without machines does not publish": {
+			obj:                mcpObjectWithMachineCount(t, "empty-pool", nodeSelectorSpec(map[string]string{"node-role.kubernetes.io/empty": ""}), 0),
+			action:             central.ResourceAction_CREATE_RESOURCE,
+			expectPublishCalls: 0,
+			wantRoles:          nil,
+		},
+		"update MCP to zero machines removes its roles": {
+			setup:              func(s *store.MachineConfigPoolStore) { s.Upsert("infra", set.NewStringSet("infra")) },
+			obj:                mcpObjectWithMachineCount(t, "infra", nodeSelectorSpec(map[string]string{"node-role.kubernetes.io/infra": ""}), 0),
+			action:             central.ResourceAction_UPDATE_RESOURCE,
+			expectPublishCalls: 1,
 			wantRoles:          nil,
 		},
 		"remove existing MCP publishes": {

@@ -139,6 +139,28 @@ func Test_NodeRoleConfiguration(t *testing.T) {
 		assertScanSettingHasRoles(t, tc,
 			testScanConfig.GetUpdateScan().GetScanSettings().GetScanName(),
 			[]string{"custom-role", "infra", "storage"})
+
+		t.Log("Adding a MachineConfigPool without machines; its roles must be ignored")
+		createMCPWithMachineCount(t, ctx, dynClient, "empty-pool", map[string]interface{}{
+			"nodeSelector": map[string]interface{}{
+				"matchLabels": map[string]interface{}{
+					"node-role.kubernetes.io/payment-processor": "",
+				},
+			},
+		}, 0)
+
+		t.Log("Asserting ScanSetting roles were not changed by the empty pool")
+		assertScanSettingHasRoles(t, tc,
+			testScanConfig.GetUpdateScan().GetScanSettings().GetScanName(),
+			[]string{"custom-role", "infra", "storage"})
+
+		t.Log("Dropping the machine count of an existing pool to zero")
+		setMCPMachineCount(t, ctx, dynClient, "custom-pool", 0)
+
+		t.Log("Asserting ScanSetting roles were reconciled after the pool lost its machines")
+		assertScanSettingHasRoles(t, tc,
+			testScanConfig.GetUpdateScan().GetScanSettings().GetScanName(),
+			[]string{"infra", "storage"})
 	}))
 }
 
@@ -157,6 +179,14 @@ func createMCP(t *testing.T, ctx context.Context, dynClient dynamic.Interface, n
 
 func createMCPWithSpec(t *testing.T, ctx context.Context, dynClient dynamic.Interface, name string, spec map[string]interface{}) {
 	t.Helper()
+	// The MCP CRD applied by this test has no status subresource, so the status can be
+	// set directly at creation. Pools are given machines by default because roles of
+	// machine-less pools are ignored (see RolesFromMachineConfigPool).
+	createMCPWithMachineCount(t, ctx, dynClient, name, spec, 1)
+}
+
+func createMCPWithMachineCount(t *testing.T, ctx context.Context, dynClient dynamic.Interface, name string, spec map[string]interface{}, machineCount int64) {
+	t.Helper()
 	obj := &unstructured.Unstructured{
 		Object: map[string]interface{}{
 			"apiVersion": "machineconfiguration.openshift.io/v1",
@@ -164,7 +194,8 @@ func createMCPWithSpec(t *testing.T, ctx context.Context, dynClient dynamic.Inte
 			"metadata": map[string]interface{}{
 				"name": name,
 			},
-			"spec": spec,
+			"spec":   spec,
+			"status": map[string]interface{}{"machineCount": machineCount},
 		},
 	}
 	_, err := dynClient.Resource(machineConfigPoolGVR).Create(ctx, obj, metav1.CreateOptions{})
@@ -172,6 +203,24 @@ func createMCPWithSpec(t *testing.T, ctx context.Context, dynClient dynamic.Inte
 	t.Cleanup(func() {
 		_ = dynClient.Resource(machineConfigPoolGVR).Delete(ctx, name, metav1.DeleteOptions{})
 	})
+}
+
+// setMCPMachineCount updates the machine count of an existing MachineConfigPool. The MCP
+// CRD applied by this test has no status subresource, so the status can be updated like
+// any other field.
+func setMCPMachineCount(t *testing.T, ctx context.Context, dynClient dynamic.Interface, name string, machineCount int64) {
+	t.Helper()
+	require.Eventuallyf(t, func() bool {
+		obj, err := dynClient.Resource(machineConfigPoolGVR).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			return false
+		}
+		if err := unstructured.SetNestedField(obj.Object, machineCount, "status", "machineCount"); err != nil {
+			return false
+		}
+		_, err = dynClient.Resource(machineConfigPoolGVR).Update(ctx, obj, metav1.UpdateOptions{})
+		return err == nil
+	}, 10*time.Second, 500*time.Millisecond, "failed to set machine count of MCP %q to %d", name, machineCount)
 }
 
 func waitForMCPCRDEstablished(t *testing.T, restConfig *rest.Config) {
