@@ -26,6 +26,7 @@ LABEL \
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
     --mount=type=cache,target=/var/cache/yum,sharing=locked \
     dnf upgrade -y --nobest && \
+    dnf install -y pg_repack && \
     update-crypto-policies --set DEFAULT:PQ && \
     localedef -f UTF-8 -i en_US en_US.UTF-8 && \
     mkdir -p /var/lib/postgresql && \
