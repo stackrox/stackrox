@@ -305,14 +305,21 @@ _pg_want_help() {
 	return 1
 }
 
-### STACKROX MODIFIED - Default TLS groups for this environment.
+### STACKROX MODIFIED - TLS groups for ssl_ecdh_curve in this environment.
+### ROX_OPENSSL_TLS_GROUPS: colon-separated OpenSSL group names
+###   (e.g. "X25519MLKEM768:X25519:secp256r1"), set by the Operator from the
+###   cluster TLS profile. Overrides the default list below.
 rox_ssl_groups() {
-	if [ "$(cat /proc/sys/crypto/fips_enabled 2>/dev/null)" = "1" ]; then
-		# ML-KEM is not yet approved for FIPS; keep the PG15/16 default.
+	local configured="${ROX_OPENSSL_TLS_GROUPS:-}"
+	if [ "$(command -v postgres)" != "/usr/bin/postgres" ]; then
+		if [ -n "$configured" ]; then
+			echo "Ignoring ROX_OPENSSL_TLS_GROUPS=${configured} for previous-major PostgreSQL binaries" >&2
+		fi
 		echo 'prime256v1'
-	elif [ "$(command -v postgres)" != "/usr/bin/postgres" ]; then
-		# Previous-major binaries (FORCE_OLD_BINARIES below): a pre-upgrade
-		# server may lack the ssl_ecdh_curve PQC backport.
+	elif [ -n "$configured" ]; then
+		echo "$configured"
+	elif [ "$(cat /proc/sys/crypto/fips_enabled 2>/dev/null)" = "1" ]; then
+		# ML-KEM and X25519 are not approved for FIPS; keep the PG15/16 default.
 		echo 'prime256v1'
 	else
 		# X25519MLKEM768 enables post-quantum key exchange (hybrid ML-KEM),
@@ -385,6 +392,7 @@ _main() {
 	if [ -n "${ROX_OPENSSL_TLS_CIPHER_SUITES:-}" ]; then
 		set -- "$@" -c "ssl_ciphers=${ROX_OPENSSL_TLS_CIPHER_SUITES}"
 	fi
+	### ROX_OPENSSL_TLS_GROUPS: see rox_ssl_groups.
 	set -- "$@" -c "ssl_ecdh_curve=$(rox_ssl_groups)"
 
 	flock /var/lib/postgresql/data/pglock "$@" &
