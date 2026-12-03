@@ -231,9 +231,12 @@ check "new-execution failure reported on resume" 0 $?
 expect_out "new-execution failure reported" "go	fail"
 
 # --- 16: --only matches the check name only, literally ---
+# The row's NAME omits "stackrox" while its LINK contains it: name-only
+# filtering must leave no considered checks (timeout, exit 1), while link
+# matching would complete the board (exit 0) and fail the assertions.
 reset_seq
-{ row "https://github.com/stackrox/stackrox/run/1" pending "https://github.com/stackrox/stackrox/run/1"; } >"$WORK/seq/1"
-{ row "https://github.com/stackrox/stackrox/run/1" pending "https://github.com/stackrox/stackrox/run/1"; } >"$WORK/seq/2"
+{ row go pass "https://github.com/stackrox/stackrox/run/1"; } >"$WORK/seq/1"
+{ row go pass "https://github.com/stackrox/stackrox/run/1"; } >"$WORK/seq/2"
 out="$("$SCRIPT" 42 --only stackrox --interval 1 --timeout 1 --state-file "$WORK/s16.state" 2>&1)"
 check "URL-only match not counted as considered check" 1 $?
 expect_out "no completion on URL-only match" "ALL CHECKS TERMINAL" negated
