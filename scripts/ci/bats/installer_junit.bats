@@ -5,10 +5,16 @@ setup() {
     debug="$SHARED_DIR/cluster_create_failure_debug.txt"
 }
 
-@test "registry rejection identifies the bootstrap image pull" {
-    printf '%s\n' 'The bootstrap machine failed to download the release image' 'unable to retrieve auth token: unauthorized' > "$debug"
+@test "unfamiliar bootstrap error retains the installer phase" {
+    echo 'level=error msg="Bootstrap failed to complete: previously unseen reason"' > "$debug"
     generate_cluster_junit
-    grep -F 'name="Release image registry authentication" classname="OpenShift bootstrap"' "$ARTIFACT_DIR/junit-misc/junit-OpenShift bootstrap.xml"
+    grep -F 'name="Bootstrap" classname="OpenShift installer"' "$ARTIFACT_DIR/junit-misc/junit-OpenShift installer.xml"
+}
+
+@test "unseen installer asset and error are reported without a mapping" {
+    echo 'level=fatal msg="failed to generate asset \"New Installer Asset\": previously unseen reason"' > "$debug"
+    generate_cluster_junit
+    grep -F 'name="New Installer Asset" classname="OpenShift installer asset"' "$ARTIFACT_DIR/junit-misc/junit-OpenShift installer asset.xml"
 }
 
 @test "Terraform stage survives the installer log tail" {

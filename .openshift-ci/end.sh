@@ -152,24 +152,40 @@ ${cluster_create_debug}"
 }
 
 classify_installer_failure() {
-    local file="$1" evidence auth
-    local stage_pattern='failure applying terraform for "([[:alnum:]_-]+)" stage'
-    if evidence="$(grep -F 'Platform Provisioning Check' "$file" | grep -F 'already exists in DNS Zone' | tail -1)"; then
-        printf 'OpenShift provisioning check\tAPI DNS record already exists\t%s\n' "$evidence"
-    elif evidence="$(grep -F 'failure applying terraform for' "$file" | tail -1)" &&
-        [[ "${evidence//\\/}" =~ ${stage_pattern} ]]; then
-        printf 'OpenShift installer Terraform\t%s\t%s\n' "${BASH_REMATCH[1]}" "$evidence"
-    elif evidence="$(grep -F 'The bootstrap machine failed to download the release image' "$file" | tail -1)"; then
-        if auth="$(grep -F 'unable to retrieve auth token' "$file" | grep -Ei 'unauthorized|invalid username/password' | tail -1)"; then
-            printf 'OpenShift bootstrap\tRelease image registry authentication\t%s\n' "$auth"
-        else
-            printf 'OpenShift bootstrap\tRelease image download\t%s\n' "$evidence"
-        fi
-    elif evidence="$(grep -F 'Bootstrap failed to complete: Get' "$file" | grep -F '/version' | tail -1)"; then
-        printf 'OpenShift bootstrap\tKubernetes API unreachable\t%s\n' "$evidence"
-    else
-        return 1
-    fi
+    # The installer wraps underlying errors with the asset, Terraform stage, or
+    # wait phase that failed. Keep the variable error detail in the report body.
+    awk '
+        {
+            line = $0
+            gsub(/\\"/, "\"", line)
+            if (match(line, /failure applying terraform for "[^"]+" stage/)) {
+                stage = substr(line, RSTART, RLENGTH)
+                sub(/^failure applying terraform for "/, "", stage)
+                sub(/" stage$/, "", stage)
+                print "OpenShift installer Terraform\t" stage "\t" $0
+                found = 1
+                exit
+            }
+            if (match(line, /failed to generate asset "[^"]+"/)) {
+                asset = substr(line, RSTART, RLENGTH)
+                sub(/^failed to generate asset "/, "", asset)
+                sub(/"$/, "", asset)
+                print "OpenShift installer asset\t" asset "\t" $0
+                found = 1
+                exit
+            }
+            if (line ~ /level=(fatal|error) msg="(Bootstrap failed to complete|The bootstrap machine failed to |failed to initialize the cluster:|Cluster initialization failed)/ && !phase) {
+                phase = (line ~ /msg="(Bootstrap|The bootstrap)/ ? "Bootstrap" : "Cluster initialization")
+                evidence = $0
+            }
+        }
+        END {
+            if (!found && phase)
+                print "OpenShift installer\t" phase "\t" evidence
+            else if (!found)
+                exit 1
+        }
+    ' "$1"
 }
 
 _NUM_LINES_OF_INTEREST=10
