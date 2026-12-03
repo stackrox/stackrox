@@ -49,7 +49,6 @@ type datastoreImpl struct {
 	// TODO(ROX-31142): No way to call RunSelectRequestForSchemaFn via
 	// the store so we have to allow for access to the DB here.
 	db              postgres.DB
-	keyedMutex      *concurrency.KeyedMutex
 	keyFence        concurrency.KeyFence
 	platformMatcher platformmatcher.PlatformMatcher
 }
@@ -342,10 +341,9 @@ func (ds *datastoreImpl) UpsertAlert(ctx context.Context, alert *storage.Alert) 
 		return sac.ErrResourceAccessDenied
 	}
 
-	ds.keyedMutex.Lock(alert.GetId())
-	defer ds.keyedMutex.Unlock(alert.GetId())
-
-	return ds.updateAlertNoLock(ctx, alert)
+	return ds.keyFence.DoStatusWithLock(concurrency.DiscreteKeySet([]byte(alert.GetId())), func() error {
+		return ds.updateAlertNoLock(ctx, alert)
+	})
 }
 
 // UpsertAlerts updates a batch of alerts in storage.
@@ -356,9 +354,23 @@ func (ds *datastoreImpl) UpsertAlerts(ctx context.Context, alertBatch []*storage
 		return nil
 	}
 
-	ids := make([]string, 0, len(alertBatch))
-	idsAsBytes := make([][]byte, 0, len(alertBatch))
+	// Deduplicate by alert ID (last-write-wins) so UpsertMany never sees
+	// duplicate primary keys in a single INSERT ... ON CONFLICT DO UPDATE.
+	deduped := make([]*storage.Alert, 0, len(alertBatch))
+	idToIdx := make(map[string]int, len(alertBatch))
 	for _, alert := range alertBatch {
+		id := alert.GetId()
+		if idx, exists := idToIdx[id]; exists {
+			deduped[idx] = alert
+		} else {
+			idToIdx[id] = len(deduped)
+			deduped = append(deduped, alert)
+		}
+	}
+
+	ids := make([]string, 0, len(deduped))
+	idsAsBytes := make([][]byte, 0, len(deduped))
+	for _, alert := range deduped {
 		id := alert.GetId()
 		ids = append(ids, id)
 		idsAsBytes = append(idsAsBytes, []byte(id))
@@ -377,9 +389,9 @@ func (ds *datastoreImpl) UpsertAlerts(ctx context.Context, alertBatch []*storage
 			oldByID[oldAlert.GetId()] = oldAlert
 		}
 
-		validAlerts := make([]*storage.Alert, 0, len(alertBatch))
+		validAlerts := make([]*storage.Alert, 0, len(deduped))
 		var errs []error
-		for _, alert := range alertBatch {
+		for _, alert := range deduped {
 			if oldAlert, exists := oldByID[alert.GetId()]; exists {
 				ok, err := alertSAC.WriteAllowed(ctx, sacKeyForAlert(alert)...)
 				if err != nil {
