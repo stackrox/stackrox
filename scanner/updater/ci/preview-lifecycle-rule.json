@@ -1,0 +1,10 @@
+{
+  "action": {
+    "type": "Delete"
+  },
+  "condition": {
+    "age": 7,
+    "matchesPrefix": ["v4/vulnerability-bundles/ci-preview-pr-23544-"],
+    "matchesSuffix": ["/vulnerabilities.zip"]
+  }
+}

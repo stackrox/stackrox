@@ -36,3 +36,39 @@ historical data. The dev snapshot lists RHSA-2021:0548 and RHSA-2021:0735 for
 the epoch-0 `nodejs` binary. It has no applicable record for the fixture's
 epoch-1 `nodejs-full-i18n` binary. The generator checks all other
 package/advisory expectations at their installed versions.
+
+## Trial and rollout
+
+PR #23544 is the combined publication and deployment trial. Keep its tracked
+`scanner/updater/ci/temporary-adoption` marker on the trial branch. The
+required `misc-checks` job fails while the marker is present. It also blocks
+literal preview or GCS generation pins in deployment inputs and tracked
+generated bundle ZIPs.
+
+1. Merge the generator, publisher, and merge guard in the publication PR.
+   Verify the publisher has validated and successfully written the rolling
+   `ci-minimal` bundle.
+2. Merge the deployment change in a separate adoption PR that consumes the
+   rolling URL. Run the affected CI deployment tests against that URL.
+
+### Preview expiration
+
+Before publishing the trial preview, have the `definitions.stackrox.io`
+bucket owner add [the seven-day rule](preview-lifecycle-rule.json) to the
+existing lifecycle configuration. Its prefix and suffix scope deletion to
+`v4/vulnerability-bundles/ci-preview-pr-23544-<head SHA>/vulnerabilities.zip`
+trial objects. Keep the existing bucket rules when adding the new rule.
+[Cloud Storage lifecycle management](https://docs.cloud.google.com/storage/docs/managing-lifecycles)
+
+Confirm the rule from the repository root using read-only bucket metadata:
+
+```bash
+set -o pipefail
+gcloud storage buckets describe gs://definitions.stackrox.io --raw --format=json |
+  jq -e --slurpfile expected scanner/updater/ci/preview-lifecycle-rule.json \
+    'any(.lifecycle.rule[]?; . == $expected[0])'
+```
+
+This check requires `storage.buckets.get`. Cloud Storage applies the rule based
+on object age. Bucket policy changes belong in the bucket owner's configuration
+process.
