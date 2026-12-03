@@ -9,6 +9,9 @@ The shell entry point runs the Go command in `generate/`. It reads operations
 using Scanner’s bundle reader and writes selected records using ClairCore’s
 production serializer. The CI writer supplies reproducible operation metadata.
 
+The Scanner DB integration workflow runs the generator against the public dev
+archive and verifies fixture matches in disposable PostgreSQL.
+
 From the repository root, generate a candidate and check it with a disposable
 PostgreSQL instance:
 

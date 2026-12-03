@@ -49,3 +49,49 @@ jobs:
       env:
         GODEBUG: fips140=on
       run: make -C scanner db-integration-test
+
+  ci-minimal-bundle:
+    name: Validate CI-minimal bundle from dev definitions
+    needs: detect-changes
+    if: >-
+      !needs.detect-changes.outputs.files ||
+      contains(needs.detect-changes.outputs.files, '^scanner/') ||
+      contains(needs.detect-changes.outputs.files, '^pkg/scannerv4/') ||
+      contains(needs.detect-changes.outputs.files, '^generated/internalapi/scanner/') ||
+      contains(needs.detect-changes.outputs.files, '^proto/internalapi/scanner/') ||
+      contains(needs.detect-changes.outputs.files, '^qa-tests-backend/src/test/groovy/') ||
+      contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-db-integration-tests.yaml$') ||
+      contains(needs.detect-changes.outputs.files, '^go.mod$') ||
+      contains(needs.detect-changes.outputs.files, '^go.sum$')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    container:
+      image: quay.io/stackrox-io/apollo-ci:scanner-test-0.5.11@sha256:cea78f2b3a5a38c9ccda678712daaed90b7c372d6b5df963feb758b32dccebe1 # ratchet:quay.io/stackrox-io/apollo-ci:scanner-test-0.5.11
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI_MINIMAL_OUTPUT_PATH: /tmp/ci-minimal.zip
+      CI_MINIMAL_BUNDLE_PATH: /tmp/ci-minimal.zip
+      SCANNER_CI_TEST_DB: postgresql://postgres@127.0.0.1:5432/postgres?sslmode=disable
+    steps:
+    - name: Checkout
+      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+
+    - name: Generate from the public dev snapshot
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        scanner/updater/ci/generate-ci-minimal-bundle.sh
+
+    - name: Start disposable Postgres
+      run: |
+        su postgres -c 'initdb -A trust -D /tmp/scanner-fixture-db'
+        su postgres -c 'pg_ctl -D /tmp/scanner-fixture-db -w start'
+
+    - name: Verify production import and fixture matches
+      run: |
+        go test -v ./scanner/updater/ci/generate -run '^TestFixtureMatching$' -count=1 | tee /tmp/scanner-fixture-test.log
+        grep -q '^--- PASS: TestFixtureMatching ' /tmp/scanner-fixture-test.log
