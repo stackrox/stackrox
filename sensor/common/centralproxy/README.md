@@ -13,7 +13,7 @@ kubectl -n stackrox create secret tls sensor-proxy-tls --cert=server.crt --key=s
 
 The proxy is enabled by default on OpenShift, where the service CA issues the
 serving certificate. On native Kubernetes, create the Secret above and enable
-`sensor.centralProxy.enabled=true` in Helm or `spec.sensor.centralProxyEnabled:
+`sensor.centralProxy.enabled=true` in Helm or `spec.sensor.centralProxy.enabled:
 true` in the SecuredCluster resource. Setting either to `false` disables the
 proxy, and with it the OpenShift console plugin, whose backend the proxy
 serves. Add a NetworkPolicy allowing
@@ -142,7 +142,7 @@ stolen token. A read-only permission set does not establish that every HTTP
 route is side-effect-free.
 
 The chart and the operator default `sensor.centralProxy.enabled` and
-`spec.sensor.centralProxyEnabled` to true on OpenShift and to false on native
+`spec.sensor.centralProxy.enabled` to true on OpenShift and to false on native
 Kubernetes, where the serving-certificate Secret is provisioned manually, and
 always pass the resolved value as `ROX_CENTRAL_PROXY_ENABLED`; `false`
 disables the proxy, and with it the OpenShift console plugin. Additional clients need

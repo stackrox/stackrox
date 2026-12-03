@@ -1088,7 +1088,7 @@ func TestTranslatePartialMatch(t *testing.T) {
 				sc: platform.SecuredCluster{
 					ObjectMeta: metav1.ObjectMeta{Namespace: "stackrox"},
 					Spec: platform.SecuredClusterSpec{
-						Sensor: &platform.SensorComponentSpec{CentralProxyEnabled: new(true)},
+						Sensor: &platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(true)}},
 					},
 				},
 			},
@@ -1101,7 +1101,7 @@ func TestTranslatePartialMatch(t *testing.T) {
 				sc: platform.SecuredCluster{
 					ObjectMeta: metav1.ObjectMeta{Namespace: "stackrox"},
 					Spec: platform.SecuredClusterSpec{
-						Sensor: &platform.SensorComponentSpec{CentralProxyEnabled: new(false)},
+						Sensor: &platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(false)}},
 					},
 				},
 			},
