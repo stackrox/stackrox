@@ -43,8 +43,14 @@ function getTitle(searchFilter: SearchFilter, imageStatusOption: ImageStatusOpti
         : 'Images at most risk';
 }
 
-function getViewAllLink(searchFilter: SearchFilter, useVulnerabilityResults: boolean) {
+function getViewAllLink(
+    searchFilter: SearchFilter,
+    { cveStatus }: Config,
+    useVulnerabilityResults: boolean
+) {
     if (useVulnerabilityResults) {
+        // Match the widget columns explicitly so VM 2.0 saved default filters do not apply.
+        // VM 2.0 has no visible filter for Active images, so image status is not carried.
         const queryString = getQueryString(
             {
                 vulnerabilityState: 'OBSERVED',
@@ -54,6 +60,8 @@ function getViewAllLink(searchFilter: SearchFilter, useVulnerabilityResults: boo
                     'Namespace ID': searchValueAsArray(searchFilter['Namespace ID']).map(
                         wrapInQuotes
                     ),
+                    Severity: ['Critical', 'Important'],
+                    ...(cveStatus === 'Fixable' ? { Fixable: ['Fixable'] } : {}),
                 },
             },
             { encode: true }
@@ -177,7 +185,13 @@ function ImagesAtMostRisk() {
                     >
                         {canOpenImageLinks && (
                             <FlexItem>
-                                <Link to={getViewAllLink(searchFilter, useVulnerabilityResults)}>
+                                <Link
+                                    to={getViewAllLink(
+                                        searchFilter,
+                                        config,
+                                        useVulnerabilityResults
+                                    )}
+                                >
                                     {viewAllLabel}
                                 </Link>
                             </FlexItem>

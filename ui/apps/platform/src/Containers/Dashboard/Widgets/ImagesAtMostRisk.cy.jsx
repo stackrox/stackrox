@@ -87,6 +87,16 @@ function setup({ search = '', flattenImageData = true, canReadDeployments = true
     );
 }
 
+function assertViewAllVulnerableImagesQuery(expectedQuery) {
+    cy.findByRole('link', { name: 'View all vulnerable images' })
+        .invoke('attr', 'href')
+        .should((href) => {
+            const [pathname, search] = href.split('?');
+            expect(pathname).to.equal(vulnerabilitiesAllImagesPath);
+            expect(getQueryObject(search)).to.deep.equal(expectedQuery);
+        });
+}
+
 describe(Cypress.spec.relative, () => {
     it('should render the correct title based on selected options', () => {
         setup();
@@ -146,8 +156,51 @@ describe(Cypress.spec.relative, () => {
             expect(getQueryObject(search)).to.deep.equal({
                 vulnerabilityState: 'OBSERVED',
                 entityTab: 'Image',
-                s: { Cluster: ['"production"'], 'Namespace ID': ['"ns-123"'] },
+                s: {
+                    Cluster: ['"production"'],
+                    'Namespace ID': ['"ns-123"'],
+                    Severity: ['Critical', 'Important'],
+                    Fixable: ['Fixable'],
+                },
             });
+        });
+    });
+
+    it('links to vulnerable images with the default widget options when there is no scope', () => {
+        setup();
+
+        assertViewAllVulnerableImagesQuery({
+            vulnerabilityState: 'OBSERVED',
+            entityTab: 'Image',
+            s: { Severity: ['Critical', 'Important'], Fixable: ['Fixable'] },
+        });
+    });
+
+    it('omits the Fixable filter from the link when All CVEs is selected', () => {
+        setup();
+
+        cy.findByLabelText('Options').click();
+        cy.findByRole('button', { name: 'All CVEs' }).click();
+
+        assertViewAllVulnerableImagesQuery({
+            vulnerabilityState: 'OBSERVED',
+            entityTab: 'Image',
+            s: { Severity: ['Critical', 'Important'] },
+        });
+    });
+
+    it('does not add an image status filter to the link when Active images is selected', () => {
+        setup();
+
+        cy.findByLabelText('Options').click();
+        cy.findByRole('button', { name: 'Active images' }).click();
+        cy.findByRole('heading', { name: 'Active images at most risk' });
+
+        // VM 2.0 has no visible filter for active images.
+        assertViewAllVulnerableImagesQuery({
+            vulnerabilityState: 'OBSERVED',
+            entityTab: 'Image',
+            s: { Severity: ['Critical', 'Important'], Fixable: ['Fixable'] },
         });
     });
 
