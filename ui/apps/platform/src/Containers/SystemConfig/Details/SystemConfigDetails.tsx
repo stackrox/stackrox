@@ -78,8 +78,7 @@ function SystemConfigDetails({
                     <Title headingLevel="h2">Prometheus metrics configuration</Title>
                     <Content component="p">
                         The following Prometheus metrics are exposed on the API endpoint at the{' '}
-                        <code>/metrics</code> path. Scrape requests require permissions to view
-                        Administration resources and are subject for the scoped access control.
+                        <code>/metrics</code> path. Scrape requests are subject to scoped access control checks.
                     </Content>
                     <PrometheusMetricsTabbedCard privateConfig={systemConfig?.privateConfig} />
                 </Stack>
