@@ -1,0 +1,30 @@
+# Make kuttl ignore this file unless running in "separate" SecuredCluster namespace mode.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    sc_ns: separate
+---
+# In "separate" mode, SecuredCluster resources are deployed to the hardcoded
+# "kuttl-sc" namespace, which kuttl does not manage, so it must be deleted
+# explicitly. This step runs after the CR deletion steps and their assertions,
+# so the operator has already cleaned up the resources it manages; deleting the
+# namespace must not block (see ROX-7960). If it does, we fail loudly.
+apiVersion: kuttl.dev/v1beta1
+kind: TestStep
+commands:
+- script: |
+    set -eu # shell in CI does not grok -o pipefail
+    SC_NS=kuttl-sc
+    if retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1; then
+      retry-kubectl.sh delete ns "$SC_NS"
+      for _ in $(seq 1 36); do
+        retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1 || break
+        sleep 5
+      done
+      if retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1; then
+        echo "ERROR: namespace $SC_NS is stuck terminating; something may not have been cleaned up (see ROX-7960)."
+        retry-kubectl.sh get ns "$SC_NS" -o yaml || true
+        exit 1
+      fi
+    fi
