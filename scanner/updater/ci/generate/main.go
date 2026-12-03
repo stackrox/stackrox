@@ -4,11 +4,13 @@ import (
 	"archive/zip"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -37,7 +39,7 @@ func main() {
 func run(ctx context.Context, checkReproducible bool) error {
 	output := os.Getenv("CI_MINIMAL_OUTPUT_PATH")
 	if output == "" {
-		return fmt.Errorf("set CI_MINIMAL_OUTPUT_PATH to the destination ZIP path")
+		return errors.New("set CI_MINIMAL_OUTPUT_PATH to the destination ZIP path")
 	}
 	source := os.Getenv("SOURCE_BUNDLE_ZIP")
 	if source == "" {
@@ -51,12 +53,22 @@ func run(ctx context.Context, checkReproducible bool) error {
 	if err := requireDistinctArchives(source, output); err != nil {
 		return err
 	}
+	sourceURL := os.Getenv("SOURCE_BUNDLE_URL")
+	if scheme, _, _ := strings.Cut(sourceURL, ":"); strings.EqualFold(scheme, "file") {
+		u, err := url.Parse(sourceURL)
+		if err != nil {
+			return fmt.Errorf("parse source file URL: %w", err)
+		}
+		if err := requireDistinctArchives(u.Path, output); err != nil {
+			return err
+		}
+	}
 	config, err := loadSelection()
 	if err != nil {
 		return err
 	}
 	expectedDigest := os.Getenv("SOURCE_BUNDLE_SHA256")
-	input, info, err := openSource(ctx, source, os.Getenv("SOURCE_BUNDLE_URL"), expectedDigest)
+	input, info, err := openSource(ctx, source, sourceURL, expectedDigest)
 	if err != nil {
 		return err
 	}
@@ -148,7 +160,7 @@ func requireDistinctArchives(source, output string) error {
 		}
 	}
 	if same {
-		return fmt.Errorf("source and output ZIP paths must differ")
+		return errors.New("source and output ZIP paths must differ")
 	}
 	return nil
 }
@@ -214,7 +226,7 @@ func downloadSource(ctx context.Context, path, url, expectedDigest string) error
 		return fmt.Errorf("read source archive: %w", err)
 	}
 	if written == 0 {
-		return fmt.Errorf("downloaded source archive is empty")
+		return errors.New("downloaded source archive is empty")
 	}
 	if err := checkSourceDigest(fmt.Sprintf("%x", hash.Sum(nil)), expectedDigest); err != nil {
 		return err
@@ -237,7 +249,7 @@ func openSourceURL(request *http.Request) (io.ReadCloser, time.Time, error) {
 	if request.URL.Scheme == "file" {
 		path, host := request.URL.Path, request.URL.Host
 		if (host != "" && !strings.EqualFold(host, "localhost")) || !filepath.IsAbs(path) {
-			return nil, time.Time{}, fmt.Errorf("source file URL must refer to an absolute local path")
+			return nil, time.Time{}, errors.New("source file URL must refer to an absolute local path")
 		}
 		info, err := os.Stat(path)
 		if err != nil {

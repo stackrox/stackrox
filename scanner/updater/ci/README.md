@@ -5,6 +5,11 @@ backend QA identifiers, and the package selectors in `qa-packages.json`. It
 checks fixture advisories against their package and distribution or repository,
 and validates required feed members and enrichment before replacing the local output.
 
+RHEL fixture packages can declare their indexed repository as `RepositoryCPE`
+to validate it with the RHEL matcher. Legacy fixtures with only a RHEL
+distribution are checked for distribution, version, and architecture.
+Their repository applicability remains unverified.
+
 The shell entry point runs the Go command in `generate/`. It reads operations
 using Scanner’s bundle reader and writes selected records using ClairCore’s
 production serializer. The CI writer supplies reproducible operation metadata.

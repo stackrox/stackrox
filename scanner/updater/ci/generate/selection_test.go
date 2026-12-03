@@ -1,16 +1,94 @@
 package main
 
 import (
+	"archive/zip"
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 	"unique"
 
 	"github.com/quay/claircore"
+	"github.com/quay/claircore/libvuln/driver"
+	"github.com/quay/claircore/libvuln/jsonblob"
 	"github.com/quay/claircore/toolkit/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBundleRetainsNVDDescriptionReferences(t *testing.T) {
+	const selected = "CVE-2026-1000"
+	const descriptionCVE = "CVE-2026-10001"
+	const descriptionGHSA = "GHSA-aaaa-bbbb-cccc"
+	const unselected = "CVE-2026-1002"
+	const unselectedDescriptionCVE = "CVE-2026-1003"
+	const nvd = "nvd.json.zst"
+	const csaf = "stackrox-rhel-csaf.json.zst"
+	ctx := t.Context()
+
+	selectedRecord := &claircore.Vulnerability{
+		Name:        selected,
+		Package:     &claircore.Package{Name: "selected"},
+		Description: "Related to " + descriptionCVE + " and " + descriptionGHSA,
+	}
+	advisories, err := jsonblob.New()
+	require.NoError(t, err)
+	_, err = advisories.UpdateVulnerabilities(ctx, "advisories", "source", []*claircore.Vulnerability{selectedRecord})
+	require.NoError(t, err)
+	var advisoryJSON bytes.Buffer
+	require.NoError(t, advisories.Store(&advisoryJSON))
+	selectedJSON := bytes.Clone(advisoryJSON.Bytes())
+	_, err = advisories.UpdateVulnerabilities(ctx, "advisories", "unselected", []*claircore.Vulnerability{{
+		Name: unselected, Package: &claircore.Package{Name: "unselected"}, Description: "Related to " + unselectedDescriptionCVE,
+	}})
+	require.NoError(t, err)
+	require.NoError(t, advisories.Store(&advisoryJSON))
+
+	enrichment, err := jsonblob.New()
+	require.NoError(t, err)
+	var records []driver.EnrichmentRecord
+	for _, id := range []string{selected, descriptionCVE, descriptionGHSA, unselectedDescriptionCVE} {
+		records = append(records, driver.EnrichmentRecord{Tags: []string{id}, Enrichment: json.RawMessage(`{}`)})
+	}
+	_, err = enrichment.UpdateEnrichments(ctx, "enrichment", "source", records)
+	require.NoError(t, err)
+	var enrichmentJSON bytes.Buffer
+	require.NoError(t, enrichment.Store(&enrichmentJSON))
+
+	var members []testArchiveMember
+	for _, name := range requiredMemberNames() {
+		records := advisoryJSON.Bytes()
+		switch name {
+		case "manual.json.zst":
+			records = selectedJSON
+		case csaf, nvd:
+			records = enrichmentJSON.Bytes()
+		}
+		members = append(members, testArchiveMember{Name: name, Records: records})
+	}
+	input := buildSourceArchive(t, members)
+	var output bytes.Buffer
+	revision := time.Date(2026, 10, 6, 0, 0, 0, 0, time.UTC)
+	require.NoError(t, buildBundle(ctx, input, &output, revision, selectionConfig{testIDs: newIDSet(selected)}))
+	filtered, err := zip.NewReader(bytes.NewReader(output.Bytes()), int64(output.Len()))
+	require.NoError(t, err)
+	enrichmentMembers, err := readSourceMembers(filtered, []string{csaf, nvd})
+	require.NoError(t, err)
+	for member, want := range map[string][]string{
+		csaf: {selected},
+		nvd:  {selected, descriptionCVE},
+	} {
+		var tags []string
+		err := readMember(ctx, enrichmentMembers[member], func(_ *driver.UpdateOperation, _ *claircore.Vulnerability, record *driver.EnrichmentRecord) error {
+			tags = append(tags, record.Tags...)
+			return nil
+		})
+		require.NoError(t, err)
+		assert.ElementsMatch(t, want, tags, member)
+	}
+}
 
 func TestSelectVulnerability(t *testing.T) {
 	config := selectionConfig{
@@ -159,7 +237,8 @@ func TestFixtureMatcherVersions(t *testing.T) {
 }
 
 func TestFixtureBinaryAdvisoryDoesNotMatchSourceAlias(t *testing.T) {
-	finding := fixtureFinding{scope: "rhel:8", pkg: "nodejs-full-i18n", version: "1:10.21.0-3.el8", arch: "x86_64"}
+	finding := fixtureFinding{scope: "rhel:8", pkg: "nodejs-full-i18n", version: "1:10.21.0-3.el8", arch: "x86_64",
+		repositoryCPE: "cpe:2.3:a:redhat:enterprise_linux:8:*:appstream:*:*:*:*:*"}
 	advisory := &claircore.Vulnerability{
 		Package:        &claircore.Package{Name: "nodejs", Kind: types.BinaryPackage},
 		Repo:           &claircore.Repository{Name: "cpe:2.3:a:redhat:enterprise_linux:8:*:appstream:*:*:*:*:*", Key: "rhel-cpe-repository"},

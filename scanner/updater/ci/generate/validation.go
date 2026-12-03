@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
@@ -21,10 +22,12 @@ import (
 	"github.com/quay/claircore/oracle"
 	"github.com/quay/claircore/photon"
 	"github.com/quay/claircore/rhel"
-	"github.com/quay/claircore/rhel/rhcc"
 	"github.com/quay/claircore/toolkit/types"
+	"github.com/quay/claircore/toolkit/types/cpe"
 	"github.com/quay/claircore/ubuntu"
 )
+
+const rhelRepositoryKey = "rhel-cpe-repository"
 
 var (
 	rhelRelease = regexp.MustCompile(`^el[0-9]+$`)
@@ -42,7 +45,7 @@ type fixtureIdentity struct {
 }
 
 type fixtureFinding struct {
-	id, scope, pkg, image, version, arch string
+	id, scope, pkg, image, version, arch, repositoryCPE string
 }
 
 type bundleValidation struct {
@@ -82,7 +85,11 @@ func newBundleValidation(expected map[fixtureFinding]struct{}, testIDs idSet) *b
 		unmatched: make(map[fixtureIdentity][]fixtureFinding),
 	}
 	for finding := range expected {
-		key := fixtureIdentity{finding.id, finding.scope, finding.pkg}
+		scope := finding.scope
+		if strings.HasPrefix(scope, "rhel:") && finding.repositoryCPE != "" {
+			scope = rhelRepositoryKey
+		}
+		key := fixtureIdentity{finding.id, scope, finding.pkg}
 		validation.unmatched[key] = append(validation.unmatched[key], finding)
 	}
 	for _, id := range qaIDs {
@@ -96,7 +103,7 @@ func newBundleValidation(expected map[fixtureFinding]struct{}, testIDs idSet) *b
 func (v *bundleValidation) readSource(ctx context.Context, member *zip.File) error {
 	name := member.Name
 	if strings.Contains(name, "synthetic") {
-		return fmt.Errorf("generated bundle contains a synthetic source")
+		return errors.New("generated bundle contains a synthetic source")
 	}
 	if !v.required[name] {
 		return fmt.Errorf("generated bundle contains an unexpected or duplicate source: %s", name)
@@ -134,13 +141,14 @@ func (v *bundleValidation) recordNVDEnrichment(enrichment *driver.EnrichmentReco
 }
 
 func (v *bundleValidation) recordVulnerability(ctx context.Context, member string, vuln *claircore.Vulnerability) error {
-	pkg := vuln.Package.Name
-	if member == "alpine.json.zst" && pkg == "nginx" && vuln.Dist != nil &&
-		vuln.Dist.DID == "alpine" && vuln.Dist.VersionID == alpineDistroVersion && vuln.FixedInVersion != "" {
-		v.nginxIDs[vuln.Name] = true
-	}
 	if vuln.Invert {
 		return nil
+	}
+	pkg := vuln.Package.Name
+	if member == "alpine.json.zst" && pkg == "nginx" && vuln.Dist != nil &&
+		vuln.Dist.DID == "alpine" && vuln.Dist.VersionID == alpineDistroVersion &&
+		vuln.FixedInVersion != "" && vuln.FixedInVersion != "0" {
+		v.nginxIDs[vuln.Name] = true
 	}
 	scope := vulnerabilityScope(vuln)
 	binary := fixtureSourcePackages[scope][pkg]
@@ -149,15 +157,30 @@ func (v *bundleValidation) recordVulnerability(ctx context.Context, member strin
 		if _, want := v.qaMatches[id]; want {
 			v.qaMatches[id] = true
 		}
-		if matchErr != nil {
-			return
-		}
-		matchErr = v.matchFindings(ctx, fixtureIdentity{id, scope, pkg}, vuln)
 		if matchErr == nil {
-			matchErr = v.matchFindings(ctx, fixtureIdentity{id, scope, binary}, vuln)
+			matchErr = v.matchVulnerabilityID(ctx, id, scope, pkg, binary, vuln)
 		}
 	})
 	return matchErr
+}
+
+func (v *bundleValidation) matchVulnerabilityID(ctx context.Context, id, scope, pkg, binary string, vuln *claircore.Vulnerability) error {
+	if err := v.matchPackageFindings(ctx, id, scope, pkg, binary, vuln); err != nil {
+		return err
+	}
+	// Product CPEs can omit the underlying RHEL release. Fixtures declaring
+	// their own CPE let the production matcher decide the repository match.
+	if vuln.Repo != nil && vuln.Repo.Key == rhelRepositoryKey {
+		return v.matchPackageFindings(ctx, id, rhelRepositoryKey, pkg, binary, vuln)
+	}
+	return nil
+}
+
+func (v *bundleValidation) matchPackageFindings(ctx context.Context, id, scope, pkg, binary string, vuln *claircore.Vulnerability) error {
+	if err := v.matchFindings(ctx, fixtureIdentity{id, scope, pkg}, vuln); err != nil {
+		return err
+	}
+	return v.matchFindings(ctx, fixtureIdentity{id, scope, binary}, vuln)
 }
 
 func (v *bundleValidation) matchFindings(ctx context.Context, key fixtureIdentity, vuln *claircore.Vulnerability) error {
@@ -217,14 +240,14 @@ func (v *bundleValidation) checkCoverage() error {
 
 func (v *bundleValidation) checkNginxCoverage() error {
 	if len(v.nginxIDs) == 0 {
-		return fmt.Errorf("missing Alpine 3.9 nginx fix")
+		return errors.New("missing Alpine 3.9 nginx fix")
 	}
 	for id := range v.nginxIDs {
 		if v.nvdIDs[id] {
 			return nil
 		}
 	}
-	return fmt.Errorf("missing NVD enrichment for an Alpine 3.9 nginx fix")
+	return errors.New("missing NVD enrichment for an Alpine 3.9 nginx fix")
 }
 
 func (v *bundleValidation) missingFindingsError() error {
@@ -246,7 +269,7 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	if f.pkg != vuln.Package.Name && vuln.Package.Kind != types.SourcePackage {
 		return false, nil
 	}
-	if f.version == "" {
+	if f.version == "" && f.repositoryCPE == "" {
 		// Small generator fixtures can exercise selection without package versions.
 		return true, nil
 	}
@@ -288,20 +311,7 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 	case "photon":
 		matcher = &photon.Matcher{}
 	case "rhel":
-		// Fixture scope already constrains the RHEL stream. Use the
-		// advisory CPE as context for its matcher to compare the version.
-		if vuln.Repo != nil {
-			repo := *vuln.Repo
-			advisory := *vuln
-			advisory.Repo = &repo
-			vuln = &advisory
-			record.Repository = &repo
-		}
-		if rhcc.Matcher.Filter(record) {
-			matcher = rhcc.Matcher
-		} else {
-			matcher = &rhel.Matcher{}
-		}
+		return f.matchesRHELVersion(ctx, record, vuln)
 	default:
 		return false, fmt.Errorf("unsupported Scanner fixture scope %q", f.scope)
 	}
@@ -309,6 +319,46 @@ func (f fixtureFinding) matchesVersion(ctx context.Context, vuln *claircore.Vuln
 		return false, nil
 	}
 	affected, err := matcher.Vulnerable(ctx, record, vuln)
+	if err != nil {
+		return false, fmt.Errorf("matching %s advisory %q: %w", f.scope, vuln.Name, err)
+	}
+	return affected, nil
+}
+
+func (f fixtureFinding) matchesRHELVersion(ctx context.Context, record *claircore.IndexRecord, vuln *claircore.Vulnerability) (bool, error) {
+	if vuln.Repo == nil || vuln.Repo.Key != rhelRepositoryKey {
+		return false, nil
+	}
+	if f.repositoryCPE == "" {
+		// Legacy image fixtures have a distribution but no indexed repository
+		// CPE. AWS uses the same RPM version/architecture predicate as RHEL,
+		// without testing repository applicability.
+		affected, err := (&aws.Matcher{}).Vulnerable(ctx, record, vuln)
+		if err != nil {
+			return false, fmt.Errorf("matching RPM advisory %q: %w", vuln.Name, err)
+		}
+		return affected, nil
+	}
+	repoCPE, err := cpe.Unbind(f.repositoryCPE)
+	if err != nil {
+		return false, fmt.Errorf("parsing fixture repository CPE %q: %w", f.repositoryCPE, err)
+	}
+	if f.version == "" {
+		advisoryCPE, err := cpe.Unbind(vuln.Repo.Name)
+		if err != nil {
+			return false, fmt.Errorf("parsing advisory repository CPE %q: %w", vuln.Repo.Name, err)
+		}
+		return rhel.IsCPESubstringMatch(repoCPE, advisoryCPE), nil
+	}
+	record.Repository = &claircore.Repository{
+		Name: f.repositoryCPE,
+		Key:  rhelRepositoryKey,
+		CPE:  repoCPE,
+	}
+	// ClairCore normalizes the advisory CPE in place.
+	advisory, repo := *vuln, *vuln.Repo
+	advisory.Repo = &repo
+	affected, err := (&rhel.Matcher{}).Vulnerable(ctx, record, &advisory)
 	if err != nil {
 		return false, fmt.Errorf("matching %s advisory %q: %w", f.scope, vuln.Name, err)
 	}
@@ -324,6 +374,7 @@ type scannerFixture struct {
 		Version         string
 		Arch            string
 		Location        string
+		RepositoryCPE   string
 		Vulnerabilities []struct{ Name string }
 	} `json:"expected_features"`
 }
@@ -356,6 +407,7 @@ func (f scannerFixture) addFindings(expected map[fixtureFinding]struct{}) {
 			expected[fixtureFinding{
 				id: finding.Name, scope: scope, pkg: feature.Name,
 				image: f.Image, version: feature.Version, arch: feature.Arch,
+				repositoryCPE: feature.RepositoryCPE,
 			}] = struct{}{}
 		}
 	}

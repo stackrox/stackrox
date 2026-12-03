@@ -249,7 +249,7 @@ run_generator() {
   [ "$(cat "$output_file")" = one ]
 }
 
-@test "empty selections, malformed records, missing members, and corrupt zstd fail safely" {
+@test "empty selections, malformed records, and missing members fail safely" {
   original_bundle="$work_dir/original-one"
   printf one > "$output_file"
   cp "$output_file" "$original_bundle"
@@ -271,16 +271,27 @@ run_generator() {
   run_generator "$work_dir/missing.zip"
   [ "$status" -ne 0 ]
   cmp "$original_bundle" "$output_file"
+}
 
-  cp "$source_dir/source.zip" "$work_dir/corrupt.zip"
-  corrupt_source="$work_dir/corrupt-source"
-  mkdir "$corrupt_source"
-  cp "$source_dir"/*.json.zst "$corrupt_source/"
-  printf corrupt > "$corrupt_source/nvd.json.zst"
-  (cd "$corrupt_source" && ZIPOPT='' zip -q -X "$work_dir/corrupt.zip" ./*.json.zst)
-  run_generator "$work_dir/corrupt.zip"
+@test "corrupt NVD zstd fails before replacing the destination" {
+  printf original > "$output_file"
+  printf corrupt > "$source_dir/nvd.json.zst"
+  (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip nvd.json.zst)
+  run_generator
   [ "$status" -ne 0 ]
-  cmp "$original_bundle" "$output_file"
+  [[ "$output" == *'read ZIP member "nvd.json.zst"'*'magic number mismatch'* ]]
+  [ "$(cat "$output_file")" = original ]
+}
+
+@test "file URL cannot overwrite its source archive" {
+  local source="$work_dir/source archive.zip"
+  cp "$source_dir/source.zip" "$source"
+  run env SOURCE_BUNDLE_ZIP= SOURCE_BUNDLE_URL="file://localhost$work_dir/source%20archive.zip" \
+    CI_MINIMAL_OUTPUT_PATH="$source" \
+    "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'source and output ZIP paths must differ'* ]]
+  cmp "$source_dir/source.zip" "$source"
 }
 
 @test "cache reuse and URL download honor precedence" {

@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"maps"
 	"testing"
 	"time"
 
@@ -82,6 +83,57 @@ func TestArchiveWriterRejectsBadInput(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "invalid importer record")
 	require.Equal(t, 1, calls)
+}
+
+func TestReadMemberChecksMetadataForEveryRecord(t *testing.T) {
+	const ref = "10000000-0000-4000-8000-000000000001"
+	const nextRef = "10000000-0000-4000-8000-000000000002"
+	record := map[string]any{
+		"Updater": "osv", "Ref": ref, "Date": "2026-10-06T00:00:00Z", "Fingerprint": "source",
+		"Kind": "vulnerability", "Vuln": map[string]any{"package": map[string]string{"name": "example"}},
+	}
+	for name, tc := range map[string]struct {
+		changes map[string]any
+		err     string
+	}{
+		"same operation": {},
+		"new operation":  {changes: map[string]any{"Ref": nextRef, "Fingerprint": "next"}},
+		"empty updater":  {changes: map[string]any{"Updater": ""}, err: "missing update operation metadata"},
+		"zero ref":       {changes: map[string]any{"Ref": "00000000-0000-0000-0000-000000000000"}, err: "missing update operation metadata"},
+		"zero date":      {changes: map[string]any{"Date": "0001-01-01T00:00:00Z"}, err: "missing update operation metadata"},
+		"empty fingerprint": {changes: map[string]any{
+			"Fingerprint": "",
+		}, err: "missing update operation metadata"},
+		"conflicting updater":     {changes: map[string]any{"Updater": "other"}, err: "conflicting metadata"},
+		"conflicting date":        {changes: map[string]any{"Date": "2026-10-07T00:00:00Z"}, err: "conflicting metadata"},
+		"conflicting fingerprint": {changes: map[string]any{"Fingerprint": "other"}, err: "conflicting metadata"},
+		"conflicting kind": {changes: map[string]any{
+			"Kind": "enrichment", "Vuln": nil, "Enrichment": map[string]any{},
+		}, err: "conflicting metadata"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var records bytes.Buffer
+			encoder := json.NewEncoder(&records)
+			require.NoError(t, encoder.Encode(record))
+			next := maps.Clone(record)
+			maps.Copy(next, tc.changes)
+			require.NoError(t, encoder.Encode(next))
+			input := buildSourceArchive(t, []testArchiveMember{{Name: "osv.json.zst", Records: records.Bytes()}})
+
+			calls := 0
+			err := readMember(t.Context(), input.File[0], func(*driver.UpdateOperation, *claircore.Vulnerability, *driver.EnrichmentRecord) error {
+				calls++
+				return nil
+			})
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+				require.Equal(t, 1, calls)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, 2, calls)
+		})
+	}
 }
 
 func buildSelectedTestArchive(t *testing.T, revision time.Time, source map[string]*zip.File, members []string, retainedVulnerability string) []byte {

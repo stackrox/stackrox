@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -33,12 +34,15 @@ const (
 	selectAlpinePackages
 	selectAllVulnerabilities
 	selectEnrichment
+	selectNVDEnrichment
 	selectRHEL
 )
 
 var (
-	identities      = regexp.MustCompile(identityPattern + `|GO-[0-9]{4}-[0-9]+|GHSA-[a-z0-9-]+`)
-	linkIdentities  = regexp.MustCompile(identityPattern)
+	identities     = regexp.MustCompile(identityPattern + `|GO-[0-9]{4}-[0-9]+|GHSA-[a-z0-9-]+`)
+	linkIdentities = regexp.MustCompile(identityPattern)
+	// Match the CVE format used by the Scanner NVD enricher.
+	nvdCVEs         = regexp.MustCompile(`(?i:cve)[-_][0-9]{4}[-_][0-9]{4,}`)
 	memberSelection = []struct {
 		name string
 		mode selectionMode
@@ -53,7 +57,7 @@ var (
 		{"oracle.json.zst", selectVulnerabilities},
 		{"photon.json.zst", selectVulnerabilities},
 		{"stackrox-rhel-csaf.json.zst", selectEnrichment},
-		{"nvd.json.zst", selectEnrichment},
+		{"nvd.json.zst", selectNVDEnrichment},
 	}
 	alpinePackages = newIDSet("busybox", "freetype", "libgcrypt", "libjpeg-turbo", "libpng", "libxml2", "libxslt", "musl", "nginx", "pcre")
 	additionalIDs  = []string{"CVE-2017-7529", "CVE-2018-16843", "CVE-2018-16844", "CVE-2018-16845",
@@ -96,7 +100,7 @@ func loadSelection() (selectionConfig, error) {
 		return selectionConfig{}, fmt.Errorf("parsing package selection: %w", err)
 	}
 	if config.packages.Distributions == nil || config.packages.Repositories == nil {
-		return selectionConfig{}, fmt.Errorf("package selection must define distributions and repositories")
+		return selectionConfig{}, errors.New("package selection must define distributions and repositories")
 	}
 
 	for _, path := range paths {
@@ -133,6 +137,7 @@ func buildBundle(ctx context.Context, source *zip.Reader, output io.Writer, revi
 	}
 	enrichmentIDs := newIDSet(additionalIDs...)
 	maps.Copy(enrichmentIDs, config.testIDs)
+	nvdDescriptionIDs := make(idSet)
 	modes := make(map[string]selectionMode, len(memberSelection))
 	for _, member := range memberSelection {
 		modes[member.name] = member.mode
@@ -150,19 +155,22 @@ func buildBundle(ctx context.Context, source *zip.Reader, output io.Writer, revi
 		return err
 	}
 	return writeArchive(ctx, output, revision, names, func(name string, emit recordConsumer) error {
-		return config.filterMember(ctx, members[name], modes[name], rhelIDs, enrichmentIDs, emit)
+		return config.filterMember(ctx, members[name], modes[name], rhelIDs, enrichmentIDs, nvdDescriptionIDs, emit)
 	})
 }
 
-func (c selectionConfig) filterMember(ctx context.Context, member *zip.File, mode selectionMode, rhelIDs, enrichmentIDs idSet, emit recordConsumer) error {
+func (c selectionConfig) filterMember(ctx context.Context, member *zip.File, mode selectionMode, rhelIDs, enrichmentIDs, nvdDescriptionIDs idSet, emit recordConsumer) error {
 	retained := false
 	err := readMember(ctx, member, func(op *driver.UpdateOperation, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord) error {
-		if !c.keepRecord(mode, vuln, enrichment, rhelIDs, enrichmentIDs) {
+		if !c.keepRecord(mode, vuln, enrichment, rhelIDs, enrichmentIDs, nvdDescriptionIDs) {
 			return nil
 		}
 		retained = true
 		if vuln != nil {
 			vulnerabilityIDs(vuln, enrichmentIDs.add)
+			for _, id := range nvdCVEs.FindAllString(vuln.Description, -1) {
+				nvdDescriptionIDs.add(id)
+			}
 		}
 		return emit(op, vuln, enrichment)
 	})
@@ -175,10 +183,12 @@ func (c selectionConfig) filterMember(ctx context.Context, member *zip.File, mod
 	return nil
 }
 
-func (c selectionConfig) keepRecord(mode selectionMode, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord, rhelIDs, enrichmentIDs idSet) bool {
+func (c selectionConfig) keepRecord(mode selectionMode, vuln *claircore.Vulnerability, enrichment *driver.EnrichmentRecord, rhelIDs, enrichmentIDs, nvdDescriptionIDs idSet) bool {
 	switch mode {
-	case selectEnrichment:
-		return enrichment != nil && slices.ContainsFunc(enrichment.Tags, func(tag string) bool { return enrichmentIDs[tag] })
+	case selectEnrichment, selectNVDEnrichment:
+		return enrichment != nil && slices.ContainsFunc(enrichment.Tags, func(tag string) bool {
+			return enrichmentIDs[tag] || (mode == selectNVDEnrichment && nvdDescriptionIDs[tag])
+		})
 	case selectRHEL:
 		if vuln == nil || vuln.Package == nil || vuln.Package.Name == "" {
 			return false

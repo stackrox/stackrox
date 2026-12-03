@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/klauspost/compress/zstd"
 	"github.com/quay/claircore"
 	"github.com/quay/claircore/libvuln/driver"
 	"github.com/quay/claircore/libvuln/jsonblob"
 	"github.com/stackrox/rox/pkg/utils"
+	"github.com/stackrox/rox/pkg/uuid"
 	importer "github.com/stackrox/rox/scanner/updater/jsonblob"
 )
 
@@ -61,9 +61,6 @@ func readMember(ctx context.Context, source *zip.File, consume recordConsumer) e
 
 	operations, readErr := importer.Iterate(&checkedRecords{decoder: json.NewDecoder(reader)})
 	for operation, records := range operations {
-		if operation.Ref == uuid.Nil || operation.Updater == "" || operation.Date.IsZero() {
-			return fmt.Errorf("invalid update operation in %q", source.Name)
-		}
 		for vulnerability, enrichment := range records {
 			if err := ctx.Err(); err != nil {
 				return fmt.Errorf("read ZIP member %q: %w", source.Name, err)
@@ -86,8 +83,9 @@ func readMember(ctx context.Context, source *zip.File, consume recordConsumer) e
 // its payload. That reader reuses an envelope, so a missing field could
 // otherwise inherit a value from the preceding record.
 type checkedRecords struct {
-	decoder *json.Decoder
-	pending []byte
+	decoder  *json.Decoder
+	previous driver.UpdateOperation
+	pending  []byte
 }
 
 func (r *checkedRecords) Read(output []byte) (int, error) {
@@ -99,7 +97,7 @@ func (r *checkedRecords) Read(output []byte) (int, error) {
 			}
 			return 0, fmt.Errorf("decode importer record: %w", err)
 		}
-		if err := checkRecord(record); err != nil {
+		if err := r.checkRecord(record); err != nil {
 			return 0, err
 		}
 		r.pending = append(record, '\n')
@@ -109,11 +107,10 @@ func (r *checkedRecords) Read(output []byte) (int, error) {
 	return read, nil
 }
 
-func checkRecord(record []byte) error {
+func (r *checkedRecords) checkRecord(record []byte) error {
 	var envelope struct {
-		Updater, Ref, Date, Fingerprint *string
-		Kind                            driver.UpdateKind
-		Vuln                            *struct {
+		driver.UpdateOperation
+		Vuln *struct {
 			Package *struct{ Name *string }
 		}
 		Enrichment *struct {
@@ -124,6 +121,17 @@ func checkRecord(record []byte) error {
 	if err := json.Unmarshal(record, &envelope); err != nil {
 		return fmt.Errorf("invalid importer record: %w", err)
 	}
+	operation := envelope.UpdateOperation
+	if operation.Ref == [16]byte{} || operation.Updater == "" || operation.Date.IsZero() || operation.Fingerprint == "" {
+		return errors.New("invalid importer record: missing update operation metadata")
+	}
+	// The importer takes metadata from the first record of each contiguous Ref group.
+	previous := r.previous
+	if operation.Ref == previous.Ref &&
+		(operation.Updater != previous.Updater || !operation.Date.Equal(previous.Date) ||
+			operation.Fingerprint != previous.Fingerprint || operation.Kind != previous.Kind) {
+		return fmt.Errorf("invalid importer record: conflicting metadata for operation %s", operation.Ref)
+	}
 	var validPayload bool
 	switch envelope.Kind {
 	case driver.VulnerabilityKind:
@@ -133,9 +141,10 @@ func checkRecord(record []byte) error {
 		enrichment := envelope.Enrichment
 		validPayload = enrichment != nil && (enrichment.Tags == nil) == (enrichment.Enrichment == nil)
 	}
-	if !validPayload || envelope.Updater == nil || envelope.Ref == nil || envelope.Date == nil || envelope.Fingerprint == nil {
+	if !validPayload {
 		return errors.New("invalid importer record")
 	}
+	r.previous = operation
 	return nil
 }
 
@@ -240,7 +249,8 @@ func writeOperation(ctx context.Context, output *json.Encoder, revision time.Tim
 	if err := store.Store(&serialized); err != nil {
 		return fmt.Errorf("serialize update for %q: %w", operation.metadata.Updater, err)
 	}
-	ref, err := json.Marshal(uuid.NewSHA1(operation.metadata.Ref, []byte(fingerprint)))
+	namespace := uuid.FromBytesOrNil(operation.metadata.Ref[:])
+	ref, err := json.Marshal(uuid.NewV5(namespace, string(fingerprint)))
 	if err != nil {
 		return fmt.Errorf("encode update reference: %w", err)
 	}
