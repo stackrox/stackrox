@@ -44,6 +44,8 @@ write_pr() {
 }
 
 mock_preview_origin() {
+    # Invoked by scanner_ci_prepare_stream in the Bats subprocess.
+    # shellcheck disable=SC2317
     curl() {
         local headers output
         while (($#)); do
@@ -130,7 +132,7 @@ mock_preview_origin() {
     local config="$BATS_TEST_TMPDIR/roxie.yaml"
     printf '%s\n' 'central: {spec: {customize: {envVars: [{name: SCANNER_V4_MATCHER_VULN_BUNDLE_ALLOWLIST, value: manual}]}}}' > "$config"
     scanner_ci_configure_roxie "$config" "$PREVIEW_STREAM"
-    [[ "$(yq '.central.spec.scannerV4.matcher.scaling.replicas' "$config")" == 1 ]]
-    [[ "$(yq '.central.spec.scannerV4.matcher.scaling.autoScaling' "$config")" == Disabled ]]
-    [[ "$(yq '.central.spec.customize.envVars[].value' "$config")" == "$PREVIEW_STREAM" ]]
+    [[ "$(yq eval '.central.spec.scannerV4.matcher.scaling.replicas' "$config")" == 1 ]]
+    [[ "$(yq eval '.central.spec.scannerV4.matcher.scaling.autoScaling' "$config")" == Disabled ]]
+    [[ "$(yq eval '.central.spec.customize.envVars[].value' "$config")" == "$PREVIEW_STREAM" ]]
 }

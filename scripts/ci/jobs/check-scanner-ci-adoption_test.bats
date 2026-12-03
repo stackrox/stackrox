@@ -2,7 +2,7 @@
 
 setup() {
     check="$BATS_TEST_DIRNAME/check-scanner-ci-adoption.sh"
-    cd "$BATS_TEST_TMPDIR"
+    cd "$BATS_TEST_TMPDIR" || return 1
     git init --quiet
 }
 
@@ -48,6 +48,8 @@ track() {
     [[ "$output" == *$'\nci-minimal.zip\n'* ]]
 }
 
+# The sample files contain literal expressions for the deployment to expand.
+# shellcheck disable=SC2016
 @test "runtime references, rolling URLs, and unrelated archives can merge" {
     track .github/workflows/ci.yaml 'URL: ${{ needs.preview.outputs.bundle-url }}'
     track .github/workflows/qa.yaml 'SCANNER_CI_BUNDLE_COMPARE=${{ inputs.scanner-bundle-comparison }}'

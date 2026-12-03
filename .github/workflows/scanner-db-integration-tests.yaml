@@ -106,7 +106,13 @@ jobs:
         echo "requested=true" >> "$GITHUB_OUTPUT"
 
     - name: Generate from the public dev snapshot
-      run: scanner/updater/ci/generate-ci-minimal-bundle.sh
+      env:
+        GOCOVERDIR: /tmp/scanner-generator-coverage
+      run: |
+        mkdir -p "$GOCOVERDIR"
+        go build -cover -coverpkg=./scanner/updater/ci/generate -o /tmp/scanner-ci-generate ./scanner/updater/ci/generate
+        /tmp/scanner-ci-generate
+        go tool covdata textfmt -i="$GOCOVERDIR" -o=/tmp/scanner-generator-coverage.out
 
     - name: Start disposable Postgres
       run: |
@@ -130,3 +136,11 @@ jobs:
         path: ${{ env.CI_BUNDLE_ARTIFACT_DIR }}/
         if-no-files-found: error
         retention-days: 7
+
+    - name: Report generator integration coverage
+      uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
+      with:
+        files: /tmp/scanner-generator-coverage.out
+        disable_search: true
+        flags: scanner-ci-generator
+        token: ${{ secrets.CODECOV_TOKEN }}
