@@ -65,7 +65,7 @@ spec:
         - name: name
           value: post-bigquery-metrics
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:928dcce611bac62309813bdea49d4e2cad999a02e714e61f314096076c725229
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:4fbb64cb196926e3fb042954af840eb71d6267c57d3d4f67f545b7245c9cc21e
         - name: kind
           value: task
         resolver: bundles
