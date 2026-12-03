@@ -30,6 +30,11 @@ data/deployment_ids.csv  input: deployment IDs to evaluate
 
 ## Setup
 
+The base setup is required for every run; the provider sections below are needed
+only for the candidates you actually use.
+
+### Base setup
+
 ```bash
 # 1. Build the Go prompt reconstructor (uses production code, zero drift)
 go build -o ./tools/ai-prompt-evaluations/bin/promptgen ./tools/ai-prompt-evaluations/cmd/promptgen
@@ -38,33 +43,47 @@ go build -o ./tools/ai-prompt-evaluations/bin/promptgen ./tools/ai-prompt-evalua
 #    The harness pins Python 3.12 (.python-version); uv fetches it automatically.
 cd ./tools/ai-prompt-evaluations && uv sync
 
-# 3. Credentials
+# 3. ACS credentials (used by harness/fetch.py)
 export ROX_ENDPOINT=https://central.example.com   # your ACS
-export ROX_API_TOKEN=...                           # needs View(Deployment)
-export ROX_INSECURE=1                              # only for self-signed dev certs
-export OPENAI_API_KEY=...                           # candidate keys as needed
-
-# OpenShift Lightspeed backend (the `ols` candidate in models.yaml):
-# export OLS_ENDPOINT=https://lightspeed.example.com # OLS API base URL
-# export OLS_TOKEN=...                               # bearer token (ols-access scope)
-# export OLS_INSECURE=1                              # only for self-signed dev certs
-# export OLS_TIMEOUT=300                             # per-query timeout (default 300)
+export ROX_INSECURE=1                             # only for self-signed dev certs
+export ROX_API_TOKEN=...                          # needs View(Deployment)
 ```
 
-### Anthropic (or Gemini) via Vertex AI — no API key
-
-If you reach Anthropic models through GCP Vertex AI instead of a direct API key,
-authenticate with Application Default Credentials and point LiteLLM at your project
-and region. No `ANTHROPIC_API_KEY` is needed.
+### OpenAI (direct LiteLLM call)
 
 ```bash
-gcloud auth application-default login        # one-time; sets up ADC
-gcloud auth application-default set-quota-project "$ANTHROPIC_VERTEX_PROJECT_ID"
+export OPENAI_API_KEY=...
+```
 
-# LiteLLM's Anthropic-on-Vertex path reads ANTHROPIC_VERTEX_PROJECT_ID / CLOUD_ML_REGION.
-# These also map to the VERTEXAI_* names LiteLLM uses for other Vertex providers:
-export VERTEXAI_PROJECT="$ANTHROPIC_VERTEX_PROJECT_ID"
-export VERTEXAI_LOCATION="$CLOUD_ML_REGION"
+LiteLLM reads the provider-standard env var per candidate (`OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY`, ...); a candidate can also point at a custom env var via
+`api_key_env` in `config/models.yaml`.
+
+### OpenShift Lightspeed backend
+
+For `backend: lightspeed` candidates (the full OLS pipeline). The candidate is
+skipped with a notice when these are unset, so it never breaks the direct-model
+workflow.
+
+```bash
+export OLS_ENDPOINT=https://lightspeed.example.com # OLS API base URL
+export OLS_INSECURE=1                             # only for self-signed dev certs
+export OLS_TIMEOUT=300                            # per-query timeout (default 300)
+export OLS_TOKEN=...                              # bearer token (ols-access scope)
+```
+
+### Vertex AI models (no API key)
+
+If you reach models through GCP Vertex AI instead of a direct API key,
+authenticate with Application Default Credentials and point LiteLLM at your project
+and region.
+
+```bash
+export VERTEXAI_PROJECT=...
+export VERTEXAI_LOCATION=...
+
+gcloud auth application-default login        # one-time; sets up ADC
+gcloud auth application-default set-quota-project "$VERTEXAI_PROJECT"
 ```
 
 Then use the `vertex_ai/` model prefix for the candidate — see
@@ -77,13 +96,9 @@ API-key providers, so no code changes are required.
 
 ```yaml
 candidates:
-  - name: gpt-5.4-mini
-    model: openai/gpt-5.4-mini
-  - name: claude-vertex                       # Anthropic via Vertex AI (ADC, no key)
-    model: vertex_ai/claude-sonnet-4-5@20250929
   - name: gpt-6-luna
     model: openai/gpt-6-luna
-    max_completion_tokens: 16384              # models that reject max_tokens need this
+    max_completion_tokens: 16384
 ```
 
 Vertex model ids use an `@version` suffix (e.g. `@20250929`) and must be enabled in
@@ -91,28 +106,28 @@ your region. Find the exact dated ids and their supported regions on the model's
 **Model Garden** page in the GCP console (`gcloud ai models list` won't show them —
 it lists your project's Model Registry, not Model Garden).
 
+```yaml
+  - name: claude-vertex
+    model: vertex_ai/claude-sonnet-4-5@20250929
+```
+
 **OpenShift Lightspeed** — a candidate with `backend: lightspeed` goes through the
 full OLS pipeline (`POST {OLS_ENDPOINT}/v1/query`, the same call production
 Central makes) instead of a direct LiteLLM call, so you can compare raw models
-against the OLS-served result. It needs `OLS_ENDPOINT` + `OLS_TOKEN` (plus
-optional `OLS_INSECURE`, `OLS_TIMEOUT`) and ignores `temperature` / `max_tokens` /
+against the OLS-served result. It needs the OLS env vars (see
+[Setup](#openshift-lightspeed-backend)) and ignores `temperature` / `max_tokens` /
 `api_base` / `api_key_env`. Optional `provider` + `model` fields — both or neither —
 select a specific OLS provider/model pair for testing:
 
 ```yaml
   - name: ols
     backend: lightspeed
-  #   provider: openai       # optional; both must be set together
-  #   model: gpt-5.6-luna    # unset both to use the OLS server default
+  #   provider: OpenAI       # optional; both must be set together
+  #   model: gpt-6-luna    # unset both to use the OLS server default
 ```
 
-The candidate is skipped with a notice when the env vars are unset, so it never
-breaks the direct-model workflow.
-
-Note: OLS hardcaps the query at **32,000 characters** (hardcoded in OLS itself,
-not configurable). The production prompt embeds the full deployment/risk JSON,
-so larger deployments exceed it — `promptgen.py` prints each prompt's size and
-warns about oversized ones (see Troubleshooting).
+Note: OLS hardcaps the query at **32,000 characters**, which larger deployments
+exceed — see [Troubleshooting](#troubleshooting).
 
 ## Run
 
@@ -163,15 +178,14 @@ flow to production automatically because both share that package.
 
 - **`prompt is N chars, but the OLS API rejects queries longer than 32000` (or
   HTTP 422 `string_too_long` from OLS).** The OLS `/v1/query` API caps the query
-  at 32,000 characters — hardcoded pydantic validation inside OLS
-  (`ols/app/models/models.py`), not configurable server-side. The reconstructed
-  production prompt embeds the full deployment/risk JSON, so larger deployments
-  exceed it; `generate.py` catches this locally before the HTTP call and fails
-  that deployment rather than silently skipping it.
-  `promptgen.py` prints per-prompt sizes and warns about oversized ones, so you
-  can curate `data/deployment_ids.csv` (quick check: `wc -c data/prompts/*.txt`).
-  Note that production Central sends the same query and would hit the same 422
-  for such deployments.
+  at 32,000 characters — hardcoded pydantic validation inside OLS, not
+  configurable server-side — and the production prompt embeds the full
+  deployment/risk JSON, so larger deployments exceed it. `generate.py` catches
+  this locally before the HTTP call and fails that deployment rather than
+  silently skipping it. To work around it, curate `data/deployment_ids.csv`
+  (quick check: `wc -c data/prompts/*.txt`; `promptgen.py` also warns about
+  oversized prompts). Note that production Central sends the same query and
+  would hit the same 422 for such deployments.
 
 - **`Unsupported parameter: 'max_tokens' is not supported with this model. Use
   'max_completion_tokens' instead.`** Newer OpenAI reasoning models (o-series,

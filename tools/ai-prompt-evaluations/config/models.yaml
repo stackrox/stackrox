@@ -1,26 +1,32 @@
-# Candidate models to compare. Each is generated independently. Edit this list freely — it is the switch point
-# for comparing models; nothing else needs to change.
+# Candidate models to compare. Each is generated independently. Edit this list
+# freely — it is the switch point for comparing models; nothing else needs
+# to change.
 #
 # Fields per candidate:
-#   name:    label used in output CSV/columns (must be unique, filesystem-safe)
-#   model:   LiteLLM model id (see https://docs.litellm.ai/docs/providers)
-#   temperature: optional (default 0.0)
-#   max_tokens:  optional (default 1024)
+#   name:                  label used in output CSV/columns (must be unique, filesystem-safe)
+#   model:                 LiteLLM model id (see https://docs.litellm.ai/docs/providers).
+#                          With backend: lightspeed, "model" means the OLS model
+#                          name, not a LiteLLM id.
+#   temperature:           optional (default 0.0)
+#   max_tokens:            optional (default 1024)
 #   max_completion_tokens: optional; for models that reject max_tokens (OpenAI
-#                reasoning models: o-series, gpt-5+/gpt-6). Mutually exclusive
-#                with max_tokens. The budget covers hidden reasoning tokens
-#                plus visible output, so keep it generous (e.g. 16384).
-#   api_base:    optional (for Azure / vLLM / OpenAI-compatible endpoints)
-#   api_key_env: optional env var name holding the key (default provider-standard)
-#   backend:     optional (default litellm). "lightspeed" sends the prompt to the
-#                OpenShift Lightspeed /v1/query endpoint (the same call production
-#                Central makes) instead of a direct LiteLLM call. Requires the
-#                OLS_ENDPOINT + OLS_TOKEN env vars; skipped with a notice when
-#                unset. temperature/max_tokens/api_base/api_key_env do not apply.
-#   model:       select for testing (both must be set together; unset = server
-#                default). With backend: lightspeed, "model" means the OLS model
-#                name, not a LiteLLM id.
-#   provider:    optional, lightspeed backend only: OLS provider/model pair to
+#                          reasoning models: o-series, gpt-5+/gpt-6). Mutually
+#                          exclusive with max_tokens. The budget covers hidden
+#                          reasoning tokens plus visible output, so keep it
+#                          generous (e.g. 16384).
+#   api_base:              optional (for Azure / vLLM / OpenAI-compatible endpoints)
+#   api_key_env:           optional env var name holding the key (default provider-standard)
+#   backend:               optional (default litellm). "lightspeed" sends the
+#                          prompt to the OpenShift Lightspeed /v1/query endpoint
+#                          (the same call production Central makes) instead of a
+#                          direct LiteLLM call. Requires the OLS_ENDPOINT +
+#                          OLS_TOKEN env vars; skipped with a notice when unset.
+#                          temperature/max_tokens/api_base/api_key_env do not
+#                          apply.
+#   provider:              optional, lightspeed backend only: OLS provider name.
+#                          Together with model (both must be set together; unset
+#                          both = OLS server default) it selects a specific
+#                          provider/model pair for testing.
 
 candidates:
   - name: gpt-6-luna
