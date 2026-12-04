@@ -53,6 +53,12 @@ type RecordingAuthorizer interface {
 	CallContexts() []context.Context
 	// CallMethods returns the method names received by the recorded Authorized calls.
 	CallMethods() []string
+	// EnrichmentCallCount returns the number of recorded EnrichContext calls.
+	EnrichmentCallCount() int
+	// EnrichmentCallContexts returns the contexts received by the recorded EnrichContext calls.
+	EnrichmentCallContexts() []context.Context
+	// EnrichmentCallMethods returns the method names received by the recorded EnrichContext calls.
+	EnrichmentCallMethods() []string
 }
 
 // recordingAuthorizer is the unexported implementation of RecordingAuthorizer.
@@ -60,6 +66,11 @@ type recordingAuthorizer struct {
 	calls    int
 	contexts []context.Context
 	methods  []string
+
+	enrichmentCalls    int
+	enrichmentContexts []context.Context
+	enrichmentMethods  []string
+
 	err      error
 }
 
@@ -71,6 +82,13 @@ func (r *recordingAuthorizer) Authorized(ctx context.Context, method string) err
 	r.contexts = append(r.contexts, ctx)
 	r.methods = append(r.methods, method)
 	return r.err
+}
+
+func (r *recordingAuthorizer) EnrichContext(ctx context.Context, method string) context.Context {
+	r.enrichmentCalls++
+	r.enrichmentContexts = append(r.enrichmentContexts, ctx)
+	r.enrichmentMethods = append(r.enrichmentMethods, method)
+	return ctx
 }
 
 // CallCount returns the number of recorded Authorized calls.
@@ -86,6 +104,21 @@ func (r *recordingAuthorizer) CallContexts() []context.Context {
 // CallMethods returns the method names received by the recorded Authorized calls.
 func (r *recordingAuthorizer) CallMethods() []string {
 	return r.methods
+}
+
+// EnrichmentCallCount returns the number of recorded EnrichContext calls.
+func (r *recordingAuthorizer) EnrichmentCallCount() int {
+	return r.enrichmentCalls
+}
+
+// EnrichmentCallContexts returns the contexts received by the recorded EnrichContext calls.
+func (r *recordingAuthorizer) EnrichmentCallContexts() []context.Context {
+	return r.enrichmentContexts
+}
+
+// EnrichmentCallMethods returns the method names received by the recorded EnrichContext calls.
+func (r *recordingAuthorizer) EnrichmentCallMethods() []string {
+	return r.enrichmentMethods
 }
 
 // NewRecordingAuthorizer returns a RecordingAuthorizer whose fields are all
