@@ -596,6 +596,61 @@ const rules = {
             };
         },
     },
+    'no-ToolBar-className': {
+        // Forbid className prop in toolbar elements.
+        meta: {
+            type: 'problem',
+            docs: {
+                description: 'Forbid className prop in toolbar elements',
+            },
+            schema: [],
+        },
+        create(context) {
+            return {
+                JSXOpeningElement(node) {
+                    // Inline ignores will become obsolete someday.
+                    const { filename } = context;
+                    const ignores = [
+                        'Collections', // deprecated
+                        'NetworkGraph', // 8 files to fix as follow up
+                    ];
+                    if (!ignores.some((folder) => filename.includes(`/${folder}/`))) {
+                        if (
+                            typeof node.name?.name === 'string' &&
+                            node.name?.name.startsWith('Toolbar')
+                        ) {
+                            const attribute = node.attributes.find(
+                                (attribute) => attribute.name?.name === 'className'
+                            );
+                            if (attribute) {
+                                const pfAllowList = [
+                                    'pf-v6-u-flex-grow-1', // flexGrow prop in PatternFly 6.7
+                                    'pf-v6-u-w-100',
+                                ];
+                                if (typeof attribute?.value?.value === 'string') {
+                                    attribute.value.value
+                                        .split(/\s+/)
+                                        .filter((item) => !pfAllowList.includes(item))
+                                        .forEach((item) => {
+                                            context.report({
+                                                node,
+                                                message: `Replace className prop ${item} of toolbar element with standard prop for layout`,
+                                            });
+                                        });
+                                } else {
+                                    context.report({
+                                        node,
+                                        message:
+                                            'Replace className prop of toolbar element with standard prop for layout',
+                                    });
+                                }
+                            }
+                        }
+                    }
+                },
+            };
+        },
+    },
     'no-Variant': {
         // Replace Variant or Variants enum member with corresponding string literal.
         // Because TypeScript string enumeration is source of truth for prop.
