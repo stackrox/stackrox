@@ -19,7 +19,7 @@ type or struct {
 func (o *or) EnrichContext(ctx context.Context, fullMethodName string) context.Context {
 	newCtx := ctx
 	for _, a := range o.authorizers {
-		newCtx = a.EnrichContext(ctx, fullMethodName)
+		newCtx = a.EnrichContext(newCtx, fullMethodName)
 	}
 	return newCtx
 }

@@ -17,8 +17,8 @@ type and struct {
 // EnrichContext returns the input context unchanged.
 func (a *and) EnrichContext(ctx context.Context, fullMethodName string) context.Context {
 	newCtx := ctx
-	for _, a := range a.authorizers {
-		newCtx = a.EnrichContext(ctx, fullMethodName)
+	for _, subAuthorizer := range a.authorizers {
+		newCtx = subAuthorizer.EnrichContext(newCtx, fullMethodName)
 	}
 	return newCtx
 }
