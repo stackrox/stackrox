@@ -190,13 +190,13 @@ jobs:
       env:
         ROX_USERNAME: admin
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
         post = PostClusterTest(
             collect_central_artifacts=False,
         )
-        post.run(['/tmp/byodb-test-logs', '${{ env.ARTIFACT_DIR }}'])
+        post.run(['/tmp/byodb-test-logs', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()

@@ -168,13 +168,13 @@ jobs:
       if: always()
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import CheckStackroxLogs
         CheckStackroxLogs(
             check_for_errors_in_stackrox_logs=True,
             artifact_destination_prefix="db-test",
-        ).run(['/tmp/db-backup-restore-test', '${{ env.ARTIFACT_DIR }}'])
+        ).run(['/tmp/db-backup-restore-test', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()
