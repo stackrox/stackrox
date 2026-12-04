@@ -22,6 +22,8 @@ func (f fixedAuthorizer) Authorized(context.Context, string) error {
 	return f.Err
 }
 
+func (f fixedAuthorizer) EnrichContext(ctx context.Context, _ string) context.Context { return ctx }
+
 // FixedAuthorizer returns an Authorizer that always returns the given error
 // (nil = allow). The testing.TB parameter is ignored.
 func FixedAuthorizer(_ testing.TB, fixedError error) authz.Authorizer {
