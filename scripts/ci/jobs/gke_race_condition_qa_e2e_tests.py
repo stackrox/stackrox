@@ -35,6 +35,6 @@ operator:
 """)
     roxie_config_file.flush()
     make_qa_e2e_test_runner(
-        cluster=GKECluster("race-condition-qa-e2e-test"),
+        cluster=GKECluster("race-condition-qa-e2e-test", num_nodes=1, machine_type="e2-standard-8"),
         roxie_config=roxie_config_file.name,
     ).run()
