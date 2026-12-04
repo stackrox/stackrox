@@ -1,0 +1,17 @@
+# kind-ocp cluster configuration for the multi-cluster compliance e2e
+# (tests/e2e/kind-compliance). Passed to the create-kind-ocp-clusters
+# composite action (and, locally, to `kind-ocp create --config <this file>`).
+#
+# Everything not set here keeps kind-ocp's digest-pinned defaults (kind node
+# image, OLM release, openshift/api CRD commit, SCC content, webhook builder
+# image); see the kind-ocp README's "Defaults and pins".
+layers:
+  scc-admission:
+    # The Compliance Operator's profileparser pods set runAsNonRoot without a
+    # runAsUser, and the content image runs as root; on real OpenShift, SCC
+    # admission injects the UID. Watch openshift-compliance so the emulated
+    # SCC admission does the same (kind-ocp creates the namespace itself).
+    # Without this, the ProfileBundle parser pods never start
+    # ("container has runAsNonRoot and image will run as root") and the
+    # ocp4/rhcos4 ProfileBundles stay PENDING forever.
+    watchedNamespaces: [openshift-compliance]

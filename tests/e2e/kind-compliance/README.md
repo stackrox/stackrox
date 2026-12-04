@@ -1,19 +1,18 @@
-# Multi-cluster e2e framework on kind (PoC) — compliance is the first user
+# Multi-cluster e2e framework on kind-ocp — compliance is the first user
 
 Multi-cluster e2e tests don't exist in this repo today: Prow only ever
 provisions a **single** OpenShift cluster per job, so any scenario that needs
 more than one real cluster — cross-cluster fan-out, N independent integrations,
 per-cluster attribution — has had nowhere to run as an automated test.
 
-This directory is a **reusable kind framework** that stands up StackRox
-Central plus **N secured clusters**, each running a real upstream Compliance
-Operator (CO) at full OpenShift fidelity (`PLATFORM=OpenShift`, real
-`ocp4`/`rhcos4` ProfileBundles, plus an OpenShift-API shim so `ocp4-*` checks
-produce real PASS/FAIL instead of NOT-APPLICABLE). **Compliance is the first
-user of the framework**, not its only intended one: the harness
-(`setup-multicluster-compliance-ci.sh`) only creates clusters and installs CO —
-it has no compliance-specific assertions baked in — so other suites that need
-several real clusters can stand up on the same scaffolding.
+This directory is a **reusable framework** that stands up StackRox Central plus
+**N secured clusters**, each running a real upstream Compliance Operator (CO)
+at full OpenShift fidelity (real `ocp4`/`rhcos4` ProfileBundles, so `ocp4-cis`
+checks produce real PASS/FAIL instead of NOT-APPLICABLE). **Compliance is the
+first user of the framework**, not its only intended one: the harness only
+installs the CO and wires the clusters into one Central — it has no
+compliance-specific assertions baked in — so other suites that need several
+real clusters can stand up on the same scaffolding.
 
 ## What the included test proves
 `tests/compliance_operator_v2_multicluster_test.go`
@@ -27,42 +26,44 @@ per-cluster PASS/FAIL results round-trip and are attributed to the correct
 cluster. No single-cluster/kind test, and no Prow job, can cover cross-cluster
 fan-out, because there is no second cluster to fan out to.
 
+## Division of labor (almost nothing lives here)
+The framework deliberately owns as little as possible:
+
+- **[kind-ocp](https://github.com/guzalv/kind-ocp)** (external, pinned)
+  creates the N kind clusters and applies the OpenShift layers each needs:
+  `config.openshift.io` CRDs + singletons, the `master` node label, upstream
+  OLM, the 18 real `openshift/api` CRDs, the platform objects/SCCs, and the
+  SCC-UID admission webhook. Nothing OpenShift-related is emulated in this
+  repo. In CI, `.github/actions/create-kind-ocp-clusters` installs the pinned
+  release, creates + verifies the clusters, and starts cloud-provider-kind.
+- **cloud-provider-kind** gives `Service type=LoadBalancer` a real IP on the
+  shared kind Docker network — reachable from the runner AND from every other
+  cluster's pods (that cross-cluster path is what Sensors use). This is why
+  the deploy path needs no NodePort/docker-inspect tricks and no port-forward.
+- **roxie** (repo-pinned via `scripts/roxie.sh`) deploys Central (LB exposure,
+  `resourceProfile: ci`, Scanner V4 disabled) on cluster 1 and a
+  SecuredCluster on every cluster, waits for readiness, and wires
+  endpoints/credentials/init-bundles itself.
+- **This directory** (`setup-multicluster-compliance-ci.sh`, `up` | `verify`)
+  installs a real CO via OLM on every cluster (CatalogSource +
+  OperatorGroup + Subscription against the digest-pinned
+  `CO_CATALOG_IMAGE` — the same way OpenShift installs it), drives roxie, and
+  gates on compliance readiness (every cluster registered in Central, CO
+  integration HEALTHY, a real profile synced). The actual test assertions are
+  the Go test itself.
+
 ## Layout
 - `setup-multicluster-compliance-ci.sh` — idempotent, non-interactive
-  entrypoint (`up` | `verify` | `down`). `up` creates the Central kind
-  cluster plus `SECURED_COUNT-1` additional secured kind clusters (deployed in
-  parallel), installs a real CO on each, deploys Central + Sensor, and gates
-  on readiness (every cluster registered in Central, CO integration HEALTHY, a
-  real profile synced). The actual test assertions are the Go test itself.
-  CO itself is installed via **OLM** (`install_olm`/`install_co_olm`): upstream
-  OLM, then a CatalogSource/OperatorGroup/Subscription against
-  `CO_CATALOG_IMAGE` — the same mechanism OpenShift uses to install operators.
-  There is no hand-reconstructed operator manifest in this repo anymore (this
-  replaced a committed `assets/operator-generic.yaml` Deployment+RBAC dump,
-  ~1,768 lines, removed in full).
-- `assets/openshift-shim/` — minimal `config.openshift.io` CRDs + singleton
-  objects, applied before the operator starts. These keep the operator's
-  TLS-profile watcher happy and let Sensor detect the cluster as OpenShift,
-  ahead of the real, sourced CRDs the platform shim applies later.
-- `assets/openshift-platform-shim/` — real `config.openshift.io`/
-  `operator.openshift.io`/`security.openshift.io` CRDs (sourced, see below)
-  plus ~20 singleton CRs/ConfigMaps/SCCs (`objects.yaml`, `sccs.yaml`), so the
-  api-resource-collector can fetch what the `ocp4` OVAL checks actually read.
-  This flips `ocp4-cis` from NOT-APPLICABLE to **real PASS/FAIL/MANUAL
-  results**. See `assets/openshift-platform-shim/README.md` for what to
-  re-sync when bumping the CRD or content pin.
-- `assets/scc-shim-webhook.py` — a small mutating webhook that injects a
-  non-root `runAsUser` into CO's scanner pods, emulating OpenShift SCC.
+  entrypoint (`up` | `verify`). Assumes the kind-ocp clusters already exist
+  (CI creates them with the composite action; locally, you create them — see
+  below).
 
 ## Compliance Operator install: OLM, not a hand-reconstructed manifest
 CO is installed the same way OpenShift installs it: a CatalogSource +
-OperatorGroup + Subscription against upstream OLM
-(`install_olm`/`install_co_olm` in the script), pointed at `CO_CATALOG_IMAGE`.
-The operator Deployment, its RBAC, and its own CRDs all come from that
-catalog's CSV bundle — none of it is authored or committed in this repo. This
-replaced a committed, hand-reconstructed `assets/operator-generic.yaml`
-(1 Deployment + 29 RBAC objects, ~1,768 lines) that had to be kept in sync by
-hand with the compliance-operator module's `config/manager/`/`config/rbac/`.
+OperatorGroup + Subscription against upstream OLM (which kind-ocp's `olm`
+layer has already installed in the `olm` namespace), pointed at
+`CO_CATALOG_IMAGE`. The operator Deployment, its RBAC, and its own CRDs all
+come from that catalog's CSV bundle — none of it is authored in this repo.
 
 **Content-image determinism caveat:** the upstream catalog's CSV ignores the
 Subscription's `config.env` `PLATFORM`/`RELATED_IMAGE_PROFILE` overrides (a
@@ -73,58 +74,60 @@ content image can be overridden per-run. Both come from whatever the pinned
 either value intentionally — bump it, don't try to override it via the
 Subscription.
 
-## CRD sourcing (no vendored copies)
-This repo's `go.mod` already pins `github.com/openshift/api` for compilation,
-and it ships, verbatim, every CRD the platform shim needs. Rather than
-committing a point-in-time snapshot of those CRDs (which can silently drift
-from the pin), the script resolves the pinned module directory with
-`go list -m` at `up` time and copies the needed files into
-`$WORK/sourced/openshift-crds/` — the 18 `config.openshift.io`/
-`operator.openshift.io`/`security.openshift.io` CRDs the platform shim needs,
-from `zz_generated.crd-manifests/` in the `openshift/api` module (a short
-authored path-mapping table in the script, not CRD content, handles the
-per-type FeatureSet-variant filenames). The Compliance Operator's own CRDs are
-no longer sourced this way: OLM installs them from the catalog's CSV bundle.
-
-This requires `go` on `PATH` and the module cache to be warm (true in CI: an
-earlier step already builds `roxctl`, which resolves the full module graph).
-
 ## Run it locally
 ```bash
-# Needs: kind, kubectl, helm, docker, jq, roxctl, openssl, go (to resolve the
-# pinned CRDs; the module cache must already have been populated, e.g. by a
-# prior `go build`/`go mod download` in this checkout).
+# Needs: docker, kubectl, jq, openssl, go (for roxie via scripts/roxie.sh).
+# 1. Create the OCP-like kind clusters (full profile = OLM + real OpenShift
+#    CRDs/objects/SCCs + the SCC-UID webhook, watching openshift-compliance
+#    per kind-ocp-config.yaml) and start cloud-provider-kind:
+kind-ocp create --config tests/e2e/kind-compliance/kind-ocp-config.yaml \
+  --prefix co-ci --count 2
+setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+# (If you ever delete/recreate the clusters, restart cloud-provider-kind too:
+# it caches per-cluster apiserver endpoints and will not serve LoadBalancers
+# for the new generation otherwise.)
+
+# 2. Stand up CO + StackRox + verify readiness (MAIN_IMAGE_TAG must exist on
+#    quay.io/stackrox-io, e.g. a released tag or a PR-build tag):
 export MAIN_IMAGE_TAG="$(make --quiet --no-print-directory tag)"   # or a released tag
-export SECURED_COUNT=2
 tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
-# Point the Go test at the new Central and run it:
-kubectl --context kind-co-ci -n stackrox port-forward svc/central 8443:443 &
-export API_ENDPOINT=localhost:8443 ROX_USERNAME=admin
-export ROX_ADMIN_PASSWORD="$(cat "${TMPDIR:-/tmp}/kind-co-ci/co-ci/state/admin-password")"
+# 3. Point the Go test at the new Central and run it:
+export API_ENDPOINT="$(cat /tmp/kind-co-ci/co-ci/state/api-endpoint)"
+export ROX_USERNAME=admin
+export ROX_ADMIN_PASSWORD="$(cat /tmp/kind-co-ci/co-ci/state/admin-password)"
 make -C tests compliance-v2-multicluster-tests
 
-tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh down
+# 4. Tear down:
+kind-ocp delete --config '' --prefix co-ci
 ```
+With `KUBECONFIG` unset and a `kind-ocp` binary on `PATH`, step 2 derives the
+kubeconfig concat from kind-ocp's state root itself. Alternatively set
+`KUBECONFIG` to the colon-joined per-cluster kubeconfigs and
+`MC_CLUSTER_CONTEXTS` to the context list (this is what CI does).
 
 ## CI
 `.github/workflows/e2e-multicluster-compliance-kind.yaml` runs the flow on
-GitHub Actions: it builds `roxctl`, runs `up` with `SECURED_COUNT=2` (against
-the PR's `main`/`central-db` images, already waited for by the shared
-dispatcher), then the Go test, and uploads diagnostics. It is a reusable
-workflow dispatched by `.github/workflows/e2e-dispatch.yaml` — it only runs on
-a PR when the PR carries the `e2e-multicluster-compliance-kind` label (opt-in,
-like the other heavier e2e jobs), or always on push/tag builds. It can also be
-run directly via `workflow_dispatch`, supplying a `tag`.
+GitHub Actions: it creates the kind-ocp clusters (composite action, with
+cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
+(already waited for by the shared dispatcher), then the Go test, and uploads
+diagnostics. It is a reusable workflow dispatched by
+`.github/workflows/e2e-dispatch.yaml` — it only runs on a PR when the PR
+carries the `e2e-multicluster-compliance-kind` label (opt-in, like the other
+heavier e2e jobs), or always on push/tag builds. It can also be run directly
+via `workflow_dispatch`, supplying a `tag`.
 
 ## Known limitations / hardening TODO
 - Node (`rhcos4-*`) scans and MachineConfig remediation are out of scope; kind
   nodes are not RHCOS. `ocp4-*` platform scans produce real results thanks to
-  the OpenShift-API shim, but the shim's ConfigMaps are point-in-time
-  snapshots of operator defaults (see the shim's README).
+  kind-ocp's platform objects.
 - The CO catalog image is the upstream community catalog pinned by digest in
   the workflow; mirror it into a StackRox-controlled registry before relying
   on this as a hard gate.
+- kind-ocp is currently a personal repository (`guzalv/kind-ocp`); the release
+  binary is SHA-256-verified by the composite action, but moving it under an
+  org-controlled repository is a precondition for treating this as more than
+  a PoC.
 
 ## Path to a wider migration
 This PoC is a single, narrow demo (one test, one suite) to validate the
