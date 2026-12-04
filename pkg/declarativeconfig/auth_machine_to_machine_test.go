@@ -70,7 +70,7 @@ issuer: https://kubernetes.default.svc
 	m2mConfig := &AuthMachineToMachineConfig{}
 
 	err := yaml.Unmarshal(data, m2mConfig)
-	assert.ErrorContains(t, err, "yaml: unmarshal errors:\n  line 1: cannot unmarshal !!seq into string")
+	assert.ErrorContains(t, err, "yaml: construct errors: line 1: cannot construct !!seq into string")
 }
 
 func TestAuthMachineToMachineConfigTypeDecoding(t *testing.T) {
@@ -96,7 +96,7 @@ func TestAuthMachineToMachineConfigTypeDecoding(t *testing.T) {
 			inputNode: &yaml.Node{
 				Kind: yaml.MappingNode,
 			},
-			expectedErrorString: "yaml: unmarshal errors:\n  line 0: cannot unmarshal !!map into string",
+			expectedErrorString: "yaml: construct errors: <unknown position>: cannot construct !!map into string",
 		},
 	} {
 		t.Run(name, func(it *testing.T) {
