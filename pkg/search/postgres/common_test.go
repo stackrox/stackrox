@@ -508,6 +508,18 @@ func TestCountQueries(t *testing.T) {
 	}
 }
 
+func TestExistsQueryIsBounded(t *testing.T) {
+	ctx := sac.WithAllAccess(context.Background())
+
+	actual, err := standardizeQueryAndPopulatePath(ctx, existsQuery("test-id"), deploymentBaseSchema, SEARCH)
+	require.NoError(t, err)
+	require.NotNil(t, actual)
+
+	sql := strings.ToLower(actual.AsSQL())
+	assert.Contains(t, sql, "limit 1")
+	assert.NotContains(t, sql, "count(")
+}
+
 func TestSelectQueries(t *testing.T) {
 
 	for _, c := range []struct {
