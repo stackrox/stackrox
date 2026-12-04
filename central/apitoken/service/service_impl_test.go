@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"testing"
 
 	backendMock "github.com/stackrox/rox/central/apitoken/backend/mocks"
@@ -11,6 +10,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -19,6 +19,13 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/protobuf/types/known/timestamppb"
+)
+
+var (
+	acmAccessControlDelegationEnabledCases = map[string]bool{
+		"ACM Access control delegation enabled":  true,
+		"ACM Access control delegation disabled": false,
+	}
 )
 
 func TestServiceImpl_ListAllowedRoles_SortsRoleAlphabetically(t *testing.T) {
@@ -33,27 +40,39 @@ func TestServiceImpl_ListAllowedRoles_SortsRoleAlphabetically(t *testing.T) {
 	roleThree := roletest.NewResolvedRole("Analyst", map[string]storage.Access{},
 		role.AccessScopeIncludeAll,
 	)
+	testResolvedRoles := []permissions.ResolvedRole{roleOne, roleTwo, roleThree}
 
 	mockCtrl := gomock.NewController(t)
 	defer mockCtrl.Finish()
 
 	mockIdentity := mocks.NewMockIdentity(mockCtrl)
-	mockIdentity.EXPECT().Roles().Return([]permissions.ResolvedRole{roleOne, roleTwo, roleThree}).AnyTimes()
+	mockIdentity.EXPECT().Roles().Return(testResolvedRoles).AnyTimes()
 
 	mockDatastore := roleMock.NewMockDataStore(mockCtrl)
-	mockDatastore.EXPECT().GetAllResolvedRoles(gomock.Any()).Return([]permissions.ResolvedRole{roleOne, roleTwo, roleThree}, nil)
+	mockDatastore.EXPECT().
+		GetAllResolvedRoles(gomock.Any()).
+		Return(testResolvedRoles, nil).
+		Times(2) // Once for the ACM feature flag disabled and once enabled
 
 	s := &serviceImpl{roles: mockDatastore}
 
-	ctx := context.Background()
-	ctx = authn.ContextWithIdentity(ctx, mockIdentity, t)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		t.Run(name, func(it *testing.T) {
+			ctx := it.Context()
+			if acmAccessControlDelegationEnabled {
+				it.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+				ctx = permissions.ContextWithResolvedRoles(ctx, testResolvedRoles)
+			} else {
+				ctx = authn.ContextWithIdentity(ctx, mockIdentity, t)
+			}
+			actual, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
 
-	actual, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
+			require.NoError(t, err)
 
-	require.NoError(t, err)
-
-	expected := []string{"Admin", "Analyst", "Writer"}
-	assert.Equal(t, expected, actual.GetRoleNames())
+			expected := []string{"Admin", "Analyst", "Writer"}
+			assert.Equal(t, expected, actual.GetRoleNames())
+		})
+	}
 }
 
 func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
@@ -120,29 +139,43 @@ func TestServiceImpl_GenerateToken_RejectsInvalidRequests(t *testing.T) {
 
 	for name, tc := range testCases {
 		t.Run(name, func(it *testing.T) {
-			mockCtrl := gomock.NewController(it)
-			defer mockCtrl.Finish()
+			for activation, enabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(activation, func(iit *testing.T) {
+					if enabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					mockCtrl := gomock.NewController(iit)
+					defer mockCtrl.Finish()
 
-			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
-			if tc.prepareDS != nil {
-				tc.prepareDS(mockDatastore)
+					mockDatastore := roleMock.NewMockDataStore(mockCtrl)
+					if tc.prepareDS != nil {
+						tc.prepareDS(mockDatastore)
+					}
+
+					s := &serviceImpl{
+						backend: backendMock.NewMockBackend(mockCtrl),
+						roles:   mockDatastore,
+					}
+
+					ctx := iit.Context()
+					// The "no identity in context" case deliberately keeps a plain context.
+					if name != "no identity in context" {
+						if enabled {
+							// GenerateToken relies on the identity to log the token creation.
+							// The roles are retrieved from the context, and not from the identity.
+							ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, nil), iit)
+							ctx = permissions.ContextWithResolvedRoles(ctx, tc.userRoles)
+						} else {
+							ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, tc.userRoles...), iit)
+						}
+					}
+
+					resp, err := s.GenerateToken(ctx, tc.req)
+					require.Error(iit, err)
+					assert.Nil(iit, resp)
+					require.ErrorIs(iit, err, tc.expectedError)
+				})
 			}
-
-			s := &serviceImpl{
-				backend: backendMock.NewMockBackend(mockCtrl),
-				roles:   mockDatastore,
-			}
-
-			ctx := it.Context()
-			// The "no identity in context" case deliberately keeps a plain context.
-			if name != "no identity in context" {
-				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, tc.userRoles...), it)
-			}
-
-			resp, err := s.GenerateToken(ctx, tc.req)
-			require.Error(it, err)
-			assert.Nil(it, resp)
-			require.ErrorIs(it, err, tc.expectedError)
 		})
 	}
 }
@@ -193,68 +226,99 @@ func TestServiceImpl_GenerateToken_IssuesToken(t *testing.T) {
 
 	for name, tc := range testCases {
 		t.Run(name, func(it *testing.T) {
-			mockCtrl := gomock.NewController(it)
-			defer mockCtrl.Finish()
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					mockCtrl := gomock.NewController(iit)
+					defer mockCtrl.Finish()
 
-			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
-			tc.prepareDS(mockDatastore)
+					mockDatastore := roleMock.NewMockDataStore(mockCtrl)
+					tc.prepareDS(mockDatastore)
 
-			expectedRoleNames := []string{"Analyst"}
-			if name == "multiple roles" {
-				expectedRoleNames = []string{"Analyst", "Admin"}
+					expectedRoleNames := []string{"Analyst"}
+					if name == "multiple roles" {
+						expectedRoleNames = []string{"Analyst", "Admin"}
+					}
+					// The user holds the Admin role, hence requesting any subset of its
+					// permissions must not be considered a privilege escalation.
+					mockBackend := backendMock.NewMockBackend(mockCtrl)
+					mockBackend.EXPECT().IssueRoleToken(gomock.Any(), "test-token", expectedRoleNames, gomock.Any()).
+						Return("issued-token", expectedMetadata, nil)
+
+					s := &serviceImpl{
+						backend: mockBackend,
+						roles:   mockDatastore,
+					}
+
+					ctx := iit.Context()
+					if acmAccessControlDelegationEnabled {
+						ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, nil), iit)
+						ctx = permissions.ContextWithResolvedRoles(ctx, []permissions.ResolvedRole{writeRole})
+					} else {
+						ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, writeRole), iit)
+					}
+
+					resp, err := s.GenerateToken(ctx, tc.req)
+
+					require.NoError(iit, err)
+					require.NotNil(iit, resp)
+					assert.Equal(iit, "issued-token", resp.GetToken())
+					protoassert.Equal(iit, expectedMetadata, resp.GetMetadata())
+				})
 			}
-			// The user holds the Admin role, hence requesting any subset of its
-			// permissions must not be considered a privilege escalation.
-			mockBackend := backendMock.NewMockBackend(mockCtrl)
-			mockBackend.EXPECT().IssueRoleToken(gomock.Any(), "test-token", expectedRoleNames, gomock.Any()).
-				Return("issued-token", expectedMetadata, nil)
-
-			s := &serviceImpl{
-				backend: mockBackend,
-				roles:   mockDatastore,
-			}
-
-			ctx := authn.ContextWithIdentity(it.Context(), newMockIdentity(mockCtrl, writeRole), it)
-
-			resp, err := s.GenerateToken(ctx, tc.req)
-
-			require.NoError(it, err)
-			require.NotNil(it, resp)
-			assert.Equal(it, "issued-token", resp.GetToken())
-			protoassert.Equal(it, expectedMetadata, resp.GetMetadata())
 		})
 	}
 }
 
 func TestServiceImpl_ListAllowedTokenRoles_FiltersUnassignableRoles(t *testing.T) {
-	mockCtrl := gomock.NewController(t)
-	defer mockCtrl.Finish()
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		t.Run(name, func(it *testing.T) {
+			if acmAccessControlDelegationEnabled {
+				it.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			mockCtrl := gomock.NewController(it)
+			defer mockCtrl.Finish()
 
-	mockDatastore := roleMock.NewMockDataStore(mockCtrl)
-	mockDatastore.EXPECT().GetAllResolvedRoles(gomock.Any()).
-		Return([]permissions.ResolvedRole{writeRole, noneRole, readRole}, nil)
+			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
+			mockDatastore.EXPECT().
+				GetAllResolvedRoles(gomock.Any()).
+				Return([]permissions.ResolvedRole{writeRole, noneRole, readRole}, nil)
 
-	s := &serviceImpl{roles: mockDatastore}
+			s := &serviceImpl{roles: mockDatastore}
 
-	ctx := authn.ContextWithIdentity(context.Background(), newMockIdentity(mockCtrl, readRole), t)
+			ctx := it.Context()
+			if acmAccessControlDelegationEnabled {
+				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl), it)
+				ctx = permissions.ContextWithResolvedRoles(ctx, []permissions.ResolvedRole{readRole})
+			} else {
+				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl, readRole), it)
+			}
 
-	actual, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
+			actual, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
 
-	require.NoError(t, err)
-	// "None" is never assignable and "Admin" would be a privilege escalation
-	// for a user that only holds the "Analyst" role.
-	assert.Equal(t, []string{"Analyst"}, actual.GetRoleNames())
+			require.NoError(it, err)
+			// "None" is never assignable and "Admin" would be a privilege escalation
+			// for a user that only holds the "Analyst" role.
+			assert.Equal(it, []string{"Analyst"}, actual.GetRoleNames())
+		})
+	}
 }
 
 func TestServiceImpl_ListAllowedTokenRoles_ErrorCases(t *testing.T) {
 	testCases := map[string]struct {
+		acmAccessControlDelegationEnabled bool
+
 		prepareDS     func(ds *roleMock.MockDataStore)
 		withID        bool
 		expectedError error
 	}{
 		"role retrieval fails": {
 			prepareDS: func(ds *roleMock.MockDataStore) {
-				ds.EXPECT().GetAllResolvedRoles(gomock.Any()).Return(nil, assert.AnError)
+				ds.EXPECT().
+					GetAllResolvedRoles(gomock.Any()).
+					Return(nil, assert.AnError)
 			},
 			withID:        true,
 			expectedError: assert.AnError,
@@ -263,11 +327,28 @@ func TestServiceImpl_ListAllowedTokenRoles_ErrorCases(t *testing.T) {
 			withID:        false,
 			expectedError: errox.NoCredentials,
 		},
+		"[ACM access control delegation] role retrieval fails": {
+			acmAccessControlDelegationEnabled: true,
+
+			prepareDS: func(ds *roleMock.MockDataStore) {
+				ds.EXPECT().
+					GetAllResolvedRoles(gomock.Any()).
+					Return(nil, assert.AnError)
+			},
+			withID:        true,
+			expectedError: assert.AnError,
+		},
+		// Note: with ACM access control delegation enabled,
+		// roles are fetched directly from the context. The
+		// absence of identity in the context is not an issue anymore.
 	}
 
 	for name, tc := range testCases {
-		t.Run(name, func(t *testing.T) {
-			mockCtrl := gomock.NewController(t)
+		t.Run(name, func(it *testing.T) {
+			if tc.acmAccessControlDelegationEnabled {
+				it.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			mockCtrl := gomock.NewController(it)
 			defer mockCtrl.Finish()
 
 			mockDatastore := roleMock.NewMockDataStore(mockCtrl)
@@ -277,15 +358,15 @@ func TestServiceImpl_ListAllowedTokenRoles_ErrorCases(t *testing.T) {
 
 			s := &serviceImpl{roles: mockDatastore}
 
-			ctx := context.Background()
+			ctx := it.Context()
 			if tc.withID {
-				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl), t)
+				ctx = authn.ContextWithIdentity(ctx, newMockIdentity(mockCtrl), it)
 			}
 
 			resp, err := s.ListAllowedTokenRoles(ctx, &v1.Empty{})
 
-			require.ErrorIs(t, err, tc.expectedError)
-			assert.Nil(t, resp)
+			require.ErrorIs(it, err, tc.expectedError)
+			assert.Nil(it, resp)
 		})
 	}
 }
