@@ -11,5 +11,6 @@ func ContextWithResolvedRoles(ctx context.Context, resolvedRoles []ResolvedRole)
 }
 
 func ResolvedRolesFromContext(ctx context.Context) []ResolvedRole {
-	return ctx.Value(resolvedRolesContextKey{}).([]ResolvedRole)
+	resolvedRoles, _ := ctx.Value(resolvedRolesContextKey{}).([]ResolvedRole)
+	return resolvedRoles
 }

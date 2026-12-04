@@ -10,6 +10,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	permissionMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
@@ -112,6 +113,121 @@ func TestContextUpdater(t *testing.T) {
 			} else {
 				assert.NoError(it, errFromCtx)
 			}
+		})
+	}
+}
+
+func TestContextUpdaterStoresResolvedRolesInContextUnderFeatureFlag(t *testing.T) {
+	globalMockCtrl := gomock.NewController(t)
+	role1 := permissionMocks.NewMockResolvedRole(globalMockCtrl)
+	role2 := permissionMocks.NewMockResolvedRole(globalMockCtrl)
+
+	serviceIdentity := newMockIdentity(t, nil, &storage.ServiceIdentity{})
+	identityWithRoles := newMockIdentity(t, []permissions.ResolvedRole{role1, role2}, nil)
+
+	for name, tc := range map[string]struct {
+		caseEnv  map[string]string
+		identity Identity
+		setup    func(it *testing.T) (Identity, []permissions.ResolvedRole)
+		// expectRolesInCtx indicates whether resolved roles are stored in the
+		// context; ResolvedRolesFromContext returns nil if they are not.
+		expectedContextIdentity Identity
+		expectedIdentityError   error
+		expectedContextRoles    []permissions.ResolvedRole
+		expectIDInCtx           bool
+		expectRolesInCtx        bool
+	}{
+		"[no ACM delegation] Extractor yielding a nil identity stores neither identity nor roles in the context": {
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				return nil, nil
+			},
+			identity:                nil,
+			expectedContextIdentity: nil,
+			expectedIdentityError:   errox.NoCredentials,
+			expectedContextRoles:    nil,
+		},
+		"[no ACM delegation] Extractor yielding a service identity stores the identity with no roles": {
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				return newMockIdentity(it, nil, &storage.ServiceIdentity{}), nil
+			},
+			expectIDInCtx:           true,
+			expectRolesInCtx:        true,
+			identity:                serviceIdentity,
+			expectedContextIdentity: serviceIdentity,
+			expectedIdentityError:   nil,
+			expectedContextRoles:    nil,
+		},
+		"[no ACM delegation] Extractor yielding a user identity stores the identity but not yet its resolved roles": {
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				role1 := permissionMocks.NewMockResolvedRole(gomock.NewController(it))
+				role2 := permissionMocks.NewMockResolvedRole(gomock.NewController(it))
+				roles := []permissions.ResolvedRole{role1, role2}
+				return newMockIdentity(it, roles, nil), roles
+			},
+			expectIDInCtx:           true,
+			expectRolesInCtx:        true,
+			identity:                identityWithRoles,
+			expectedContextIdentity: identityWithRoles,
+			expectedIdentityError:   nil,
+			expectedContextRoles:    nil,
+		},
+		"[ACM delegation enabled] Extractor yielding a nil identity stores neither identity nor roles in the context": {
+			caseEnv: map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				return nil, nil
+			},
+			identity:                nil,
+			expectedContextIdentity: nil,
+			expectedIdentityError:   errox.NoCredentials,
+			expectedContextRoles:    nil,
+		},
+		"[ACM delegation enabled] Extractor yielding a service identity stores the identity with no roles": {
+			caseEnv: map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				return newMockIdentity(it, nil, &storage.ServiceIdentity{}), nil
+			},
+			expectIDInCtx:           true,
+			expectRolesInCtx:        true,
+			identity:                serviceIdentity,
+			expectedContextIdentity: serviceIdentity,
+			expectedIdentityError:   nil,
+			expectedContextRoles:    nil,
+		},
+		"[ACM delegation enabled] Extractor yielding a user identity stores the identity and its resolved roles": {
+			caseEnv: map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			setup: func(it *testing.T) (Identity, []permissions.ResolvedRole) {
+				role1 := permissionMocks.NewMockResolvedRole(gomock.NewController(it))
+				role2 := permissionMocks.NewMockResolvedRole(gomock.NewController(it))
+				roles := []permissions.ResolvedRole{role1, role2}
+				return newMockIdentity(it, roles, nil), roles
+			},
+			expectIDInCtx:           true,
+			expectRolesInCtx:        true,
+			identity:                identityWithRoles,
+			expectedContextIdentity: identityWithRoles,
+			expectedIdentityError:   nil,
+			expectedContextRoles:    []permissions.ResolvedRole{role1, role2},
+		},
+	} {
+		t.Run(name, func(it *testing.T) {
+			for envVar, val := range tc.caseEnv {
+				it.Setenv(envVar, val)
+			}
+			updater := ContextUpdater(&fakeExtractor{identity: tc.identity})
+
+			newCtx, err := updater(it.Context())
+			assert.NoError(it, err)
+
+			idFromCtx, errFromCtx := IdentityFromContext(newCtx)
+			if tc.expectedIdentityError != nil {
+				assert.ErrorIs(it, errFromCtx, tc.expectedIdentityError)
+				assert.Nil(it, idFromCtx)
+			} else {
+				assert.Nil(it, errFromCtx)
+				assert.Same(it, tc.expectedContextIdentity, idFromCtx)
+			}
+			rolesFromCtx := permissions.ResolvedRolesFromContext(newCtx)
+			assert.Equal(it, tc.expectedContextRoles, rolesFromCtx)
 		})
 	}
 }
