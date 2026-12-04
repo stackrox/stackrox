@@ -73,7 +73,14 @@ if [[ "${JOB_NAME:-}" =~ -ocp- ]]; then
         # VM scanning requires workers with KVM support.
         set_ci_shared_export WORKER_NODE_TYPE n2-standard-8
     else
-        set_ci_shared_export WORKER_NODE_TYPE e2-standard-8
+        case "${CLOUD_PROVIDER:-gcp}" in
+            aws)
+                set_ci_shared_export WORKER_NODE_TYPE m5.2xlarge
+                ;;
+            gcp|*)
+                set_ci_shared_export WORKER_NODE_TYPE e2-standard-8
+                ;;
+        esac
     fi
     info "OCP masters=${MASTER_NODE_COUNT:-provisioner-default} master-type=${MASTER_NODE_TYPE:-provisioner-default} workers=${WORKER_NODE_COUNT:-unset} worker-type=${WORKER_NODE_TYPE:-unset}"
 fi
