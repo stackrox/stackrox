@@ -4,11 +4,10 @@ import (
 	"time"
 
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/images/integration"
-	scannerTypes "github.com/stackrox/rox/pkg/scanners/types"
-
 	"github.com/stackrox/rox/pkg/logging"
-	"github.com/stackrox/rox/pkg/scanners/types"
+	scannerTypes "github.com/stackrox/rox/pkg/scanners/types"
 	"github.com/stackrox/rox/pkg/sync"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -41,14 +40,12 @@ type vulnDefsInfo struct {
 // integrated scanners, or nil when it cannot be determined (no scanners, RPC
 // errors, or no timestamp reported). Callers must treat nil as "cannot
 // validate" and preserve pre-existing reuse behavior — never as "stale".
-func (v *vulnDefsInfo) latestUpdate(scanners []types.ImageScannerWithDataSource) *timestamppb.Timestamp {
-	v.mu.Lock()
-	if time.Since(v.fetchedAt) < vulnDefsTTL {
-		ts := v.latest
-		v.mu.Unlock()
+func (v *vulnDefsInfo) latestUpdate(scanners []scannerTypes.ImageScannerWithDataSource) *timestamppb.Timestamp {
+	if ts, fresh := concurrency.WithLock2(&v.mu, func() (*timestamppb.Timestamp, bool) {
+		return v.latest, time.Since(v.fetchedAt) < vulnDefsTTL
+	}); fresh {
 		return ts
 	}
-	v.mu.Unlock()
 
 	var latest *timestamppb.Timestamp
 	for _, s := range scanners {
@@ -65,21 +62,21 @@ func (v *vulnDefsInfo) latestUpdate(scanners []types.ImageScannerWithDataSource)
 		}
 	}
 
-	v.mu.Lock()
-	v.fetchedAt = time.Now()
-	v.latest = latest
-	// Surface fetch failures sparsely: an unreachable matcher makes every
-	// reuse decision hit this path, and one log line per process is enough.
-	if latest == nil && time.Since(v.lastErrAt) > time.Hour {
-		if !v.lastLogged {
-			vulnDefsLog.Warnf("Could not determine vulnerability-definitions timestamp from any scanner; scan-staleness checks are disabled until it is available")
-			v.lastLogged = true
+	concurrency.WithLock(&v.mu, func() {
+		v.fetchedAt = time.Now()
+		v.latest = latest
+		// Surface fetch failures sparsely: an unreachable matcher makes every
+		// reuse decision hit this path, and one log line per process is enough.
+		if latest == nil && time.Since(v.lastErrAt) > time.Hour {
+			if !v.lastLogged {
+				vulnDefsLog.Warnf("Could not determine vulnerability-definitions timestamp from any scanner; scan-staleness checks are disabled until it is available")
+				v.lastLogged = true
+			}
+			v.lastErrAt = time.Now()
+		} else if latest != nil {
+			v.lastLogged = false
 		}
-		v.lastErrAt = time.Now()
-	} else if latest != nil {
-		v.lastLogged = false
-	}
-	v.mu.Unlock()
+	})
 	return latest
 }
 
@@ -108,9 +105,9 @@ func scannersOrNil(set integration.Set) []scannerTypes.ImageScannerWithDataSourc
 	return ss.GetAll()
 }
 
-// scanPredatesCurrentDefsV2 reports whether the scan predates the current
-// vulnerability definitions across all integrated scanners. Fails open when
-// the definitions timestamp cannot be determined.
+// scanPredatesCurrentDefs reports whether the V2-enricher scan predates the
+// current vulnerability definitions across all integrated scanners. Fails
+// open when the definitions timestamp cannot be determined.
 func (e *enricherV2Impl) scanPredatesCurrentDefs(scan *storage.ImageScan) bool {
 	return scanPredatesDefs(scan.GetScanTime(), e.vulnDefs.latestUpdate(scannersOrNil(e.integrations)))
 }
