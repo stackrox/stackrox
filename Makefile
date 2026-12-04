@@ -509,7 +509,7 @@ main-build-nodeps:
 		sensor/kubernetes \
 		compliance/virtualmachines/roxagent
 	mv bin/linux_$(GOARCH)/cmd bin/linux_$(GOARCH)/stackrox-operator
-	CGO_ENABLED=0 $(GOBUILD) roxctl
+	RACE=0 CGO_ENABLED=0 $(GOBUILD) roxctl
 
 .PHONY: scale-build
 scale-build: build-prep
