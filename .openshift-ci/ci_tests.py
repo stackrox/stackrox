@@ -168,14 +168,6 @@ class QaE2eDBBackupRestoreTest(BaseTest):
         )
 
 
-class StandaloneDBBackupRestore(BaseTest):
-    def run(self):
-        self.run_with_graceful_kill(
-            ["tests/e2e/run-db-backup-restore.sh"], 60 * 60,
-            output_dir="/tmp/db-backup-restore-test",
-        )
-
-
 class UIE2eTest(BaseTest):
     TEST_TIMEOUT = 3 * 60 * 60
 
