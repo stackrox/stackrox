@@ -44,8 +44,19 @@ export function safeGeneratePath(
 ): string {
     let href: string;
 
+    // ROX-40093: encode values so that a param containing a slash cannot turn into extra path
+    // segments, which react-router normalizes only at the navigation boundary.
+    const encodedObject = Object.fromEntries(
+        Object.entries(pathObject).map(([key, value]) => [
+            key,
+            typeof value === 'string' || typeof value === 'number'
+                ? encodeURIComponent(String(value))
+                : value,
+        ])
+    );
+
     try {
-        href = generatePath(pathPattern, pathObject);
+        href = generatePath(pathPattern, encodedObject);
     } catch (error) {
         href = fallback;
         logError(error);
