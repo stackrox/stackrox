@@ -40,7 +40,8 @@ COPY \
      scanner/image/db/scripts/cert-watcher.sh \
      /usr/local/bin/
 
-RUN localedef -f UTF-8 -i en_US en_US.UTF-8 && \
+RUN dnf install -y --setopt=install_weak_deps=0 --nodocs pg_repack && \
+    localedef -f UTF-8 -i en_US en_US.UTF-8 && \
     mkdir -p /var/lib/postgresql && \
     groupmod -g 70 postgres && \
     usermod -u 70 postgres -d /var/lib/postgresql && \

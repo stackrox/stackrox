@@ -137,6 +137,13 @@ arches:
     name: openssl-devel
     evr: 1:3.5.9-1.el9_9
     sourcerpm: openssl-3.5.9-1.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.aarch64.rpm
+    repoid: rhel-9-for-aarch64-appstream-rpms
+    size: 101328
+    checksum: sha256:87cb906a97a564f819a465c991988c4f4fc351248b1002f393676175d291aff9
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
+    sourcerpm: pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.aarch64.rpm
     repoid: rhel-9-for-aarch64-appstream-rpms
     size: 2033353
@@ -149,6 +156,13 @@ arches:
     size: 149926
     checksum: sha256:dfb0631a4ea6e22ff792dacdd1a0434b546f98229848ab78d110b93e9dad4ec5
     name: postgresql-private-libs
+    evr: 16.16-1.module+el9.9.0+25459+b8d9087a
+    sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/p/postgresql-server-16.16-1.module+el9.9.0+25459+b8d9087a.aarch64.rpm
+    repoid: rhel-9-for-aarch64-appstream-rpms
+    size: 7259012
+    checksum: sha256:0c27c316362dd7961c12ea406fe9179e3a9d5952d846f0b78e3df6adaa05ee7f
+    name: postgresql-server
     evr: 16.16-1.module+el9.9.0+25459+b8d9087a
     sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/Packages/p/python-unversioned-command-3.9.25-17.el9_9.noarch.rpm
@@ -606,6 +620,13 @@ arches:
     name: libgpg-error
     evr: 1.42-5.el9
     sourcerpm: libgpg-error-1.42-5.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libicu-67.1-10.el9_6.aarch64.rpm
+    repoid: rhel-9-for-aarch64-baseos-rpms
+    size: 9930142
+    checksum: sha256:1d4cee4d0496363be30182e85d80ba9af3fa7157607e66b00a49ba08f5e0c78e
+    name: libicu
+    evr: 67.1-10.el9_6
+    sourcerpm: icu-67.1-10.el9_6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libidn2-2.3.0-7.el9.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 107549
@@ -760,6 +781,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.aarch64.rpm
+    repoid: rhel-9-for-aarch64-baseos-rpms
+    size: 754859
+    checksum: sha256:96e2dd02ea5cfce8b3a12c21f6f1274e23acd5d408a677c49be17e6900e37f27
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
+    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/os/Packages/l/libyaml-0.2.5-7.el9.aarch64.rpm
     repoid: rhel-9-for-aarch64-baseos-rpms
     size: 63571
@@ -1112,6 +1140,12 @@ arches:
     checksum: sha256:2f5ece89d6a8d892816f386462d8be291ad83f1500b4c4b3655dcc7ed5192c0d
     name: mpdecimal
     evr: 2.5.1-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/source/SRPMS/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
+    repoid: rhel-9-for-aarch64-appstream-source-rpms
+    size: 114620
+    checksum: sha256:03cd9735d5fb83d86125fc21a906ccead3a9d215421cc51e18931f0a1d3e3164
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/source/SRPMS/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
     repoid: rhel-9-for-aarch64-appstream-source-rpms
     size: 49550912
@@ -1316,6 +1350,12 @@ arches:
     checksum: sha256:f28fcbe8f3de2ec7dcdb51b1f51f03f61d0afa18c9fef10d210f40ff0c71f3a0
     name: gzip
     evr: 1.12-2.el9_8
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/i/icu-67.1-10.el9_6.src.rpm
+    repoid: rhel-9-for-aarch64-baseos-source-rpms
+    size: 23181317
+    checksum: sha256:3abe8dc1abc22213826dd6ffb214cdd88705def93dcb234ffc87c792909b0879
+    name: icu
+    evr: 67.1-10.el9_6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/j/jq-1.6-21.el9_9.src.rpm
     repoid: rhel-9-for-aarch64-baseos-source-rpms
     size: 1512457
@@ -1496,6 +1536,12 @@ arches:
     checksum: sha256:d18f72eb41ecd0370e2e47f1dc5774be54e9ff3b4dd333578017666c7c488f40
     name: libxcrypt
     evr: 4.4.18-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/l/libxml2-2.9.13-18.el9_9.1.src.rpm
+    repoid: rhel-9-for-aarch64-baseos-source-rpms
+    size: 3318793
+    checksum: sha256:d4d84ee02dfd588046fca82a829e168231cf9b6b38f57395b6fbf69aa14b8b8a
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
   - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-7.el9.src.rpm
     repoid: rhel-9-for-aarch64-baseos-source-rpms
     size: 621472
@@ -1695,10 +1741,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/repodata/a99bd27820bac69e79dada36dc3bca43b26113e55b0608bdc9cc772f6b36126e-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/aarch64/appstream/os/repodata/0ac2e35dcbce07a2898129a163ca515e637140e969529d575e95fa17740aee0d-modules.yaml.gz
     repoid: rhel-9-for-aarch64-appstream-rpms
     size: 89039
-    checksum: sha256:a99bd27820bac69e79dada36dc3bca43b26113e55b0608bdc9cc772f6b36126e
+    checksum: sha256:0ac2e35dcbce07a2898129a163ca515e637140e969529d575e95fa17740aee0d
 - arch: ppc64le
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.ppc64le.rpm
@@ -1834,6 +1880,13 @@ arches:
     name: openssl-devel
     evr: 1:3.5.9-1.el9_9
     sourcerpm: openssl-3.5.9-1.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.ppc64le.rpm
+    repoid: rhel-9-for-ppc64le-appstream-rpms
+    size: 106299
+    checksum: sha256:53a853910d0a6ce3336b91b5556d88306cc9daa3bad670e3274999eb50a1832f
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
+    sourcerpm: pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.ppc64le.rpm
     repoid: rhel-9-for-ppc64le-appstream-rpms
     size: 2098104
@@ -1846,6 +1899,13 @@ arches:
     size: 172632
     checksum: sha256:7e184c025f4cf86bfd86950b7d377c3797cbeb4215e0107956c70dd7c3296817
     name: postgresql-private-libs
+    evr: 16.16-1.module+el9.9.0+25459+b8d9087a
+    sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/p/postgresql-server-16.16-1.module+el9.9.0+25459+b8d9087a.ppc64le.rpm
+    repoid: rhel-9-for-ppc64le-appstream-rpms
+    size: 7782556
+    checksum: sha256:d1f386bbbd0699fff0393d0a05f1d97ddea06b754480dbbfa18a2185e2d0403a
+    name: postgresql-server
     evr: 16.16-1.module+el9.9.0+25459+b8d9087a
     sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/Packages/p/python-unversioned-command-3.9.25-17.el9_9.noarch.rpm
@@ -2303,6 +2363,13 @@ arches:
     name: libgpg-error
     evr: 1.42-5.el9
     sourcerpm: libgpg-error-1.42-5.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/l/libicu-67.1-10.el9_6.ppc64le.rpm
+    repoid: rhel-9-for-ppc64le-baseos-rpms
+    size: 10208475
+    checksum: sha256:52a5601b3f2fd0ee8a3f8dd6da7d679f091daaa6c70aab1580b2a517c77d9036
+    name: libicu
+    evr: 67.1-10.el9_6
+    sourcerpm: icu-67.1-10.el9_6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/l/libidn2-2.3.0-7.el9.ppc64le.rpm
     repoid: rhel-9-for-ppc64le-baseos-rpms
     size: 110270
@@ -2464,6 +2531,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.ppc64le.rpm
+    repoid: rhel-9-for-ppc64le-baseos-rpms
+    size: 850442
+    checksum: sha256:02805a674f52360e1376d2bc18b0f0e3a24f6aa72578abd876355caf37538e12
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
+    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/os/Packages/l/libyaml-0.2.5-7.el9.ppc64le.rpm
     repoid: rhel-9-for-ppc64le-baseos-rpms
     size: 71983
@@ -2816,6 +2890,12 @@ arches:
     checksum: sha256:2f5ece89d6a8d892816f386462d8be291ad83f1500b4c4b3655dcc7ed5192c0d
     name: mpdecimal
     evr: 2.5.1-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/source/SRPMS/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
+    repoid: rhel-9-for-ppc64le-appstream-source-rpms
+    size: 114620
+    checksum: sha256:03cd9735d5fb83d86125fc21a906ccead3a9d215421cc51e18931f0a1d3e3164
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/source/SRPMS/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
     repoid: rhel-9-for-ppc64le-appstream-source-rpms
     size: 49550912
@@ -3020,6 +3100,12 @@ arches:
     checksum: sha256:f28fcbe8f3de2ec7dcdb51b1f51f03f61d0afa18c9fef10d210f40ff0c71f3a0
     name: gzip
     evr: 1.12-2.el9_8
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/i/icu-67.1-10.el9_6.src.rpm
+    repoid: rhel-9-for-ppc64le-baseos-source-rpms
+    size: 23181317
+    checksum: sha256:3abe8dc1abc22213826dd6ffb214cdd88705def93dcb234ffc87c792909b0879
+    name: icu
+    evr: 67.1-10.el9_6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/j/jq-1.6-21.el9_9.src.rpm
     repoid: rhel-9-for-ppc64le-baseos-source-rpms
     size: 1512457
@@ -3206,6 +3292,12 @@ arches:
     checksum: sha256:d18f72eb41ecd0370e2e47f1dc5774be54e9ff3b4dd333578017666c7c488f40
     name: libxcrypt
     evr: 4.4.18-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/l/libxml2-2.9.13-18.el9_9.1.src.rpm
+    repoid: rhel-9-for-ppc64le-baseos-source-rpms
+    size: 3318793
+    checksum: sha256:d4d84ee02dfd588046fca82a829e168231cf9b6b38f57395b6fbf69aa14b8b8a
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
   - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-7.el9.src.rpm
     repoid: rhel-9-for-ppc64le-baseos-source-rpms
     size: 621472
@@ -3405,10 +3497,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/repodata/65f6e68b4094c9d88d5304da84a666c94b2d93b4eeb8b06da1c4edf7c444a331-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/ppc64le/appstream/os/repodata/81e7914c75fe1bf2d4b002e5c078da27ebf3cd67cb81259be04159de8a7e4f60-modules.yaml.gz
     repoid: rhel-9-for-ppc64le-appstream-rpms
     size: 85595
-    checksum: sha256:65f6e68b4094c9d88d5304da84a666c94b2d93b4eeb8b06da1c4edf7c444a331
+    checksum: sha256:81e7914c75fe1bf2d4b002e5c078da27ebf3cd67cb81259be04159de8a7e4f60
 - arch: s390x
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.s390x.rpm
@@ -3544,6 +3636,13 @@ arches:
     name: openssl-devel
     evr: 1:3.5.9-1.el9_9
     sourcerpm: openssl-3.5.9-1.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.s390x.rpm
+    repoid: rhel-9-for-s390x-appstream-rpms
+    size: 105384
+    checksum: sha256:1cf9731baba0d42931907832371b3d8e9d6bac9cb4a79824069dae5025e52d1c
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
+    sourcerpm: pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.s390x.rpm
     repoid: rhel-9-for-s390x-appstream-rpms
     size: 2067014
@@ -3556,6 +3655,13 @@ arches:
     size: 151018
     checksum: sha256:313126f1e321503bd980a5c90002838aaa9ce84a58cfe733353ee4a660e6dd4e
     name: postgresql-private-libs
+    evr: 16.16-1.module+el9.9.0+25459+b8d9087a
+    sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/p/postgresql-server-16.16-1.module+el9.9.0+25459+b8d9087a.s390x.rpm
+    repoid: rhel-9-for-s390x-appstream-rpms
+    size: 6912480
+    checksum: sha256:b91243a3efc9526ddb9fe8f32d3db89979a7b29e936100799b3bc574f27dfd0f
+    name: postgresql-server
     evr: 16.16-1.module+el9.9.0+25459+b8d9087a
     sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/Packages/p/python-unversioned-command-3.9.25-17.el9_9.noarch.rpm
@@ -4013,6 +4119,13 @@ arches:
     name: libgpg-error
     evr: 1.42-5.el9
     sourcerpm: libgpg-error-1.42-5.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/l/libicu-67.1-10.el9_6.s390x.rpm
+    repoid: rhel-9-for-s390x-baseos-rpms
+    size: 9901342
+    checksum: sha256:ed4dd1ecb8399791f0b9d8e84692232d052b2be7d44d1b036e4eb55d9a6c4406
+    name: libicu
+    evr: 67.1-10.el9_6
+    sourcerpm: icu-67.1-10.el9_6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/l/libidn2-2.3.0-7.el9.s390x.rpm
     repoid: rhel-9-for-s390x-baseos-rpms
     size: 107023
@@ -4167,6 +4280,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.s390x.rpm
+    repoid: rhel-9-for-s390x-baseos-rpms
+    size: 734722
+    checksum: sha256:c303cb2fe27c4c8758343ee4af190d0045dc3cb83cd7621cfe3673726189508b
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
+    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/os/Packages/l/libyaml-0.2.5-7.el9.s390x.rpm
     repoid: rhel-9-for-s390x-baseos-rpms
     size: 60667
@@ -4513,6 +4633,12 @@ arches:
     checksum: sha256:2f5ece89d6a8d892816f386462d8be291ad83f1500b4c4b3655dcc7ed5192c0d
     name: mpdecimal
     evr: 2.5.1-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/source/SRPMS/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
+    repoid: rhel-9-for-s390x-appstream-source-rpms
+    size: 114620
+    checksum: sha256:03cd9735d5fb83d86125fc21a906ccead3a9d215421cc51e18931f0a1d3e3164
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/source/SRPMS/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
     repoid: rhel-9-for-s390x-appstream-source-rpms
     size: 49550912
@@ -4717,6 +4843,12 @@ arches:
     checksum: sha256:f28fcbe8f3de2ec7dcdb51b1f51f03f61d0afa18c9fef10d210f40ff0c71f3a0
     name: gzip
     evr: 1.12-2.el9_8
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/i/icu-67.1-10.el9_6.src.rpm
+    repoid: rhel-9-for-s390x-baseos-source-rpms
+    size: 23181317
+    checksum: sha256:3abe8dc1abc22213826dd6ffb214cdd88705def93dcb234ffc87c792909b0879
+    name: icu
+    evr: 67.1-10.el9_6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/j/jq-1.6-21.el9_9.src.rpm
     repoid: rhel-9-for-s390x-baseos-source-rpms
     size: 1512457
@@ -4897,6 +5029,12 @@ arches:
     checksum: sha256:d18f72eb41ecd0370e2e47f1dc5774be54e9ff3b4dd333578017666c7c488f40
     name: libxcrypt
     evr: 4.4.18-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/l/libxml2-2.9.13-18.el9_9.1.src.rpm
+    repoid: rhel-9-for-s390x-baseos-source-rpms
+    size: 3318793
+    checksum: sha256:d4d84ee02dfd588046fca82a829e168231cf9b6b38f57395b6fbf69aa14b8b8a
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
   - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-7.el9.src.rpm
     repoid: rhel-9-for-s390x-baseos-source-rpms
     size: 621472
@@ -5096,10 +5234,10 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/repodata/10549468184bc5750a1a8f8598e976675c6417cc5420c5d9222d8bfed7d1fb3d-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/s390x/appstream/os/repodata/22175cd19ca665e93acf2c026f6a985c54839d63c28ded47213b15e1e76b975e-modules.yaml.gz
     repoid: rhel-9-for-s390x-appstream-rpms
     size: 81656
-    checksum: sha256:10549468184bc5750a1a8f8598e976675c6417cc5420c5d9222d8bfed7d1fb3d
+    checksum: sha256:22175cd19ca665e93acf2c026f6a985c54839d63c28ded47213b15e1e76b975e
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/c/cpp-11.5.0-17.el9_9.x86_64.rpm
@@ -5235,6 +5373,13 @@ arches:
     name: openssl-devel
     evr: 1:3.5.9-1.el9_9
     sourcerpm: openssl-3.5.9-1.el9_9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.x86_64.rpm
+    repoid: rhel-9-for-x86_64-appstream-rpms
+    size: 102108
+    checksum: sha256:c393b4cd003b0180404958dc902862b44672571767fc9970e3f53f9ee88a2ab9
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
+    sourcerpm: pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.x86_64.rpm
     repoid: rhel-9-for-x86_64-appstream-rpms
     size: 2048320
@@ -5247,6 +5392,13 @@ arches:
     size: 154093
     checksum: sha256:4682cb998bb4ce0481c49b5cd144d9692b0391fa19055311828108951af28041
     name: postgresql-private-libs
+    evr: 16.16-1.module+el9.9.0+25459+b8d9087a
+    sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/p/postgresql-server-16.16-1.module+el9.9.0+25459+b8d9087a.x86_64.rpm
+    repoid: rhel-9-for-x86_64-appstream-rpms
+    size: 7436555
+    checksum: sha256:adf3d26e23b37e20ed3921521afc24e1ac49574aa136e6f7c28a1d9711d79299
+    name: postgresql-server
     evr: 16.16-1.module+el9.9.0+25459+b8d9087a
     sourcerpm: postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/Packages/p/python-unversioned-command-3.9.25-17.el9_9.noarch.rpm
@@ -5697,6 +5849,13 @@ arches:
     name: libgpg-error
     evr: 1.42-5.el9
     sourcerpm: libgpg-error-1.42-5.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libicu-67.1-10.el9_6.x86_64.rpm
+    repoid: rhel-9-for-x86_64-baseos-rpms
+    size: 10037375
+    checksum: sha256:1ea6ee313827c1f5d1a73ea84c2f72b3f6567bf821a019efbd6caee00e3d5543
+    name: libicu
+    evr: 67.1-10.el9_6
+    sourcerpm: icu-67.1-10.el9_6.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libidn2-2.3.0-7.el9.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 107099
@@ -5851,6 +6010,13 @@ arches:
     name: libxcrypt
     evr: 4.4.18-3.el9
     sourcerpm: libxcrypt-4.4.18-3.el9.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libxml2-2.9.13-18.el9_9.1.x86_64.rpm
+    repoid: rhel-9-for-x86_64-baseos-rpms
+    size: 772877
+    checksum: sha256:3de03b2b546cdc40ecfae4e5c3174593f550b3811f157a5d99fbe1c8cb863632
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
+    sourcerpm: libxml2-2.9.13-18.el9_9.1.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/os/Packages/l/libyaml-0.2.5-7.el9.x86_64.rpm
     repoid: rhel-9-for-x86_64-baseos-rpms
     size: 64674
@@ -6203,6 +6369,12 @@ arches:
     checksum: sha256:2f5ece89d6a8d892816f386462d8be291ad83f1500b4c4b3655dcc7ed5192c0d
     name: mpdecimal
     evr: 2.5.1-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/source/SRPMS/Packages/p/pg_repack-1.5.1-1.module+el9.8.0+24096+5a959ed6.src.rpm
+    repoid: rhel-9-for-x86_64-appstream-source-rpms
+    size: 114620
+    checksum: sha256:03cd9735d5fb83d86125fc21a906ccead3a9d215421cc51e18931f0a1d3e3164
+    name: pg_repack
+    evr: 1.5.1-1.module+el9.8.0+24096+5a959ed6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/source/SRPMS/Packages/p/postgresql-16.16-1.module+el9.9.0+25459+b8d9087a.src.rpm
     repoid: rhel-9-for-x86_64-appstream-source-rpms
     size: 49550912
@@ -6407,6 +6579,12 @@ arches:
     checksum: sha256:f28fcbe8f3de2ec7dcdb51b1f51f03f61d0afa18c9fef10d210f40ff0c71f3a0
     name: gzip
     evr: 1.12-2.el9_8
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/i/icu-67.1-10.el9_6.src.rpm
+    repoid: rhel-9-for-x86_64-baseos-source-rpms
+    size: 23181317
+    checksum: sha256:3abe8dc1abc22213826dd6ffb214cdd88705def93dcb234ffc87c792909b0879
+    name: icu
+    evr: 67.1-10.el9_6
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/j/jq-1.6-21.el9_9.src.rpm
     repoid: rhel-9-for-x86_64-baseos-source-rpms
     size: 1512457
@@ -6587,6 +6765,12 @@ arches:
     checksum: sha256:d18f72eb41ecd0370e2e47f1dc5774be54e9ff3b4dd333578017666c7c488f40
     name: libxcrypt
     evr: 4.4.18-3.el9
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/l/libxml2-2.9.13-18.el9_9.1.src.rpm
+    repoid: rhel-9-for-x86_64-baseos-source-rpms
+    size: 3318793
+    checksum: sha256:d4d84ee02dfd588046fca82a829e168231cf9b6b38f57395b6fbf69aa14b8b8a
+    name: libxml2
+    evr: 2.9.13-18.el9_9.1
   - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/baseos/source/SRPMS/Packages/l/libyaml-0.2.5-7.el9.src.rpm
     repoid: rhel-9-for-x86_64-baseos-source-rpms
     size: 621472
@@ -6786,7 +6970,7 @@ arches:
     name: zstd
     evr: 1.5.5-1.el9
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/repodata/cb4a866b29ed579508dfccde85fbb738dee4b0a1bcc48c71257fd2284e625d9c-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel9/9/x86_64/appstream/os/repodata/c5472e6b1b2ec0822cad7cf7e97d6572e11c3147cc9d0ec605797635e55047ce-modules.yaml.gz
     repoid: rhel-9-for-x86_64-appstream-rpms
     size: 90278
-    checksum: sha256:cb4a866b29ed579508dfccde85fbb738dee4b0a1bcc48c71257fd2284e625d9c
+    checksum: sha256:c5472e6b1b2ec0822cad7cf7e97d6572e11c3147cc9d0ec605797635e55047ce
