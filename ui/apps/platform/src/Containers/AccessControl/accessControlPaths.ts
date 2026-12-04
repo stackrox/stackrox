@@ -39,8 +39,9 @@ export function getEntityPath(
           })
         : '';
 
+    // ROX-40093: encode the id so it stays a single path segment.
     return entityId
-        ? `${entityTypePath}/${entityId}${queryString}`
+        ? `${entityTypePath}/${encodeURIComponent(entityId)}${queryString}`
         : `${entityTypePath}${queryString}`;
 }
 
