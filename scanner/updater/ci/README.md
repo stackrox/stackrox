@@ -42,42 +42,52 @@ the epoch-0 `nodejs` binary. It has no applicable record for the fixture's
 epoch-1 `nodejs-full-i18n` binary. The fixture test checks all other
 package/advisory expectations at their installed versions.
 
-## Trial and rollout
+## How the bundle moves through CI
 
-The merge guard blocks the temporary preview URL in the GKE QA deployment script.
+The numbered interactions show one candidate moving through CI. Steps 1 and 6 access different objects in the same definitions bucket.
 
-1. Merge the generator, publisher, and merge guard in the publication PR.
-   Verify the publisher has validated and successfully written the rolling
-   `ci-minimal` bundle.
-2. Merge the deployment change in a separate adoption PR that consumes the
-   rolling URL. Run the affected CI deployment tests against that URL.
-
-### Publishing credentials
-
-Apply `ci-scanner-preview` to a same-repository PR to publish its validated
-head and each subsequent push. The PR job publishes the validated preview directly.
-The master workflow publishes the rolling object. Both jobs authenticate with
-`GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER`.
-The source dev ZIP and published bundles are read over public HTTPS.
-
-### Preview expiration
-
-Before publishing the trial preview, have the `definitions.stackrox.io`
-bucket owner add [the three-day rule](preview-lifecycle-rule.json) to the
-existing lifecycle configuration. Its prefix and suffix scope deletion to
-`v4/vulnerability-bundles/ci-preview-pr-<number>-<head SHA>/vulnerabilities.zip`
-trial objects. Keep the existing bucket rules when adding the new rule.
-[Cloud Storage lifecycle management](https://docs.cloud.google.com/storage/docs/managing-lifecycles)
-
-Confirm the rule from the repository root using read-only bucket metadata:
-
-```bash
-set -o pipefail
-gcloud storage buckets describe gs://definitions.stackrox.io --raw --format=json |
-  jq -e --slurpfile expected scanner/updater/ci/preview-lifecycle-rule.json \
-    'any(.lifecycle.rule[]?; . == $expected[0])'
+```mermaid
+sequenceDiagram
+    participant CI as GitHub Actions
+    participant Source as GCS / dev feed
+    participant Gen as Go generator
+    participant Test as Scanner matcher test / PostgreSQL
+    participant Art as Actions artifact storage
+    participant Pub as GCS / CI bundles
+    participant E2E as GKE QA or Jenkins
+    CI->>Source: 1. Download production ZIP at a pinned generation
+    CI->>Gen: 2. Read local ZIP and fixture selectors
+    Gen->>Gen: 3. Select advisories and enrichment
+    Gen-->>CI: 4. Write candidate ZIP
+    CI->>Test: 5. Check coverage, import ZIP, scan fixtures
+    alt Validation fails
+        Test-->>CI: Fail the job
+    else Validation passes and publication was requested
+        CI->>Art: 6. Store validated ZIP and provenance
+        Art-->>CI: Publisher downloads that artifact
+        alt Labeled PR
+            CI->>Pub: Create preview for PR number and head SHA
+        else Eligible master build
+            CI->>Pub: Update rolling ci-minimal
+        end
+        Pub-->>CI: Download published ZIP and verify digest
+    end
+    E2E->>Pub: 7. Fetch the preview SHA pinned in the trial config
 ```
 
-This check requires `storage.buckets.get`. Cloud Storage applies the rule based
-on object age. Bucket policy changes belong in the bucket owner's configuration
-process.
+### Inside the Go generator
+
+The writer drives the per-member loop. Its callback selects records and passes each retained record back to the writer.
+
+```mermaid
+flowchart TD
+    subgraph mainGo["main.go"]
+        run["run()"] --> stage["stageArchive()"]
+    end
+    subgraph selectionGo["selection.go"]
+        load["loadSelection()"]
+        build["buildBundle()"]
+        filter["filterMember()"] --> keep["keepRecord()"]
+    end
+    subgraph writerGo["writer.go"]
+        archive["writeArchive()"] --> member["wr
