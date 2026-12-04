@@ -90,4 +90,101 @@ flowchart TD
         filter["filterMember()"] --> keep["keepRecord()"]
     end
     subgraph writerGo["writer.go"]
-        archive["writeArchive()"] --> member["wr
+        archive["writeArchive()"] --> member["writeMember()"]
+        member --> operation["writeOperation()"]
+    end
+    run --> load
+    stage --> build
+    build --> archive
+    member -->|visit callback| filter
+    filter -->|emit retained record| member
+```
+
+<details>
+<summary>1. Pin and download</summary>
+
+CI reads the production dev generation and downloads that revision as a local ZIP. [Validation job](../../../.github/workflows/scanner-db-integration-tests.yaml)
+
+</details>
+
+<details>
+<summary>2. Load selection rules</summary>
+
+`run()` calls `loadSelection()` to read Scanner fixture identifiers, backend QA identifiers, and package selectors. [main.go](generate/main.go) · [selection.go](generate/selection.go) · [qa-packages.json](qa-packages.json)
+
+</details>
+
+<details>
+<summary>3. Filter records</summary>
+
+`buildBundle()` first collects RHEL IDs to retain affected and unaffected ranges. For each member, `filterMember()` uses `keepRecord()` to select vulnerabilities or enrichment. [selection.go](generate/selection.go)
+
+</details>
+
+<details>
+<summary>4. Write the candidate</summary>
+
+`stageArchive()` creates a temporary file. `writeArchive()`, `writeMember()`, and `writeOperation()` serialize retained records. After generation succeeds, `run()` renames the staged file to the output path. [writer.go](generate/writer.go) · [main.go](generate/main.go)
+
+</details>
+
+<details>
+<summary>5. Validate</summary>
+
+`TestFixtureMatching()` checks archive coverage with `validateBundle()`, imports the ZIP into disposable PostgreSQL with `updater.Load()`, and calls `checkMatching()`. A failure stops publication. [Fixture coverage](generate/fixture_coverage_test.go) · [Matcher test](generate/matching_test.go)
+
+</details>
+
+<details>
+<summary>6. Publish</summary>
+
+`record()` saves the digest and provenance alongside the ZIP in an Actions artifact. The publication job downloads that artifact. `publish()` verifies it and calls `publish_preview()` or `publish_stable()`. Both call `verify_public()` to verify the downloaded bytes. [Publication script](../../../.github/workflows/scripts/scanner-ci-bundle-publication.sh)
+
+</details>
+
+<details>
+<summary>7. Consume the pinned preview</summary>
+
+`config_part_1()` supplies the URL to the GKE QA deployment. Jenkins pins its own URL. Both can use a previously published SHA while a new candidate is built. [GKE QA](../../../qa-tests-backend/scripts/run-part-1.sh) · [Jenkins trial workflow](https://github.com/stackrox/jenkins-plugin/blob/0de4e30d7fa75906213f8c3a5352a68abcf0a879/.github/workflows/tests.yaml)
+
+</details>
+
+## Trial and rollout
+
+The merge guard blocks the temporary preview URL in the GKE QA deployment script.
+
+1. Merge the generator, publisher, and merge guard in the publication PR.
+   Verify the publisher has validated and successfully written the rolling
+   `ci-minimal` bundle.
+2. Merge the deployment change in a separate adoption PR that consumes the
+   rolling URL. Run the affected CI deployment tests against that URL.
+
+### Publishing credentials
+
+Apply `ci-scanner-preview` to a same-repository PR to publish its validated
+head and each subsequent push. The PR job publishes the validated preview directly.
+The master workflow publishes the rolling object. Both jobs authenticate with
+`GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER`.
+The source dev ZIP and published bundles are read over public HTTPS.
+
+### Preview expiration
+
+Before publishing the trial preview, have the `definitions.stackrox.io`
+bucket owner add [the three-day rule](preview-lifecycle-rule.json) to the
+existing lifecycle configuration. Its prefix and suffix scope deletion to
+`v4/vulnerability-bundles/ci-preview-pr-<number>-<head SHA>/vulnerabilities.zip`
+trial objects. Keep the existing bucket rules when adding the new rule.
+[Cloud Storage lifecycle management](https://docs.cloud.google.com/storage/docs/managing-lifecycles)
+
+Confirm the rule from the repository root using read-only bucket metadata:
+
+```bash
+set -o pipefail
+gcloud storage buckets describe gs://definitions.stackrox.io --raw --format=json |
+  jq -e --slurpfile expected scanner/updater/ci/preview-lifecycle-rule.json \
+    'any(.lifecycle.rule[]?; . == $expected[0])'
+```
+
+This check requires `storage.buckets.get`. Cloud Storage applies the rule based
+on object age. Bucket policy changes belong in the bucket owner's configuration
+process.
