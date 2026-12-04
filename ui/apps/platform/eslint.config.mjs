@@ -829,7 +829,6 @@ export default [
 
             'src/Components/BinderTabs/**', // deprecated
             'src/Components/Button/**', // deprecated
-            'src/Components/ButtonLink/**', // deprecated
             'src/Components/CVEStackedPill/**', // deprecated
             'src/Components/CollapsibleSection/**', // deprecated
             'src/Components/CveType/**', // deprecated
