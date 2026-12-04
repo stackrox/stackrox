@@ -181,23 +181,8 @@ func NewGloballyScopedGenericStore[T any, PT ClonedUnmarshaler[T]](
 func (s *genericStore[T, PT]) Exists(ctx context.Context, id string) (bool, error) {
 	defer s.setPostgresOperationDurationTime(time.Now(), ops.Exists)
 
-	results, err := RunSearchRequestForSchema(ctx, s.schema, existsQuery(id), s.db)
-	if err != nil {
-		return false, err
-	}
-	// With joins and multiple paths to the scoping resources, the same identifier can match
-	// more than once, despite the fact that the identifier is unique in the table.
-	return len(results) > 0, nil
-}
-
-// existsQuery builds a bounded query that selects the primary key for a single ID. A limit-1
-// search answers the yes/no question without aggregating every matching row, while still
-// honoring any scoping joins the query framework adds.
-func existsQuery(id string) *v1.Query {
-	return search.NewQueryBuilder().
-		AddDocIDs(id).
-		WithPagination(search.NewPagination().Limit(1)).
-		ProtoQuery()
+	q := search.NewQueryBuilder().AddDocIDs(id).ProtoQuery()
+	return RunExistsRequestForSchema(ctx, s.schema, q, s.db)
 }
 
 // Count returns the number of objects in the store.
