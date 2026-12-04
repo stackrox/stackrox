@@ -25,7 +25,7 @@ function WidgetOptionsMenu({ bodyContent }: OptionsMenuProps) {
                 icon={<CaretDownIcon />}
                 iconPosition="right"
             >
-                <CogIcon className="pf-v6-u-display-inline" />
+                <CogIcon />
             </Button>
         </Popover>
     );
