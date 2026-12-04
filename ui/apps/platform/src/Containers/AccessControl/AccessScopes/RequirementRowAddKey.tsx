@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Button, Icon, TextInput, Tooltip, ValidatedOptions } from '@patternfly/react-core';
+import { Button, Icon, TextInput, Tooltip } from '@patternfly/react-core';
 import { ArrowCircleDownIcon, TimesCircleIcon } from '@patternfly/react-icons';
 import { Td, Tr } from '@patternfly/react-table';
 
@@ -30,10 +30,7 @@ function RequirementRowAddKey({
     const isInvalidKey = !getIsValidLabelKey(keyInput);
     const isDisabledOK = isInvalidKey;
 
-    let validatedKey: ValidatedOptions = ValidatedOptions.default;
-    if (keyInput) {
-        validatedKey = isDisabledOK ? ValidatedOptions.error : ValidatedOptions.success;
-    }
+    const validatedKey = !keyInput ? 'default' : isDisabledOK ? 'error' : 'success';
 
     function onKeyChange(keyChange: string) {
         setKeyInput(keyChange);

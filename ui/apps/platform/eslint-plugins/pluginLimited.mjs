@@ -1,10 +1,8 @@
-/* globals __dirname module require */
-
-const fs = require('node:fs');
-const path = require('node:path');
+import fs  from 'node:fs';
+import path from 'node:path';
 
 // Adapted from getSrcAliases in vite.config.js file.
-const srcPath = path.resolve(__dirname, '..', 'src'); // src is sibling of eslint-plugins folder
+const srcPath = path.resolve(import.meta.dirname, '..', 'src'); // src is sibling of eslint-plugins folder
 const srcSubfolders = fs
     .readdirSync(srcPath, { withFileTypes: true })
     .filter((dirent) => {
@@ -776,4 +774,4 @@ const pluginLimited = {
     // config for recommended rules is not relevant
 };
 
-module.exports = pluginLimited;
+export default pluginLimited;
