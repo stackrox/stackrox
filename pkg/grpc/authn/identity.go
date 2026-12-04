@@ -18,6 +18,7 @@ type Identity interface {
 	FullName() string
 
 	User() *storage.UserInfo
+	UserDescriptor() *permissions.UserDescriptor
 	Permissions() map[string]storage.Access
 	Roles() []permissions.ResolvedRole
 
