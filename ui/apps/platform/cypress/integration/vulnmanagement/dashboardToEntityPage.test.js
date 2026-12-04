@@ -63,6 +63,12 @@ describe('Vulnerability Management Dashboard', () => {
             getItemTextSelectorForWidget(widgetHeading, itemTextSelectorForNumberedList),
             getHeaderTextFromItemTextWithoutSeparators
         );
+
+        cy.findByRole('link', { name: 'Go to Vulnerability Management Results' }).should(
+            'have.attr',
+            'href',
+            '/main/vulnerabilities/user-workloads'
+        );
     });
 
     // ROX-30069: test perma-fails on OCP 4.19 after June 4, 2025
