@@ -37,6 +37,13 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+var (
+	acmAccessControlDelegationEnabledCases = map[string]bool{
+		"ACM Access control delegation enabled":  true,
+		"ACM Access control delegation disabled": false,
+	}
+)
+
 type upsertTestCase struct {
 	desc                       string
 	setMocksAndGenReportConfig func() *apiV2.ReportConfiguration
@@ -103,32 +110,45 @@ func (s *ReportServiceTestSuite) TestCreateReportConfiguration() {
 		},
 	}
 	for _, tc := range s.upsertReportConfigTestCases(false) {
-		s.T().Run(tc.desc, func(t *testing.T) {
-			requestConfig := tc.setMocksAndGenReportConfig()
-			mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
-			ctx := authn.ContextWithIdentity(s.ctx, mockID, s.T())
+		s.Run(tc.desc, func() {
+			for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				s.Run(name, func() {
+					if acmAccessControlDelegationEnabled {
+						s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					requestConfig := tc.setMocksAndGenReportConfig()
+					mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
+					ctx := authn.ContextWithIdentity(s.ctx, mockID, s.T())
 
-			if !tc.isValidationError {
-				mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
-				mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
-				mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
+					if !tc.isValidationError {
+						mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
+						mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
+						mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
 
-				mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-				mockRole.EXPECT().GetAccessScope().Return(accessScope).Times(1)
-				mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).Times(1)
+						mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+						mockRole.EXPECT().GetAccessScope().Return(accessScope).Times(1)
+						mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).Times(1)
 
-				protoReportConfig := tc.reportConfigGen()
-				protoReportConfig.Creator = creator
-				protoReportConfig.GetVulnReportFilters().AccessScopeRules = []*storage.SimpleAccessScope_Rules{accessScope.GetRules()}
-				s.reportConfigDataStore.EXPECT().AddReportConfiguration(ctx, protoReportConfig).Return(protoReportConfig.GetId(), nil).Times(1)
-				s.reportConfigDataStore.EXPECT().GetReportConfiguration(ctx, protoReportConfig.GetId()).Return(protoReportConfig, true, nil).Times(1)
-			}
-			result, err := s.service.PostReportConfiguration(ctx, requestConfig)
-			if tc.isValidationError {
-				s.Error(err)
-			} else {
-				s.NoError(err)
-				protoassert.Equal(s.T(), requestConfig, result)
+						if acmAccessControlDelegationEnabled {
+							identity := authn.IdentityFromContextOrNil(ctx)
+							if identity != nil {
+								ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+							}
+						}
+						protoReportConfig := tc.reportConfigGen()
+						protoReportConfig.Creator = creator
+						protoReportConfig.GetVulnReportFilters().AccessScopeRules = []*storage.SimpleAccessScope_Rules{accessScope.GetRules()}
+						s.reportConfigDataStore.EXPECT().AddReportConfiguration(ctx, protoReportConfig).Return(protoReportConfig.GetId(), nil).Times(1)
+						s.reportConfigDataStore.EXPECT().GetReportConfiguration(ctx, protoReportConfig.GetId()).Return(protoReportConfig, true, nil).Times(1)
+					}
+					result, err := s.service.PostReportConfiguration(ctx, requestConfig)
+					if tc.isValidationError {
+						s.Error(err)
+					} else {
+						s.NoError(err)
+						protoassert.Equal(s.T(), requestConfig, result)
+					}
+				})
 			}
 		})
 	}
@@ -140,14 +160,25 @@ func (s *ReportServiceTestSuite) TestCreateReportConfiguration() {
 }
 
 func (s *ReportServiceTestSuite) TestPostReportConfiguration_RejectsNodeType() {
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	ctx := s.getContextForUser(creator)
-	_, err := s.service.PostReportConfiguration(ctx, &apiV2.ReportConfiguration{
-		Name: "node report",
-		Type: apiV2.ReportConfiguration_NODE_VULNERABILITY,
-	})
-	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			ctx := s.getContextForUser(creator)
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.PostReportConfiguration(ctx, &apiV2.ReportConfiguration{
+				Name: "node report",
+				Type: apiV2.ReportConfiguration_NODE_VULNERABILITY,
+			})
+			s.Error(err)
+			s.Contains(err.Error(), "node report service")
+		})
+	}
 }
 
 func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeTypePayloadBeforeLookup() {
@@ -221,46 +252,68 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_RejectsNodeType()
 }
 
 func (s *ReportServiceTestSuite) TestRunReport_RejectsNodeType() {
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	ctx := s.getContextForUser(creator)
-	nodeConfig := &storage.ReportConfiguration{
-		Id:   "node-config",
-		Name: "node report",
-		Type: storage.ReportConfiguration_NODE_VULNERABILITY,
-		ResourceScope: &storage.ResourceScope{
-			ScopeReference: &storage.ResourceScope_EntityScope{
-				EntityScope: &storage.EntityScope{
-					Rules: []*storage.EntityScopeRule{
-						{
-							Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
-							Field:  storage.EntityField_FIELD_ID,
-							Values: []*storage.RuleValue{{Value: "cluster-1", MatchType: storage.MatchType_EXACT}},
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			ctx := s.getContextForUser(creator)
+			nodeConfig := &storage.ReportConfiguration{
+				Id:   "node-config",
+				Name: "node report",
+				Type: storage.ReportConfiguration_NODE_VULNERABILITY,
+				ResourceScope: &storage.ResourceScope{
+					ScopeReference: &storage.ResourceScope_EntityScope{
+						EntityScope: &storage.EntityScope{
+							Rules: []*storage.EntityScopeRule{
+								{
+									Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
+									Field:  storage.EntityField_FIELD_ID,
+									Values: []*storage.RuleValue{{Value: "cluster-1", MatchType: storage.MatchType_EXACT}},
+								},
+							},
 						},
 					},
 				},
-			},
-		},
-	}
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "node-config").
-		Return(nodeConfig, true, nil).Times(1)
-	s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).Return(nil, nil).Times(1)
+			}
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "node-config").
+				Return(nodeConfig, true, nil).Times(1)
+			s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).Return(nil, nil).Times(1)
 
-	_, err := s.service.RunReport(ctx, &apiV2.RunReportRequest{
-		ReportConfigId:           "node-config",
-		ReportNotificationMethod: apiV2.NotificationMethod_DOWNLOAD,
-	})
-	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.RunReport(ctx, &apiV2.RunReportRequest{
+				ReportConfigId:           "node-config",
+				ReportNotificationMethod: apiV2.NotificationMethod_DOWNLOAD,
+			})
+			s.Error(err)
+			s.Contains(err.Error(), "node report service")
+		})
+	}
 }
 
 func (s *ReportServiceTestSuite) TestPostViewBasedReport_RejectsNodeType() {
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	ctx := s.getContextForUser(creator)
-	_, err := s.service.PostViewBasedReport(ctx, &apiV2.ReportRequestViewBased{
-		Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
-	})
-	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			ctx := s.getContextForUser(creator)
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.PostViewBasedReport(ctx, &apiV2.ReportRequestViewBased{
+				Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
+			})
+			s.Error(err)
+			s.Contains(err.Error(), "node report service")
+		})
+	}
 }
 
 func imageReportTypeQuery(base *v1.Query) *v1.Query {
@@ -271,35 +324,45 @@ func imageReportTypeQuery(base *v1.Query) *v1.Query {
 }
 
 func (s *ReportServiceTestSuite) TestCreateReportConfigurationWithCentralWorker() {
-	s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
 
-	requestConfig := fixtures.GetValidV2ReportConfigWithMultipleNotifiers()
-	requestConfig.Notifiers = nil
-	requestConfig.Schedule = nil
-	s.mockCollectionStoreCalls(requestConfig, true, false, false)
+			requestConfig := fixtures.GetValidV2ReportConfigWithMultipleNotifiers()
+			requestConfig.Notifiers = nil
+			requestConfig.Schedule = nil
+			s.mockCollectionStoreCalls(requestConfig, true, false, false)
 
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	identity := mockIdentity.NewMockIdentity(s.mockCtrl)
-	identity.EXPECT().UID().Return(creator.GetId()).AnyTimes()
-	identity.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
-	identity.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
-	role := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-	role.EXPECT().GetAccessScope().Return(&storage.SimpleAccessScope{}).Times(1)
-	identity.EXPECT().Roles().Return([]permissions.ResolvedRole{role}).Times(1)
-	ctx := authn.ContextWithIdentity(s.ctx, identity, s.T())
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			identity := mockIdentity.NewMockIdentity(s.mockCtrl)
+			identity.EXPECT().UID().Return(creator.GetId()).AnyTimes()
+			identity.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
+			identity.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
+			role := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+			role.EXPECT().GetAccessScope().Return(&storage.SimpleAccessScope{}).Times(1)
+			identity.EXPECT().Roles().Return([]permissions.ResolvedRole{role}).Times(1)
+			ctx := authn.ContextWithIdentity(s.ctx, identity, s.T())
 
-	storedConfig := fixtures.GetValidReportConfigWithMultipleNotifiersV2()
-	storedConfig.Notifiers = nil
-	storedConfig.Schedule = nil
-	storedConfig.Creator = creator
-	storedConfig.GetVulnReportFilters().AccessScopeRules = []*storage.SimpleAccessScope_Rules{{}}
-	s.reportConfigDataStore.EXPECT().AddReportConfiguration(ctx, storedConfig).Return(storedConfig.GetId(), nil).Times(1)
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(ctx, storedConfig.GetId()).Return(storedConfig, true, nil).Times(1)
-	s.db.EXPECT().Exec(ctx, "SELECT pg_notify($1, $2)", pgNotify.ReportConfigChanged, storedConfig.GetId()).
-		Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
+			storedConfig := fixtures.GetValidReportConfigWithMultipleNotifiersV2()
+			storedConfig.Notifiers = nil
+			storedConfig.Schedule = nil
+			storedConfig.Creator = creator
+			storedConfig.GetVulnReportFilters().AccessScopeRules = []*storage.SimpleAccessScope_Rules{{}}
+			if acmAccessControlDelegationEnabled {
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			s.reportConfigDataStore.EXPECT().AddReportConfiguration(ctx, storedConfig).Return(storedConfig.GetId(), nil).Times(1)
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(ctx, storedConfig.GetId()).Return(storedConfig, true, nil).Times(1)
+			s.db.EXPECT().Exec(ctx, "SELECT pg_notify($1, $2)", pgNotify.ReportConfigChanged, storedConfig.GetId()).
+				Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
 
-	_, err := s.service.PostReportConfiguration(ctx, requestConfig)
-	s.NoError(err)
+			_, err := s.service.PostReportConfiguration(ctx, requestConfig)
+			s.NoError(err)
+		})
+	}
 }
 
 func (s *ReportServiceTestSuite) TestUpdateReportConfigurationError() {
@@ -1378,13 +1441,28 @@ func (s *ReportServiceTestSuite) TestRunReport() {
 
 	for _, tc := range testCases {
 		s.T().Run(tc.desc, func(t *testing.T) {
-			tc.mockGen()
-			response, err := s.service.RunReport(tc.ctx, tc.req)
-			if tc.isError {
-				s.Error(err)
-			} else {
-				s.NoError(err)
-				protoassert.Equal(s.T(), tc.resp, response)
+			for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				s.Run(name, func() {
+					if acmAccessControlDelegationEnabled {
+						s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+
+					tc.mockGen()
+					ctx := tc.ctx
+					if acmAccessControlDelegationEnabled {
+						identity := authn.IdentityFromContextOrNil(ctx)
+						if identity != nil {
+							ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+						}
+					}
+					response, err := s.service.RunReport(tc.ctx, tc.req)
+					if tc.isError {
+						s.Error(err)
+					} else {
+						s.NoError(err)
+						protoassert.Equal(s.T(), tc.resp, response)
+					}
+				})
 			}
 		})
 	}
@@ -1843,13 +1921,27 @@ func (s *ReportServiceTestSuite) TestPostViewBasedReport() {
 
 	for _, tc := range testCases {
 		s.T().Run(tc.desc, func(t *testing.T) {
-			tc.mockGen()
-			response, err := s.service.PostViewBasedReport(tc.ctx, tc.req)
-			if tc.isError {
-				s.Error(err)
-			} else {
-				s.NoError(err)
-				s.Equal(response.GetReportID(), tc.resp.GetReportID())
+			for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				s.Run(name, func() {
+					if acmAccessControlDelegationEnabled {
+						s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					tc.mockGen()
+					ctx := tc.ctx
+					if acmAccessControlDelegationEnabled {
+						identity := authn.IdentityFromContextOrNil(ctx)
+						if identity != nil {
+							ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+						}
+					}
+					response, err := s.service.PostViewBasedReport(ctx, tc.req)
+					if tc.isError {
+						s.Error(err)
+					} else {
+						s.NoError(err)
+						s.Equal(response.GetReportID(), tc.resp.GetReportID())
+					}
+				})
 			}
 		})
 	}

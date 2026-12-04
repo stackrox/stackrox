@@ -22,6 +22,7 @@ import (
 	"github.com/stackrox/rox/pkg/booleanpolicy/policyversion"
 	accesscontrol "github.com/stackrox/rox/pkg/defaults/accesscontrol"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	authnMocks "github.com/stackrox/rox/pkg/grpc/authn/mocks"
@@ -40,6 +41,11 @@ var (
 	}
 	mockRequestTwoIDs = &v1.ExportPoliciesRequest{
 		PolicyIds: []string{"Joseph Rules", "abcd"},
+	}
+
+	acmAccessControlDelegationEnabledCases = map[string]bool{
+		"ACM Access control delegation enabled":  true,
+		"ACM Access control delegation disabled": false,
 	}
 )
 
@@ -928,57 +934,81 @@ func (s *PolicyServiceTestSuite) TestDeletingDefaultPolicyIsBlocked() {
 }
 
 func (s *PolicyServiceTestSuite) TestDeletingDeclarativePolicyIsBlocked() {
-	// arrange
-	mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-	mockRole.EXPECT().GetRoleName().Return(accesscontrol.Admin)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			// arrange
+			mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+			mockRole.EXPECT().GetRoleName().Return(accesscontrol.Admin)
 
-	mockIdentity := authnMocks.NewMockIdentity(s.mockCtrl)
-	mockIdentity.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole})
-	ctx := authn.ContextWithIdentity(context.Background(), mockIdentity, s.T())
+			ctx := s.T().Context()
+			if acmAccessControlDelegationEnabled {
+				ctx = permissions.ContextWithResolvedRoles(ctx, []permissions.ResolvedRole{mockRole})
+			} else {
+				mockIdentity := authnMocks.NewMockIdentity(s.mockCtrl)
+				mockIdentity.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole})
+				ctx = authn.ContextWithIdentity(ctx, mockIdentity, s.T())
+			}
 
-	mockPolicy := &storage.Policy{
-		Id:     mockRequestOneID.GetPolicyIds()[0],
-		Source: storage.PolicySource_DECLARATIVE,
+			mockPolicy := &storage.Policy{
+				Id:     mockRequestOneID.GetPolicyIds()[0],
+				Source: storage.PolicySource_DECLARATIVE,
+			}
+			s.policies.EXPECT().GetPolicy(ctx, mockPolicy.GetId()).Return(mockPolicy, true, nil)
+
+			// act
+			fakeResourceByIDRequest := &v1.ResourceByID{Id: mockPolicy.GetId()}
+			resp, err := s.tested.DeletePolicy(ctx, fakeResourceByIDRequest)
+
+			// assert
+			s.Require().Error(err)
+			s.True(errors.Is(err, errox.NotAuthorized))
+			s.Require().Nil(resp)
+			s.Contains(err.Error(), "externally managed policy")
+		})
 	}
-	s.policies.EXPECT().GetPolicy(ctx, mockPolicy.GetId()).Return(mockPolicy, true, nil)
-
-	// act
-	fakeResourceByIDRequest := &v1.ResourceByID{Id: mockPolicy.GetId()}
-	resp, err := s.tested.DeletePolicy(ctx, fakeResourceByIDRequest)
-
-	// assert
-	s.Require().Error(err)
-	s.True(errors.Is(err, errox.NotAuthorized))
-	s.Require().Nil(resp)
-	s.Contains(err.Error(), "externally managed policy")
 }
 
 func (s *PolicyServiceTestSuite) TestDeletingDeclarativePolicyByConfigControllerSucceeds() {
-	// arrange
-	mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-	mockRole.EXPECT().GetRoleName().Return(accesscontrol.ConfigController)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			// arrange
+			mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+			mockRole.EXPECT().GetRoleName().Return(accesscontrol.ConfigController)
 
-	mockIdentity := authnMocks.NewMockIdentity(s.mockCtrl)
-	mockIdentity.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole})
-	ctx := authn.ContextWithIdentity(context.Background(), mockIdentity, s.T())
+			ctx := s.T().Context()
+			if acmAccessControlDelegationEnabled {
+				ctx = permissions.ContextWithResolvedRoles(ctx, []permissions.ResolvedRole{mockRole})
+			} else {
+				mockIdentity := authnMocks.NewMockIdentity(s.mockCtrl)
+				mockIdentity.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole})
+				ctx = authn.ContextWithIdentity(ctx, mockIdentity, s.T())
+			}
 
-	mockPolicy := &storage.Policy{
-		Id:     mockRequestOneID.GetPolicyIds()[0],
-		Source: storage.PolicySource_DECLARATIVE,
+			mockPolicy := &storage.Policy{
+				Id:     mockRequestOneID.GetPolicyIds()[0],
+				Source: storage.PolicySource_DECLARATIVE,
+			}
+			s.policies.EXPECT().GetPolicy(ctx, mockPolicy.GetId()).Return(mockPolicy, true, nil)
+			s.policies.EXPECT().RemovePolicy(ctx, mockPolicy).Return(nil)
+			s.mockLifecycleManager.EXPECT().RemovePolicy(mockPolicy.GetId()).Return(nil)
+			s.policies.EXPECT().GetAllPolicies(gomock.Any()).Return(nil, nil)
+			s.mockConnectionManager.EXPECT().PreparePoliciesAndBroadcast(gomock.Any())
+
+			// act
+			fakeResourceByIDRequest := &v1.ResourceByID{Id: mockPolicy.GetId()}
+			resp, err := s.tested.DeletePolicy(ctx, fakeResourceByIDRequest)
+
+			// assert
+			s.NoError(err)
+			s.NotNil(resp)
+		})
 	}
-	s.policies.EXPECT().GetPolicy(ctx, mockPolicy.GetId()).Return(mockPolicy, true, nil)
-	s.policies.EXPECT().RemovePolicy(ctx, mockPolicy).Return(nil)
-	s.mockLifecycleManager.EXPECT().RemovePolicy(mockPolicy.GetId()).Return(nil)
-	s.policies.EXPECT().GetAllPolicies(gomock.Any()).Return(nil, nil)
-	s.mockConnectionManager.EXPECT().PreparePoliciesAndBroadcast(gomock.Any())
-
-	// act
-	fakeResourceByIDRequest := &v1.ResourceByID{Id: mockPolicy.GetId()}
-	resp, err := s.tested.DeletePolicy(ctx, fakeResourceByIDRequest)
-
-	// assert
-	s.NoError(err)
-	s.NotNil(resp)
 }
 
 func (s *PolicyServiceTestSuite) TestDeletingNonExistentPolicyDoesNothing() {

@@ -10,6 +10,7 @@ import (
 	collectionDSMocks "github.com/stackrox/rox/central/resourcecollection/datastore/mocks"
 	apiV2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/features"
 	authnMocks "github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/sac"
@@ -836,26 +837,39 @@ func TestValidateAndGenerateViewBasedReportRequest(t *testing.T) {
 	}
 
 	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			result, err := validator.ValidateAndGenerateViewBasedReportRequest(t.Context(), tc.req, identity)
-			if tc.expectError {
-				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
-				assert.Nil(t, result)
-				return
-			}
-			require.NoError(t, err)
-			require.NotNil(t, result)
+		t.Run(name, func(it *testing.T) {
+			for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(name, func(iit *testing.T) {
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					ctx := iit.Context()
+					if acmAccessControlDelegationEnabled {
+						if identity != nil {
+							ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+						}
+					}
+					result, err := validator.ValidateAndGenerateViewBasedReportRequest(ctx, tc.req, identity)
+					if tc.expectError {
+						require.Error(iit, err)
+						assert.Contains(iit, err.Error(), tc.errContains)
+						assert.Nil(iit, result)
+						return
+					}
+					require.NoError(iit, err)
+					require.NotNil(iit, result)
 
-			snapshot := result.ReportSnapshot
-			require.NotNil(t, snapshot)
-			assert.Equal(t, storage.ReportStatus_WAITING, snapshot.GetReportStatus().GetRunState())
-			assert.Equal(t, storage.ReportStatus_VIEW_BASED, snapshot.GetReportStatus().GetReportRequestType())
-			assert.Equal(t, storage.ReportStatus_DOWNLOAD, snapshot.GetReportStatus().GetReportNotificationMethod())
-			assert.Equal(t, "user-1", snapshot.GetRequester().GetId())
-			assert.Equal(t, "John Doe", snapshot.GetRequester().GetName())
-			assert.NotEmpty(t, snapshot.GetName())
-			tc.verify(t, snapshot)
+					snapshot := result.ReportSnapshot
+					require.NotNil(iit, snapshot)
+					assert.Equal(iit, storage.ReportStatus_WAITING, snapshot.GetReportStatus().GetRunState())
+					assert.Equal(iit, storage.ReportStatus_VIEW_BASED, snapshot.GetReportStatus().GetReportRequestType())
+					assert.Equal(iit, storage.ReportStatus_DOWNLOAD, snapshot.GetReportStatus().GetReportNotificationMethod())
+					assert.Equal(iit, "user-1", snapshot.GetRequester().GetId())
+					assert.Equal(iit, "John Doe", snapshot.GetRequester().GetName())
+					assert.NotEmpty(iit, snapshot.GetName())
+					tc.verify(iit, snapshot)
+				})
+			}
 		})
 	}
 }

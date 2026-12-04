@@ -58,7 +58,7 @@ func (se *Enricher) getRootScopeCheckerCore(ctx context.Context) (context.Contex
 			// User has no valid role => deny all.
 			return sac.WithGlobalAccessScopeChecker(ctx, sac.DenyAllAccessScopeChecker()), observe.ScopeCheckerDenyForNoID, nil
 		}
-		scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, userRoles)
+		scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, userRoles, se.DB())
 		if err != nil {
 			return nil, observe.ScopeCheckerNone, errors.Wrap(err, "creating scoped authorizer for identity")
 		}

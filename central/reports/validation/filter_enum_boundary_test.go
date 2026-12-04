@@ -6,24 +6,41 @@ import (
 	reportConfigDSMocks "github.com/stackrox/rox/central/reports/config/datastore/mocks"
 	apiV2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
+	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
 func TestValidateAndGenerateReportRequestRejectsInvalidNotificationMethodBeforeLookup(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-	validator := &Validator{reportConfigDatastore: reportConfigDSMocks.NewMockDataStore(ctrl)}
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		t.Run(name, func(it *testing.T) {
+			if acmAccessControlDelegationEnabled {
+				it.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			ctrl := gomock.NewController(it)
+			defer ctrl.Finish()
+			validator := &Validator{reportConfigDatastore: reportConfigDSMocks.NewMockDataStore(ctrl)}
 
-	_, err := validator.ValidateAndGenerateReportRequest(
-		t.Context(),
-		"config",
-		storage.ReportStatus_NotificationMethod(99),
-		storage.ReportStatus_ON_DEMAND,
-		nil,
-	)
-	require.ErrorIs(t, err, errox.InvalidArgs)
+			ctx := it.Context()
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				if identity != nil {
+					ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+				}
+			}
+			_, err := validator.ValidateAndGenerateReportRequest(
+				ctx,
+				"config",
+				storage.ReportStatus_NotificationMethod(99),
+				storage.ReportStatus_ON_DEMAND,
+				nil,
+			)
+			require.ErrorIs(it, err, errox.InvalidArgs)
+		})
+	}
 }
 
 func TestValidateImageFiltersRejectsInvalidEnumsAndDates(t *testing.T) {
