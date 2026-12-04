@@ -11,10 +11,10 @@ import (
 	"github.com/stackrox/rox/pkg/features"
 	integrationMocks "github.com/stackrox/rox/pkg/images/integration/mocks"
 	imgUtils "github.com/stackrox/rox/pkg/images/utils"
-	pkgMetrics "github.com/stackrox/rox/pkg/metrics"
 	reporterMocks "github.com/stackrox/rox/pkg/integrationhealth/mocks"
-	"github.com/stackrox/rox/pkg/registries/types"
+	pkgMetrics "github.com/stackrox/rox/pkg/metrics"
 	registryMocks "github.com/stackrox/rox/pkg/registries/mocks"
+	"github.com/stackrox/rox/pkg/registries/types"
 	scannerMocks "github.com/stackrox/rox/pkg/scanners/mocks"
 	scannertypes "github.com/stackrox/rox/pkg/scanners/types"
 	"github.com/stackrox/rox/pkg/sync"
@@ -67,12 +67,12 @@ func (s *scenarioScanner) callCount() int {
 	return s.scanCalls
 }
 
-func (*scenarioScanner) Type() string                        { return "fake-v4" }
-func (*scenarioScanner) Name() string                        { return "scenario-scanner" }
-func (*scenarioScanner) Match(*storage.ImageName) bool       { return true }
-func (*scenarioScanner) Test() error                         { return nil }
+func (*scenarioScanner) Type() string                           { return "fake-v4" }
+func (*scenarioScanner) Name() string                           { return "scenario-scanner" }
+func (*scenarioScanner) Match(*storage.ImageName) bool          { return true }
+func (*scenarioScanner) Test() error                            { return nil }
 func (*scenarioScanner) Config(_ context.Context) *types.Config { return nil }
-func (*scenarioScanner) HTTPClient() *http.Client             { return nil }
+func (*scenarioScanner) HTTPClient() *http.Client               { return nil }
 func (*scenarioScanner) ListTags(_ context.Context, _ string) ([]string, error) {
 	return nil, nil
 }
@@ -222,8 +222,10 @@ func TestScenario1_InitialLoadWindow(t *testing.T) {
 	// Central stores the scan.
 	*stored = img1
 
-	// The vulnerability data finishes loading.
+	// The vulnerability data finishes loading. The matcher's
+	// LastVulnerabilityUpdate becomes available at this point.
 	scanner.setScan(scanWithVulns(now))
+	scanner.setVulnDefinitions(timestamppb.New(now))
 
 	// A force=false request (what the failing tests use): the stored
 	// incomplete scan is served as current.
@@ -295,6 +297,13 @@ func TestScenario2_DefsUpdateGap(t *testing.T) {
 	// a force=false request should reflect the complete data. The partial
 	// scan from the gap has a timestamp after the defs update, so no
 	// timestamp-based staleness check can detect it.
+	//
+	// STILL FAILING BY DESIGN: defs-timestamp invalidation (see
+	// vulndefs.go) does not close this gap. The gap itself is a matcher
+	// concern: the definitions timestamp advances before post-update
+	// processing settles, so a scan during the window looks current.
+	// Tracked in the ROX-35058 escalation as a residual architectural
+	// question.
 	require.NotNil(t, img3.GetScan())
 	assert.NotEmpty(t, img3.GetScan().GetComponents()[0].GetVulns(),
 		"Scenario 2 (defs-update gap): the partial scan from the gap is "+
@@ -380,6 +389,12 @@ func TestScenario4_ErrorMaskingAsStaleSuccess(t *testing.T) {
 	// see an error or a clear indication that the data is stale. Serving
 	// cached data as a success with no warning makes pipeline failures
 	// look like missing data.
+	//
+	// STILL FAILING BY DESIGN: defs-timestamp invalidation deliberately
+	// fails open when the definitions timestamp is unavailable, so a
+	// broken pipeline still serves the cached scan. Surfacing staleness
+	// to consumers requires a result-level signal (ScanReused vs fresh),
+	// tracked separately in the ROX-35058 escalation.
 	require.NotNil(t, img2.GetScan())
 	assert.NotEqual(t, ScanReused, result.ScanResult,
 		"Scenario 4 (error masking): the stored scan is served as a "+
@@ -420,8 +435,10 @@ func TestScenario5_RetryLoopLocksInBadResults(t *testing.T) {
 	require.NoError(t, err, "first attempt succeeds (no error to retry)")
 	*stored = img1 // the pre-scan populates the cache
 
-	// The vulnerability data finishes loading.
+	// The vulnerability data finishes loading; the matcher's
+	// LastVulnerabilityUpdate becomes available.
 	scanner.setScan(scanWithVulns(now))
+	scanner.setVulnDefinitions(timestamppb.New(now))
 
 	// DESIRED: after the vulnerability data loads, a retry should
 	// eventually return the loaded data. The retry pattern (retry on

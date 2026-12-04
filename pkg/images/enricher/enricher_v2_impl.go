@@ -58,6 +58,10 @@ type enricherV2Impl struct {
 	baseImageGetter BaseImageGetterV2
 	imageGetter     ImageGetterV2
 
+	// vulnDefs caches scanner definitions timestamps for scan-staleness
+	// checks (ROX-36267). Zero value is ready to use.
+	vulnDefs vulnDefsInfo
+
 	asyncRateLimiter *rate.Limiter
 
 	metrics metrics
@@ -183,7 +187,7 @@ func (e *enricherV2Impl) delegateEnrichImage(ctx context.Context, enrichCtx Enri
 	// if FetchOpt forces refetch. Assumes signatures in DB are OK, reprocessing
 	// or forcing re-scan will trigger updates as necessary.
 	existingImg, exists := e.fetchFromDatabase(ctx, imageV2, enrichCtx.FetchOpt)
-	if exists && cachedImageV2IsValid(existingImg) {
+	if exists && e.cachedImageV2IsValid(existingImg) {
 		updated := e.updateImageWithExistingImage(imageV2, existingImg, enrichCtx.FetchOpt)
 		if updated {
 			// Image is cached, but we force base image detection in case base images tags were updated.
@@ -219,7 +223,7 @@ func (e *enricherV2Impl) delegateEnrichImage(ctx context.Context, enrichCtx Enri
 	return true, nil
 }
 
-func cachedImageV2IsValid(cachedImageV2 *storage.ImageV2) bool {
+func (e *enricherV2Impl) cachedImageV2IsValid(cachedImageV2 *storage.ImageV2) bool {
 	if cachedImageV2 == nil {
 		return false
 	}
@@ -229,6 +233,12 @@ func cachedImageV2IsValid(cachedImageV2 *storage.ImageV2) bool {
 	}
 
 	if cachedImageV2.GetScan() == nil {
+		return false
+	}
+
+	// A scan stored before the current vulnerability definitions cannot
+	// reflect them; do not reuse it (ROX-36267).
+	if e.scanPredatesCurrentDefs(cachedImageV2.GetScan()) {
 		return false
 	}
 
@@ -624,7 +634,7 @@ func (e *enricherV2Impl) useExistingScan(imgV2 *storage.ImageV2, existingImgV2 *
 		return false
 	}
 
-	if existingImgV2.GetScan() != nil {
+	if existingImgV2.GetScan() != nil && !e.scanPredatesCurrentDefs(existingImgV2.GetScan()) {
 		imgV2.Scan = existingImgV2.GetScan()
 		return true
 	}
@@ -664,7 +674,7 @@ func (e *enricherV2Impl) enrichWithScan(ctx context.Context, enrichmentContext E
 	}
 
 	// Attempt to short-circuit before checking scanners.
-	if enrichmentContext.FetchOnlyIfScanEmpty() && imageV2.GetScan() != nil {
+	if enrichmentContext.FetchOnlyIfScanEmpty() && imageV2.GetScan() != nil && !e.scanPredatesCurrentDefs(imageV2.GetScan()) {
 		return ScanNotDone, nil
 	}
 
