@@ -140,10 +140,11 @@ func TestGetDeploymentRiskAISummary_Success(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "SUMMARY\nThis deployment runs as cluster-admin with a privileged container.", resp.GetSummary())
 
-	// Verify prompt and context were combined into the query.
+	// Verify prompt is in the query and context is in attachments.
 	assert.Contains(t, olsMock.captured.Query, aiSummaryPrompt)
-	assert.Contains(t, olsMock.captured.Query, "DEPLOYMENT AND RISK DATA:")
-	assert.Contains(t, olsMock.captured.Query, "nginx-frontend")
+	assert.Len(t, olsMock.captured.Attachments, 1)
+	assert.Equal(t, "deployment_risk_data.json", olsMock.captured.Attachments[0].Filename)
+	assert.Contains(t, olsMock.captured.Attachments[0].Content, "nginx-frontend")
 }
 
 func TestGetDeploymentRiskAISummary_SensitiveFieldsStripped(t *testing.T) {
@@ -221,35 +222,36 @@ func TestGetDeploymentRiskAISummary_SensitiveFieldsStripped(t *testing.T) {
 	_, err := svc.GetDeploymentRiskAISummary(context.Background(), &v1.ResourceByID{Id: "dep-2"})
 	require.NoError(t, err)
 
-	capturedQuery := olsMock.captured.Query
+	require.Len(t, olsMock.captured.Attachments, 1)
+	capturedContext := olsMock.captured.Attachments[0].Content
 
-	// Sensitive env vars must NOT appear in query sent to LLM.
-	assert.NotContains(t, capturedQuery, "SERVICENOW_URL")
-	assert.NotContains(t, capturedQuery, "https://company.service-now.com")
-	assert.NotContains(t, capturedQuery, "SN_USER")
-	assert.NotContains(t, capturedQuery, "SN_SECRET_REF")
-	assert.NotContains(t, capturedQuery, "vault:secret/data/sn-key")
+	// Sensitive env vars must NOT appear in context sent to LLM.
+	assert.NotContains(t, capturedContext, "SERVICENOW_URL")
+	assert.NotContains(t, capturedContext, "https://company.service-now.com")
+	assert.NotContains(t, capturedContext, "SN_USER")
+	assert.NotContains(t, capturedContext, "SN_SECRET_REF")
+	assert.NotContains(t, capturedContext, "vault:secret/data/sn-key")
 
 	// Secret mount paths must NOT appear.
-	assert.NotContains(t, capturedQuery, "/var/run/secrets/servicenow")
-	assert.NotContains(t, capturedQuery, "sn-credentials")
+	assert.NotContains(t, capturedContext, "/var/run/secrets/servicenow")
+	assert.NotContains(t, capturedContext, "sn-credentials")
 
 	// Internal IDs must NOT appear.
-	assert.NotContains(t, capturedQuery, "sha256:abc123")
-	assert.NotContains(t, capturedQuery, "img-v2-id")
-	assert.NotContains(t, capturedQuery, "dep-2")  // deployment ID
-	assert.NotContains(t, capturedQuery, "risk-2") // risk ID
+	assert.NotContains(t, capturedContext, "sha256:abc123")
+	assert.NotContains(t, capturedContext, "img-v2-id")
+	assert.NotContains(t, capturedContext, "dep-2")  // deployment ID
+	assert.NotContains(t, capturedContext, "risk-2") // risk ID
 
 	// Command, args, and directory must NOT appear.
-	assert.NotContains(t, capturedQuery, "/bin/app")
-	assert.NotContains(t, capturedQuery, "--port=8080")
+	assert.NotContains(t, capturedContext, "/bin/app")
+	assert.NotContains(t, capturedContext, "--port=8080")
 
 	// Relevant fields MUST appear.
-	assert.Contains(t, capturedQuery, "mid-server")
-	assert.Contains(t, capturedQuery, "operations")
-	assert.Contains(t, capturedQuery, "cluster-west")
-	assert.Contains(t, capturedQuery, "registry.example.com/app:v2")
-	assert.Contains(t, capturedQuery, "Image is 180 days old")
+	assert.Contains(t, capturedContext, "mid-server")
+	assert.Contains(t, capturedContext, "operations")
+	assert.Contains(t, capturedContext, "cluster-west")
+	assert.Contains(t, capturedContext, "registry.example.com/app:v2")
+	assert.Contains(t, capturedContext, "Image is 180 days old")
 }
 
 func TestGetDeploymentRiskAISummary_DeploymentNotFound(t *testing.T) {
