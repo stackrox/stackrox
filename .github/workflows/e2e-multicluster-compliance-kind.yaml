@@ -1,19 +1,23 @@
-# Multi-cluster compliance e2e on kind.
+# Multi-cluster compliance e2e on kind-ocp.
 #
-# Stands up StackRox Central + two secured clusters on kind, each running a real
-# Compliance Operator at full OpenShift fidelity (real ocp4/rhcos4 ProfileBundles +
-# the OpenShift-API shim, so ocp4-cis checks produce real PASS/FAIL instead of
-# NOT-APPLICABLE). CO is installed via OLM (CatalogSource + OperatorGroup +
-# Subscription), the same way OpenShift itself installs it -- no hand-reconstructed
-# operator manifest. Then runs a Go e2e test that asserts one scan configuration
-# fans out to both clusters and real PASS/FAIL results round-trip to Central,
-# attributed per cluster. See tests/e2e/kind-compliance/ and
+# Stands up StackRox Central + two secured clusters on kind-ocp clusters
+# (github.com/guzalv/kind-ocp: kind + the OpenShift API surface and admission
+# behavior the Compliance Operator and Sensor need -- real ocp4/rhcos4
+# ProfileBundles, real SCCs, OLM), each running a real Compliance Operator
+# installed via OLM (CatalogSource + OperatorGroup + Subscription -- the same
+# way OpenShift itself installs it). cloud-provider-kind gives Central's
+# LoadBalancer service a real IP on the shared kind network, which Sensors on
+# the other clusters reach directly. roxie deploys Central + the
+# SecuredClusters (operator + CRs) and waits for readiness. Then a Go e2e
+# test asserts one scan configuration fans out to both clusters and real
+# PASS/FAIL results round-trip to Central, attributed per cluster. See
+# tests/e2e/kind-compliance/ and
 # tests/compliance_operator_v2_multicluster_test.go.
 #
-# This is a reusable multi-cluster e2e FRAMEWORK on kind: Prow only ever runs a
-# single OpenShift cluster, so multi-cluster scenarios have had nowhere to run
-# as an automated test. Compliance is the first user; other suites that need
-# more than one real cluster can adopt this same harness.
+# This is a reusable multi-cluster e2e FRAMEWORK: Prow only ever runs a single
+# OpenShift cluster, so multi-cluster scenarios have had nowhere to run as an
+# automated test. Compliance is the first user; other suites that need more
+# than one real cluster can adopt this same harness.
 #
 # Dispatched by .github/workflows/e2e-dispatch.yaml (opt-in via the
 # e2e-multicluster-compliance-kind PR label), or directly via workflow_dispatch.
@@ -42,18 +46,14 @@ permissions:
   pull-requests: read
 
 env:
-  KIND_VERSION: v0.33.0
-  KIND_NODE_IMAGE: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
-  KUBECTL_VERSION: v1.36.4
-  HELM_VERSION: v3.16.4
   # Pinned Compliance Operator catalog (installed via OLM; full OpenShift
   # fidelity). The operator and content (ProfileBundle) images both come from
   # this catalog's CSV, so this digest is the single determinism knob.
   CO_CATALOG_IMAGE: ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8
-  PREFIX: co-ci
-  SECURED_COUNT: "2"
-  # Pin the script's work dir so the setup and test steps agree (script otherwise
-  # derives it from $TMPDIR, which GitHub sets on the runner).
+  MC_CLUSTER_PREFIX: co-ci
+  MC_CLUSTER_COUNT: "2"
+  # Pin the script's work dir so the setup and test steps agree (the script
+  # otherwise derives it from $TMPDIR, which GitHub sets on the runner).
   WORK: /tmp/kind-co-ci/co-ci
 
 jobs:
@@ -87,43 +87,31 @@ jobs:
           username: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
           password: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
 
-      - name: Install kind, kubectl, helm
-        run: |
-          set -euo pipefail
-          sudo curl -fsSL -o /usr/local/bin/kind \
-            "https://github.com/kubernetes-sigs/kind/releases/download/${KIND_VERSION}/kind-linux-amd64"
-          sudo chmod +x /usr/local/bin/kind
-          sudo curl -fsSL -o /usr/local/bin/kubectl \
-            "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/amd64/kubectl"
-          sudo chmod +x /usr/local/bin/kubectl
-          curl -fsSL "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" | tar xz
-          sudo install -m0755 linux-amd64/helm /usr/local/bin/helm
-          kind version && kubectl version --client && helm version --short
+      - name: Create kind-ocp clusters (with LoadBalancer support)
+        uses: ./.github/actions/create-kind-ocp-clusters
+        with:
+          count: ${{ env.MC_CLUSTER_COUNT }}
+          prefix: ${{ env.MC_CLUSTER_PREFIX }}
+          config: tests/e2e/kind-compliance/kind-ocp-config.yaml
 
-      - name: Build roxctl
-        run: |
-          make cli_host-arch
-          echo "ROXCTL=$PWD/bin/linux_amd64/roxctl" >> "$GITHUB_ENV"
-
-      - name: Stand up Central + 2 secured clusters with Compliance Operator
+      - name: Stand up Central + secured clusters with Compliance Operator
         env:
           # Use the PUBLIC opensource registry (quay.io/stackrox-io) so the kind
-          # nodes can pull without registry credentials (imagePullSecrets.allowNone).
-          # build.yaml publishes the PR's main+central-db there too (STACKROX_BRANDING).
-          IMAGE_DEFAULTS: opensource
-          MAIN_IMAGE_REGISTRY: quay.io/stackrox-io
-          DISABLE_COLLECTOR: "true"
-          ROX_ADMIN_PASSWORD: ci-${{ github.run_id }}
+          # nodes and roxie's image verification need no registry credentials
+          # (the PR's main/central-db images are published there too).
+          MC_IMAGE_REGISTRY: quay.io/stackrox-io
+          REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
           # OLM catalog resolution (CatalogSource pod pull + gRPC index serve +
           # Subscription/CSV reconciliation) adds real wall time on top of the
-          # operator rollout itself; bumped from the bundle-install baseline.
+          # operator rollout itself.
           TIMEOUT_ROLLOUT: "1800"
         run: |
           set -euo pipefail
-          # The cluster deploy (~5 min) and the Go test binary compile share no
-          # dependency, so overlap them: warm GOCACHE here in the background and
-          # let the later `make -C tests compliance-v2-multicluster-tests` step
-          # reuse it, instead of paying the compile cost twice in series.
+          # The cluster setup and the Go test binary compile share no
+          # dependency, so overlap them: warm GOCACHE here in the background
+          # and let the later `make -C tests compliance-v2-multicluster-tests`
+          # step reuse it, instead of paying the compile cost twice in series.
           go test -c -tags "test,compliance" -o /tmp/mc.test ./tests/ &
           compile_pid=$!
           tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
@@ -136,25 +124,22 @@ jobs:
 
       - name: Run multi-cluster compliance Go tests
         env:
-          API_ENDPOINT: localhost:8443
           ROX_USERNAME: admin
         run: |
           set -euo pipefail
-          ROX_ADMIN_PASSWORD="$(cat "$WORK/state/admin-password")"
-          export ROX_ADMIN_PASSWORD
-          kubectl --context "kind-${PREFIX}" -n stackrox port-forward svc/central 8443:443 &
-          pf=$!
-          trap 'kill "$pf" 2>/dev/null || true' EXIT
-          sleep 6
+          API_ENDPOINT="$(cat "$WORK/state/api-endpoint")" \
+          ROX_ADMIN_PASSWORD="$(cat "$WORK/state/admin-password")" \
           make -C tests compliance-v2-multicluster-tests
 
       - name: Collect diagnostics
         if: always()
+        env:
+          MC_CONTEXTS: ${{ env.contexts }}
         run: |
           mkdir -p /tmp/diag
           cp -f "$WORK/state/proof.json" /tmp/diag/ 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
-          for ctx in $(kubectl config get-contexts -o name | grep "^kind-${PREFIX}"); do
+          for ctx in $MC_CONTEXTS; do
             ns_out="/tmp/diag/${ctx//\//_}"
             mkdir -p "$ns_out"
             kubectl --context "$ctx" get pods -A -o wide > "$ns_out/pods.txt" 2>&1 || true
@@ -181,6 +166,8 @@ jobs:
         with:
           paths: 'tests/report.xml'
 
-      - name: Tear down kind clusters
+      - name: Delete kind-ocp clusters
         if: always()
-        run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh down || true
+        uses: ./.github/actions/delete-kind-ocp-clusters
+        with:
+          prefix: ${{ env.MC_CLUSTER_PREFIX }}

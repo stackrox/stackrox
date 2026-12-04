@@ -1,0 +1,131 @@
+name: Create kind-ocp clusters
+description: >
+  Creates N OCP-like kind clusters with kind-ocp (github.com/guzalv/kind-ocp,
+  release binary, SHA-256-verified), verifies them, and starts
+  cloud-provider-kind so Service type=LoadBalancer gets a real IP on the
+  shared kind Docker network -- reachable from the runner AND from every
+  other cluster's pods. Consumers deploy StackRox Central behind a
+  LoadBalancer service and Sensors on the other clusters against that
+  endpoint (see tests/e2e/kind-compliance/).
+
+  Emits KUBECONFIG (colon-joined per-cluster kubeconfig paths), the context
+  list, and the raw clusters JSON as outputs and as GITHUB_ENV entries, so
+  follow-up steps can use kubectl/helm/roxie against any cluster by name.
+
+inputs:
+  count:
+    description: Number of clusters to create
+    default: '2'
+  prefix:
+    description: kind-ocp cluster name prefix (clusters are <prefix>-<i>)
+    default: co-ci
+  profile:
+    description: kind-ocp layer profile
+    default: full
+  kind-ocp-version:
+    description: kind-ocp release to install
+    default: v0.2.1
+  kind-ocp-sha256:
+    description: SHA-256 of the kind-ocp-linux-amd64 release binary
+    default: e723f019671994161e17db3ded170e1a8e8328530f1165ca23391d505a45a505
+  cloud-provider-kind-version:
+    description: cloud-provider-kind release to install
+    default: v0.11.1
+  config:
+    description: >
+      Path to a kind-ocp config file, resolved against the GitHub workspace
+      (e.g. tests/e2e/kind-compliance/kind-ocp-config.yaml). Empty disables
+      file lookup entirely (kind-ocp defaults then apply).
+    default: ''
+  state-root:
+    description: kind-ocp state root (empty = kind-ocp's default; create and delete must agree)
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Install kind-ocp
+      shell: bash
+      env:
+        KIND_OCP_VERSION: ${{ inputs.kind-ocp-version }}
+        KIND_OCP_SHA256: ${{ inputs.kind-ocp-sha256 }}
+      run: |
+        set -euo pipefail
+        base="https://github.com/guzalv/kind-ocp/releases/download/${KIND_OCP_VERSION}"
+        curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/kind-ocp" "${base}/kind-ocp-linux-amd64"
+        echo "${KIND_OCP_SHA256}  $RUNNER_TEMP/kind-ocp" | sha256sum -c -
+        chmod +x "$RUNNER_TEMP/kind-ocp"
+
+    - name: Create and verify kind-ocp clusters
+      id: create
+      shell: bash
+      env:
+        COUNT: ${{ inputs.count }}
+        PREFIX: ${{ inputs.prefix }}
+        PROFILE: ${{ inputs.profile }}
+        CONFIG: ${{ inputs.config }}
+        STATE_ROOT: ${{ inputs.state-root }}
+      run: |
+        set -euo pipefail
+        args=(--prefix "$PREFIX" --count "$COUNT" --profile "$PROFILE")
+        if [[ -n "$CONFIG" ]]; then
+          args+=(--config "$CONFIG")
+        else
+          args+=(--config '')
+        fi
+        if [[ -n "$STATE_ROOT" ]]; then
+          args+=(--state-root "$STATE_ROOT")
+        fi
+        "$RUNNER_TEMP/kind-ocp" create "${args[@]}"
+        "$RUNNER_TEMP/kind-ocp" verify "${args[@]}"
+
+    - name: Start cloud-provider-kind and emit cluster inventory
+      id: inventory
+      shell: bash
+      env:
+        CPK_VERSION: ${{ inputs.cloud-provider-kind-version }}
+        COUNT: ${{ inputs.count }}
+        PREFIX: ${{ inputs.prefix }}
+        STATE_ROOT: ${{ inputs.state-root }}
+      run: |
+        set -euo pipefail
+        ver="${CPK_VERSION#v}"
+        curl -fsSL --retry 5 --retry-all-errors \
+          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${CPK_VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz" \
+          | sudo tar -xz -C /usr/local/bin cloud-provider-kind
+        # Detached (setsid) so it survives across steps for the job's
+        # lifetime: it watches Docker for kind clusters and provisions an
+        # envoy LB container per LoadBalancer service.
+        setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+
+        state_args=(--config '' --prefix "$PREFIX")
+        if [[ -n "$STATE_ROOT" ]]; then
+          state_args+=(--state-root "$STATE_ROOT")
+        fi
+
+        # kind-ocp has no JSON list output; assemble the inventory from the
+        # deterministic <prefix>-<i> naming plus one `kubeconfig` call per
+        # cluster (robust to internal state-layout changes).
+        clusters='['
+        first=true
+        for i in $(seq 1 "$COUNT"); do
+          name="${PREFIX}-${i}"
+          kc="$("$RUNNER_TEMP/kind-ocp" kubeconfig "${state_args[@]}" "$name")"
+          "$first" || clusters+=','
+          first=false
+          clusters+=$(jq -nc --arg n "$name" --arg k "$kc" \
+            '{name: $n, kubeconfig: $k, context: ("kind-" + $n)}')
+        done
+        clusters+=']'
+
+        kubeconfig="$(jq -r '[.[].kubeconfig] | join(":")' <<<"$clusters")"
+        contexts="$(jq -r '[.[].context] | join(" ")' <<<"$clusters")"
+        {
+          echo "kubeconfig=${kubeconfig}"
+          echo "contexts=${contexts}"
+          echo "prefix=${PREFIX}"
+        } >> "$GITHUB_ENV"
+        {
+          echo "clusters=${clusters//'%'/%25}"
+          echo "prefix=${PREFIX}"
+        } >> "$GITHUB_OUTPUT"
