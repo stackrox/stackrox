@@ -95,6 +95,7 @@ func (m *ProcessSignal_LineageInfo) CloneVT() *ProcessSignal_LineageInfo {
 	r := new(ProcessSignal_LineageInfo)
 	r.ParentUid = m.ParentUid
 	r.ParentExecFilePath = m.ParentExecFilePath
+	r.ParentExecFilePathResolved = m.ParentExecFilePathResolved
 	if len(m.unknownFields) > 0 {
 		r.unknownFields = make([]byte, len(m.unknownFields))
 		copy(r.unknownFields, m.unknownFields)
@@ -117,6 +118,7 @@ func (m *ProcessSignal) CloneVT() *ProcessSignal {
 	r.Name = m.Name
 	r.Args = m.Args
 	r.ExecFilePath = m.ExecFilePath
+	r.ExecFilePathResolved = m.ExecFilePathResolved
 	r.Pid = m.Pid
 	r.Uid = m.Uid
 	r.Gid = m.Gid
@@ -258,6 +260,9 @@ func (this *ProcessSignal_LineageInfo) EqualVT(that *ProcessSignal_LineageInfo) 
 	if this.ParentExecFilePath != that.ParentExecFilePath {
 		return false
 	}
+	if this.ParentExecFilePathResolved != that.ParentExecFilePathResolved {
+		return false
+	}
 	return string(this.unknownFields) == string(that.unknownFields)
 }
 
@@ -329,6 +334,9 @@ func (this *ProcessSignal) EqualVT(that *ProcessSignal) bool {
 				return false
 			}
 		}
+	}
+	if this.ExecFilePathResolved != that.ExecFilePathResolved {
+		return false
 	}
 	return string(this.unknownFields) == string(that.unknownFields)
 }
@@ -601,6 +609,13 @@ func (m *ProcessSignal_LineageInfo) MarshalToSizedBufferVT(dAtA []byte) (int, er
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
 	}
+	if len(m.ParentExecFilePathResolved) > 0 {
+		i -= len(m.ParentExecFilePathResolved)
+		copy(dAtA[i:], m.ParentExecFilePathResolved)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ParentExecFilePathResolved)))
+		i--
+		dAtA[i] = 0x1a
+	}
 	if len(m.ParentExecFilePath) > 0 {
 		i -= len(m.ParentExecFilePath)
 		copy(dAtA[i:], m.ParentExecFilePath)
@@ -645,6 +660,13 @@ func (m *ProcessSignal) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	if m.unknownFields != nil {
 		i -= len(m.unknownFields)
 		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.ExecFilePathResolved) > 0 {
+		i -= len(m.ExecFilePathResolved)
+		copy(dAtA[i:], m.ExecFilePathResolved)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ExecFilePathResolved)))
+		i--
+		dAtA[i] = 0x6a
 	}
 	if len(m.LineageInfo) > 0 {
 		for iNdEx := len(m.LineageInfo) - 1; iNdEx >= 0; iNdEx-- {
@@ -855,6 +877,10 @@ func (m *ProcessSignal_LineageInfo) SizeVT() (n int) {
 	if l > 0 {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
+	l = len(m.ParentExecFilePathResolved)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
 	n += len(m.unknownFields)
 	return n
 }
@@ -912,6 +938,10 @@ func (m *ProcessSignal) SizeVT() (n int) {
 			l = e.SizeVT()
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
+	}
+	l = len(m.ExecFilePathResolved)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
 	return n
@@ -1734,6 +1764,38 @@ func (m *ProcessSignal_LineageInfo) UnmarshalVT(dAtA []byte) error {
 			}
 			m.ParentExecFilePath = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ParentExecFilePathResolved", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ParentExecFilePathResolved = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -2123,6 +2185,38 @@ func (m *ProcessSignal) UnmarshalVT(dAtA []byte) error {
 			if err := m.LineageInfo[len(m.LineageInfo)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
+			iNdEx = postIndex
+		case 13:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ExecFilePathResolved", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ExecFilePathResolved = string(dAtA[iNdEx:postIndex])
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
@@ -3031,6 +3125,42 @@ func (m *ProcessSignal_LineageInfo) UnmarshalVTUnsafe(dAtA []byte) error {
 			}
 			m.ParentExecFilePath = stringValue
 			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ParentExecFilePathResolved", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var stringValue string
+			if intStringLen > 0 {
+				stringValue = unsafe.String(&dAtA[iNdEx], intStringLen)
+			}
+			m.ParentExecFilePathResolved = stringValue
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -3444,6 +3574,42 @@ func (m *ProcessSignal) UnmarshalVTUnsafe(dAtA []byte) error {
 			if err := m.LineageInfo[len(m.LineageInfo)-1].UnmarshalVTUnsafe(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
+			iNdEx = postIndex
+		case 13:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ExecFilePathResolved", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			var stringValue string
+			if intStringLen > 0 {
+				stringValue = unsafe.String(&dAtA[iNdEx], intStringLen)
+			}
+			m.ExecFilePathResolved = stringValue
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
