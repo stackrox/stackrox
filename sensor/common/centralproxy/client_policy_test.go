@@ -143,21 +143,32 @@ func TestClientPolicyAbsentDocument(t *testing.T) {
 func TestClientPolicyPreservesExistingConfig(t *testing.T) {
 	t.Setenv(env.OpenshiftAPI.EnvVar(), "true")
 	t.Setenv(env.CentralProxyEnabled.EnvVar(), "true")
-	for name, data := range map[string]string{
-		"valid":   `{"version":1,"clients":[]}`,
-		"edited":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
-		"invalid": `{"version":2,"clients":[]}`,
+	for name, tc := range map[string]struct {
+		data    string
+		wantErr bool
+	}{
+		"valid":   {data: `{"version":1,"clients":[]}`},
+		"edited":  {data: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`},
+		"invalid": {data: `{"version":2,"clients":[]}`, wantErr: true},
+		"original metrics name": {
+			data: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice",
+				"access":[{"permissionSetName":"OpenShift Prometheus Metrics Reader","httpRequestScopes":{"/metrics":["GET"]}}]}]}`,
+		},
+		"metrics ID": {
+			data: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice",
+				"access":[{"permissionSetId":"b3070020-ecc3-4f34-a3f6-ad28ffc9b80e","httpRequestScopes":{"/metrics":["GET"]}}]}]}`,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cm := &corev1.ConfigMap{
 				ObjectMeta: metav1.ObjectMeta{Name: ClientPolicyConfigMapName, Namespace: pods.GetPodNamespace()},
-				Data:       map[string]string{ClientPolicyDataKey: data},
+				Data:       map[string]string{ClientPolicyDataKey: tc.data},
 			}
 			client := fake.NewClientset(cm)
 			policy := NewClientPolicy(client)
 			t.Cleanup(policy.Stop)
 			err := policy.EnsureDefaults(t.Context())
-			if name == "invalid" {
+			if tc.wantErr {
 				require.Error(t, err)
 				assert.False(t, policy.ready.Load())
 			} else {
@@ -168,7 +179,7 @@ func TestClientPolicyPreservesExistingConfig(t *testing.T) {
 			}
 			got, err := client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
 			require.NoError(t, err)
-			assert.Equal(t, data, got.Data[ClientPolicyDataKey])
+			assert.Equal(t, tc.data, got.Data[ClientPolicyDataKey])
 			for _, action := range client.Actions() {
 				assert.NotContains(t, []string{"create", "update", "patch", "delete"}, action.GetVerb())
 			}

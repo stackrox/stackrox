@@ -38,7 +38,7 @@ func TestSeedClientPolicy(t *testing.T) {
 	}`, string(entry.CARef))
 	require.Len(t, entry.Access, 1)
 	assert.Empty(t, entry.Access[0].PermissionSetID)
-	assert.Equal(t, accesscontrol.OpenShiftPrometheusMetricsReader, entry.Access[0].PermissionSetName)
+	assert.Equal(t, accesscontrol.OpenShiftPrometheus, entry.Access[0].PermissionSetName)
 	assert.Equal(t, tokens.HTTPRequestScopes{"/metrics": {http.MethodGet}}, entry.Access[0].HTTPScopes)
 }
 
@@ -269,7 +269,7 @@ func TestClientPolicyRejectsInvalidCANames(t *testing.T) {
 func TestClientPolicyAcceptsWildcardGrants(t *testing.T) {
 	for name, grant := range map[string]clientPolicyAccess{
 		"custom name":         {PermissionSetName: "Custom Reader"},
-		"non-console ID":      {PermissionSetID: accesscontrol.OpenShiftPrometheusMetricsReaderID},
+		"non-console ID":      {PermissionSetID: accesscontrol.OpenShiftPrometheusID},
 		"authentication only": {HTTPScopes: tokens.HTTPRequestScopes{"/metrics": {http.MethodGet}}},
 	} {
 		t.Run(name, func(t *testing.T) {
