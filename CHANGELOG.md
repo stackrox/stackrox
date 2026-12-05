@@ -14,6 +14,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 
 ### Added Features
 
+- Central can match CentOS Stream CoreOS 9 and 10 node packages against RHEL advisories when `ROX_SCOS_NODE_SCANNING=true` and Scanner V4 node indexing is enabled. These findings are approximate and omit SCOS fixed versions.
 - ROX-39409: Permission sets can now be constrained to read access and/or cluster- and namespace-scoped resources. New UI toggles remove incompatible grants; the API rejects conflicting grants.
 - ROX-30427: Added an EPSS policy criterion for image vulnerabilities. The Splunk TA vulnerability feed now includes `epssProbability` and `epssPercentile` on each CVE event, when available.
 - ROX-37580: Authenticated clients can scrape Central custom metrics without View(Administration) when granted read access to the resources needed for the desired metrics. Metrics for global resources still require corresponding global read permissions.
