@@ -168,3 +168,19 @@ func BenchmarkAlertAndNotify(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkUpdateBatch(b *testing.B) {
+	for _, batchSize := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("batchSize=%d", batchSize), func(b *testing.B) {
+			fix := setupBench(b, 0)
+			impl := fix.alertManager.(*alertManagerImpl)
+			batch := makeIncomingAlerts(batchSize, fixtureconsts.Deployment1, storage.LifecycleStage_DEPLOY)
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				require.NoError(b, impl.updateBatch(fix.ctx, batch))
+			}
+		})
+	}
+}
