@@ -51,6 +51,10 @@ type enricherImpl struct {
 	cveInfoEnricher  CVEInfoEnricher
 	integrations     integration.Set
 
+	// vulnDefs caches scanner definitions timestamps for scan-staleness
+	// checks (ROX-36267). Zero value is ready to use.
+	vulnDefs vulnDefsInfo
+
 	errorsPerRegistry  map[registryTypes.ImageRegistry]int32
 	registryErrorsLock sync.RWMutex
 	errorsPerScanner   map[scannerTypes.ImageScannerWithDataSource]int32
@@ -173,7 +177,7 @@ func (e *enricherImpl) delegateEnrichImage(ctx context.Context, enrichCtx Enrich
 	// if FetchOpt forces refetch. Assumes signatures in DB are OK, reprocessing
 	// or forcing re-scan will trigger updates as necessary.
 	existingImg, exists := e.fetchFromDatabase(ctx, image, enrichCtx.FetchOpt)
-	if exists && cachedImageIsValid(existingImg) {
+	if exists && e.cachedImageIsValid(existingImg) {
 		updated := e.updateImageWithExistingImage(image, existingImg, enrichCtx.FetchOpt)
 		if updated {
 			// Image is cached, but we force base image detection in case base images tags were updated.
@@ -209,7 +213,7 @@ func (e *enricherImpl) delegateEnrichImage(ctx context.Context, enrichCtx Enrich
 	return true, nil
 }
 
-func cachedImageIsValid(cachedImage *storage.Image) bool {
+func (e *enricherImpl) cachedImageIsValid(cachedImage *storage.Image) bool {
 	if cachedImage == nil {
 		return false
 	}
@@ -219,6 +223,10 @@ func cachedImageIsValid(cachedImage *storage.Image) bool {
 	}
 
 	if cachedImage.GetScan() == nil {
+		return false
+	}
+
+	if e.scanPredatesCurrentDefs(cachedImage.GetScan()) {
 		return false
 	}
 
@@ -612,7 +620,7 @@ func (e *enricherImpl) useExistingScan(img *storage.Image, existingImg *storage.
 		return false
 	}
 
-	if existingImg.GetScan() != nil {
+	if existingImg.GetScan() != nil && !e.scanPredatesCurrentDefs(existingImg.GetScan()) {
 		img.Scan = existingImg.GetScan()
 		return true
 	}
@@ -666,7 +674,7 @@ func (e *enricherImpl) enrichWithScan(ctx context.Context, enrichmentContext Enr
 	}
 
 	// Attempt to short-circuit before checking scanners.
-	if enrichmentContext.FetchOnlyIfScanEmpty() && image.GetScan() != nil {
+	if enrichmentContext.FetchOnlyIfScanEmpty() && image.GetScan() != nil && !e.scanPredatesCurrentDefs(image.GetScan()) {
 		return ScanNotDone, nil
 	}
 

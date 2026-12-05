@@ -400,11 +400,17 @@ func TestEnricherFlow(t *testing.T) {
 			}
 
 			scannerSet := scannerMocks.NewMockSet(ctrl)
+			// The defs-staleness check (ROX-36267) consults the scanner
+			// set even when the scan is reused. In the short-circuit cases
+			// there are no integrated scanners, so no definitions timestamp
+			// is available and the check fails open.
+			scannerList := []scannertypes.ImageScannerWithDataSource(nil)
 			if !c.shortCircuitScanner {
+				scannerList = []scannertypes.ImageScannerWithDataSource{fsr}
 				scannerSet.EXPECT().IsEmpty().Return(false).AnyTimes()
-				scannerSet.EXPECT().GetAll().Return([]scannertypes.ImageScannerWithDataSource{fsr}).AnyTimes()
-				set.EXPECT().ScannerSet().Return(scannerSet).AnyTimes()
 			}
+			scannerSet.EXPECT().GetAll().Return(scannerList).AnyTimes()
+			set.EXPECT().ScannerSet().Return(scannerSet).AnyTimes()
 
 			mockReporter := reporterMocks.NewMockReporter(ctrl)
 			mockReporter.EXPECT().UpdateIntegrationHealthAsync(gomock.Any()).AnyTimes()
