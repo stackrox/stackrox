@@ -1,5 +1,7 @@
 # Sensor Central proxy client policy
 
+## Listener and serving TLS
+
 Sensor serves `/proxy/central/` on Kubernetes and OpenShift.
 OpenShift supplies its service-CA serving certificate. On native Kubernetes,
 create a `kubernetes.io/tls` Secret named `sensor-proxy-tls` in Sensor's namespace
@@ -12,7 +14,8 @@ kubectl -n stackrox create secret tls sensor-proxy-tls --cert=server.crt --key=s
 ```
 
 The proxy is enabled by default on OpenShift, where the service CA issues the
-serving certificate. On native Kubernetes, create the Secret above and enable
+serving certificate, and disabled by default on native Kubernetes. On native
+Kubernetes, create the Secret above and enable
 `sensor.centralProxy.enabled=true` in Helm or `spec.sensor.centralProxy.enabled:
 true` in the SecuredCluster resource. Setting either to `false` disables the
 proxy, and with it the OpenShift console plugin, whose backend the proxy
@@ -22,15 +25,92 @@ ingress only to enabled OpenShift integrations.
 Configure clients and any referenced client CA ConfigMaps separately from
 this serving certificate.
 
-The ConfigMap `sensor-central-proxy-clients` in Sensor's namespace contains a
-versioned `clients.json` policy. Sensor creates defaults only when the ConfigMap
-is absent at startup. An invalid existing policy prevents startup. Subsequent
-invalid updates or deletion deny requests once observed by the watch; Sensor
-does not recreate a deleted policy until restart. An empty `clients` array
-disables every client.
+The chart and operator pass the resolved proxy enablement value as
+`ROX_CENTRAL_PROXY_ENABLED`.
 
-The built-in clients are OpenShift integrations. On OpenShift the default
-policy is:
+## Two watched policy documents
+
+Sensor watches two ConfigMaps in its namespace, each containing a versioned
+`clients.json` document. Neither policy is read from a volume mount.
+
+| ConfigMap | Owner | Contents |
+| --- | --- | --- |
+| `sensor-central-proxy-clients` | Administrator; initially seeded by Sensor | Custom clients, initially the Prometheus client on OpenShift. |
+| `sensor-central-proxy-defaults` | Installation (Helm/operator) | Installation-rendered clients, including the console client when OpenShift and console integration are enabled. |
+
+The effective policy combines custom entries followed by defaults entries.
+An absent document is valid and contributes no clients. An invalid present
+document, duplicate identity (`authType`, `subject`) anywhere in the union, or
+more than 64 clients in total invalidates the entire effective policy.
+Invalid policy prevents proxy initialization at startup; invalid updates deny
+all proxy requests once observed.
+
+### Custom clients
+
+On OpenShift with the proxy enabled, Sensor creates
+`sensor-central-proxy-clients` only if absent at startup. It seeds the
+Prometheus entry below, then never writes the document again. Existing
+documents, including edited or empty ones, are left untouched. Native
+Kubernetes installations are not seeded.
+
+To disable custom clients persistently, keep the ConfigMap with:
+
+```json
+{"version": 1, "clients": []}
+```
+
+This disables **only custom clients**; clients from the defaults document
+remain available. Deleting the custom ConfigMap removes its clients as soon as
+the watch observes the deletion. Sensor does not recreate it during that
+process's lifetime; on restart, an eligible OpenShift installation seeds it
+again if it is still absent.
+
+The seed stores variable references, not expanded values:
+
+```json
+{
+  "version": 1,
+  "clients": [
+    {
+      "authType": "mtls",
+      "subject": "${ROX_SECURE_METRICS_CLIENT_CERT_CN}",
+      "caRef": {
+        "namespace": "${ROX_SECURE_METRICS_CLIENT_CA_NS}",
+        "configMap": "${ROX_SECURE_METRICS_CLIENT_CA_CFG}",
+        "key": "${ROX_SECURE_METRICS_CLIENT_CA_KEY}"
+      },
+      "access": [
+        {
+          "permissionSetName": "OpenShift Prometheus Metrics Reader",
+          "httpRequestScopes": {
+            "/metrics": ["GET"]
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+With no environment overrides, the effective values from
+[`pkg/env/metrics.go`](../../../pkg/env/metrics.go) are:
+
+| Reference | Effective default |
+| --- | --- |
+| `${ROX_SECURE_METRICS_CLIENT_CERT_CN}` | `system:serviceaccount:openshift-monitoring:prometheus-k8s` |
+| `${ROX_SECURE_METRICS_CLIENT_CA_NS}` | `kube-system` |
+| `${ROX_SECURE_METRICS_CLIENT_CA_CFG}` | `extension-apiserver-authentication` |
+| `${ROX_SECURE_METRICS_CLIENT_CA_KEY}` | `client-ca-file` |
+
+The permission-set name and `/metrics` GET scope are literals.
+
+### Installation defaults
+
+The installation renders `sensor-central-proxy-defaults` using the same
+template for Helm and operator installations. The console entry is gated by
+OpenShift detection and the console-integration value. The operator derives
+that value from its feature flag and live console-plugin API discovery.
+The console entry uses the permission-set name and explicit route scopes:
 
 ```json
 {
@@ -41,7 +121,7 @@ policy is:
       "subject": "*",
       "access": [
         {
-          "permissionSetId": "ffffffff-ffff-fff4-f5ff-fffffffffff2",
+          "permissionSetName": "OpenShift Secured Cluster Console Proxy",
           "httpRequestScopes": {
             "/api/graphql": ["POST"],
             "/v1/deployments": ["GET"],
@@ -63,11 +143,51 @@ policy is:
 }
 ```
 
-On other clusters the default policy has no clients: Sensor admits no client
-until one is configured.
+Edits take effect when observed, but the next operator reconciliation or Helm
+apply can restore the installation-rendered contents. Deleting this ConfigMap
+removes its clients, including the console client, until the installation
+recreates it. Custom clients remain available. Use the installation's
+console-integration value to disable the console integration persistently;
+manual edits and deletions are the administrator's responsibility.
 
-This policy shape uses a nonempty `access`
-array on each client. Each grant selects exactly one nonempty `permissionSetId`
+### Variable expansion
+
+Expansion is supported only in the custom document, and only in `subject` and
+`caRef.namespace`, `caRef.configMap`, and `caRef.key`. A reference must occupy
+the whole string as `${NAME}`, where `NAME` matches
+`[A-Za-z_][A-Za-z0-9_]*`. Interpolation such as `prefix-${NAME}` is invalid.
+`${` in any other string field (including permission-set selectors, HTTP paths,
+and methods), or anywhere in the defaults document's string fields, is a parse
+error.
+
+After strict JSON decoding and before validation, Sensor resolves each name
+using `env.SettingByName(name).Setting()` if registered (the environment value
+or registered default), otherwise `os.LookupEnv(name)`. An unknown name is an
+error naming the variable. There is no required variable-name prefix.
+Expansion is single-pass, and expanded values are never logged.
+
+Literal and expanded values undergo the same validation. Subjects and CA
+reference fields must be nonempty, without surrounding whitespace, newlines,
+or NUL characters. Before any CA watch starts, `caRef.namespace` must be a
+DNS-1123 label and `caRef.configMap` a DNS-1123 subdomain; `caRef.key` must be a
+valid ConfigMap data key. Validation errors do not include expanded values.
+
+The `ROX_SECURE_METRICS_*` settings also configure direct secure-metrics
+endpoints through [`pkg/metrics/tls.go`](../../../pkg/metrics/tls.go). That
+listener configuration is independent of the proxy policy. The four explicit
+references in the seed reuse those settings; they do not enable the proxy or
+configure its serving certificate. Direct-endpoint settings such as
+`ROX_SECURE_METRICS_PORT` and `ROX_SECURE_METRICS_CERT_DIR` do not control the
+proxy listener.
+
+## Generic client and grant rules
+
+The engine validates and authorizes configured clients generically. It does
+not gate grants on a console feature flag or restrict wildcard clients to the
+console permission set. Console enablement belongs to installation rendering.
+
+Each client uses a nonempty `access` array.
+Each grant selects exactly one nonempty `permissionSetId`
 or `permissionSetName`, or selects neither to become an authentication-only
 grant whose tokens carry no resource permissions; authentication-only grants
 must specify `httpRequestScopes`. Grants selecting a set may specify
@@ -80,8 +200,8 @@ Duplicate selectors are invalid; Central also rejects aliases that resolve
 multiple grants to the same permission set.
 
 Bearer subjects are exact TokenReview usernames or `*`. Wildcard entries may
-only combine authentication-only grants with grants selecting the console
-permission set; exact entries override the wildcard regardless of order. Certificate
+use any otherwise-valid grant; exact entries override the wildcard regardless
+of document or entry order. Certificate
 subjects are exact common names and require `caRef`. A presented certificate
 prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
@@ -92,18 +212,19 @@ verifies are denied. Policy and CA
 authorization uses watch snapshots without per-request ConfigMap API reads;
 bearer TokenReview and SubjectAccessReview retain their existing caching.
 
-The explicit HTTP maps define local route checks. The default console client
+## Request authorization and HTTP scopes
+
+The explicit HTTP maps define local route checks. The installation's console client
 permits the routes and methods shown above: the data and permissions routes
 through the console grant and the remaining routes through an
 authentication-only grant.
-Administrators can configure different maps for any permission set. The console
-feature flag applies to clients whose grants include the console permission
-set, selected by the fixed ID or the name
-`OpenShift Secured Cluster Console Proxy`.
+Administrators can configure different maps for any permission set.
 
-Bearer requests whose matched grants all carry permission sets require a
-namespace header and successful namespace SubjectAccessReview; `*` requires
-cluster-wide review. Requests matched only by authentication-only grants may
+Bearer requests with any allowed permission-set grant require the
+`ACS-AUTH-NAMESPACE-SCOPE` header and successful namespace SubjectAccessReview; `*` requires
+cluster-wide review. For older console bundles, `GET /v1/mypermissions` also
+accepts a missing namespace header and uses an empty access scope.
+Requests matched only by authentication-only grants may
 omit the header: SubjectAccessReview is skipped and the minted token carries
 no permissions and no scope. Certificate clients are not Kubernetes subjects
 and perform no TokenReview or SubjectAccessReview: the certificate authorizes
@@ -121,11 +242,15 @@ restriction on that grant. An explicitly empty map is invalid. Unrestricted
 grants remain available on every route, including routes denied by scoped grants.
 Canonical-path checks reject ambiguous/encoded paths for scoped grants.
 
-Grants carrying permission sets require `CentralProxyPermissionSetTokens`.
+## Token issuance and compatibility
+
+Permission-set tokens require `CentralProxyPermissionSetTokens`.
 Older Centrals serve the two original grant forms of bearer clients instead:
 authentication-only grants request no permissions and console grants request
 the legacy Deployment/Image read permissions. Issuance errors never trigger a
-fallback.
+fallback. The `legacyEligible` check in `policy.go` retains knowledge of the
+console permission set solely for this old-Central token compatibility.
+Certificate clients require the permission-set token capability.
 
 Central resolves each permission set separately, requires read-only and
 cluster/namespace constraints and matching grants, and limits requested scopes
@@ -141,10 +266,6 @@ not HTTP restrictions; local route checks do not constrain direct replay of a
 stolen token. A read-only permission set does not establish that every HTTP
 route is side-effect-free.
 
-The chart and the operator default `sensor.centralProxy.enabled` and
-`spec.sensor.centralProxy.enabled` to true on OpenShift and to false on native
-Kubernetes, where the serving-certificate Secret is provisioned manually, and
-always pass the resolved value as `ROX_CENTRAL_PROXY_ENABLED`; `false`
-disables the proxy, and with it the OpenShift console plugin. Additional clients need
-their own ingress and client setup. Policy and referenced CA ConfigMaps should be writable
-only by trusted administrators and Sensor's service account.
+Policy and referenced CA ConfigMaps are trusted administrative configuration;
+their write access should be limited to trusted administrators and the
+responsible Sensor or installation service accounts.

@@ -41,7 +41,7 @@ func policyConfigMap(t testing.TB, doc clientPolicyDocument) *corev1.ConfigMap {
 }
 
 // testClientPolicyDocument returns a valid document with a certificate client
-// and the console wildcard client, mirroring the default policy's entry shapes.
+// and a wildcard bearer client.
 func testClientPolicyDocument(t *testing.T) clientPolicyDocument {
 	t.Helper()
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{
@@ -72,9 +72,11 @@ func waitForClientPolicy(t testing.TB, policy *ClientPolicy, doc clientPolicyDoc
 	}, 5*time.Second, 10*time.Millisecond)
 }
 
-func TestClientPolicyBootstrapUpdatesAndDeletion(t *testing.T) {
+func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	t.Setenv("POD_NAMESPACE", "proxy-policy-test")
-	client := fake.NewClientset()
+	doc := consoleClientPolicyFixture()
+	cm := policyConfigMap(t, doc)
+	client := fake.NewClientset(cm)
 	policy := NewClientPolicy(client)
 	t.Cleanup(policy.Stop)
 	request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
@@ -83,15 +85,6 @@ func TestClientPolicyBootstrapUpdatesAndDeletion(t *testing.T) {
 	_, err := policy.Authorize(t.Context(), request, user)
 	require.Error(t, err)
 	require.NoError(t, policy.EnsureDefaults(t.Context()))
-	cm, err := client.CoreV1().ConfigMaps(pods.GetPodNamespace()).Get(t.Context(), ClientPolicyConfigMapName, metav1.GetOptions{})
-	require.NoError(t, err)
-	var doc clientPolicyDocument
-	require.NoError(t, json.Unmarshal([]byte(cm.Data[ClientPolicyDataKey]), &doc))
-	require.Len(t, doc.Clients, 1)
-	assert.Equal(t, accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy], doc.Clients[0].Access[0].PermissionSetID)
-	assert.Empty(t, doc.Clients[0].Access[1].PermissionSetID, "the second default grant is authentication-only")
-	assert.Contains(t, cm.Data[ClientPolicyDataKey], `"access"`)
-	assert.Contains(t, cm.Data[ClientPolicyDataKey], `"httpRequestScopes"`)
 	grant, err := policy.Authorize(t.Context(), request, user)
 	require.NoError(t, err)
 	require.Len(t, grant.PermissionSets, 1)
@@ -124,25 +117,31 @@ func TestClientPolicyBootstrapUpdatesAndDeletion(t *testing.T) {
 	_, err = policy.Authorize(t.Context(), request, user)
 	require.Error(t, err)
 	require.NoError(t, client.CoreV1().ConfigMaps(cm.Namespace).Delete(t.Context(), cm.Name, metav1.DeleteOptions{}))
-	require.Eventually(t, func() bool { return policy.policy.Load() == nil }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		snapshot := policy.policy.Load()
+		return snapshot != nil && len(snapshot.document.Clients) == 0
+	}, 5*time.Second, 10*time.Millisecond)
 	require.NoError(t, policy.EnsureDefaults(t.Context()))
 	_, err = client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
-	require.Error(t, err, "deletion must not recreate the defaults")
+	require.True(t, apierrors.IsNotFound(err), "deletion must not recreate the custom document")
 	_, err = policy.Authorize(t.Context(), request, user)
 	require.Error(t, err)
 }
 
-func TestDefaultPolicyWithoutOpenShift(t *testing.T) {
-	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
-	doc := defaultClientPolicy()
-	require.Empty(t, doc.Clients)
-	_, err := parseClientPolicy(policyConfigMap(t, doc))
-	require.NoError(t, err, "an empty client list must remain a valid policy")
+func TestClientPolicyAbsentDocument(t *testing.T) {
+	doc, err := parseClientPolicy(nil)
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	assert.Equal(t, clientPolicyVersion, doc.Version)
+	assert.Empty(t, doc.Clients)
 }
 
 func TestClientPolicyPreservesExistingConfig(t *testing.T) {
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "true")
+	t.Setenv(env.CentralProxyEnabled.EnvVar(), "true")
 	for name, data := range map[string]string{
 		"valid":   `{"version":1,"clients":[]}`,
+		"edited":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
 		"invalid": `{"version":2,"clients":[]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -159,7 +158,9 @@ func TestClientPolicyPreservesExistingConfig(t *testing.T) {
 				assert.False(t, policy.ready.Load())
 			} else {
 				require.NoError(t, err)
-				assert.Empty(t, policy.policy.Load().document.Clients)
+				parsed, parseErr := parseClientPolicy(cm)
+				require.NoError(t, parseErr)
+				waitForClientPolicy(t, policy, *parsed)
 			}
 			got, err := client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
 			require.NoError(t, err)
@@ -187,9 +188,6 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 		"empty subject":            func(p *clientPolicyDocument) { p.Clients[0].Subject = "" },
 		"subject whitespace":       func(p *clientPolicyDocument) { p.Clients[0].Subject = " alice " },
 		"wildcard certificate":     func(p *clientPolicyDocument) { p.Clients[0].Subject = "*" },
-		"wildcard custom set": func(p *clientPolicyDocument) {
-			p.Clients[1].Access[0].PermissionSetID = accesscontrol.OpenShiftPrometheusMetricsReaderID
-		},
 		"too many clients": func(p *clientPolicyDocument) {
 			p.Clients = nil
 			for i := range maxClientPolicyEntries + 1 {
@@ -272,7 +270,7 @@ func TestClientPolicyCanonicalizesWildcardPermissionSetIDs(t *testing.T) {
 		"compact":   strings.ReplaceAll(consoleID, "-", ""),
 	} {
 		t.Run(name, func(t *testing.T) {
-			doc := defaultClientPolicy()
+			doc := consoleClientPolicyFixture()
 			doc.Clients[0].Access[0].PermissionSetID = id
 			policy := newStaticClientPolicy(t, doc)
 			request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
@@ -307,7 +305,7 @@ func TestClientPolicyExactBearerOverridesWildcard(t *testing.T) {
 	for name, exactFirst := range map[string]bool{"exact first": true, "wildcard first": false} {
 		t.Run(name, func(t *testing.T) {
 			exact := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}}
-			wildcard := defaultClientPolicy().Clients[0]
+			wildcard := consoleClientPolicyFixture().Clients[0]
 			doc := clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{wildcard, exact}}
 			if exactFirst {
 				doc.Clients = []clientPolicyEntry{exact, wildcard}
@@ -404,7 +402,7 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 	firstCM := clientCAConfigMap(firstCA)
 	secondCM := clientCAConfigMap(secondCA)
 	secondCM.Name = "second-client-ca"
-	doc := defaultClientPolicy()
+	doc := consoleClientPolicyFixture()
 	firstRef := clientPolicyCARef{Namespace: firstCM.Namespace, ConfigMap: firstCM.Name, Key: env.SecureMetricsClientCAKey.Setting()}
 	firstRefJSON, err := json.Marshal(firstRef)
 	require.NoError(t, err)
@@ -415,7 +413,7 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 		clientPolicyEntry{AuthType: clientAuthMTLS, Subject: "first-client", CARef: firstRefJSON, Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}},
 		clientPolicyEntry{AuthType: clientAuthMTLS, Subject: "second-client", CARef: refJSON, Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}},
 	)
-	client := fake.NewClientset(firstCM, secondCM, policyConfigMap(t, defaultClientPolicy()))
+	client := fake.NewClientset(firstCM, secondCM, policyConfigMap(t, consoleClientPolicyFixture()))
 	policy := NewClientPolicy(client)
 	t.Cleanup(policy.Stop)
 	require.NoError(t, policy.EnsureDefaults(t.Context()))

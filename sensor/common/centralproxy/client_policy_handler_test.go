@@ -149,7 +149,7 @@ func TestConsoleSelectedClientsRetainRestrictions(t *testing.T) {
 			} {
 				t.Run(name, func(t *testing.T) {
 					entry := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
-						Access: defaultClientPolicy().Clients[0].Access}
+						Access: consoleClientPolicyFixture().Clients[0].Access}
 					entry.Access[0].PermissionSetID = id
 					if id == "" {
 						entry.Access[0].PermissionSetName = accesscontrol.ConsoleProxy
@@ -204,7 +204,7 @@ func TestCustomMTLSRoutesAndConsoleClassification(t *testing.T) {
 			entry := clientPolicyEntry{AuthType: clientAuthMTLS, Subject: "custom-client",
 				CARef: testClientCARef(t), Access: []clientPolicyAccess{{PermissionSetName: tc.selector}}}
 			if tc.selector == accesscontrol.ConsoleProxy {
-				entry.Access[0].HTTPScopes = defaultClientPolicy().Clients[0].Access[0].HTTPScopes
+				entry.Access[0].HTTPScopes = consoleClientPolicyFixture().Clients[0].Access[0].HTTPScopes
 			}
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{entry}}, clientCAConfigMap(ca))
 			fixture, client := policyHandlerFixture(t, nil, policy)

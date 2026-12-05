@@ -5,18 +5,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
-	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/pkg/errors"
 	centralv1 "github.com/stackrox/rox/generated/internalapi/central/v1"
 	"github.com/stackrox/rox/pkg/auth/tokens"
+	"github.com/stackrox/rox/pkg/centralproxy"
 	"github.com/stackrox/rox/pkg/centralsensor"
+	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
 	"github.com/stackrox/rox/pkg/env"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/sensor/common/centralcaps"
@@ -39,14 +42,6 @@ func newReverseProxyForTest(baseURL *url.URL, transport http.RoundTripper) *http
 		Rewrite:      func(r *httputil.ProxyRequest) { r.SetURL(baseURL) },
 		ErrorHandler: proxyErrorHandler,
 	}
-}
-
-func TestMain(m *testing.M) {
-	// The built-in client policy entries are OpenShift-only; tests exercise the seeded defaults.
-	if err := os.Setenv(env.OpenshiftAPI.EnvVar(), "true"); err != nil {
-		panic(err)
-	}
-	os.Exit(m.Run())
 }
 
 // mockTokenTransport is a test RoundTripper that injects a static token or returns an error.
@@ -199,7 +194,7 @@ func setupCentralCapsForTest(t *testing.T) {
 func consoleTestProfile(scope string) *proxyTokenProfile {
 	return &proxyTokenProfile{
 		identity:       clientAuthKubernetesBearer + ":test-user",
-		permissionSets: clientPolicyAccessToProto(defaultClientPolicy().Clients[0].Access),
+		permissionSets: clientPolicyAccessToProto(consoleClientPolicyFixture().Clients[0].Access),
 		clusterScope:   scope,
 		legacy:         !centralcaps.Has(centralsensor.CentralProxyPermissionSetTokens),
 	}
@@ -229,8 +224,29 @@ func roundTripConsole(transport *scopedTokenTransport, req *http.Request) (*http
 	return transport.RoundTrip(req.WithContext(withProxyTokenProfile(req.Context(), profile)))
 }
 
+func copyHTTPScopes(scopes tokens.HTTPRequestScopes) tokens.HTTPRequestScopes {
+	result := maps.Clone(scopes)
+	for path, methods := range result {
+		result[path] = slices.Clone(methods)
+	}
+	return result
+}
+
+func consoleClientPolicyFixture() clientPolicyDocument {
+	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
+		AuthType: clientAuthKubernetesBearer, Subject: "*",
+		Access: []clientPolicyAccess{
+			{
+				PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
+				HTTPScopes:      copyHTTPScopes(centralproxy.ConsoleDataHTTPScopes),
+			},
+			{HTTPScopes: copyHTTPScopes(centralproxy.ConsoleAuthOnlyHTTPScopes)},
+		},
+	}}}
+}
+
 func testConsolePolicyDoc() clientPolicyDocument {
-	doc := defaultClientPolicy()
+	doc := consoleClientPolicyFixture()
 	// The handler plumbing tests send headerless requests, so their broad
 	// routes are granted to an authentication-only client.
 	doc.Clients[0].Access[0].PermissionSetID = ""
