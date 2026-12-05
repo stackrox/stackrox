@@ -10,6 +10,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/logging"
+	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/effectiveaccessscope"
 	"github.com/stackrox/rox/pkg/sac/observe"
@@ -27,7 +28,11 @@ var (
 
 // NewBuiltInScopeChecker returns a new SAC-aware scope checker for the given
 // list of roles.
-func NewBuiltInScopeChecker(ctx context.Context, roles []permissions.ResolvedRole) (sac.ScopeCheckerCore, error) {
+func NewBuiltInScopeChecker(
+	ctx context.Context,
+	roles []permissions.ResolvedRole,
+	db postgres.DB,
+) (sac.ScopeCheckerCore, error) {
 	trace := observe.AuthzTraceFromContext(ctx)
 	if trace != nil {
 		if err := recordScopeInventory(ctx, globaldb.GetPostgres(), trace); err != nil {
@@ -35,7 +40,7 @@ func NewBuiltInScopeChecker(ctx context.Context, roles []permissions.ResolvedRol
 		}
 	}
 	return newScopeChecker(ctx, roles, trace, func(rules *storage.SimpleAccessScope_Rules) (*effectiveaccessscope.ScopeTree, error) {
-		return computeSQLScope(ctx, globaldb.GetPostgres(), rules)
+		return computeSQLScope(ctx, db, rules)
 	}), nil
 }
 
