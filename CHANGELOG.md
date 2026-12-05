@@ -30,7 +30,6 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - The `GetClusterDefaultValues` (`GET /v1/cluster-defaults`) and `GetKernelSupportAvailable` (`GET /v1/clusters-env/kernel-support-available`) RPCs have been removed. They only provided defaults for manifest-based cluster configuration, which is no longer supported.
 - The REST endpoint `/api/extensions/certgen/cluster`, which generated TLS secrets for manifest-installed secured clusters, has been removed. Its only client, `roxctl sensor generate-certs`, was removed as well. Use operator-based installation, which handles certificate rotation for secured clusters.
 - The `roxctl scanner generate` command and its REST endpoint `/api/extensions/scanner/zip`, which generated Scanner V4 deployment files for manifest-based installation (deprecated in 4.9), have been removed. Enable Scanner V4 through the Central and SecuredCluster custom resources of the operator instead.
-- The `DeploymentFormat` enum of the v1 API, deprecated in 4.11, has been removed. It was not used by any RPC.
 - ROX-39907: The deprecated `roxctl helm` command tree (`roxctl helm output`, `roxctl helm derive-local-values`) has been removed. Use the operator, which renders the Helm charts embedded in the operator image, for deployment management.
 - The legacy cluster provisioning APIs for manifest-based and Helm-based installation, deprecated in 4.11, have been removed: the `PostCluster` (`POST /v1/clusters`) and `PutCluster` (`PUT /v1/clusters/{id}`) RPCs, and the REST endpoints `/api/extensions/clusters/zip`, `/api/extensions/clusters/helm-config.yaml`, and `/api/extensions/helm-charts/`. Use operator-based installation with Cluster Registration Secrets (CRS) instead.
 - ROX-35079: The `app.k8s.io/v1beta1/Application` CR is no longer shipped.
@@ -40,7 +39,6 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 ### Deprecated Features
 
 - ROX-39905: The `roxctl central migrate-to-operator` and `roxctl sensor migrate-to-operator` commands are now deprecated and will be removed in a future release.
-- ROX-37648: The `MANAGER_TYPE_MANUAL` and `MANAGER_TYPE_HELM_CHART` values of the `ManagerType` enum (field `managedBy` of `storage.Cluster`) are deprecated. They identify clusters installed using the deprecated manifest-based and Helm-based installation methods.
 
 ### Technical Changes
 
