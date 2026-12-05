@@ -2,6 +2,9 @@ module github.com/stackrox/rox
 
 go 1.26.10
 
+// Test-only candidate from https://github.com/quay/claircore/pull/2113. Do not merge.
+replace github.com/quay/claircore => github.com/jvdm/quay-claircore v1.5.53-0.20261130233007-a846da4f0462
+
 require (
 	cloud.google.com/go/artifactregistry v1.28.1
 	cloud.google.com/go/compute/metadata v0.10.0
