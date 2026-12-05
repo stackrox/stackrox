@@ -20,7 +20,6 @@ import (
 	"crypto/tls"
 	"flag"
 	"os"
-	"time"
 
 	configv1alpha1 "github.com/stackrox/rox/config-controller/api/v1alpha1"
 	"github.com/stackrox/rox/config-controller/internal/controller"
@@ -49,8 +48,6 @@ import (
 var (
 	scheme   = runtime.NewScheme()
 	setupLog = logging.LoggerForModule()
-	// the default resync period for the manager cache is 10 hours if unspecified. We set it
-	resyncPeriod = 4 * time.Hour
 )
 
 func init() {
@@ -139,7 +136,8 @@ func main() {
 			opts.DefaultNamespaces = map[string]cache.Config{
 				env.Namespace.Setting(): {},
 			}
-			opts.SyncPeriod = &resyncPeriod
+			syncPeriod := env.ConfigControllerReconcileInterval.DurationSetting()
+			opts.SyncPeriod = &syncPeriod
 			return cache.New(config, opts)
 		},
 	})
