@@ -18,7 +18,7 @@ from get_compatibility_test_tuples import (
 )
 
 
-def run_compatibility_tests(testfunc, cluster_name):
+def run_compatibility_tests(testfunc, cluster_name, *, num_nodes=2):
     # start logging
     logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
 
@@ -46,7 +46,7 @@ def run_compatibility_tests(testfunc, cluster_name):
             )
         ClusterTestSetsRunner(
             cluster=GKECluster(cluster_name,
-                               machine_type="e2-standard-8", num_nodes=2),
+                               machine_type="e2-standard-8", num_nodes=num_nodes),
             initial_pre_test=PreSystemTests(),
             sets=sets,
             final_post=FinalPost(
