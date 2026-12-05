@@ -150,6 +150,20 @@ type ProcessBaselinesSpec struct {
 type SensorComponentSpec struct {
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1
 	DeploymentSpec `json:",inline"`
+
+	// Settings for the Sensor Central API proxy.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,displayName="Central API Proxy",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	CentralProxy *CentralProxySpec `json:"centralProxy,omitempty"`
+}
+
+// CentralProxySpec defines settings for the Sensor Central API proxy.
+type CentralProxySpec struct {
+	// Enables the proxy for configured clients on Kubernetes and OpenShift.
+	// Clients also need ingress access and an entry in the Sensor namespace's proxy client policy ConfigMap.
+	// On Kubernetes, provision the sensor-proxy-tls Secret with a serving certificate and key.
+	// When unset, the proxy is enabled on OpenShift and disabled on Kubernetes.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 // AdmissionControlComponentSpec defines settings for the admission controller configuration.
