@@ -182,10 +182,6 @@ test_upgrade() {
 
     export CLUSTER_TYPE_FOR_TEST=K8S
 
-    if is_CI; then
-        export ROXCTL_IMAGE_REPO="quay.io/$QUAY_REPO/roxctl"
-    fi
-
     preamble
     setup_deployment_env false false
     setup_podsecuritypolicies_config
