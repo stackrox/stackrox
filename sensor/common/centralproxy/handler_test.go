@@ -89,7 +89,7 @@ func TestValidateRequest(t *testing.T) {
 			if err == nil {
 				req.Header.Set("Authorization", "Bearer reviewed")
 				policy := newStaticClientPolicy(t, testConsolePolicyDoc())
-				_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "test-user"})
+				_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "test-user"}, nil)
 			}
 
 			if tt.wantStatusCode == 0 {
