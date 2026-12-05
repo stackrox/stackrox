@@ -7,6 +7,7 @@ import (
 	profileDS "github.com/stackrox/rox/central/complianceoperator/v2/profiles/datastore"
 	snapshotDS "github.com/stackrox/rox/central/complianceoperator/v2/report/datastore"
 	reportManager "github.com/stackrox/rox/central/complianceoperator/v2/report/manager"
+	reportScheduler "github.com/stackrox/rox/central/complianceoperator/v2/report/scheduler"
 	scanSettingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scanconfigurations/datastore"
 	scanSettingBindingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scansettingbindings/datastore"
 	suiteDS "github.com/stackrox/rox/central/complianceoperator/v2/suites/datastore"
@@ -31,8 +32,11 @@ func Singleton() Service {
 	}
 
 	serviceInstanceInit.Do(func() {
+		if features.ComplianceReporting.Enabled() {
+			reportScheduler.Singleton().Start()
+		}
 		serviceInstance = New(scanSettingsDS.Singleton(), scanSettingBindingsDS.Singleton(), suiteDS.Singleton(),
-			compliancemanager.Singleton(), reportManager.Singleton(), notifierDS.Singleton(), profileDS.Singleton(), clusterDatastore.Singleton(),
+			compliancemanager.Singleton(), reportManager.Singleton(), reportScheduler.Singleton(), notifierDS.Singleton(), profileDS.Singleton(), clusterDatastore.Singleton(),
 			snapshotDS.Singleton(), blobDS.Singleton())
 	})
 	return serviceInstance

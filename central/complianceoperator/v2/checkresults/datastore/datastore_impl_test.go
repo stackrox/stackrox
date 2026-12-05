@@ -508,6 +508,24 @@ func (s *complianceCheckResultDataStoreTestSuite) TestUpsertResult() {
 	protoassert.Equal(s.T(), rec1, retrieveRec1)
 }
 
+func (s *complianceCheckResultDataStoreTestSuite) TestCountChecksForRun() {
+	start := time.Now().UTC().Truncate(time.Microsecond)
+	current := getTestRec(testconsts.Cluster1)
+	current.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&start)
+	previous := getTestRec(testconsts.Cluster1)
+	previous.ScanRefId = current.GetScanRefId()
+	old := start.Add(-time.Microsecond)
+	previous.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&old)
+	for _, rec := range []*storage.ComplianceOperatorCheckResultV2{current, previous} {
+		s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, rec))
+	}
+	count, err := s.dataStore.CountChecksForRun(s.hasReadCtx, testconsts.Cluster1, current.GetScanRefId(), start)
+	s.Require().NoError(err)
+	s.Equal(1, count)
+	_, err = s.dataStore.CountChecksForRun(s.noAccessCtx, testconsts.Cluster1, current.GetScanRefId(), start)
+	s.ErrorIs(err, sac.ErrResourceAccessDenied)
+}
+
 func (s *complianceCheckResultDataStoreTestSuite) TestDeleteResult() {
 	// make sure we have nothing
 	checkResultIDs, err := s.storage.GetIDs(s.hasReadCtx)

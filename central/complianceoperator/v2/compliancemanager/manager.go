@@ -27,8 +27,9 @@ type Manager interface {
 	// HandleScanRequestResponse processes response of compliance scan configuration from a sensor.
 	HandleScanRequestResponse(ctx context.Context, requestID string, clusterID string, responsePayload string) error
 
-	// ProcessRescanRequest processes a request to rerun an existing compliance scan configuration.
-	ProcessRescanRequest(ctx context.Context, scanID string) error
+	// ProcessRescanRequest returns the configuration if at least one Sensor received the
+	// rerun request. Other Sensors may have failed even when the configuration is returned.
+	ProcessRescanRequest(ctx context.Context, scanID string) (*storage.ComplianceOperatorScanConfigurationV2, error)
 	// DeleteScan processes a request to delete an existing compliance scan configuration.
 	DeleteScan(ctx context.Context, scanID string) error
 }
