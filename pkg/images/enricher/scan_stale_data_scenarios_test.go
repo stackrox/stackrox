@@ -394,7 +394,7 @@ func TestScenario4_ErrorMaskingAsStaleSuccess(t *testing.T) {
 	// The scanner is never called (useExistingScan short-circuits), so the
 	// error is invisible. The consumer sees clean, current-looking data.
 	img2 := newScenarioImage()
-	result, err := enricher.EnrichImage(context.Background(),
+	result, _ := enricher.EnrichImage(context.Background(),
 		EnrichmentContext{FetchOpt: UseCachesIfPossible}, img2)
 
 	// DESIRED: when the scan pipeline is broken, the consumer should
@@ -456,7 +456,7 @@ func TestScenario5_RetryLoopLocksInBadResults(t *testing.T) {
 	// eventually return the loaded data. The retry pattern (retry on
 	// error only) cannot self-heal this failure mode because the
 	// response is always a success with bad data.
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		img, err := attempt()
 		require.NoError(t, err, "retry %d", i)
 		require.NotNil(t, img.GetScan())
