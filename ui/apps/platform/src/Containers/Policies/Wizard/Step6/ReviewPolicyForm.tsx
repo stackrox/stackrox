@@ -8,7 +8,11 @@ import type { DryRunAlert } from 'services/PoliciesService';
 import type { ClientPolicy } from 'types/policy.proto';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
-import { getServerPolicy, isRuntimePolicy } from '../../policies.utils';
+import {
+    getClientWizardPolicy,
+    getServerPolicy,
+    isRuntimePolicy,
+} from '../../policies.utils';
 import PolicyDetailContent from '../../Detail/PolicyDetailContent';
 import PreviewViolations from './PreviewViolations';
 
@@ -155,7 +159,16 @@ function ReviewPolicyForm({
                 </Flex>
                 <Divider component="div" />
                 <FlexItem className="pf-v6-u-p-lg">
-                    <PolicyDetailContent policy={getServerPolicy(values)} isReview />
+                    {/*
+                      Round-trip through server format so scope/exclusions match what will be
+                      saved, then convert back to client ValueObj shape for criteria display.
+                      Passing getServerPolicy(values) alone leaves compound fields like
+                      Disallowed Annotation as "key=value" strings, so Review shows Key/Value swapped.
+                    */}
+                    <PolicyDetailContent
+                        policy={getClientWizardPolicy(getServerPolicy(values))}
+                        isReview
+                    />
                 </FlexItem>
             </Flex>
             {showPolicyResults && (
