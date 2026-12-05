@@ -1,0 +1,28 @@
+# Make kuttl ignore this file unless running in "separate" SecuredCluster namespace mode.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    sc_ns: separate
+---
+# Disable Scanner V4 on both the Central and the SecuredCluster after the
+# operator upgrade, mirroring what the scanner-v4-install bats test
+# "[Operator] Upgrade multi-namespace installation" verified. Kuttl applies
+# objects with a JSON merge patch, so these partial CRs only override the
+# scannerV4.scannerComponent field of the existing CRs.
+apiVersion: platform.stackrox.io/v1alpha1
+kind: Central
+metadata:
+  name: stackrox-central-services
+spec:
+  scannerV4:
+    scannerComponent: Disabled
+---
+apiVersion: platform.stackrox.io/v1alpha1
+kind: SecuredCluster
+metadata:
+  name: stackrox-secured-cluster-services
+  namespace: kuttl-sc
+spec:
+  scannerV4:
+    scannerComponent: Disabled

@@ -1,0 +1,10 @@
+{{ $sc_ns := .Vars.sc_ns | default "same" }}
+{{ $sc_namespace := "kuttl-sc" }}
+{{ if ne $sc_ns "separate" }}{{ $sc_namespace = .Namespace }}{{ end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cluster-registration-secret
+  namespace: {{ $sc_namespace }}
+  annotations:
+    crs.platform.stackrox.io/name: testing-cluster

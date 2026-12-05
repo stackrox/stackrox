@@ -1,0 +1,16 @@
+# Make sure there are no Scanner V4 deployments after Scanner V4 was disabled
+# via spec.scannerV4.scannerComponent: Disabled.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-db
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-indexer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-matcher

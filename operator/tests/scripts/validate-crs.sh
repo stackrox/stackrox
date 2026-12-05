@@ -8,6 +8,8 @@ readonly OPERATOR_ROOT_DIR
 FAILED=0
 CRS_VALIDATED=0
 YQ="${YQ:-yq}"
+KUTTL_TEMPLATE_DIR="${OPERATOR_ROOT_DIR}/tools/kuttl-template"
+readonly KUTTL_TEMPLATE_DIR
 
 die() {
     echo "$@" >&2
@@ -43,19 +45,55 @@ CRS=$(
     done | sort -u
     )
 
+# Render a kuttl *.gotmpl.yaml step file the same way `kuttl test` would.
+# The sc_ns variable selects the SecuredCluster namespace mode (see
+# TROUBLESHOOTING_E2E_TESTS.md); CRs are validated for every mode.
+render_template() {
+    local file="$1" sc_ns="$2"
+    local abs_file
+    abs_file=$(realpath -m "$file")
+    (cd "$KUTTL_TEMPLATE_DIR" && go run . \
+        --namespace kuttl-validate \
+        --var sc_ns="$sc_ns" \
+        --var operator_ns=stackrox-operator-system \
+        "$abs_file")
+}
+
 # Validate CRs.
 for cr in $CRS; do
-    echo -n "Validating stackrox custom resources in $cr with kubectl... "
-    if output=$("${YQ}" eval '. | select(.apiVersion | test("^platform.stackrox.io/"))' "$cr" | \
-      "${OPERATOR_ROOT_DIR}/hack/retry-kubectl.sh" apply --dry-run=client --validate=true -f - 2>&1); then
-        echo PASSED
-    else
-        FAILED=1
-        echo FAILED
-        echo "kubectl: $output"
-    fi
-    echo
-    CRS_VALIDATED=$((CRS_VALIDATED + 1))
+    case "$cr" in
+        # Templated step files are validated once per SecuredCluster namespace mode,
+        # since the rendering differs between modes.
+        *.gotmpl.yaml)
+            for sc_ns in same separate; do
+                echo -n "Validating stackrox custom resources in $cr (sc_ns=$sc_ns) with kubectl... "
+                if output=$(render_template "$cr" "$sc_ns" | \
+                  "${YQ}" eval '. | select(.apiVersion | test("^platform.stackrox.io/"))' | \
+                  "${OPERATOR_ROOT_DIR}/hack/retry-kubectl.sh" apply --dry-run=client --validate=true -f - 2>&1); then
+                    echo PASSED
+                else
+                    FAILED=1
+                    echo FAILED
+                    echo "kubectl: $output"
+                fi
+                echo
+                CRS_VALIDATED=$((CRS_VALIDATED + 1))
+            done
+            ;;
+        *)
+            echo -n "Validating stackrox custom resources in $cr with kubectl... "
+            if output=$("${YQ}" eval '. | select(.apiVersion | test("^platform.stackrox.io/"))' "$cr" | \
+              "${OPERATOR_ROOT_DIR}/hack/retry-kubectl.sh" apply --dry-run=client --validate=true -f - 2>&1); then
+                echo PASSED
+            else
+                FAILED=1
+                echo FAILED
+                echo "kubectl: $output"
+            fi
+            echo
+            CRS_VALIDATED=$((CRS_VALIDATED + 1))
+            ;;
+    esac
 done
 
 if (( FAILED )); then

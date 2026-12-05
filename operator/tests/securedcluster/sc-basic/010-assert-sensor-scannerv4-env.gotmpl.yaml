@@ -1,0 +1,21 @@
+{{ $sc_ns := .Vars.sc_ns | default "same" }}
+{{ $sc_namespace := "kuttl-sc" }}
+{{ if ne $sc_ns "separate" }}{{ $sc_namespace = .Namespace }}{{ end }}
+# Assert that the sensor Deployment gets the ROX_SCANNER_V4 env var propagated
+# when Scanner V4 is enabled. (The corresponding Central-side env var is asserted
+# in the central-misc test case.) Kuttl cannot match a single element of the env
+# array with plain YAML assertions, so this is expressed as a CEL expression.
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+timeout: 1500
+resourceRefs:
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  namespace: {{ $sc_namespace }}
+  ref: sensor_deployment
+assertAll:
+- celExpr: >-
+    sensor_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'sensor')
+      .exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_SCANNER_V4' && e.value == 'true'))

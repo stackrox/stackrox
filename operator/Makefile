@@ -119,8 +119,18 @@ TEST_NAMESPACE ?= stackrox-operator-system
 # OpenShift one, and "false" otherwise.
 TEST_E2E_ENV_IS_OPENSHIFT ?= $(shell $(PROJECT_DIR)/hack/retry-kubectl.sh < /dev/null get scc > /dev/null 2>&1 && echo true || echo false)
 
+# TEST_E2E_SC_NS selects where the e2e tests deploy SecuredCluster resources:
+# "same" (default) puts them in the kuttl-generated test namespace together with
+# Central, while "separate" puts them in the hardcoded "kuttl-sc" namespace to
+# exercise the multi-namespace installation topology. It is exported to kuttl
+# both as a test-run label (gating whole files or test cases) and as a template
+# variable (used by *.gotmpl.yaml step files).
+TEST_E2E_SC_NS ?= same
+
 # KUTTL_TEST_RUN_ARGS specifies what label set and templating vars to use for kuttl tests.
-KUTTL_TEST_RUN_ARGS ?= --test-run-labels openshift=$(TEST_E2E_ENV_IS_OPENSHIFT) --template-var operator_ns=$(TEST_NAMESPACE)
+# NOTE: kuttl accepts multiple test-run labels only as a single comma-separated list;
+# repeating the --test-run-labels flag overwrites the previous value.
+KUTTL_TEST_RUN_ARGS ?= --test-run-labels openshift=$(TEST_E2E_ENV_IS_OPENSHIFT),sc_ns=$(TEST_E2E_SC_NS) --template-var operator_ns=$(TEST_NAMESPACE) --template-var sc_ns=$(TEST_E2E_SC_NS)
 
 # ROX_IMAGE_FLAVOR is an ARG used in Dockerfiles that defines the default registries for main, scanner, and collector images.
 # ROX_IMAGE_FLAVOR valid values are: development_build, opensource, rhacs.

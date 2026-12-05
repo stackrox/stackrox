@@ -1,0 +1,23 @@
+{{ $sc_ns := .Vars.sc_ns | default "same" }}
+{{ $sc_namespace := "kuttl-sc" }}
+{{ if ne $sc_ns "separate" }}{{ $sc_namespace = .Namespace }}{{ end }}
+# Make kuttl ignore this file unless running against openshift.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    openshift: "true"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: secured-cluster-prometheus-k8s
+  namespace: {{ $sc_namespace }}
+---
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+commands:
+- script: |
+    set -eu # shell in CI does not grok -o pipefail
+    # On OpenShift, test that Sensor auth reader rolebinding exists in kube-system.
+    if retry-kubectl.sh get scc > /dev/null 2>&1; then kubectl get rolebinding rhacs-sensor-auth-reader-{{ $sc_namespace }} -n kube-system; fi
