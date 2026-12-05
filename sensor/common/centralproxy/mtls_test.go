@@ -235,7 +235,9 @@ func TestMetricsCAWatchRevokesExistingConnections(t *testing.T) {
 
 func TestUnavailableMetricsCADoesNotBlockStartup(t *testing.T) {
 	t.Setenv("POD_NAMESPACE", "proxy-policy-test")
-	client := fake.NewClientset()
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "true")
+	t.Setenv(env.CentralProxyEnabled.EnvVar(), "true")
+	client := fake.NewClientset(defaultsPolicyConfigMap(t, consoleClientPolicyFixture()))
 	// The monitoring RBAC is optional: without it, the Sensor service account
 	// cannot list the metrics CA ConfigMap in kube-system, so its watch never
 	// synchronizes.
