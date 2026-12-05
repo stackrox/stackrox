@@ -148,6 +148,14 @@ func defaultClientPolicy() clientPolicyDocument {
 				},
 			},
 		})
+		caRef, _ := json.Marshal(clientPolicyCARef{
+			Namespace: env.SecureMetricsClientCANamespace.Setting(),
+			ConfigMap: env.SecureMetricsClientCAConfigMap.Setting(),
+			Key:       env.SecureMetricsClientCAKey.Setting(),
+		})
+		clients = append(clients, clientPolicyEntry{AuthType: clientAuthMTLS, Subject: env.SecureMetricsClientCertCN.Setting(), CARef: caRef,
+			Access: []clientPolicyAccess{{PermissionSetName: accesscontrol.OpenShiftPrometheusMetricsReader,
+				HTTPScopes: copyHTTPScopes(centralproxy.MetricsHTTPScopes)}}})
 	}
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: clients}
 }

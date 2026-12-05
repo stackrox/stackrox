@@ -56,7 +56,8 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
 		return errors.New("client policy is missing or invalid after watch synchronization")
 	}
 	// CA watch synchronization is deliberately not awaited: the Sensor service
-	// account cannot watch every referenced CA ConfigMap, and an unavailable CA
+	// account cannot watch every referenced CA ConfigMap, for example the
+	// metrics CA on clusters without the monitoring RBAC, and an unavailable CA
 	// must not block startup of unrelated clients. Requests verified by an
 	// unsynced CA fail closed in verifyClientCertificate.
 	return nil

@@ -58,6 +58,19 @@ policy is:
           }
         }
       ]
+    },
+    {
+      "authType": "mtls",
+      "subject": "system:serviceaccount:openshift-monitoring:prometheus-k8s",
+      "caRef": {
+        "namespace": "kube-system",
+        "configMap": "extension-apiserver-authentication",
+        "key": "client-ca-file"
+      },
+      "access": [{
+        "permissionSetName": "OpenShift Prometheus Metrics Reader",
+        "httpRequestScopes": {"/metrics": ["GET"]}
+      }]
     }
   ]
 }
@@ -66,7 +79,8 @@ policy is:
 On other clusters the default policy has no clients: Sensor admits no client
 until one is configured.
 
-This policy shape uses a nonempty `access`
+The Prometheus identity and CA defaults come from `SecureMetricsClientCertCN`
+and `SecureMetricsClientCA*` settings. This policy shape uses a nonempty `access`
 array on each client. Each grant selects exactly one nonempty `permissionSetId`
 or `permissionSetName`, or selects neither to become an authentication-only
 grant whose tokens carry no resource permissions; authentication-only grants
@@ -87,12 +101,14 @@ prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
 Missing, deleted, empty, or malformed CA data denies that client's requests.
 Temporary watch failures retain the last observed snapshot. A CA ConfigMap the
-Sensor service account cannot watch never blocks startup; only the clients it
-verifies are denied. Policy and CA
+Sensor service account cannot watch, such as the metrics CA on clusters without
+the monitoring RBAC, never blocks startup; only the clients it verifies are
+denied. Policy and CA
 authorization uses watch snapshots without per-request ConfigMap API reads;
 bearer TokenReview and SubjectAccessReview retain their existing caching.
 
-The explicit HTTP maps define local route checks. The default console client
+The explicit HTTP maps define local route checks. The default metrics grant
+permits only exact `GET /metrics`; the default console client
 permits the routes and methods shown above: the data and permissions routes
 through the console grant and the remaining routes through an
 authentication-only grant.
@@ -145,6 +161,8 @@ The chart and the operator default `sensor.centralProxy.enabled` and
 `spec.sensor.centralProxy.enabled` to true on OpenShift and to false on native
 Kubernetes, where the serving-certificate Secret is provisioned manually, and
 always pass the resolved value as `ROX_CENTRAL_PROXY_ENABLED`; `false`
-disables the proxy, and with it the OpenShift console plugin. Additional clients need
+disables the proxy, and with it the OpenShift console plugin. The secured-cluster monitoring
+setting installs the OpenShift monitoring objects (ServiceMonitor and network
+policy) but does not configure proxy clients. Additional clients need
 their own ingress and client setup. Policy and referenced CA ConfigMaps should be writable
 only by trusted administrators and Sensor's service account.
