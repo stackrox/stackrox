@@ -16,11 +16,11 @@ func New() ruleengine.Engine { return engine{} }
 
 type engine struct{}
 
-// Plan validates the rules document, then resolves run/skip for the changed paths.
-func (engine) Plan(rules []byte, changed []string) (ruleengine.Decision, error) {
+// Plan validates the rules document, then resolves run/skip for the plan input.
+func (engine) Plan(rules []byte, in ruleengine.PlanInput) (ruleengine.Decision, error) {
 	m, err := validation.Validate(rules)
 	if err != nil {
 		return ruleengine.Decision{}, errors.Wrap(err, "validate rules")
 	}
-	return resolver.Resolve(changed, m), nil
+	return resolver.Resolve(in, m), nil
 }
