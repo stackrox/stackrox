@@ -50,7 +50,11 @@ RUN dnf install -y --setopt=install_weak_deps=0 --nodocs pg_repack && \
     # Update ownership of directories that are owned by the original postgres uid.
     chown -R postgres /var/lib/pgsql && chown -R postgres /opt/app-root && \
     dnf clean all && \
-    rpm --verbose -e --nodeps $(rpm -qa curl '*rpm*' '*dnf*' '*libsolv*' '*hawkey*' 'yum*') && \
+    rpm --verbose -e --nodeps $(rpm -qa \
+        # Not needed by postgres, carry unfixable CVEs
+        'libcurl*' 'vim*' 'rsync*' \
+        # Flagged by "Curl in Image" and "Red Hat Package Manager in Image" default policies
+        'curl*' '*rpm*' '*dnf*' '*libsolv*' '*hawkey*' 'yum*') && \
     rm -rf /var/cache/dnf /var/cache/yum
 
 COPY LICENSE /licenses/LICENSE
