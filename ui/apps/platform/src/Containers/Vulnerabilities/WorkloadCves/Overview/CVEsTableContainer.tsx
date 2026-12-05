@@ -33,6 +33,7 @@ export type CVEsTableContainerProps = {
     filterToolbar: TableEntityToolbarProps['filterToolbar'];
     entityToggleGroup: TableEntityToolbarProps['entityToggleGroup'];
     rowCount: number;
+    rowCountPending?: boolean;
     vulnerabilityState: VulnerabilityState;
     pagination: ReturnType<typeof useURLPagination>;
     sort: ReturnType<typeof useURLSort>;
@@ -48,6 +49,7 @@ function CVEsTableContainer({
     filterToolbar,
     entityToggleGroup,
     rowCount,
+    rowCountPending,
     vulnerabilityState,
     pagination,
     sort,
@@ -119,6 +121,8 @@ function CVEsTableContainer({
                 entityToggleGroup={entityToggleGroup}
                 pagination={pagination}
                 tableRowCount={rowCount}
+                isRowCountPending={rowCountPending}
+                currentPageItemCount={data?.imageCVEs?.length ?? 0}
                 isFiltered={isFiltered}
             >
                 <ToolbarItem align={{ default: 'alignEnd' }}>
