@@ -76,6 +76,8 @@ def main():
         Job(name='e2e-tls-compliance-ocp-konflux', require_pr_label=True, require_konflux_build=True, require_nightly=True),
         Job(name='e2e-ui-tests-gke', require_pr_label=True, is_ui_test=True),
         Job(name='e2e-ui-tests-gke-konflux', require_konflux_build=True, is_ui_test=True),
+        Job(name='e2e-vm-scanning-tests-ocp', require_pr_label=True),
+        Job(name='e2e-vm-scanning-tests-ocp-konflux', require_konflux_build=True),
     ]
 
     with open(os.environ['GITHUB_OUTPUT'], mode='at', encoding='utf-8') as file:
