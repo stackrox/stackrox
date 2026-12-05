@@ -727,9 +727,15 @@ func getTestRecMultiCluster() *storage.ComplianceOperatorScanConfigurationV2 {
 func (suite *complianceManagerTestSuite) TestProcessRescanRequest() {
 	multiCluster := getTestRec()
 	multiCluster.Clusters = append(multiCluster.Clusters, &storage.ComplianceOperatorScanConfigurationV2_Cluster{ClusterId: testconsts.Cluster3})
-	cases := []processScanConfigTestCase{
+	cases := []struct {
+		desc        string
+		setMocks    func()
+		isErrorTest bool
+		dispatched  bool
+	}{
 		{
-			desc: "Rerun existing scan config succeeds",
+			desc:       "Rerun existing scan config succeeds",
+			dispatched: true,
 			setMocks: func() {
 				suite.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), mockScanID).Return(getTestRec(), true, nil).Times(1)
 				suite.connectionMgr.EXPECT().SendMessage(testconsts.Cluster1, gomock.Any()).Return(nil).Times(1)
@@ -751,7 +757,8 @@ func (suite *complianceManagerTestSuite) TestProcessRescanRequest() {
 			isErrorTest: true,
 		},
 		{
-			desc: "Rerun scan config continues when sensor message fails and logs message",
+			desc:       "Rerun scan config continues when sensor message fails and logs message",
+			dispatched: true,
 			setMocks: func() {
 				suite.scanConfigDS.EXPECT().GetScanConfiguration(gomock.Any(), mockScanID).Return(multiCluster, true, nil).Times(1)
 				suite.connectionMgr.EXPECT().SendMessage(testconsts.Cluster1, gomock.Any()).Return(errors.New("Failed to send message to sensor")).Times(1)
@@ -764,7 +771,12 @@ func (suite *complianceManagerTestSuite) TestProcessRescanRequest() {
 		suite.T().Run(tc.desc, func(t *testing.T) {
 			tc.setMocks()
 
-			err := suite.manager.ProcessRescanRequest(suite.hasWriteCtx, mockScanID)
+			cfg, err := suite.manager.ProcessRescanRequest(suite.hasWriteCtx, mockScanID)
+			if tc.dispatched {
+				suite.Require().Equal(mockScanID, cfg.GetId())
+			} else {
+				suite.Require().Nil(cfg)
+			}
 			if tc.isErrorTest {
 				suite.Require().NotNil(err)
 			} else {
