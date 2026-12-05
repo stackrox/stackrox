@@ -10,8 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -19,8 +20,6 @@ import (
 
 	centralv1 "github.com/stackrox/rox/generated/internalapi/central/v1"
 	"github.com/stackrox/rox/pkg/auth/tokens"
-	"github.com/stackrox/rox/pkg/centralproxy"
-	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/grpc/requestinfo"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
@@ -31,18 +30,23 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/client-go/kubernetes"
 )
 
 const (
 	// ClientPolicyConfigMapName is the Sensor namespace ConfigMap holding client policy.
 	ClientPolicyConfigMapName = "sensor-central-proxy-clients"
+	// ClientPolicyDefaultsConfigMapName holds installation-rendered client policy.
+	ClientPolicyDefaultsConfigMapName = "sensor-central-proxy-defaults"
 	// ClientPolicyDataKey contains the versioned JSON document.
 	ClientPolicyDataKey    = "clients.json"
 	clientPolicyVersion    = 1
 	clientPolicyTimeout    = 10 * time.Second
 	maxClientPolicyEntries = 64
 )
+
+var clientPolicyVariable = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
 
 type clientPolicyDocument struct {
 	Version int                 `json:"version"`
@@ -80,15 +84,21 @@ type ClientPolicy struct {
 	stopOnce  sync.Once
 	watchMu   sync.Mutex
 	caWatches map[clientPolicyCARef]*clientCAWatch
+	documents map[string]*clientPolicyDocument
 	policy    atomic.Pointer[clientPolicySnapshot]
 }
 
 // NewClientPolicy constructs a policy backed by Kubernetes ConfigMap watches.
 func NewClientPolicy(client kubernetes.Interface) *ClientPolicy {
-	return &ClientPolicy{client: client, stop: make(chan struct{}), caWatches: make(map[clientPolicyCARef]*clientCAWatch)}
+	return &ClientPolicy{
+		client: client, stop: make(chan struct{}),
+		caWatches: make(map[clientPolicyCARef]*clientCAWatch),
+		documents: make(map[string]*clientPolicyDocument),
+	}
 }
 
-// EnsureDefaults creates defaults only when the ConfigMap is absent at startup.
+// EnsureDefaults seeds custom clients only on OpenShift with the proxy enabled,
+// when their ConfigMap is absent at startup, then watches both policy documents.
 // Invalid existing policy is never repaired. Failed initialization requires restart.
 func (p *ClientPolicy) EnsureDefaults(ctx context.Context) error {
 	p.once.Do(func() {
@@ -106,8 +116,8 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	defer cancel()
 	configMaps := p.client.CoreV1().ConfigMaps(pods.GetPodNamespace())
 	cm, err := configMaps.Get(ctx, ClientPolicyConfigMapName, metav1.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		data, marshalErr := json.Marshal(defaultClientPolicy())
+	if apierrors.IsNotFound(err) && env.OpenshiftAPI.BooleanSetting() && env.CentralProxyEnabled.BooleanSetting() {
+		data, marshalErr := json.Marshal(seedClientPolicy())
 		if marshalErr != nil {
 			return fmt.Errorf("encoding default client policy: %w", marshalErr)
 		}
@@ -119,8 +129,11 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 			cm, err = configMaps.Get(ctx, ClientPolicyConfigMapName, metav1.GetOptions{})
 		}
 	}
-	if err != nil {
+	if err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("loading client policy: %w", err)
+	}
+	if apierrors.IsNotFound(err) {
+		cm = nil
 	}
 	if _, err := parseClientPolicy(cm); err != nil {
 		return err
@@ -132,32 +145,17 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	return nil
 }
 
-func defaultClientPolicy() clientPolicyDocument {
-	// The built-in clients are OpenShift integrations; other clusters admit no client until configured.
-	clients := []clientPolicyEntry{}
-	if env.OpenshiftAPI.BooleanSetting() {
-		clients = append(clients, clientPolicyEntry{
-			AuthType: clientAuthKubernetesBearer, Subject: "*",
-			Access: []clientPolicyAccess{
-				{
-					PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
-					HTTPScopes:      copyHTTPScopes(centralproxy.ConsoleDataHTTPScopes),
-				},
-				{
-					HTTPScopes: copyHTTPScopes(centralproxy.ConsoleAuthOnlyHTTPScopes),
-				},
-			},
-		})
-	}
-	return clientPolicyDocument{Version: clientPolicyVersion, Clients: clients}
-}
-
-func copyHTTPScopes(scopes tokens.HTTPRequestScopes) tokens.HTTPRequestScopes {
-	result := maps.Clone(scopes)
-	for path, methods := range result {
-		result[path] = slices.Clone(methods)
-	}
-	return result
+func seedClientPolicy() clientPolicyDocument {
+	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
+		AuthType: clientAuthMTLS,
+		Subject:  "${ROX_SECURE_METRICS_CLIENT_CERT_CN}",
+		CARef: json.RawMessage(`{"namespace":"${ROX_SECURE_METRICS_CLIENT_CA_NS}",` +
+			`"configMap":"${ROX_SECURE_METRICS_CLIENT_CA_CFG}","key":"${ROX_SECURE_METRICS_CLIENT_CA_KEY}"}`),
+		Access: []clientPolicyAccess{{
+			PermissionSetName: "OpenShift Prometheus Metrics Reader",
+			HTTPScopes:        tokens.HTTPRequestScopes{"/metrics": {http.MethodGet}},
+		}},
+	}}}
 }
 
 func (p *ClientPolicy) authorizeRequest(ctx context.Context, r *http.Request,
@@ -275,7 +273,7 @@ func clientPolicyAccessToProto(access []clientPolicyAccess) []*centralv1.Permiss
 
 func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 	if cm == nil {
-		return nil, errors.New("missing client policy ConfigMap")
+		return &clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{}}, nil
 	}
 	data, ok := cm.Data[ClientPolicyDataKey]
 	if !ok {
@@ -288,13 +286,22 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 	if err := decodeStrictJSON([]byte(data), &policy); err != nil {
 		return nil, fmt.Errorf("invalid client policy JSON: %w", err)
 	}
-	if policy.Version != clientPolicyVersion || len(policy.Clients) > maxClientPolicyEntries {
-		return nil, errors.New("unsupported client policy version or entry count")
+	if err := expandClientPolicy(&policy, cm.Name != ClientPolicyDefaultsConfigMapName); err != nil {
+		return nil, err
 	}
-	seen := make(map[string]struct{}, len(policy.Clients))
+	return validateClientPolicy(&policy)
+}
+
+func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, error) {
+	if policy.Version != clientPolicyVersion {
+		return nil, errors.New("unsupported client policy version")
+	}
+	if err := validateClientPolicyUnion(policy); err != nil {
+		return nil, err
+	}
 	for i := range policy.Clients {
 		entry := &policy.Clients[i]
-		if entry.Subject == "" || strings.TrimSpace(entry.Subject) != entry.Subject {
+		if invalidClientPolicyValue(entry.Subject) {
 			return nil, fmt.Errorf("invalid client identity at entry %d", i)
 		}
 		switch entry.AuthType {
@@ -305,10 +312,13 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 			if err := decodeStrictJSON(entry.CARef, &entry.caRef); err != nil {
 				return nil, fmt.Errorf("invalid CA reference at entry %d: %w", i, err)
 			}
-			for _, value := range []string{entry.caRef.Namespace, entry.caRef.ConfigMap, entry.caRef.Key} {
-				if value == "" || strings.TrimSpace(value) != value {
-					return nil, fmt.Errorf("incomplete or malformed CA reference at entry %d", i)
-				}
+			if slices.ContainsFunc([]string{entry.caRef.Namespace, entry.caRef.ConfigMap, entry.caRef.Key}, invalidClientPolicyValue) {
+				return nil, fmt.Errorf("incomplete or malformed CA reference at entry %d", i)
+			}
+			if len(validation.IsDNS1123Label(entry.caRef.Namespace)) != 0 ||
+				len(validation.IsDNS1123Subdomain(entry.caRef.ConfigMap)) != 0 ||
+				len(validation.IsConfigMapKey(entry.caRef.Key)) != 0 {
+				return nil, fmt.Errorf("invalid CA reference at entry %d", i)
 			}
 		case clientAuthKubernetesBearer:
 			if len(entry.CARef) != 0 {
@@ -317,11 +327,6 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 		default:
 			return nil, fmt.Errorf("unsupported client auth type at entry %d", i)
 		}
-		identity := entry.AuthType + "\x00" + entry.Subject
-		if _, exists := seen[identity]; exists {
-			return nil, fmt.Errorf("duplicate client identity at entry %d", i)
-		}
-		seen[identity] = struct{}{}
 		if len(entry.Access) == 0 || len(entry.Access) > 32 {
 			return nil, fmt.Errorf("client %d must have between 1 and 32 access grants", i)
 		}
@@ -357,16 +362,96 @@ func parseClientPolicy(cm *corev1.ConfigMap) (*clientPolicyDocument, error) {
 				}
 				selectors[key] = struct{}{}
 			}
-			if entry.Subject == "*" && (name != "" || id != "") && !isConsoleSelector(id, name) {
-				return nil, errors.New("wildcard bearer clients may only use console and authentication-only grants")
-			}
 			groups = append(groups, grant.HTTPScopes)
 		}
 		if err := tokens.ValidateHTTPRequestScopeGroups(groups); err != nil {
 			return nil, fmt.Errorf("invalid HTTP scopes at entry %d: %w", i, err)
 		}
 	}
-	return &policy, nil
+	return policy, nil
+}
+
+func validateClientPolicyUnion(policy *clientPolicyDocument) error {
+	if len(policy.Clients) > maxClientPolicyEntries {
+		return errors.New("too many client policy entries")
+	}
+	seen := make(map[string]struct{}, len(policy.Clients))
+	for i, entry := range policy.Clients {
+		identity := entry.AuthType + "\x00" + entry.Subject
+		if _, exists := seen[identity]; exists {
+			return fmt.Errorf("duplicate client identity at entry %d", i)
+		}
+		seen[identity] = struct{}{}
+	}
+	return nil
+}
+
+func invalidClientPolicyValue(value string) bool {
+	return value == "" || strings.TrimSpace(value) != value || strings.ContainsAny(value, "\r\n\x00")
+}
+
+func expandClientPolicy(policy *clientPolicyDocument, custom bool) error {
+	for i := range policy.Clients {
+		entry := &policy.Clients[i]
+		forbidden := []string{entry.AuthType}
+		for _, grant := range entry.Access {
+			forbidden = append(forbidden, grant.PermissionSetID, grant.PermissionSetName)
+			for path, methods := range grant.HTTPScopes {
+				forbidden = append(forbidden, path)
+				forbidden = append(forbidden, methods...)
+			}
+		}
+		for _, value := range forbidden {
+			if strings.Contains(value, "${") {
+				return fmt.Errorf("variable reference in non-expandable field at entry %d", i)
+			}
+		}
+		fields := []*string{&entry.Subject}
+		var ref clientPolicyCARef
+		if len(entry.CARef) != 0 {
+			if err := decodeStrictJSON(entry.CARef, &ref); err != nil {
+				return fmt.Errorf("invalid CA reference at entry %d", i)
+			}
+			fields = append(fields, &ref.Namespace, &ref.ConfigMap, &ref.Key)
+		}
+		changed := false
+		for _, field := range fields {
+			if !strings.Contains(*field, "${") {
+				continue
+			}
+			if !custom {
+				return fmt.Errorf("variable reference in defaults document at entry %d", i)
+			}
+			matches := clientPolicyVariable.FindStringSubmatch(*field)
+			if matches == nil {
+				return fmt.Errorf("invalid variable reference at entry %d", i)
+			}
+			value, err := resolveClientPolicyVariable(matches[1])
+			if err != nil {
+				return fmt.Errorf("entry %d: %w", i, err)
+			}
+			*field = value
+			changed = true
+		}
+		if changed && len(entry.CARef) != 0 {
+			data, err := json.Marshal(ref)
+			if err != nil {
+				return fmt.Errorf("encoding CA reference at entry %d", i)
+			}
+			entry.CARef = data
+		}
+	}
+	return nil
+}
+
+func resolveClientPolicyVariable(name string) (string, error) {
+	if setting, ok := env.SettingByName(name); ok {
+		return setting.Setting(), nil
+	}
+	if value, ok := os.LookupEnv(name); ok {
+		return value, nil
+	}
+	return "", fmt.Errorf("unknown client policy variable %q", name)
 }
 
 func verifyClientCertificate(r *http.Request, ca *clientCAWatch) error {
