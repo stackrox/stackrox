@@ -560,6 +560,7 @@
             {
                 "Name": "freetype",
                 "NamespaceName": "rhel:8",
+                "RepositoryCPE": "cpe:2.3:o:redhat:enterprise_linux:8:*:baseos:*:*:*:*:*",
                 "Version": "2.9.1-4.el8",
                 "Arch": "x86_64",
                 "Vulnerabilities": [

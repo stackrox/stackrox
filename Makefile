@@ -606,6 +606,7 @@ shell-unit-tests:
 	$(SILENT)mkdir -p shell-test-output
 	bats --print-output-on-failure --verbose-run --recursive --report-formatter junit --output shell-test-output \
 		scanner/image/db/bats \
+		scanner/updater/ci \
 		image/postgres/scripts \
 		scripts \
 		tests/e2e/bats \
