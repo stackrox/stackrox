@@ -438,6 +438,42 @@ const rules = {
     // If your rule only disallows something, prefix it with no.
     // However, we can write forbid instead of disallow as the verb in description and message.
 
+    'no-Icon-className': {
+        // Forbid className prop in icon element.
+        meta: {
+            type: 'problem',
+            docs: {
+                description: 'Forbid className prop in icon element',
+            },
+            schema: [],
+        },
+        create(context) {
+            return {
+                JSXOpeningElement(node) {
+                    const { filename } = context;
+                    if (
+                        typeof node.name?.name === 'string' &&
+                        node.name?.name.endsWith('Icon') &&
+                        node.attributes.some((attribute) => attribute.name?.name === 'className')
+                    ) {
+                        // Inline ignores will become obsolete someday.
+                        if (
+                            !filename.endsWith('.jsx') &&
+                            !['Collections', 'VulnMgmt'].some((folder) =>
+                                filename.includes(`/${folder}/`)
+                            )
+                        ) {
+                            context.report({
+                                node,
+                                message:
+                                    'Replace className prop of icon element with standard prop like size or status',
+                            });
+                        }
+                    }
+                },
+            };
+        },
+    },
     'no-Label-in-Link': {
         // PatternFly Label in (wrapped by) React Router Link element which is in LabelGroup
         // affects the height other Label element that is wrapped in `Tooltip` element.
