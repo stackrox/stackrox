@@ -34,6 +34,9 @@ sensor:
     cert: "DUMMY SENSOR CERT"
     key: "DUMMY SENSOR KEY"
 
+consolePlugin:
+  enabled: true
+
 collector:
   serviceTLS:
     cert: "DUMMY COLLECTOR CERT"
