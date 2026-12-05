@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -127,7 +128,7 @@ func TestTrackerBase_Reconfigure(t *testing.T) {
 			},
 		)
 
-		tracker.Gather(ctx)
+		tracker.Gather(ctx, "")
 		tracker.cleanupWG.Wait()
 		assert.ElementsMatch(t, cfg0.toAdd, registered)
 		assert.Empty(t, unregistered)
@@ -149,7 +150,7 @@ func TestTrackerBase_Reconfigure(t *testing.T) {
 		assert.ElementsMatch(t, cfg1.toDelete, unregistered)
 
 		// Gatherers will run after Reconfigure shifted the last gathering:
-		tracker.Gather(ctx)
+		tracker.Gather(ctx, "")
 		tracker.cleanupWG.Wait()
 		assert.ElementsMatch(t, slices.Compact(trackedMetricNames), metricNames[1:])
 
@@ -261,6 +262,60 @@ func TestTrackerBase_error(t *testing.T) {
 		errox.InvariantViolation)
 }
 
+func TestTrackerBase_ClearsScopedMetricsOnAuthorizationError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		gatherErr error
+		cleared   bool
+	}{
+		"authorization denied":         {gatherErr: errox.NotAuthorized.New("access revoked"), cleared: true},
+		"wrapped authorization denied": {gatherErr: fmt.Errorf("reading metrics: %w", errox.NotAuthorized.New("access revoked")), cleared: true},
+		"transient gather failure":     {gatherErr: errox.InvariantViolation.New("temporary failure")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var gatherErr error
+			tracker := MakeTrackerBase("test", "Test", testLabelGetters,
+				func(ctx context.Context, md MetricDescriptors) FindingErrorSequence[testFinding] {
+					if gatherErr != nil {
+						return func(yield func(testFinding, error) bool) { yield(0, gatherErr) }
+					}
+					return makeTestGatherFunc(testData)(ctx, md)
+				})
+			md := makeTestMetricDescriptors(t)
+			tracker.Reconfigure(&Configuration{metrics: md, toAdd: slices.Collect(maps.Keys(md)), period: time.Hour})
+			ctx := makeAdminContext(t)
+			identity, err := authn.IdentityFromContext(ctx)
+			require.NoError(t, err)
+			registry, err := metrics.GetCustomRegistry(identity.UID())
+			require.NoError(t, err)
+			t.Cleanup(func() { metrics.DeleteCustomRegistry(identity.UID()) })
+
+			tracker.Gather(ctx, "")
+			initial := readMetrics(registry)
+			require.NotEmpty(t, initial)
+			otherCtx := basic.ContextWithNoAccessIdentity(t, nil)
+			otherIdentity, err := authn.IdentityFromContext(otherCtx)
+			require.NoError(t, err)
+			tracker.Gather(otherCtx, "")
+			tracker.cleanupWG.Wait()
+			otherRegistry, err := metrics.GetCustomRegistry(otherIdentity.UID())
+			require.NoError(t, err)
+			t.Cleanup(func() { metrics.DeleteCustomRegistry(otherIdentity.UID()) })
+			otherInitial := readMetrics(otherRegistry)
+			require.NotEmpty(t, otherInitial)
+
+			gatherErr = tc.gatherErr
+			tracker.Refresh()
+			tracker.Gather(ctx, "")
+			if tc.cleared {
+				assert.Empty(t, readMetrics(registry))
+			} else {
+				assert.Equal(t, initial, readMetrics(registry))
+			}
+			assert.Equal(t, otherInitial, readMetrics(otherRegistry))
+		})
+	}
+}
+
 func TestTrackerBase_Gather(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	rf := mocks.NewMockCustomRegistry(ctrl)
@@ -293,10 +348,10 @@ func TestTrackerBase_Gather(t *testing.T) {
 	})
 
 	ctx := makeAdminContext(t)
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	assert.NotEmpty(t, result)
 	result = make(map[string][]*aggregatedRecord)
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	assert.Empty(t, result)
 	tracker.cleanupWG.Wait()
 }
@@ -331,7 +386,7 @@ func TestTrackerBase_Gather_resetBetweenRuns(t *testing.T) {
 	ctx := makeAdminContext(t)
 
 	// First gather.
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	tracker.cleanupWG.Wait()
 	firstRunTotals := append([]int{}, allTotals...)
 	assert.NotEmpty(t, firstRunTotals, "first gather should produce results")
@@ -346,7 +401,7 @@ func TestTrackerBase_Gather_resetBetweenRuns(t *testing.T) {
 	g.running.Store(false)
 
 	// Second gather.
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	tracker.cleanupWG.Wait()
 
 	// Verify second run produced the same totals (not accumulated).
@@ -384,7 +439,7 @@ func TestTrackerBase_Gather_afterReconfiguration(t *testing.T) {
 	tracker.Reconfigure(cfg1)
 
 	ctx := makeAdminContext(t)
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	tracker.cleanupWG.Wait()
 
 	assert.NotEmpty(t, gatheredMetrics, "should gather metrics with initial config")
@@ -412,7 +467,7 @@ func TestTrackerBase_Gather_afterReconfiguration(t *testing.T) {
 	g.running.Store(false)
 
 	// Gather with new configuration.
-	tracker.Gather(ctx)
+	tracker.Gather(ctx, "")
 	tracker.cleanupWG.Wait()
 
 	assert.NotEmpty(t, gatheredMetrics, "should gather metrics after reconfiguration")
@@ -647,9 +702,9 @@ func Test_scope(t *testing.T) {
 		noAccessCtx, noAccessIdentity := makeTestCtxIdentity(t, provider,
 			basic.ContextWithNoneIdentity)
 
-		tracker.Gather(adminCtx)
-		tracker.Gather(cluster1Ctx)
-		tracker.Gather(noAccessCtx)
+		tracker.Gather(adminCtx, "")
+		tracker.Gather(cluster1Ctx, "")
+		tracker.Gather(noAccessCtx, "")
 		tracker.cleanupWG.Wait()
 
 		adminGatherer, _ := tracker.gatherers.Load(adminIdentity.UID())
@@ -722,9 +777,9 @@ rox_central_test_Test_scope_scoped_access_metric2{Namespace="ns 3"} 1
 		noAccessCtx, _ := makeTestCtxIdentity(t, provider,
 			basic.ContextWithNoneIdentity)
 
-		tracker.Gather(adminCtx)
-		tracker.Gather(cluster1Ctx)
-		tracker.Gather(noAccessCtx)
+		tracker.Gather(adminCtx, "")
+		tracker.Gather(cluster1Ctx, "")
+		tracker.Gather(noAccessCtx, "")
 		tracker.cleanupWG.Wait()
 
 		globalRegistry, err := metrics.GetGlobalRegistry()

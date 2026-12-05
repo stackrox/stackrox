@@ -4,19 +4,27 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/pkg/errors"
 	alertDS "github.com/stackrox/rox/central/alert/datastore/mocks"
 	configDS "github.com/stackrox/rox/central/config/datastore/mocks"
 	deploymentDS "github.com/stackrox/rox/central/deployment/datastore/mocks"
+	"github.com/stackrox/rox/central/metrics"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/authproviders"
+	"github.com/stackrox/rox/pkg/auth/permissions"
+	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/basic"
+	identityMocks "github.com/stackrox/rox/pkg/grpc/authn/mocks"
+	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
@@ -35,7 +43,7 @@ func TestRunner_makeRunner(t *testing.T) {
 
 		ctx := context.Background()
 		assert.NotPanics(t, func() {
-			runner[0].Gather(ctx)
+			runner[0].Gather(ctx, "")
 		})
 
 		cfg, err := runner.ValidateConfiguration(nil)
@@ -44,7 +52,7 @@ func TestRunner_makeRunner(t *testing.T) {
 		runner.Reconfigure(RunnerConfiguration{})
 
 		assert.NotPanics(t, func() {
-			runner[0].Gather(ctx)
+			runner[0].Gather(ctx, "")
 		})
 	})
 
@@ -59,7 +67,7 @@ func TestRunner_makeRunner(t *testing.T) {
 
 		ctx := context.Background()
 		assert.NotPanics(t, func() {
-			runner[0].Gather(ctx)
+			runner[0].Gather(ctx, "")
 		})
 
 		cfg, err := runner.ValidateConfiguration(nil)
@@ -68,7 +76,7 @@ func TestRunner_makeRunner(t *testing.T) {
 		runner.Reconfigure(RunnerConfiguration{})
 
 		assert.NotPanics(t, func() {
-			runner[0].Gather(ctx)
+			runner[0].Gather(ctx, "")
 		})
 	})
 }
@@ -143,8 +151,8 @@ func TestRunner_ServeHTTP(t *testing.T) {
 
 	runner := makeRunner(&runnerDatastores{deployments: dds, alerts: ads})
 	runner.initialize(cds)
-	runner[0].Gather(makeAdminContext(t))
-	runner[1].Gather(makeAdminContext(t))
+	runner[0].Gather(makeAdminContext(t), "")
+	runner[1].Gather(makeAdminContext(t), "")
 
 	expectedBody := func(metricName, decription, labels, vector string) string {
 		metricName = "rox_central_" + metricName
@@ -172,6 +180,82 @@ func TestRunner_ServeHTTP(t *testing.T) {
 				"Categories, Cluster, Policy",
 				`Categories="catA,catB",Cluster="cluster1",Policy="Test Policy"`))
 	})
+}
+
+func TestRunner_GlobalMetricsCheckCurrentPermissions(t *testing.T) {
+	globalRegistry, err := metrics.GetGlobalRegistry()
+	require.NoError(t, err)
+	for _, metric := range []string{
+		"admin_event_authz_test",
+		"cfg_authz_test",
+		"cert_exp_authz_test",
+		"unknown_authz_test",
+	} {
+		require.NoError(t, globalRegistry.RegisterMetric(metric, metric, nil))
+		globalRegistry.SetTotal(metric, nil, 1)
+		t.Cleanup(func() { globalRegistry.UnregisterMetric(metric) })
+	}
+
+	runner := makeRunner(&runnerDatastores{})
+	workflowPermissions := map[string]storage.Access{
+		"WorkflowAdministration": storage.Access_READ_ACCESS,
+	}
+	workflowIdentity := identityMocks.NewMockIdentity(gomock.NewController(t))
+	workflowIdentity.EXPECT().UID().AnyTimes().Return("workflow-authz-test")
+	workflowIdentity.EXPECT().Service().AnyTimes().Return(nil)
+	workflowIdentity.EXPECT().ExternalAuthProvider().AnyTimes().Return(nil)
+	workflowIdentity.EXPECT().Roles().AnyTimes().Return([]permissions.ResolvedRole{
+		roletest.NewResolvedRoleWithDenyAll("workflow-authz-test", workflowPermissions),
+	})
+	workflowIdentity.EXPECT().Permissions().AnyTimes().Return(workflowPermissions)
+	workflowCtx := authn.ContextWithIdentity(context.Background(), workflowIdentity, t)
+	t.Cleanup(func() { metrics.DeleteCustomRegistry("workflow-authz-test") })
+	scopedIdentity := identityMocks.NewMockIdentity(gomock.NewController(t))
+	scopedIdentity.EXPECT().UID().AnyTimes().Return("scoped-only-authz-test")
+	scopedIdentity.EXPECT().Service().AnyTimes().Return(nil)
+	scopedIdentity.EXPECT().ExternalAuthProvider().AnyTimes().Return(nil)
+	scopedPermissions := map[string]storage.Access{
+		"Deployment": storage.Access_READ_ACCESS,
+	}
+	scopedIdentity.EXPECT().Roles().AnyTimes().Return([]permissions.ResolvedRole{
+		roletest.NewResolvedRoleWithDenyAll("scoped-only-authz-test", scopedPermissions),
+	})
+	scopedIdentity.EXPECT().Permissions().AnyTimes().Return(scopedPermissions)
+	scopedCtx := authn.ContextWithIdentity(context.Background(), scopedIdentity, t)
+	scopedRegistry, err := metrics.GetCustomRegistry("scoped-only-authz-test")
+	require.NoError(t, err)
+	const scopedMetric = "image_vuln_scoped_authz_test"
+	require.NoError(t, scopedRegistry.RegisterMetric(scopedMetric, scopedMetric, nil))
+	scopedRegistry.SetTotal(scopedMetric, nil, 1)
+	t.Cleanup(func() { metrics.DeleteCustomRegistry("scoped-only-authz-test") })
+	for _, test := range []struct {
+		name          string
+		ctx           context.Context
+		allowedMetric string
+		allowScoped   bool
+	}{
+		{"admin", makeAdminContext(t), "all", false},
+		{"workflow only", workflowCtx, "cfg_authz_test", false},
+		{"scoped only", scopedCtx, "", true},
+		{"no access after admin", basic.ContextWithNoAccessIdentity(t, nil), "", false},
+		{"anonymous", context.Background(), "", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			runner.ServeHTTP(rec, httptest.NewRequestWithContext(test.ctx, http.MethodGet, "/metrics", nil))
+			require.Equal(t, http.StatusOK, rec.Code)
+			for _, metric := range []string{"admin_event_authz_test", "cfg_authz_test", "cert_exp_authz_test"} {
+				assert.Equal(t, test.allowedMetric == "all" || test.allowedMetric == metric,
+					containsMetric(rec.Body.String(), metric), metric)
+			}
+			assert.False(t, containsMetric(rec.Body.String(), "unknown_authz_test"))
+			assert.Equal(t, test.allowScoped, containsMetric(rec.Body.String(), scopedMetric))
+		})
+	}
+}
+
+func containsMetric(body, metric string) bool {
+	return strings.Contains(body, "rox_central_"+metric+" 1\n")
 }
 
 func makeAdminContext(t *testing.T) context.Context {

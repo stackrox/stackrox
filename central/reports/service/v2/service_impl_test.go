@@ -151,6 +151,34 @@ func (s *ReportServiceTestSuite) TestPostReportConfiguration_RejectsNodeType() {
 	s.Contains(err.Error(), "node report service")
 }
 
+func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeTypePayloadBeforeLookup() {
+	requestConfig := &apiV2.ReportConfiguration{
+		Id:   "node-config",
+		Name: "node report",
+		Type: apiV2.ReportConfiguration_NODE_VULNERABILITY,
+		Filter: &apiV2.ReportConfiguration_NodeVulnReportFilters{
+			NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
+				CvesSince: &apiV2.NodeVulnerabilityReportFilters_AllVuln{AllVuln: true},
+			},
+		},
+		ResourceScope: &apiV2.ResourceScope{
+			ScopeReference: &apiV2.ResourceScope_EntityScope{
+				EntityScope: &apiV2.EntityScope{
+					Rules: []*apiV2.EntityScopeRule{{
+						Entity: apiV2.ScopeEntity_SCOPE_ENTITY_CLUSTER,
+						Field:  apiV2.ScopeField_FIELD_NAME,
+						Values: []*apiV2.RuleValue{{Value: "cluster"}},
+					}},
+				},
+			},
+		},
+	}
+
+	_, err := s.service.UpdateReportConfiguration(s.ctx, requestConfig)
+	s.Error(err)
+	s.Contains(err.Error(), "node report service")
+}
+
 func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeType() {
 	protoReportConfig := &storage.ReportConfiguration{
 		Id:   "node-config",
@@ -562,7 +590,7 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfiguration() {
 		if !tc.isError {
 			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), gomock.Any()).
 				Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
-			s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).Return([]*storage.ReportSnapshot{}, nil).Times(1)
+			s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, nil).Times(1)
 			s.reportConfigDataStore.EXPECT().RemoveReportConfiguration(allAccessContext, tc.id).Return(nil).Times(1)
 		}
 		_, err := s.service.DeleteReportConfiguration(allAccessContext, &apiV2.ResourceByID{Id: tc.id})
@@ -581,13 +609,25 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfigurationWithCentralWorker(
 	ctx := sac.WithAllAccess(context.Background())
 	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
 		Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
-	s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).Return([]*storage.ReportSnapshot{}, nil).Times(1)
+	s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, nil).Times(1)
 	s.reportConfigDataStore.EXPECT().RemoveReportConfiguration(ctx, configID).Return(nil).Times(1)
 	s.db.EXPECT().Exec(ctx, "SELECT pg_notify($1, $2)", pgNotify.ReportConfigChanged, configID).
 		Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
 
 	_, err := s.service.DeleteReportConfiguration(ctx, &apiV2.ResourceByID{Id: configID})
 	s.NoError(err)
+}
+
+func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_ActiveSnapshotCountError() {
+	ctx := sac.WithAllAccess(context.Background())
+	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "config-id").
+		Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
+	s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).
+		Return(0, errors.New("count failed")).Times(1)
+
+	_, err := s.service.DeleteReportConfiguration(ctx, &apiV2.ResourceByID{Id: "config-id"})
+	s.Error(err)
+	s.Contains(err.Error(), "count failed")
 }
 
 func (s *ReportServiceTestSuite) upsertReportConfigTestCases(isUpdate bool) []upsertTestCase {

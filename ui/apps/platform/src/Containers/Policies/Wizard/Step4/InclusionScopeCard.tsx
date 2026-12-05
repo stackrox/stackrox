@@ -18,6 +18,7 @@ type InclusionScopeCardProps = {
     handleChange: (event: FormEvent<HTMLInputElement>, value: string) => void;
     setFieldValue: (field: string, value: unknown, shouldValidate?: boolean) => void;
     onDelete: () => void;
+    hasAuditLogEventSource: boolean;
 };
 
 function InclusionScopeCard({
@@ -27,6 +28,7 @@ function InclusionScopeCard({
     handleChange,
     setFieldValue,
     onDelete,
+    hasAuditLogEventSource,
 }: InclusionScopeCardProps): ReactElement {
     const scopePath = `scope[${index}]`;
     const [clusterMode, setClusterMode] = useState<Mode>(scope.clusterLabel ? 'label' : 'name');
@@ -162,23 +164,25 @@ function InclusionScopeCard({
                         )}
                     </Flex>
                 </FormGroup>
-                <FormGroup label="Deployment label">
+                <FormGroup label="Workload label">
                     <Flex direction={{ default: 'row' }} flexWrap={{ default: 'nowrap' }}>
                         <TextInput
-                            aria-label="Deployment label key"
+                            aria-label="Workload label key"
                             name={`${scopePath}.label.key`}
                             onChange={handleChange}
                             placeholder="Label key"
                             type="text"
                             value={scope.label?.key ?? ''}
+                            isDisabled={hasAuditLogEventSource}
                         />
                         <TextInput
-                            aria-label="Deployment label value"
+                            aria-label="Workload label value"
                             name={`${scopePath}.label.value`}
                             onChange={handleChange}
                             placeholder="Label value"
                             type="text"
                             value={scope.label?.value ?? ''}
+                            isDisabled={hasAuditLogEventSource}
                         />
                     </Flex>
                 </FormGroup>

@@ -36,8 +36,7 @@ test_byodb() {
     require_environment "KUBECONFIG"
 
     export_test_environment
-
-    DEPLOY_DIR="deploy/k8s"
+    DEPLOY_DIR="deploy"
     QUAY_REPO="stackrox-io"
     REGISTRY="quay.io/$QUAY_REPO"
 
@@ -79,8 +78,12 @@ run_byodb_test() {
     # Deploy a simple postgres to use as an external database
     deploy_external_postgres
 
+    local roxie_config
+    roxie_config="$(mktemp)"
+
     # Run the QA BAT Tests.  Part 1 only as Part 2 deals more with sensor
-    run_part_1
+    run_part_1 "$roxie_config"
+    rm -f "$roxie_config"
 
     collect_and_check_stackrox_logs "$log_output_dir" "byodb_QA"
 }

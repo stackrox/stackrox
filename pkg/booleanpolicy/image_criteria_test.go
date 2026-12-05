@@ -22,7 +22,6 @@ import (
 
 func TestImageCriteria(t *testing.T) {
 	t.Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
-	t.Setenv(features.EvaluationFilter.EnvVar(), "true")
 	suite.Run(t, new(ImageCriteriaTestSuite))
 }
 
@@ -78,6 +77,110 @@ func (suite *ImageCriteriaTestSuite) TestNVDCVSSCriteria() {
 	require.NoError(suite.T(), err)
 	require.Contains(suite.T(), violations.AlertViolations[0].GetMessage(), "NVD CVSS")
 
+}
+
+func (suite *ImageCriteriaTestSuite) TestEPSSCriteria() {
+	dep := &storage.Deployment{
+		Id: "EPSSDEPID",
+		Containers: []*storage.Container{
+			{
+				Name:  "nginx",
+				Image: &storage.ContainerImage{Id: "EPSSDEPSHA"},
+			},
+		},
+	}
+	img := &storage.Image{
+		Id:   "EPSSDEPSHA",
+		Name: &storage.ImageName{FullName: "epss"},
+		Scan: &storage.ImageScan{
+			Components: []*storage.EmbeddedImageScanComponent{
+				{Name: "openssl", Version: "1.1.1", Vulns: []*storage.EmbeddedVulnerability{
+					{Cve: "CVE-HIGH-BOTH", Cvss: 9, Epss: &storage.EPSS{EpssProbability: 0.42}},
+					{Cve: "CVE-CVSS-ONLY", Cvss: 9},
+					{Cve: "CVE-EPSS-ONLY", Cvss: 2, Epss: &storage.EPSS{EpssProbability: 0.42}},
+					{Cve: "CVE-LOW-EPSS", Cvss: 2, Epss: &storage.EPSS{EpssProbability: 0.1}},
+					{Cve: "CVE-ZERO-EPSS", Cvss: 2, Epss: &storage.EPSS{EpssProbability: 0}},
+					{Cve: "CVE-TINY-EPSS", Cvss: 2, Epss: &storage.EPSS{EpssProbability: 0.00042}},
+					{Cve: "CVE-SUPPRESSED", Cvss: 9, Suppressed: true, Epss: &storage.EPSS{EpssProbability: 0.9}},
+				}},
+			},
+		},
+	}
+	suite.addDepAndImages(dep, img)
+
+	allCVEs := []string{
+		"CVE-HIGH-BOTH", "CVE-CVSS-ONLY", "CVE-EPSS-ONLY", "CVE-LOW-EPSS",
+		"CVE-ZERO-EPSS", "CVE-TINY-EPSS", "CVE-SUPPRESSED",
+	}
+	deployment := suite.deployments["EPSSDEPID"]
+
+	for name, tc := range map[string]struct {
+		policy       *storage.Policy
+		expectedCVEs []string
+		message      string
+		messageAny   string
+	}{
+		"greater than or equal to 40 percent": {
+			policy:       policyWithSingleKeyValue(fieldnames.EPSS, ">= 40", false),
+			expectedCVEs: []string{"CVE-HIGH-BOTH", "CVE-EPSS-ONLY"},
+			message:      "EPSS 42%",
+		},
+		"equal to 42 percent": {
+			policy:       policyWithSingleKeyValue(fieldnames.EPSS, "42", false),
+			expectedCVEs: []string{"CVE-HIGH-BOTH", "CVE-EPSS-ONLY"},
+			message:      "EPSS 42%",
+		},
+		"greater than 42 percent matches none of the 42 percent CVEs": {
+			policy:       policyWithSingleKeyValue(fieldnames.EPSS, "> 42", false),
+			expectedCVEs: []string{},
+		},
+		"less than 40 percent skips CVEs with no EPSS": {
+			policy:       policyWithSingleKeyValue(fieldnames.EPSS, "< 40", false),
+			expectedCVEs: []string{"CVE-LOW-EPSS", "CVE-ZERO-EPSS", "CVE-TINY-EPSS"},
+			messageAny:   "EPSS 0.042%",
+		},
+		"greater than 0 percent skips an explicit zero": {
+			policy:       policyWithSingleKeyValue(fieldnames.EPSS, "> 0", false),
+			expectedCVEs: []string{"CVE-HIGH-BOTH", "CVE-EPSS-ONLY", "CVE-LOW-EPSS", "CVE-TINY-EPSS"},
+		},
+		"combined with CVSS stays linked to the same CVE": {
+			policy: policyWithGroups(storage.EventSource_NOT_APPLICABLE,
+				policyGroupWithSingleKeyValue(fieldnames.CVSS, ">= 7", false),
+				policyGroupWithSingleKeyValue(fieldnames.EPSS, ">= 40", false),
+			),
+			expectedCVEs: []string{"CVE-HIGH-BOTH"},
+			message:      "EPSS 42%",
+		},
+	} {
+		suite.Run(name, func() {
+			expected := set.NewFrozenStringSet(tc.expectedCVEs...)
+			depMatcher, err := BuildDeploymentMatcher(tc.policy)
+			suite.Require().NoError(err)
+			violations, err := depMatcher.MatchDeployment(nil, enhancedDeployment(deployment, suite.getImagesForDeployment(deployment)))
+			suite.Require().NoError(err)
+			assertFixableCVEMatches(suite.T(), violations, allCVEs, expected)
+			if tc.message != "" {
+				suite.Require().NotEmpty(violations.AlertViolations)
+				suite.Contains(violations.AlertViolations[0].GetMessage(), tc.message)
+			}
+			if tc.messageAny != "" {
+				var found bool
+				for _, violation := range violations.AlertViolations {
+					if strings.Contains(violation.GetMessage(), tc.messageAny) {
+						found = true
+						break
+					}
+				}
+				suite.True(found, "expected a violation containing %q", tc.messageAny)
+			}
+
+			imgMatcher, err := BuildImageMatcher(tc.policy)
+			suite.Require().NoError(err)
+			imgViolations, err := imgMatcher.MatchImage(nil, img)
+			suite.Require().NoError(err)
+			assertFixableCVEMatches(suite.T(), imgViolations, allCVEs, expected)
+		})
+	}
 }
 
 func (suite *ImageCriteriaTestSuite) TestFixableAndImageFirstOccurenceCriteria() {
@@ -812,6 +915,143 @@ func (suite *ImageCriteriaTestSuite) TestFilter_MissingBaseImageInfo() {
 	suite.NoError(err)
 	suite.Len(violations.AlertViolations, 1,
 		"without BaseImageInfo, filter is a no-op and image should produce violations")
+}
+
+func (suite *ImageCriteriaTestSuite) TestDockerfileLineBaseVsApp() {
+	suite.T().Setenv(features.ImageLayerFilter.EnvVar(), "true")
+
+	layers := []*storage.ImageLayer{
+		{Instruction: "ADD", Value: "base-rootfs"},
+		{Instruction: "COPY", Value: "base-pkgs"},
+		{Instruction: "USER", Value: "1001"},
+		{Instruction: "ADD", Value: "app-assets"},
+		{Instruction: "COPY", Value: "app-bin"},
+		{Instruction: "USER", Value: "1000"},
+	}
+	history := func(idx int32) *storage.BaseImageInfo {
+		return &storage.BaseImageInfo{
+			MaxLayerIndex: 1,
+			SetMaxHistoryIndex: &storage.BaseImageInfo_MaxHistoryIndex{
+				MaxHistoryIndex: idx,
+			},
+		}
+	}
+	contentOnly := &storage.BaseImageInfo{MaxLayerIndex: 1}
+	imageWithInfos := func(infos []*storage.BaseImageInfo) *storage.Image {
+		return &storage.Image{
+			Id:   "dockerfile-base-app",
+			Name: &storage.ImageName{FullName: "docker.io/example/app"},
+			Metadata: &storage.ImageMetadata{
+				V1: &storage.V1Metadata{Layers: layers},
+			},
+			BaseImageInfo: infos,
+		}
+	}
+	line := func(instruction, value string) string {
+		return "Dockerfile line '" + instruction + " " + value + "' found"
+	}
+	allLines := []string{
+		line("ADD", "base-rootfs"),
+		line("COPY", "base-pkgs"),
+		line("USER", "1001"),
+		line("ADD", "app-assets"),
+		line("COPY", "app-bin"),
+		line("USER", "1000"),
+	}
+	appLines := []string{
+		line("ADD", "app-assets"),
+		line("COPY", "app-bin"),
+		line("USER", "1000"),
+	}
+	baseLines := []string{
+		line("ADD", "base-rootfs"),
+		line("COPY", "base-pkgs"),
+		line("USER", "1001"),
+	}
+
+	tests := map[string]struct {
+		skip     storage.SkipImageLayers
+		infos    []*storage.BaseImageInfo
+		expected []string
+	}{
+		"app policy skips base ADD, COPY, and USER": {
+			skip:     storage.SkipImageLayers_SKIP_BASE,
+			infos:    []*storage.BaseImageInfo{history(2)},
+			expected: appLines,
+		},
+		"base policy keeps base ADD, COPY, and USER": {
+			skip:     storage.SkipImageLayers_SKIP_APP,
+			infos:    []*storage.BaseImageInfo{history(2)},
+			expected: baseLines,
+		},
+		"several bases use the greatest history index": {
+			skip: storage.SkipImageLayers_SKIP_BASE,
+			infos: []*storage.BaseImageInfo{
+				history(2),
+				history(1),
+			},
+			expected: appLines,
+		},
+		"unset history does not cancel another base cut": {
+			skip: storage.SkipImageLayers_SKIP_BASE,
+			infos: []*storage.BaseImageInfo{
+				history(2),
+				contentOnly,
+			},
+			expected: appLines,
+		},
+		"unset history checks every ADD, COPY, and USER line": {
+			skip:     storage.SkipImageLayers_SKIP_BASE,
+			infos:    []*storage.BaseImageInfo{contentOnly},
+			expected: allLines,
+		},
+	}
+
+	commands := []struct {
+		name  string
+		value string
+	}{
+		{name: "ADD", value: "ADD=base-rootfs|app-assets"},
+		{name: "COPY", value: "COPY=base-pkgs|app-bin"},
+		{name: "USER", value: "USER=1001|1000"},
+	}
+
+	for name, tc := range tests {
+		suite.Run(name, func() {
+			for _, cmd := range commands {
+				suite.Run(cmd.name, func() {
+					policy := policyWithSingleKeyValue(fieldnames.DockerfileLine, cmd.value, false)
+					policy.EvaluationFilter = &storage.EvaluationFilter{SkipImageLayers: tc.skip}
+					var want []string
+					for _, msg := range tc.expected {
+						if strings.Contains(msg, "Dockerfile line '"+cmd.name+" ") {
+							want = append(want, msg)
+						}
+					}
+					suite.ElementsMatch(want, dockerfileViolations(suite.T(), imageWithInfos(tc.infos), policy))
+				})
+			}
+		})
+	}
+}
+
+func dockerfileViolations(t *testing.T, img *storage.Image, policy *storage.Policy) []string {
+	t.Helper()
+	filtered := img
+	for _, f := range filter.CompileEvaluationFilter(policy.GetEvaluationFilter()) {
+		_, imgs := f.Apply(nil, []*storage.Image{filtered})
+		require.Len(t, imgs, 1)
+		filtered = imgs[0]
+	}
+	matcher, err := BuildImageMatcher(policy)
+	require.NoError(t, err)
+	violations, err := matcher.MatchImage(nil, filtered)
+	require.NoError(t, err)
+	msgs := make([]string, 0, len(violations.AlertViolations))
+	for _, v := range violations.AlertViolations {
+		msgs = append(msgs, v.GetMessage())
+	}
+	return msgs
 }
 
 func excludeHighLayerComponents(t testing.TB) filter.EvaluationFilter {

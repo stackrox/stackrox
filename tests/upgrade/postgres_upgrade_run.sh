@@ -15,31 +15,55 @@ source "$TEST_ROOT/scripts/lib.sh"
 
 postgres_major_version() {
     # Current images use ARG PG_VERSION; older releases put the major directly in FROM.
+    # scanner-v4-db use ENV PG_MAJOR before 4.11.0
     local version
     version="$(sed -n \
         -e 's/^[[:space:]]*ARG[[:space:]]\+PG_VERSION=\([1-9][0-9]*\)[[:space:]]*$/\1/p' \
+        -e 's/^[[:space:]]*ENV[[:space:]]\+PG_MAJOR=\([1-9][0-9]*\)[[:space:]]*$/\1/p' \
+        -e '/[[:space:]]AS[[:space:]]/b' \
         -e 's/^[[:space:]]*FROM[[:space:]].*\/postgresql-\([1-9][0-9]*\)-.*$/\1/p')"
     # Missing or ambiguous versions must fail the check, not silently skip coverage.
     [[ "$version" =~ ^[1-9][0-9]*$ ]] || return 1
     echo "$version"
 }
 
-check_postgres_upgrade() {
-    local earlier_version current_version
-    earlier_version="$(git -C "$TEST_ROOT" show "$EARLIER_SHA:image/postgres/Dockerfile" | postgres_major_version)" || \
-        die "Cannot determine PostgreSQL major version for $EARLIER_TAG ($EARLIER_SHA)"
-    current_version="$(postgres_major_version < "$TEST_ROOT/image/postgres/Dockerfile")" || \
-        die "Cannot determine PostgreSQL major version for the current checkout"
+# detect_postgres_upgrade determines if postgres upgrades from $EARLIER_SHA,
+# setting <prefix>_EARLIER_PG, <prefix>_CURRENT_PG and <prefix>_UPGRADE_REQUIRED.
+detect_postgres_upgrade() {
+    local prefix=${1:?missing first required argument: prefix}
+    local dockerfile=${2:?missing second required argument: dockerfile}
+    local earlier_version current_version required=false
 
-    EARLIER_POSTGRES_VERSION="$earlier_version"
-    CURRENT_POSTGRES_VERSION="$current_version"
+    earlier_version="$(git -C "$TEST_ROOT" show "$EARLIER_SHA:$dockerfile" | postgres_major_version)" || \
+        die "Cannot determine PostgreSQL major version of $dockerfile for $EARLIER_TAG ($EARLIER_SHA)"
+    current_version="$(postgres_major_version < "$TEST_ROOT/$dockerfile")" || \
+        die "Cannot determine PostgreSQL major version of $dockerfile for the current checkout"
+
+    (( current_version > earlier_version )) && required=true
+
+    printf -v "${prefix}_EARLIER_PG" '%s' "$earlier_version"
+    printf -v "${prefix}_CURRENT_PG" '%s' "$current_version"
+    printf -v "${prefix}_UPGRADE_REQUIRED" '%s' "$required"
+}
+
+check_postgres_upgrade() {
+    # Run tests when either database bumps its major version
+    detect_postgres_upgrade CENTRAL_DB "image/postgres/Dockerfile"
+    detect_postgres_upgrade SCANNER_V4_DB "scanner/image/db/Dockerfile"
+
+    local central_db="central-db PostgreSQL ${CENTRAL_DB_EARLIER_PG} -> ${CENTRAL_DB_CURRENT_PG}"
+    local scanner_v4_db="scanner-v4-db PostgreSQL ${SCANNER_V4_DB_EARLIER_PG} -> ${SCANNER_V4_DB_CURRENT_PG}"
+
+    # check_postgres_version queries central-db, so these track that image.
+    EARLIER_POSTGRES_VERSION="$CENTRAL_DB_EARLIER_PG"
+    CURRENT_POSTGRES_VERSION="$CENTRAL_DB_CURRENT_PG"
 
     POSTGRES_UPGRADE_REQUIRED=false
-    if (( current_version > earlier_version )); then
+    if [[ "$CENTRAL_DB_UPGRADE_REQUIRED" == true || "$SCANNER_V4_DB_UPGRADE_REQUIRED" == true ]]; then
         POSTGRES_UPGRADE_REQUIRED=true
-        POSTGRES_UPGRADE_REASON="Running PostgreSQL upgrade suite: $EARLIER_TAG uses PostgreSQL $earlier_version; current checkout uses PostgreSQL $current_version."
+        POSTGRES_UPGRADE_REASON="Running PostgreSQL upgrade suite against $EARLIER_TAG: ${central_db}, ${scanner_v4_db}."
     else
-        POSTGRES_UPGRADE_REASON="Skipping PostgreSQL upgrade suite: $EARLIER_TAG uses PostgreSQL $earlier_version; current checkout uses PostgreSQL $current_version. No major-version upgrade."
+        POSTGRES_UPGRADE_REASON="Skipping PostgreSQL upgrade suite: neither database bumps its major version against $EARLIER_TAG (${central_db}, ${scanner_v4_db})."
     fi
     info "$POSTGRES_UPGRADE_REASON"
 }
@@ -63,6 +87,79 @@ check_postgres_version() {
 
     info "Central DB is running PostgreSQL $actual_version; expected major version $expected_version"
     test_equals_non_silent "${actual_version%%.*}" "$expected_version"
+}
+
+# central_db_psql runs one statement against the active Central database and
+# echoes the result. The active database is central_active, not the default
+# database psql would otherwise connect to.
+central_db_psql() {
+    local sql=${1:?missing first required argument: sql}
+    local db_password
+
+    db_password="$(kubectl -n stackrox get secret central-db-password -o jsonpath='{.data.password}' | base64 -d)" || \
+        die "Cannot read the Central DB password"
+
+    # Pass the password on stdin so it does not appear in the exec command.
+    # shellcheck disable=SC2016
+    kubectl -n stackrox exec -i deploy/central-db -c central-db -- env "SQL=$sql" \
+        bash -ec 'PGPASSWORD="$(cat)" \
+            psql -X -w -h 127.0.0.1 -U postgres -d central_active -v ON_ERROR_STOP=1 -Atc "$SQL"' <<< "$db_password"
+}
+
+SCANNER_V4_PGDATA="/var/lib/postgresql/data/pgdata"
+
+scanner_v4_db_exec() {
+    kubectl -n stackrox exec deploy/scanner-v4-db -c db -- bash -ec "$1"
+}
+
+# scanner_v4_db_psql runs one statement as postgres and echoes the result.
+scanner_v4_db_psql() {
+    local sql=${1:?missing first required argument: sql}
+    local password
+    password="$(kubectl -n stackrox get secret scanner-v4-db-password -o jsonpath='{.data.password}' | base64 -d)" || \
+        die "Cannot read the scanner-v4-db password"
+    # shellcheck disable=SC2016
+    kubectl -n stackrox exec -i deploy/scanner-v4-db -c db -- env "SQL=$sql" \
+        bash -ec 'PGPASSWORD="$(cat)" psql -U postgres -h 127.0.0.1 -XAt -v ON_ERROR_STOP=1 -c "$SQL"' \
+        <<< "$password"
+}
+
+# scanner_v4_db_pg_version echoes the major version of the data directory on
+# the scanner-v4-db volume.
+scanner_v4_db_pg_version() {
+    scanner_v4_db_exec "cat '$SCANNER_V4_PGDATA/PG_VERSION'" | tr -d '[:space:]'
+}
+
+# Scratch database the fallback test uses to make pg_upgrade --check fail.
+SCANNER_V4_UPGRADE_BLOCKER=upgrade_blocker
+
+# Table the fallback test creates as a marker before the upgrade
+SCANNER_V4_UPGRADE_MARKER=upgrade_marker
+
+# scanner_v4_db_pod echoes the current pod name, or nothing if there is none.
+scanner_v4_db_pod() {
+    kubectl -n stackrox get po -l app=scanner-v4-db \
+        -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' | head -1
+}
+
+# check_scanner_v4_db_upgraded asserts the data directory moved to the current major version.
+check_scanner_v4_db_upgraded() {
+    local version
+
+    version="$(scanner_v4_db_pg_version)"
+    test_equals_non_silent "$version" "$SCANNER_V4_DB_CURRENT_PG"
+
+    scanner_v4_db_exec "test ! -e '${SCANNER_V4_PGDATA}-new'" || \
+        die "${SCANNER_V4_PGDATA}-new survived the scanner-v4-db upgrade"
+    scanner_v4_db_exec "test ! -e '${SCANNER_V4_PGDATA}-old'" || \
+        die "${SCANNER_V4_PGDATA}-old survived the scanner-v4-db upgrade"
+    scanner_v4_db_exec "test -e '$SCANNER_V4_PGDATA/.init-ready'" || \
+        die "The scanner-v4-db .init-ready sentinel is missing after the upgrade"
+
+    scanner_v4_db_psql "SELECT count(*) FROM $SCANNER_V4_UPGRADE_MARKER" >/dev/null || \
+        die "scanner-v4-db was re-initialised rather than upgraded"
+
+    info "scanner-v4-db is on PostgreSQL $version."
 }
 
 test_upgrade() {
@@ -98,9 +195,15 @@ test_upgrade() {
 
     test_upgrade_path "$log_output_dir"
 
-    roxie teardown both --verbose --single-namespace
+    if [[ "$CENTRAL_DB_UPGRADE_REQUIRED" == true ]]; then
+        roxie teardown both --verbose --single-namespace
+        test_not_enough_disk_space "$log_output_dir"
+    fi
 
-    test_not_enough_disk_space "$log_output_dir"
+    if [[ "$SCANNER_V4_DB_UPGRADE_REQUIRED" == true ]]; then
+        roxie teardown both --verbose --single-namespace
+        test_scanner_v4_db_upgrade_fallback "$log_output_dir"
+    fi
 }
 
 test_upgrade_path() {
@@ -141,13 +244,13 @@ test_upgrade_path() {
     restore_backup
     wait_for_api
 
-    # Run with some scale to have data populated to migrate
-    deploy_scaled_workload
-
     # Get the API_TOKEN for the upgrades
     export API_TOKEN="$(roxcurl /v1/apitokens/generate -d '{"name": "helm-upgrade-test", "role": "Admin"}' | jq -r '.token')"
 
     cd "$TEST_ROOT"
+
+    # Run with some scale to have data populated to migrate
+    deploy_scaled_workload
 
     # This test does a lot of upgrades and bounces.  If things take a little longer to bounce we can get entries in
     # logs indicating communication problems.  Those need to be allowed in the case of this test ONLY.
@@ -172,12 +275,40 @@ test_upgrade_path() {
     # Extend the MUTEX timeout for this case as a restart of the db will cause locks to be held longer as it should
     kubectl -n stackrox set env deploy/central MUTEX_WATCHDOG_TIMEOUT_SECS=600
 
-    # Upgrade the image to PG16
+    # Upgrade the images
     info "Upgrade ${EARLIER_TAG} => ${CURRENT_TAG}"
     kubectl -n stackrox set image deploy/central "*=${REGISTRY}/main:${CURRENT_TAG}"
     kubectl -n stackrox set image deploy/central-db "*=${REGISTRY}/central-db:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-db "*=${REGISTRY}/scanner-v4-db:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-indexer "*=${REGISTRY}/scanner-v4:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-matcher "*=${REGISTRY}/scanner-v4:${CURRENT_TAG}"
     wait_for_api
     check_postgres_version "$CURRENT_POSTGRES_VERSION"
+
+    if [[ "$CENTRAL_DB_UPGRADE_REQUIRED" == true ]]; then
+        # The statistics refresh runs in the central-db init container, before
+        # the database serves. Verify it logged success, cleared the pending
+        # marker (which only the refresh removes), and analyzed the active
+        # database.
+        wait_for_log_line stackrox deployment/central-db init-db \
+            "Statistics refreshed, shutting down the cluster." 600
+
+        kubectl -n stackrox exec deploy/central-db -c central-db -- bash -ec \
+            'test ! -e /var/lib/postgresql/data/pgdata/.stats-pending' || \
+            die "The central-db statistics refresh marker survived the upgrade"
+
+        [ -n "$(central_db_psql "SELECT last_analyze FROM pg_stat_user_tables WHERE relname = 'deployments'")" ] || \
+            die "central-db deployments was not analyzed after the upgrade"
+    fi
+
+    kubectl -n stackrox rollout status deploy/scanner-v4-db --timeout=600s
+    test_equals_non_silent "$(scanner_v4_db_pg_version)" "$SCANNER_V4_DB_CURRENT_PG"
+
+    # Central's startup reprocessing races the Scanner V4 matcher's initial
+    # vulnerability import and only runs again after ROX_REPROCESSING_INTERVAL
+    # (4h). Wait for the store, then let the bounce below trigger a fresh
+    # reprocessing pass so images_v2 is populated for the assertions.
+    wait_for_scanner_v4_readiness
 
     ########################################################################################
     # Bounce central to ensure everything starts back up.                                  #
@@ -276,9 +407,11 @@ test_not_enough_disk_space() {
         fallocate -l 700mb "${PGDATA}/fake_data"
         fallocate -l 1GiB /var/lib/postgresql/backup/fake_data
         df -H "$PGDATA" /var/lib/postgresql/backup
-        du -sch "$PGDATA"/* /var/lib/postgresql/backup/fake_data
+        # Postgres renames temp pg_internal.init.<pid> files away while this runs; excluding them
+        # keeps du from failing on files that vanish mid-scan (ROX-39910).
+        du -sch --exclude="pg_internal.init.*" "$PGDATA"/* /var/lib/postgresql/backup/fake_data
 
-        required=$(du -sk "$PGDATA" | awk "{print \$1 * 2}")
+        required=$(du -sk --exclude="pg_internal.init.*" "$PGDATA" | awk "{print \$1 * 2}")
         for location in /var/lib/postgresql/data /var/lib/postgresql/backup; do
             available=$(df -Pk "$location" | awk "END {print \$4}")
             echo "$location: $available KiB available; $required KiB required for backup and verification"
@@ -339,6 +472,98 @@ test_not_enough_disk_space() {
     check_postgres_version "$EARLIER_POSTGRES_VERSION"
 
     collect_and_check_stackrox_logs "$log_output_dir" "disk_space_01_final"
+}
+
+# Verify scanner-v4-db falls back to the previous major when pg_upgrade cannot run,
+# and upgrades once the obstruction is removed.
+test_scanner_v4_db_upgrade_fallback() {
+    info "Testing scanner-v4-db upgrade fallback"
+
+    if [[ "$#" -ne 1 ]]; then
+        die "missing args. usage: test_scanner_v4_db_upgrade_fallback <log-output-dir>"
+    fi
+
+    local log_output_dir="$1"
+
+    cd "$REPO_FOR_TIME_TRAVEL"
+    git checkout "$EARLIER_SHA"
+
+    export MAX_WAIT_SECONDS=600
+
+    deploy_earlier_tag_central
+    wait_for_api
+    setup_client_TLS_certs
+    restore_backup
+    wait_for_api
+
+    kubectl -n stackrox rollout status deploy/scanner-v4-db --timeout=600s
+
+    cd "$TEST_ROOT"
+
+    # Restarting scanner-v4-db drops the indexer's and matcher's connections.
+    cp scripts/ci/logcheck/allowlist-patterns /tmp/allowlist-patterns
+    {
+        echo "FATAL: terminating connection due to administrator command \(SQLSTATE 57P01\)"
+        echo "FATAL: the database system is shutting down"
+        echo "unexpected error; retrying immediately"
+    } >> /tmp/allowlist-patterns
+    ci_export ALLOWLIST_FILE "/tmp/allowlist-patterns"
+
+    # Make pg_upgrade --check fail. A database that disallows connections is
+    # rejected during the consistency checks.
+    scanner_v4_db_psql "CREATE TABLE $SCANNER_V4_UPGRADE_MARKER ()"
+
+    info "Blocking the upgrade with a database that disallows connections"
+    scanner_v4_db_psql "CREATE DATABASE $SCANNER_V4_UPGRADE_BLOCKER"
+    scanner_v4_db_psql "ALTER DATABASE $SCANNER_V4_UPGRADE_BLOCKER WITH ALLOW_CONNECTIONS false"
+
+    wait_for_scanner_v4_readiness
+
+    info "Upgrade ${EARLIER_TAG} => ${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/central "*=${REGISTRY}/main:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/central-db "*=${REGISTRY}/central-db:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-db "*=${REGISTRY}/scanner-v4-db:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-indexer "*=${REGISTRY}/scanner-v4:${CURRENT_TAG}"
+    kubectl -n stackrox set image deploy/scanner-v4-matcher "*=${REGISTRY}/scanner-v4:${CURRENT_TAG}"
+    wait_for_api
+
+    # The pod should come up instead of aborting and crashlooping.
+    wait_for_scanner_v4_readiness
+
+    local init_log
+    init_log="$(kubectl -n stackrox logs deploy/scanner-v4-db -c init-db)"
+    echo "$init_log"
+
+    # Verify the fallback happens.
+    grep -q "No usable transfer mode" <<< "$init_log" || \
+        die "scanner-v4-db did not decline the upgrade the way this test intends"
+
+    test_equals_non_silent "$(scanner_v4_db_pg_version)" "$SCANNER_V4_DB_EARLIER_PG"
+
+    info "Removing the blocker and restarting scanner-v4-db"
+    scanner_v4_db_psql "DROP DATABASE $SCANNER_V4_UPGRADE_BLOCKER"
+    kubectl -n stackrox rollout restart deploy/scanner-v4-db
+    kubectl -n stackrox rollout status deploy/scanner-v4-db --timeout=600s
+
+    wait_for_scanner_v4_readiness
+    check_scanner_v4_db_upgraded
+
+    local old_pod new_pod=""
+    old_pod="$(scanner_v4_db_pod)"
+    info "Bouncing scanner-v4-db ($old_pod)"
+    kubectl -n stackrox delete po "$old_pod" --grace-period=0
+    for _ in $(seq 150); do
+        new_pod="$(scanner_v4_db_pod)"
+        [[ -n "$new_pod" ]] && break
+        sleep 2
+    done
+    [[ -n "$new_pod" ]] || die "scanner-v4-db was not recreated after the bounce"
+    kubectl -n stackrox wait --for=condition=Ready "po/$new_pod" --timeout=600s
+
+    wait_for_scanner_v4_readiness
+    check_scanner_v4_db_upgraded
+
+    collect_and_check_stackrox_logs "$log_output_dir" "scanner_v4_db_fallback_final"
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

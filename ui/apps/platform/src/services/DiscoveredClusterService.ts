@@ -41,10 +41,7 @@ export type DiscoveredClusterType = (typeof types)[number];
 // providerType
 
 export type DiscoveredClusterProviderType =
-    | 'PROVIDER_TYPE_AWS'
-    | 'PROVIDER_TYPE_AZURE'
-    | 'PROVIDER_TYPE_GCP'
-    | 'PROVIDER_TYPE_UNSPECIFIED';
+    'PROVIDER_TYPE_AWS' | 'PROVIDER_TYPE_AZURE' | 'PROVIDER_TYPE_GCP' | 'PROVIDER_TYPE_UNSPECIFIED';
 
 // status
 
@@ -73,16 +70,6 @@ export function countDiscoveredClusters(filter: DiscoveredClustersFilter): Promi
     return axios
         .get<CountDiscoveredClustersResponse>(`${countPath}?${params}`)
         .then((response) => response.data.count);
-}
-
-export type GetDiscoveredClusterResponse = {
-    cluster: DiscoveredCluster;
-};
-
-export function getDiscoveredCluster(id: string): Promise<DiscoveredCluster> {
-    return axios
-        .get<GetDiscoveredClusterResponse>(`${basePath}/${id}`)
-        .then((response) => response.data.cluster);
 }
 
 export type ListDiscoveredClustersRequest = {
@@ -163,10 +150,6 @@ function getValues(arg: SearchFilterValue): string[] | undefined {
     return undefined;
 }
 
-export function replaceSearchFilterNames(searchFilter: SearchFilter, names: string[] | undefined) {
-    return { ...searchFilter, [nameField]: names };
-}
-
 // statuses
 
 function getStatuses(arg: SearchFilterValue): DiscoveredClusterStatus[] | undefined {
@@ -185,13 +168,6 @@ export function isStatus(arg: string): arg is DiscoveredClusterStatus {
     return statuses.some((level) => level === arg);
 }
 
-export function replaceSearchFilterStatuses(
-    searchFilter: SearchFilter,
-    statuses: DiscoveredClusterStatus[] | undefined
-): SearchFilter {
-    return { ...searchFilter, [statusField]: statuses };
-}
-
 // types
 
 function getTypes(arg: SearchFilterValue): DiscoveredClusterType[] | undefined {
@@ -208,13 +184,6 @@ function getTypes(arg: SearchFilterValue): DiscoveredClusterType[] | undefined {
 
 export function isType(arg: string): arg is DiscoveredClusterType {
     return types.some((level) => level === arg);
-}
-
-export function replaceSearchFilterTypes(
-    searchFilter: SearchFilter,
-    types: DiscoveredClusterType[] | undefined
-): SearchFilter {
-    return { ...searchFilter, [typeField]: types };
 }
 
 // For useURLSort hook.

@@ -234,9 +234,10 @@ func TestConditionUpdates(t *testing.T) {
 
 func TestToProtobufEvaluationFilter(t *testing.T) {
 	tests := map[string]struct {
-		filter         *EvaluationFilter
-		expectedTypes  []storage.ContainerType
-		expectNilProto bool
+		filter              *EvaluationFilter
+		expectedTypes       []storage.ContainerType
+		expectedImageLayers storage.SkipImageLayers
+		expectNilProto      bool
 	}{
 		"skip init containers": {
 			filter:        &EvaluationFilter{SkipContainerTypes: []ContainerType{"INIT"}},
@@ -250,13 +251,36 @@ func TestToProtobufEvaluationFilter(t *testing.T) {
 			filter:        &EvaluationFilter{SkipContainerTypes: []ContainerType{"REGULAR", "INIT"}},
 			expectedTypes: []storage.ContainerType{storage.ContainerType_REGULAR, storage.ContainerType_INIT},
 		},
+		"skip base image layers only": {
+			filter:              &EvaluationFilter{SkipImageLayers: "SKIP_BASE"},
+			expectedImageLayers: storage.SkipImageLayers_SKIP_BASE,
+		},
+		"skip app image layers only": {
+			filter:              &EvaluationFilter{SkipImageLayers: "SKIP_APP"},
+			expectedImageLayers: storage.SkipImageLayers_SKIP_APP,
+		},
+		"explicit skip none image layers maps to proto default": {
+			filter:              &EvaluationFilter{SkipImageLayers: "SKIP_NONE"},
+			expectedImageLayers: storage.SkipImageLayers_SKIP_NONE,
+		},
+		"unknown image layers value is dropped": {
+			filter:              &EvaluationFilter{SkipImageLayers: "BOGUS"},
+			expectedImageLayers: storage.SkipImageLayers_SKIP_NONE,
+		},
+		"both container types and image layers": {
+			filter: &EvaluationFilter{
+				SkipContainerTypes: []ContainerType{"INIT"},
+				SkipImageLayers:    "SKIP_BASE",
+			},
+			expectedTypes:       []storage.ContainerType{storage.ContainerType_INIT},
+			expectedImageLayers: storage.SkipImageLayers_SKIP_BASE,
+		},
 		"nil filter": {
 			filter:         nil,
 			expectNilProto: true,
 		},
 		"empty filter": {
-			filter:         &EvaluationFilter{},
-			expectNilProto: true,
+			filter: &EvaluationFilter{},
 		},
 	}
 
@@ -285,7 +309,9 @@ func TestToProtobufEvaluationFilter(t *testing.T) {
 			if tc.expectNilProto {
 				assert.Nil(t, proto.GetEvaluationFilter())
 			} else {
+				assert.NotNil(t, proto.GetEvaluationFilter())
 				assert.Equal(t, tc.expectedTypes, proto.GetEvaluationFilter().GetSkipContainerTypes())
+				assert.Equal(t, tc.expectedImageLayers, proto.GetEvaluationFilter().GetSkipImageLayers())
 			}
 		})
 	}
@@ -315,6 +341,64 @@ func TestToProtobufRejectsDeploymentAndExcludeByKind(t *testing.T) {
 		Cluster:  {},
 	})
 	assert.EqualError(t, err, "exclusion cannot set both 'deployment' and 'excludeByKind'")
+}
+
+func TestToProtobufImageExclusion(t *testing.T) {
+	spec := SecurityPolicySpec{
+		PolicyName:      "image-exclusion",
+		Categories:      []string{"Security Best Practices"},
+		LifecycleStages: []LifecycleStage{"BUILD"},
+		Severity:        "LOW_SEVERITY",
+		Exclusions: []Exclusion{{
+			Name:  "Don't alert on Ubuntu images",
+			Image: Image{Name: "quay.io/repository/ubuntu*"},
+		}},
+	}
+
+	proto, err := spec.ToProtobuf(map[CacheType]map[string]string{
+		Notifier: {},
+		Cluster:  {},
+	})
+	assert.NoError(t, err)
+	protoassert.SlicesEqual(t, []*storage.Exclusion{{
+		Name:  "Don't alert on Ubuntu images",
+		Image: &storage.Exclusion_Image{Name: "quay.io/repository/ubuntu*"},
+	}}, proto.GetExclusions())
+}
+
+func TestToProtobufImageAndDeploymentExclusion(t *testing.T) {
+	spec := SecurityPolicySpec{
+		PolicyName:      "image-and-deployment-exclusion",
+		Categories:      []string{"Security Best Practices"},
+		LifecycleStages: []LifecycleStage{"BUILD", "DEPLOY"},
+		Severity:        "LOW_SEVERITY",
+		Exclusions: []Exclusion{{
+			Name: "Don't alert on collector images or deployments",
+			Deployment: Deployment{
+				Name: "collector",
+				Scope: Scope{
+					Namespace: "stackrox",
+				},
+			},
+			Image: Image{Name: "quay.io/stackrox/collector*"},
+		}},
+	}
+
+	proto, err := spec.ToProtobuf(map[CacheType]map[string]string{
+		Notifier: {},
+		Cluster:  {},
+	})
+	assert.NoError(t, err)
+	protoassert.SlicesEqual(t, []*storage.Exclusion{{
+		Name: "Don't alert on collector images or deployments",
+		Matcher: &storage.Exclusion_Deployment_{
+			Deployment: &storage.Exclusion_Deployment{
+				Name:  "collector",
+				Scope: &storage.Scope{Namespace: "stackrox"},
+			},
+		},
+		Image: &storage.Exclusion_Image{Name: "quay.io/stackrox/collector*"},
+	}}, proto.GetExclusions())
 }
 
 func TestToProtobufExcludeByKind(t *testing.T) {

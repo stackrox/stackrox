@@ -4,6 +4,7 @@ import { useFormikContext } from 'formik';
 import {
     Alert,
     Button,
+    Checkbox,
     Divider,
     Flex,
     FlexItem,
@@ -19,6 +20,7 @@ import {
     Select,
     SelectList,
     SelectOption,
+    Stack,
     TextInputGroup,
     TextInputGroupMain,
     TextInputGroupUtilities,
@@ -30,14 +32,19 @@ import { TimesIcon } from '@patternfly/react-icons';
 
 import useFeatureFlags from 'hooks/useFeatureFlags';
 import useFetchClustersForPermissions from 'hooks/useFetchClustersForPermissions';
-import type { ClientPolicy } from 'types/policy.proto';
+import { policyWorkloadKindLabels, policyWorkloadKinds } from 'types/policy.proto';
+import type { ClientPolicy, PolicyWorkloadKind } from 'types/policy.proto';
 import type { ListImage } from 'types/image.proto';
 import { getImages } from 'services/imageService';
+import { toggleItemInArray } from 'utils/arrayUtils';
 
 import ExternalLink from 'Components/PatternFly/IconText/ExternalLink';
 
-import { initialExcludedDeployment, initialScope } from '../../policies.utils';
-import PolicyScopeCardLegacy from './PolicyScopeCardLegacy';
+import {
+    formatWorkloadKindExclusionMessage,
+    initialExcludedDeployment,
+    initialScope,
+} from '../../policies.utils';
 import InclusionScopeCard from './InclusionScopeCard';
 import ExclusionScopeCard from './ExclusionScopeCard';
 
@@ -66,7 +73,14 @@ function PolicyScopeForm(): ReactElement {
     const { isFeatureFlagEnabled } = useFeatureFlags();
     const { clusters } = useFetchClustersForPermissions(['Deployment']);
     const { values, handleChange, setFieldValue } = useFormikContext<ClientPolicy>();
-    const { scope, excludedDeploymentScopes, excludedImageNames } = values;
+    const {
+        scope,
+        excludedDeploymentScopes,
+        excludedImageNames,
+        excludedWorkloadKinds = [],
+    } = values;
+
+    const showWorkloadKindExclusion = isFeatureFlagEnabled('ROX_POLICY_WORKLOAD_KIND_EXCLUSION');
 
     const hasAuditLogEventSource = values.eventSource === 'AUDIT_LOG_EVENT';
     const hasNodeEventSource = values.eventSource === 'NODE_EVENT';
@@ -86,6 +100,21 @@ function PolicyScopeForm(): ReactElement {
     const hasResults = filteredImages?.length > 0 || shouldShowCreateOption;
 
     const isAllScopingDisabled = hasNodeEventSource;
+    const isWorkloadKindExclusionDisabled =
+        isAllScopingDisabled || hasAuditLogEventSource || !hasDeployOrRuntimeLifecycle;
+
+    function getWorkloadKindExclusionInfo(): string {
+        if (hasNodeEventSource) {
+            return 'The selected event source does not support resource targeting.';
+        }
+        if (hasAuditLogEventSource) {
+            return 'Workload kind exclusions are not available for audit log event sources.';
+        }
+        if (!hasDeployOrRuntimeLifecycle) {
+            return 'Workload kind exclusions require the Deploy or Runtime lifecycle stage.';
+        }
+        return formatWorkloadKindExclusionMessage(excludedWorkloadKinds);
+    }
 
     function addNewInclusionScope() {
         setFieldValue('scope', [...scope, initialScope]);
@@ -125,6 +154,10 @@ function PolicyScopeForm(): ReactElement {
         setFilterValue('');
     }
 
+    function handleChangeWorkloadKind(kind: PolicyWorkloadKind) {
+        setFieldValue('excludedWorkloadKinds', toggleItemInArray(excludedWorkloadKinds, kind));
+    }
+
     useEffect(() => {
         getImages()
             .then((response) => {
@@ -134,6 +167,12 @@ function PolicyScopeForm(): ReactElement {
                 // TODO
             });
     }, []);
+
+    useEffect(() => {
+        if (isWorkloadKindExclusionDisabled && excludedWorkloadKinds.length > 0) {
+            setFieldValue('excludedWorkloadKinds', []);
+        }
+    }, [isWorkloadKindExclusionDisabled, excludedWorkloadKinds.length, setFieldValue]);
 
     // @TODO: Consider using a custom component for the multi-select typeahead dropdown. PolicyCategoriesSelectField.tsx is a good example too.
     return (
@@ -160,7 +199,7 @@ function PolicyScopeForm(): ReactElement {
                         <Flex direction={{ default: 'column' }}>
                             <Title headingLevel="h3">Included resources</Title>
                             <div>
-                                Define one or more clusters, namespaces of workloads (if applicable)
+                                Define one or more clusters, namespaces or workloads (if applicable)
                                 to apply this policy to. If no inclusions are configured, the policy
                                 will apply to all resources in your environment, except those
                                 excluded.
@@ -181,26 +220,17 @@ function PolicyScopeForm(): ReactElement {
                 <FlexItem>
                     <Grid hasGutter md={6} xl2={4}>
                         {scope?.map((_, index) => (
-                            // eslint-disable-next-line react/no-array-index-key
+                            // eslint-disable-next-line @eslint-react/no-array-index-key
                             <GridItem key={index}>
-                                {isFeatureFlagEnabled('ROX_LABEL_BASED_POLICY_SCOPING') ? (
-                                    <InclusionScopeCard
-                                        index={index}
-                                        scope={scope[index]}
-                                        clusters={clusters}
-                                        handleChange={handleChange}
-                                        setFieldValue={setFieldValue}
-                                        onDelete={() => deleteInclusionScope(index)}
-                                    />
-                                ) : (
-                                    <PolicyScopeCardLegacy
-                                        type="inclusion"
-                                        name={`scope[${index}]`}
-                                        clusters={clusters}
-                                        onDelete={() => deleteInclusionScope(index)}
-                                        hasAuditLogEventSource={hasAuditLogEventSource}
-                                    />
-                                )}
+                                <InclusionScopeCard
+                                    index={index}
+                                    scope={scope[index]}
+                                    clusters={clusters}
+                                    handleChange={handleChange}
+                                    setFieldValue={setFieldValue}
+                                    onDelete={() => deleteInclusionScope(index)}
+                                    hasAuditLogEventSource={hasAuditLogEventSource}
+                                />
                             </GridItem>
                         ))}
                     </Grid>
@@ -216,46 +246,102 @@ function PolicyScopeForm(): ReactElement {
                                 Define one or more clusters, namespaces or workloads (if applicable)
                                 to be excluded from this policy.
                             </div>
-                            <PolicyScopeRE2Description />
+                            {!showWorkloadKindExclusion && <PolicyScopeRE2Description />}
                         </Flex>
                     </FlexItem>
-                    <FlexItem className="pf-v6-u-pr-md" alignSelf={{ default: 'alignSelfCenter' }}>
-                        <Button
-                            variant="secondary"
-                            isDisabled={!hasDeployOrRuntimeLifecycle || isAllScopingDisabled}
-                            onClick={addNewExclusionDeploymentScope}
+                    {!showWorkloadKindExclusion && (
+                        <FlexItem
+                            className="pf-v6-u-pr-md"
+                            alignSelf={{ default: 'alignSelfCenter' }}
                         >
-                            Add exclusion
-                        </Button>
-                    </FlexItem>
+                            <Button
+                                variant="secondary"
+                                isDisabled={!hasDeployOrRuntimeLifecycle || isAllScopingDisabled}
+                                onClick={addNewExclusionDeploymentScope}
+                            >
+                                Add exclusion
+                            </Button>
+                        </FlexItem>
+                    )}
                 </Flex>
+                {showWorkloadKindExclusion && (
+                    <Flex>
+                        <FlexItem flex={{ default: 'flex_1' }}>
+                            <Flex direction={{ default: 'column' }}>
+                                <Title headingLevel="h4">By scope</Title>
+                                <div>
+                                    Define one or more clusters, namespaces or workloads (if
+                                    applicable) to be excluded from this policy.
+                                </div>
+                                <PolicyScopeRE2Description />
+                            </Flex>
+                        </FlexItem>
+                        <FlexItem
+                            className="pf-v6-u-pr-md"
+                            alignSelf={{ default: 'alignSelfCenter' }}
+                        >
+                            <Button
+                                variant="secondary"
+                                isDisabled={!hasDeployOrRuntimeLifecycle || isAllScopingDisabled}
+                                onClick={addNewExclusionDeploymentScope}
+                            >
+                                Add exclusion
+                            </Button>
+                        </FlexItem>
+                    </Flex>
+                )}
                 <FlexItem>
                     <Grid hasGutter md={6} xl={4}>
                         {excludedDeploymentScopes?.map((_, index) => (
-                            // eslint-disable-next-line react/no-array-index-key
+                            // eslint-disable-next-line @eslint-react/no-array-index-key
                             <GridItem key={index}>
-                                {isFeatureFlagEnabled('ROX_LABEL_BASED_POLICY_SCOPING') ? (
-                                    <ExclusionScopeCard
-                                        index={index}
-                                        excludedDeploymentScope={excludedDeploymentScopes[index]}
-                                        clusters={clusters}
-                                        handleChange={handleChange}
-                                        setFieldValue={setFieldValue}
-                                        onDelete={() => deleteExclusionDeploymentScope(index)}
-                                    />
-                                ) : (
-                                    <PolicyScopeCardLegacy
-                                        type="exclusion"
-                                        name={`excludedDeploymentScopes[${index}]`}
-                                        clusters={clusters}
-                                        onDelete={() => deleteExclusionDeploymentScope(index)}
-                                        hasAuditLogEventSource={hasAuditLogEventSource}
-                                    />
-                                )}
+                                <ExclusionScopeCard
+                                    index={index}
+                                    excludedDeploymentScope={excludedDeploymentScopes[index]}
+                                    clusters={clusters}
+                                    handleChange={handleChange}
+                                    setFieldValue={setFieldValue}
+                                    onDelete={() => deleteExclusionDeploymentScope(index)}
+                                    hasAuditLogEventSource={hasAuditLogEventSource}
+                                />
                             </GridItem>
                         ))}
                     </Grid>
                 </FlexItem>
+                {showWorkloadKindExclusion && (
+                    <>
+                        <Divider component="div" />
+                        <FlexItem>
+                            <Stack hasGutter>
+                                <Title headingLevel="h4">By kind</Title>
+                                <div>Choose workload kinds to be excluded from this policy.</div>
+                                <FormGroup fieldId="workload-kind-exclusion" role="group">
+                                    <Stack hasGutter>
+                                        <Flex spaceItems={{ default: 'spaceItemsLg' }}>
+                                            {policyWorkloadKinds.map((kind) => (
+                                                <Checkbox
+                                                    key={kind}
+                                                    id={`exclude-workload-kind-${kind}`}
+                                                    label={policyWorkloadKindLabels[kind]}
+                                                    isChecked={excludedWorkloadKinds.includes(kind)}
+                                                    isDisabled={isWorkloadKindExclusionDisabled}
+                                                    onChange={() => handleChangeWorkloadKind(kind)}
+                                                />
+                                            ))}
+                                        </Flex>
+                                        <Alert
+                                            isInline
+                                            isPlain
+                                            variant="info"
+                                            title={getWorkloadKindExclusionInfo()}
+                                            component="p"
+                                        />
+                                    </Stack>
+                                </FormGroup>
+                            </Stack>
+                        </FlexItem>
+                    </>
+                )}
             </Flex>
             <Divider component="div" />
             <Flex direction={{ default: 'column' }} className="pf-v6-u-p-lg">
@@ -264,7 +350,7 @@ function PolicyScopeForm(): ReactElement {
                     <div className="pf-v6-u-mt-sm">
                         The exclude images setting only applies when you check images in a
                         continuous integration system (the Build lifecycle stage). It won&apos;t
-                        have any effect if you use this policy to check running deployments (the
+                        have any effect if you use this policy to check running workloads (the
                         Deploy lifecycle stage) or runtime activities (the Run lifecycle stage).
                     </div>
                 </FlexItem>

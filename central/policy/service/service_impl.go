@@ -17,6 +17,7 @@ import (
 	notifierDataStore "github.com/stackrox/rox/central/notifier/datastore"
 	"github.com/stackrox/rox/central/policy/datastore"
 	"github.com/stackrox/rox/central/reprocessor"
+	sacEnricher "github.com/stackrox/rox/central/sac"
 	"github.com/stackrox/rox/central/sensor/service/connection"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
@@ -33,7 +34,6 @@ import (
 	pkgDetection "github.com/stackrox/rox/pkg/detection"
 	"github.com/stackrox/rox/pkg/errorhelpers"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
@@ -158,14 +158,7 @@ func (s *serviceImpl) getPolicy(ctx context.Context, id string) (*storage.Policy
 	if len(policy.GetCategories()) == 0 {
 		policy.Categories = []string{uncategorizedCategory}
 	}
-	stripEvaluationFilterIfDisabled(policy)
 	return policy, nil
-}
-
-func stripEvaluationFilterIfDisabled(p *storage.Policy) {
-	if !features.EvaluationFilter.Enabled() {
-		p.EvaluationFilter = nil
-	}
 }
 
 func convertPoliciesToListPolicies(policies []*storage.Policy) []*storage.ListPolicy {
@@ -184,9 +177,7 @@ func convertPoliciesToListPolicies(policies []*storage.Policy) []*storage.ListPo
 			IsDefault:       p.GetIsDefault(),
 			Source:          p.GetSource(),
 		}
-		if features.EvaluationFilter.Enabled() {
-			lp.EvaluationFilter = p.GetEvaluationFilter()
-		}
+		lp.EvaluationFilter = p.GetEvaluationFilter()
 		listPolicies = append(listPolicies, lp)
 	}
 	return listPolicies
@@ -399,8 +390,13 @@ func (s *serviceImpl) SubmitDryRunPolicyJob(ctx context.Context, request *storag
 	}
 
 	t := func(c concurrency.ErrorWaitable) (interface{}, error) {
-		ctx := contextutil.WithValuesFrom(context.Background(), ctx)
-		return s.predicateBasedDryRunPolicy(ctx, c, request)
+		jobCtx := contextutil.WithValuesFrom(concurrency.AsContext(c), ctx)
+		// Lazy scope lookups must use the job's lifetime after its submitting request ends.
+		jobCtx, err := sacEnricher.GetEnricher().EnrichContext(jobCtx)
+		if err != nil {
+			return nil, err
+		}
+		return s.predicateBasedDryRunPolicy(jobCtx, c, request)
 	}
 
 	identity, err := authn.IdentityFromContext(ctx)
@@ -661,7 +657,7 @@ func (s *serviceImpl) enablePolicyNotification(ctx context.Context, policyID str
 	notifierSet := set.NewStringSet(policy.GetNotifiers()...)
 	errorList := errorhelpers.NewErrorList("unable to use all requested notifiers")
 	for _, notifierID := range notifierIDs {
-		_, exists, err := s.notifiers.GetNotifier(ctx, notifierID)
+		exists, err := s.notifiers.Exists(ctx, notifierID)
 		if err != nil {
 			errorList.AddError(err)
 			continue
@@ -777,7 +773,6 @@ func (s *serviceImpl) ExportPolicies(ctx context.Context, request *v1.ExportPoli
 
 	for _, policy := range policyList {
 		removeInternal(policy)
-		stripEvaluationFilterIfDisabled(policy)
 	}
 	return &storage.ExportPoliciesResponse{
 		Policies: policyList,

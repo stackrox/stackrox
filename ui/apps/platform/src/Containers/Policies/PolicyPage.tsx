@@ -87,6 +87,10 @@ function PolicyPage({
                     setIsLoading(false);
                 });
         } else if (pageAction === 'generate' && getHasSearchApplied(searchFilter)) {
+            // Gate the wizard mount on isLoading so PolicyWizard mounts only after the generated
+            // policy is set. Formik reads initialValues once at mount and has no enableReinitialize,
+            // so mounting before setPolicy would leave the rules step empty.
+            setIsLoading(true);
             generatePolicyFromSearch(getRequestQueryStringForSearchFilter(searchFilter))
                 .then((data) => {
                     /*
@@ -122,14 +126,14 @@ function PolicyPage({
                     setPolicy(getClientWizardPolicy(data.policy ?? {}));
                 })
                 .catch((err) => {
-                    // to get the actual error returned by the server, we have to dereference the response object first
-                    //   because err.message is the generic Axios error message,
-                    //   https://github.com/axios/axios/issues/960#issuecomment-309287911
                     setErrorsForGeneratedPolicy({
                         alteredSearchTerms: [],
-                        errorFromCatch: err?.response?.data || 'An unrecognized error occurred.',
+                        errorFromCatch: getAxiosErrorMessage(err),
                         hasNestedFields: false,
                     });
+                })
+                .finally(() => {
+                    setIsLoading(false);
                 });
         }
     }, [pageAction, policyId, searchFilter]);

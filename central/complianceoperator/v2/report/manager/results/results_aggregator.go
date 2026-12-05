@@ -28,6 +28,10 @@ const (
 	// fails due to errors or data-integrity issues.
 	CONTROL_NOT_APPLICABLE = "N/A"
 	NO_REMEDIATION         = "No Remediation Available"
+	// NODE_ROLE_NOT_APPLICABLE is used when a check result's scan does not target a specific node
+	// role (e.g. a platform scan, or a node scan whose ScanSetting uses the Compliance Operator's
+	// "@all" role selector, see https://github.com/ComplianceAsCode/compliance-operator/blob/v1.8.2/pkg/apis/compliance/v1alpha1/scansetting_types.go#L27-L31).
+	NODE_ROLE_NOT_APPLICABLE = "N/A"
 )
 
 var (
@@ -101,6 +105,18 @@ func (g *Aggregator) getReportDataForCluster(ctx context.Context, scanConfigID, 
 		totalFail:  0,
 		totalMixed: 0,
 	}
+	// While a scan of the cluster is running, the stored results mix the previous cycle's
+	// rows (stale, skipped by the filter below) with the current cycle's rows as they
+	// arrive, so a report generated at this point would include only some scans' results
+	// while looking complete: the formatter only emits the "scan in progress" notice when
+	// a cluster has no rows at all. Reports are queued behind a ScanConfigWatcher once
+	// the first scan of the configuration has received all its results, so this mainly
+	// covers on-demand reports requested before that point: return no rows so the report
+	// is either complete or marked as pending. Clusters with failed scans are exempt
+	// because their successful scans' results are still reported.
+	if clusterData.HasRunningScan && clusterData.FailedInfo == nil {
+		return ret, statuses, nil
+	}
 	successfulScanNames := clusterData.ScanNames
 	if clusterData.FailedInfo != nil {
 		if len(clusterData.FailedInfo.FailedScans) == 0 {
@@ -122,7 +138,25 @@ func (g *Aggregator) getReportDataForCluster(ctx context.Context, scanConfigID, 
 		AddExactMatches(search.ClusterID, clusterID).
 		AddExactMatches(search.ComplianceOperatorScanName, successfulScanNames...).
 		ProtoQuery()
-	err := g.checkResultsDS.WalkByQuery(ctx, scanConfigQuery, g.aggreateResults(ctx, clusterID, &ret, statuses))
+	walkFn := g.aggreateResults(ctx, clusterID, &ret, statuses)
+	// No upper-bound filter: results from a newer scan cycle are not excluded. A race where a
+	// later scan completes during aggregation is practically impossible (scans take minutes,
+	// aggregation is fast). Even if it occurred, newer results overwrite the old ones in the DB,
+	// so excluding them would leave the report incomplete rather than more accurate.
+	var skippedStale int
+	filteredWalkFn := func(checkResult *storage.ComplianceOperatorCheckResultV2) error {
+		if startTime := clusterData.ScanStartTimes[checkResult.GetScanName()]; startTime != nil {
+			if checkResult.GetLastStartedTime() == nil || checkResult.GetLastStartedTime().AsTime().Before(startTime.AsTime()) {
+				skippedStale++
+				return nil
+			}
+		}
+		return walkFn(checkResult)
+	}
+	err := g.checkResultsDS.WalkByQuery(ctx, scanConfigQuery, filteredWalkFn)
+	if skippedStale > 0 {
+		log.Warnf("Skipped %d stale result(s) for cluster %s in scan config %s", skippedStale, clusterID, scanConfigID)
+	}
 	return ret, statuses, err
 }
 
@@ -143,6 +177,7 @@ func (g *Aggregator) AggregateResults(ctx context.Context, clusterID string, clu
 		}
 		row.Profile = profileInfo
 		row.ProfileType = profileType
+		row.NodeRole = getNodeRole(checkResult, profileName)
 		remediationInfo, err := g.getRemediationInfo(ctx, checkResult, clusterID)
 		if err != nil {
 			return err
@@ -185,6 +220,21 @@ func operatorKindToHumanReadable(kind storage.ComplianceOperatorProfileV2_Operat
 	default:
 		return DATA_NOT_AVAILABLE
 	}
+}
+
+// getNodeRole derives the node role a check's scan targeted from the scan's name. The Compliance
+// Operator names a profile's per-role scan "<profileName>-<role>" (one scan per ScanSetting role)
+// and leaves the scan name as just "<profileName>" when no specific role is targeted (platform
+// scans, or node scans whose ScanSetting uses the Compliance Operator's "@all" role selector).
+func getNodeRole(checkResult *storage.ComplianceOperatorCheckResultV2, profileName string) string {
+	if profileName == "" {
+		return DATA_NOT_AVAILABLE
+	}
+	role, ok := strings.CutPrefix(checkResult.GetScanName(), profileName+"-")
+	if !ok || role == "" {
+		return NODE_ROLE_NOT_APPLICABLE
+	}
+	return role
 }
 
 func (g *Aggregator) getRemediationInfo(ctx context.Context, checkResult *storage.ComplianceOperatorCheckResultV2, clusterID string) (string, error) {

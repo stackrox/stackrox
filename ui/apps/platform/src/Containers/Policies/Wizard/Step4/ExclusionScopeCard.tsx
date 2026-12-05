@@ -15,6 +15,7 @@ type ExclusionScopeCardProps = {
     handleChange: (event: FormEvent<HTMLInputElement>, value: string) => void;
     setFieldValue: (field: string, value: unknown, shouldValidate?: boolean) => void;
     onDelete: () => void;
+    hasAuditLogEventSource: boolean;
 };
 
 function ExclusionScopeCard({
@@ -24,6 +25,7 @@ function ExclusionScopeCard({
     handleChange,
     setFieldValue,
     onDelete,
+    hasAuditLogEventSource,
 }: ExclusionScopeCardProps): ReactElement {
     const scopePath = `excludedDeploymentScopes[${index}]`;
 
@@ -59,33 +61,36 @@ function ExclusionScopeCard({
                         value={excludedDeploymentScope.scope?.namespace ?? ''}
                     />
                 </FormGroup>
-                <FormGroup label="Deployment">
+                <FormGroup label="Workload">
                     <TextInput
-                        aria-label="Deployment name"
+                        aria-label="Workload name"
                         name={`${scopePath}.name`}
                         onChange={handleChange}
-                        placeholder="Deployment name"
+                        placeholder="Workload name"
                         type="text"
                         value={excludedDeploymentScope.name ?? ''}
+                        isDisabled={hasAuditLogEventSource}
                     />
                 </FormGroup>
-                <FormGroup label="Deployment label">
+                <FormGroup label="Workload label">
                     <Flex direction={{ default: 'row' }} flexWrap={{ default: 'nowrap' }}>
                         <TextInput
-                            aria-label="Deployment label key"
+                            aria-label="Workload label key"
                             name={`${scopePath}.scope.label.key`}
                             onChange={handleChange}
                             placeholder="Label key"
                             type="text"
                             value={excludedDeploymentScope.scope?.label?.key ?? ''}
+                            isDisabled={hasAuditLogEventSource}
                         />
                         <TextInput
-                            aria-label="Deployment label value"
+                            aria-label="Workload label value"
                             name={`${scopePath}.scope.label.value`}
                             onChange={handleChange}
                             placeholder="Label value"
                             type="text"
                             value={excludedDeploymentScope.scope?.label?.value ?? ''}
+                            isDisabled={hasAuditLogEventSource}
                         />
                     </Flex>
                 </FormGroup>

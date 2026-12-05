@@ -3,6 +3,7 @@ on:
   push:
     tags:
     - '*'
+    - '!*.x'
     branches:
     - master
     - release-*
@@ -24,8 +25,6 @@ jobs:
     needs: detect-changes
     if: ${{ !needs.detect-changes.outputs.ui_only }}
     runs-on: ubuntu-24.04
-    container:
-      image: quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11@sha256:df3459cf038e73775314b3a5d36d14dda41e6df438a0273c9efa8d23e0f2358a # ratchet:quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11
     outputs:
       released_version: ${{ steps.get_previous_released_version.outputs.released_version }}
     steps:
@@ -39,16 +38,13 @@ jobs:
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
-    - name: Checkout crd-schema-checker
-      uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
-      with:
-        repository: openshift/crd-schema-checker
-        path: .crd-schema-checker
-        ref: c313b6407231f6d1aabfb602f0823708f8c6b9fb # 2025-09-05
+    - name: Cache Go build artifacts
+      uses: ./.github/actions/cache-go-dependencies
 
     - name: Build crd-schema-checker
       run: |
-        make -C .crd-schema-checker
+        checker="$(make --no-print-directory -C operator which-crd-schema-checker)"
+        echo "CRD_SCHEMA_CHECKER=$checker" >> "$GITHUB_ENV"
 
     - name: Get previous released version
       id: get_previous_released_version
@@ -73,8 +69,8 @@ jobs:
         central_file=platform.stackrox.io_centrals.yaml
         args="--disabled-validators=ConditionsMustHaveProperSSATags,ListsMustHaveSSATags,NoBools,NoMaps"
         set -x
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$sc_file --new-crd-filename=$new_path/$sc_file
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$central_file --new-crd-filename=$new_path/$central_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$sc_file --new-crd-filename=$new_path/$sc_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$central_file --new-crd-filename=$new_path/$central_file
 
     - name: Run crd-schema-checker for config operator
       run: |
@@ -84,7 +80,7 @@ jobs:
         policy_file=config.stackrox.io_securitypolicies.yaml
         args="--disabled-validators=ConditionsMustHaveProperSSATags,ListsMustHaveSSATags,NoBools,NoMaps"
         set -x
-        .crd-schema-checker/crd-schema-checker check-manifests $args --existing-crd-filename=$old_path/$policy_file --new-crd-filename=$new_path/$policy_file
+        "$CRD_SCHEMA_CHECKER" check-manifests $args --existing-crd-filename=$old_path/$policy_file --new-crd-filename=$new_path/$policy_file
 
     - name: Run crdify for platform operator
       run: |

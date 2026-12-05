@@ -9,16 +9,46 @@ function setup() {
     export SOURCE_CONFIG="${BATS_TEST_TMPDIR}/source-config.yaml"
 }
 
-@test "Oracle uses eight-hour freshness and four-hour attempt cadence" {
+@test "stream sources and environment are read independently" {
+    cat > "$SOURCE_CONFIG" <<'YAML'
+bundles:
+  dev:
+    sources: [rhel-vex]
+  v5:
+    sources: [rhel-vex]
+    env:
+      STACKROX_RHEL_VEX_IGNORE_KERNEL_PACKAGES: "true"
+  v6:
+    sources: [rhel-vex]
+YAML
+
+    run "$config_script" sources dev
+    assert_success
+    assert_output "rhel-vex"
+
+    run "$config_script" env-json dev
+    assert_success
+    assert_output "{}"
+
+    run "$config_script" env-json v5
+    assert_success
+    assert_output '{"STACKROX_RHEL_VEX_IGNORE_KERNEL_PACKAGES":"true"}'
+
+    run "$config_script" env-json v6
+    assert_success
+    assert_output "{}"
+}
+
+@test "Oracle inherits default freshness without an attempt cadence" {
     run env SOURCE_CONFIG="${repo_root}/scanner/updater/ci/source-config.yaml" \
         "$config_script" interval-secs oracle
     assert_success
-    assert_output "28800"
+    assert_output "14400"
 
     run env SOURCE_CONFIG="${repo_root}/scanner/updater/ci/source-config.yaml" \
         "$config_script" attempt-cadence-secs oracle
     assert_success
-    assert_output "14400"
+    assert_output "0"
 }
 
 @test "sources without a cadence retain default freshness and unrestricted attempts" {

@@ -23,6 +23,7 @@ var (
 	// Keep this in alphabetic order.
 	validRoots = set.NewFrozenStringSet(
 		"central",
+		"ci/select",
 		"compliance",
 		"config-controller",
 		"govulncheck",
@@ -40,7 +41,6 @@ var (
 		"sensor/kubernetes",
 		"sensor/tests",
 		"sensor/testutils",
-		"sensor/upgrader",
 		"sensor/utils",
 		"tools",
 		"webhookserver",

@@ -19,6 +19,7 @@ import (
 	scanDS "github.com/stackrox/rox/central/complianceoperator/v2/scans/datastore"
 	bindingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scansettingbindings/datastore"
 	suiteDS "github.com/stackrox/rox/central/complianceoperator/v2/suites/datastore"
+	sacEnricher "github.com/stackrox/rox/central/sac"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
@@ -135,6 +136,15 @@ func (m *managerImpl) SubmitReportRequest(ctx context.Context, scanConfig *stora
 	if !features.ComplianceReporting.Enabled() {
 		return nil
 	}
+	backgroundCtx := context.WithoutCancel(ctx)
+	// System reports have no identity and use fixed access scopes.
+	if authn.IdentityFromContextOrNil(ctx) != nil {
+		var err error
+		backgroundCtx, err = sacEnricher.GetEnricher().EnrichContext(backgroundCtx)
+		if err != nil {
+			return err
+		}
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -145,7 +155,7 @@ func (m *managerImpl) SubmitReportRequest(ctx context.Context, scanConfig *stora
 
 	req := &reportRequest{
 		scanConfig:         scanConfig,
-		ctx:                context.WithoutCancel(ctx),
+		ctx:                backgroundCtx,
 		notificationMethod: method,
 	}
 	log.Infof("Submitting report for scan config %s at %s with method %s", scanConfig.GetScanConfigName(), time.Now().Format(time.RFC822), method.String())
@@ -501,6 +511,11 @@ func (m *managerImpl) handleReadyScan() {
 			}
 		} else {
 			log.Debugf("Skipping DeleteOldResults for scan %s: %v", scanWatcherResult.Scan.GetScanName(), scanWatcherResult.Error)
+			// Stale marking: prior results the failed scan did NOT refresh are now stale.
+			// The fresh results it delivered carry this run's start time and remain fresh.
+			if features.ComplianceSurfaceStaleData.Enabled() {
+				m.markPriorResultsStale(scanWatcherResult)
+			}
 		}
 		if errors.Is(scanWatcherResult.Error, watcher.ErrScanRemoved) {
 			log.Debugf("Scan %s was removed", scanWatcherResult.Scan.GetScanName())
@@ -528,6 +543,27 @@ func (m *managerImpl) handleReadyScan() {
 	}
 }
 
+// markPriorResultsStale marks STALE the prior results of a scan run that ended on an error -- the
+// rows its run did not refresh. It reads the run scope from scanWatcherResult.Scope, which the
+// watcher records from both Scan updates and check results, so it works even when no Scan ever
+// arrived.
+func (m *managerImpl) markPriorResultsStale(scanWatcherResult *watcher.ScanWatcherResults) {
+	displayID := scanWatcherResult.ScanName()
+	scope := scanWatcherResult.Scope
+	if scope.ScanRefID == "" || scope.LastStartedTime == nil {
+		log.Debugf("Skipping stale marking for watcher %s: no scan scope available", scanWatcherResult.WatcherID)
+		return
+	}
+	updated, err := m.checkResultDataStore.MarkScanChecksStale(m.automaticReportingCtx, scope.ScanRefID, scope.LastStartedTime.AsTime())
+	if err != nil {
+		log.Errorf("unable to mark prior results of scan %s stale: %v", displayID, err)
+		return
+	}
+	if updated > 0 {
+		log.Infof("Marked %d prior check results stale for scan %s", updated, displayID)
+	}
+}
+
 // getOrCreateScanConfigWatcher returns the ScanConfigWatcher of a given scan
 func (m *managerImpl) getOrCreateScanConfigWatcher(ctx context.Context, results *watcher.ScanWatcherResults, ds scanConfigurationDS.DataStore, queue *queue.Queue[*watcher.ScanConfigWatcherResults]) (watcher.ScanConfigWatcher, *storage.ComplianceOperatorScanConfigurationV2, bool, error) {
 	sc, err := watcher.GetScanConfigFromScan(m.automaticReportingCtx, results.Scan, ds)
@@ -543,8 +579,8 @@ func (m *managerImpl) getOrCreateScanConfigWatcher(ctx context.Context, results 
 	})
 	if !watcherIsRunning {
 		query := search.NewQueryBuilder().
-			AddExactMatches(search.ComplianceOperatorScanRef, results.Scan.GetScanRefId()).
-			AddTimeRangeField(search.ComplianceOperatorScanLastStartedTime, results.Scan.GetLastStartedTime().AsTime(), timestamp.InfiniteFuture.GoTime()).
+			AddExactMatches(search.ComplianceOperatorScanRef, results.Scope.ScanRefID).
+			AddTimeRangeField(search.ComplianceOperatorScanLastStartedTime, results.Scope.LastStartedTime.AsTime(), timestamp.InfiniteFuture.GoTime()).
 			ProtoQuery()
 		snapshot, err := m.snapshotDataStore.SearchSnapshots(m.automaticReportingCtx, query)
 		if err != nil {

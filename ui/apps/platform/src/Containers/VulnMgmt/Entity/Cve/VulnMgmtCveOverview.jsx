@@ -2,6 +2,7 @@ import CollapsibleSection from 'Components/CollapsibleSection';
 import CveType from 'Components/CveType';
 import Metadata from 'Components/Metadata';
 import ExternalLink from 'Components/PatternFly/IconText/ExternalLink';
+import { safeToFixed } from 'Containers/Vulnerabilities/utils/sortUtils';
 import entityTypes from 'constants/entityTypes';
 import { getDateTime } from 'utils/dateUtils';
 import { isValidURL } from 'utils/urlUtils';
@@ -11,7 +12,7 @@ const emptyCve = {
     imageComponentCount: 0,
     nodeComponentCount: 0,
     cve: '',
-    cvss: 0,
+    cvss: null,
     deploymentCount: 0,
     envImpact: 0,
     fixedByVersion: '',
@@ -43,9 +44,7 @@ const VulnMgmtCveOverview = ({ data, entityContext }) => {
         publishedOn,
         lastModified,
         scoreVersion,
-        vulnerabilityTypes,
         imageComponentCount,
-        nodeComponentCount,
     } = safeData;
     const operatingSystem = safeData?.operatingSystem;
 
@@ -62,7 +61,7 @@ const VulnMgmtCveOverview = ({ data, entityContext }) => {
     const cvssScoreBreakdown = [
         {
             key: 'CVSS Score',
-            value: cvss && cvss.toFixed(1),
+            value: safeToFixed(cvss, 1),
         },
         {
             key: 'Vector',
@@ -70,11 +69,11 @@ const VulnMgmtCveOverview = ({ data, entityContext }) => {
         },
         {
             key: 'Impact Score',
-            value: vectors && vectors.impactScore && vectors.impactScore.toFixed(1),
+            value: safeToFixed(vectors?.impactScore, 1),
         },
         {
             key: 'Exploitability Score',
-            value: vectors && vectors.exploitabilityScore && vectors.exploitabilityScore.toFixed(1),
+            value: safeToFixed(vectors?.exploitabilityScore, 1),
         },
     ];
 
@@ -97,19 +96,12 @@ const VulnMgmtCveOverview = ({ data, entityContext }) => {
         },
     ];
 
-    const splitCveType =
-        imageComponentCount > 0
-            ? entityTypes.IMAGE_CVE
-            : nodeComponentCount > 0
-              ? entityTypes.NODE_CVE
-              : entityTypes.CLUSTER_CVE;
+    const splitCveType = imageComponentCount > 0 ? entityTypes.IMAGE_CVE : entityTypes.NODE_CVE;
     const newEntityContext = { ...entityContext, [splitCveType]: cve };
 
     const cveType = Object.keys(newEntityContext).shift();
-    let legacyTypeList = [];
-    if (cveType === entityTypes.CLUSTER && splitCveType === entityTypes.CLUSTER_CVE) {
-        legacyTypeList = vulnerabilityTypes;
-    } else if (splitCveType === entityTypes.IMAGE_CVE || splitCveType === entityTypes.NODE_CVE) {
+    let legacyTypeList;
+    if (splitCveType === entityTypes.IMAGE_CVE || splitCveType === entityTypes.NODE_CVE) {
         legacyTypeList = [splitCveType];
     } else {
         legacyTypeList = [cveType];
@@ -130,7 +122,7 @@ const VulnMgmtCveOverview = ({ data, entityContext }) => {
         },
         {
             key: 'CVSS Score',
-            value: cvss && cvss.toFixed(1),
+            value: safeToFixed(cvss, 1),
         },
         {
             key: 'Fixability',

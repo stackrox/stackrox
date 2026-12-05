@@ -69,10 +69,7 @@ export type ImageIntegrationDescriptor = {
 } & BaseIntegrationDescriptor;
 
 export type ImageIntegrationCategories =
-    | 'Image Scanner + Node Scanner'
-    | 'Registry'
-    | 'Registry + Scanner'
-    | 'Scanner';
+    'Image Scanner + Node Scanner' | 'Registry' | 'Registry + Scanner' | 'Scanner';
 
 export type NotifierIntegrationDescriptor = {
     type: NotifierIntegrationType;
@@ -169,13 +166,6 @@ export const imageIntegrationsDescriptors: ImageIntegrationDescriptor[] = [
         Logo: GhcrSvg,
         label: 'GitHub Container Registry',
         type: 'ghcr',
-    },
-    {
-        categories: 'Image Scanner + Node Scanner',
-        Logo: LogoSvg,
-        label: '[DEPRECATED] StackRox Scanner',
-        type: 'clairify',
-        featureFlagDependency: ['ROX_LEGACY_SCANNER'],
     },
     {
         categories: 'Scanner',

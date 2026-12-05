@@ -51,10 +51,18 @@ When creating pull requests, you must follow these requirements:
   - include: problem definition, considered alternatives, explain whys for chosen solution, if applicable.
   - include benchmark results if applicable
 
+### Watching CI
+
+When a PR is created or its tests are triggered, ask the user if they want you to babysit CI.
+If so, follow `.claude/skills/babysit-ci/SKILL.md` (user-invocable as `/babysit-ci`): it watches
+GitHub Actions and Prow checks, reacts to each result as it lands, and triages failures
+(Prow via the `stackrox-ci-failure-investigator` agent).
+
 ## Common Development Commands
 
 ### Build Commands
 - `make image` - Build the main StackRox container image with tag from `make tag`
+- `make all-images` - Build all images (operator + operand) from this repo, sharing (essentially) the tag from `make tag`. Set `SKIP_EXISTING_IMAGES=1` to skip rebuilding images.
 - `make main-build-dockerized` - Compile all Go binaries using Docker
 - `make main-build` - Build main binaries with dependency prep
 - `make cli` - Build and install CLI tools for all platforms
@@ -82,7 +90,7 @@ When creating pull requests, you must follow these requirements:
 
 ### Code Generation Commands
 - `make proto-generated-srcs` - Generate Go code from protobuf definitions
-- `make go-generated-srcs` - Generate Go code (mockgen, stringer, easyjson)
+- `make go-generated-srcs` - Generate Go code (mockgen, stringer)
 - `make generated-srcs` - Generate all source code
 
 ### Adding Database Columns
@@ -137,8 +145,8 @@ StackRox is a Kubernetes-native security platform with a distributed microservic
 - **Operator** (`/operator/`) - Kubernetes operator for lifecycle management
 
 ### Technology Stack
-- **Backend**: Go (1.24.0+), PostgreSQL, gRPC/HTTP APIs, Kubernetes controllers
-- **Frontend**: React, TypeScript, Node.js (20.0.0+), npm
+- **Backend**: Go (version set in `go.mod`), PostgreSQL, gRPC/HTTP APIs, Kubernetes controllers
+- **Frontend**: React, TypeScript, Node.js (version set by `engines` in `ui/package.json`, which CI reads), npm
 - **Infrastructure**: Kubernetes-native, Helm charts, Docker/Podman containers
 - **Communication**: mTLS for security, gRPC for internal services, REST APIs for external access
 
@@ -191,6 +199,7 @@ When making code changes, keep this in-code documentation up-to-date.
 
 ### Style and Conventions
 - Go code follows golangci-lint standards
+- Keep behavioral documentation with the implementation that owns it. Call-site comments should explain why a call is made, not restate what the callee does; duplicated behavior descriptions can become stale when the implementation changes.
 - Additional project specific style guide in `.github/go-coding-style.md`
 - Protocol buffers have enforced style guidelines
 - Shell scripts are checked with shellcheck

@@ -1,3 +1,4 @@
+import com.google.protobuf.gradle.id
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.TestListener
 import java.time.Duration
@@ -13,12 +14,52 @@ codenarc {
     reportFormat = "text"
 }
 
-apply(from = "protobuf.gradle")
+protobuf {
+    // There is no protoc-grpc-gen for Apple Silicon (M1), so if you are running on it, force the osx-x86_64 version
+    // See https://github.com/grpc/grpc-java/issues/7690
+    var protocGenArch = ""
+    if (System.getProperty("os.arch") == "aarch64" && System.getProperty("os.name").lowercase().contains("mac")) {
+        protocGenArch = ":osx-x86_64"
+    }
+    protoc { artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}" }
+    plugins {
+        id("grpc") {
+            artifact = "io.grpc:protoc-gen-grpc-java:${libs.versions.grpc.get()}${protocGenArch}"
+        }
+    }
+    generateProtoTasks {
+        all().forEach { task ->
+            task.plugins {
+                id("grpc")
+            }
+        }
+    }
+}
 
 // Assign all Java source dirs to Groovy, as the groovy compiler should take care of them.
-project.sourceSets.forEach { sourceSet ->
-    sourceSet.java.srcDirs.forEach { dir -> sourceSet.groovy.srcDir(dir) }
-    sourceSet.java.setSrcDirs(emptyList<File>())
+// Keep proto-generated sources in java.srcDirs to avoid Groovy compiler OOM on large files.
+afterEvaluate {
+    val protoGeneratedPath = "generated${File.separator}sources${File.separator}proto"
+
+    project.sourceSets.forEach { sourceSet ->
+        // Partition sources: proto-generated vs user Java
+        val (protoGenerated, userJava) = sourceSet.java.srcDirs.partition {
+            it.path.contains(protoGeneratedPath)
+        }
+
+        sourceSet.groovy.setSrcDirs(sourceSet.groovy.srcDirs + userJava)
+        sourceSet.java.setSrcDirs(protoGenerated)
+    }
+
+    // Ensure proto files are generated and compiled before Groovy compilation
+    listOf("", "Test").forEach { prefix ->
+        tasks.named("compile${prefix}Java") {
+            dependsOn("generate${prefix}Proto")
+        }
+        tasks.named("compile${prefix}Groovy") {
+            dependsOn("compile${prefix}Java")
+        }
+    }
 }
 
 dependencies {
@@ -34,12 +75,15 @@ dependencies {
 
     implementation(platform(libs.groovy.bom))
     implementation(libs.groovy)
+    implementation(libs.groovy.json)
     implementation(platform(libs.spock.bom))
     implementation(libs.spock.core)
     implementation(libs.spock.junit4)
     // Gradle 9 requires the JUnit Platform launcher explicitly.
     runtimeOnly("org.junit.platform:junit-platform-launcher")
     implementation(libs.rest.assured)
+    implementation(libs.rest.assured.json.path)
+    implementation(libs.rest.assured.xml.path)
     testImplementation(libs.snakeyaml)
     implementation(libs.logback.classic)
     testImplementation(libs.jackson.core)

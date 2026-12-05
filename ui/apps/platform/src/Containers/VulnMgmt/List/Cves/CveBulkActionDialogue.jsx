@@ -51,25 +51,13 @@ const CveBulkActionDialogue = ({ closeAction, bulkActionCveIds, cveType }) => {
     const [policies, setPolicies] = useState([]);
 
     // use GraphQL to get the (hopefully cached) cve summaries to display in the dialog
-    let CVE_QUERY = '';
+    let CVE_QUERY;
 
     switch (cveType) {
         case entityTypes.NODE_CVE: {
             CVE_QUERY = gql`
                 query getNodeCves($query: String) {
                     results: nodeVulnerabilities(query: $query) {
-                        id
-                        cve
-                        summary
-                    }
-                }
-            `;
-            break;
-        }
-        case entityTypes.CLUSTER_CVE: {
-            CVE_QUERY = gql`
-                query getClusterCves($query: String) {
-                    results: clusterVulnerabilities(query: $query) {
                         id
                         cve
                         summary

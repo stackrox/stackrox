@@ -1,11 +1,7 @@
 export type SensorHealthStatus = 'HEALTHY' | 'UNHEALTHY' | 'DEGRADED' | 'UNINITIALIZED';
 
 export type ClusterHealthItemStatus =
-    | 'HEALTHY'
-    | 'UNHEALTHY'
-    | 'DEGRADED'
-    | 'UNINITIALIZED'
-    | 'UNAVAILABLE';
+    'HEALTHY' | 'UNHEALTHY' | 'DEGRADED' | 'UNINITIALIZED' | 'UNAVAILABLE';
 
 export type ClusterHealthStatus = {
     admissionControlHealthStatus?: ClusterHealthItemStatus;
@@ -38,19 +34,6 @@ export type ClusterHealthStatus = {
 
 export type ClusterHealthItem = 'collector' | 'sensor' | 'admissionControl' | 'scanner';
 
-export type SensorUpgradeStatus = {
-    upgradability: string;
-    upgradabilityStatusReason: string;
-    mostRecentProcess: {
-        active: boolean;
-        progress: {
-            upgradeState: string;
-            upgradeStatusDetail: string;
-        };
-        type: string;
-    };
-};
-
 export type DynamicConfig = {
     registryOverride: string;
     admissionControllerConfig: {
@@ -60,11 +43,6 @@ export type DynamicConfig = {
         scanInline: boolean;
         timeoutSeconds: number;
     };
-};
-
-export type CentralEnv = {
-    kernelSupportAvailable?: boolean;
-    successfullyFetched?: boolean;
 };
 
 export type CertExpiryStatus = {
@@ -81,6 +59,5 @@ export type ClusterStatus = {
         version: string;
         buildDate: string;
     };
-    upgradeStatus: SensorUpgradeStatus;
     certExpiryStatus: CertExpiryStatus;
 };
