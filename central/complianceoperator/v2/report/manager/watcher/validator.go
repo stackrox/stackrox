@@ -3,6 +3,7 @@ package watcher
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/pkg/errors"
 	complianceIntegrationDS "github.com/stackrox/rox/central/complianceoperator/v2/integration/datastore"
@@ -22,6 +23,10 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		if IsScanNotApplicable(scanResult.Scan) {
 			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
 			delete(results.ScanResults, key)
+			// A completed not-applicable scan is a legitimate terminal outcome, not a
+			// missing result: drop it from the expected set so the partial-coverage check
+			// below does not flag a cluster with mixed successful/not-applicable scans.
+			results.ExpectedScans.Remove(key)
 			continue
 		}
 		clustersWithResults.Add(scanResult.Scan.GetClusterId())
@@ -37,6 +42,31 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		}
 		failedClusters[failedClusterInfo.ClusterId] = failedClusterInfo
 
+	}
+	// A cluster with some but not all of the expected scan results must not be reported as
+	// successful: partial coverage produces a misleading report (e.g. one of three node scans
+	// received). Scan keys are clusterID:scanID, and cluster IDs never contain a colon.
+	receivedPerCluster := make(map[string]int)
+	for key := range results.ScanResults {
+		receivedPerCluster[clusterIDFromScanKey(key)]++
+	}
+	expectedPerCluster := make(map[string]int)
+	for key := range results.ExpectedScans {
+		expectedPerCluster[clusterIDFromScanKey(key)]++
+	}
+	for clusterID, received := range receivedPerCluster {
+		expected := expectedPerCluster[clusterID]
+		if expected == 0 || received >= expected {
+			continue
+		}
+		if _, alreadyFailed := failedClusters[clusterID]; alreadyFailed {
+			continue
+		}
+		failedClusters[clusterID] = &report.FailedCluster{
+			ClusterId: clusterID,
+			Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, received, expected)},
+		}
+		errList.AddError(errors.New(fmt.Sprintf("cluster %s received %d of %d expected scan results", clusterID, received, expected)))
 	}
 	// If we have less results than the number of clusters*profiles in the scan configuration,
 	// we need to add those missing clusters as failed clusters. *len(results.ScanConfig.GetProfiles())
@@ -71,6 +101,12 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		return failedClusters, errList.ToError()
 	}
 	return failedClusters, nil
+}
+
+// clusterIDFromScanKey extracts the cluster ID from a clusterID:scanID scan key.
+func clusterIDFromScanKey(key string) string {
+	clusterID, _, _ := strings.Cut(key, ":")
+	return clusterID
 }
 
 // ValidateScanResults if there are no errors in the scan results, it returns nil; otherwise it returns the failed cluster information

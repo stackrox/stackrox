@@ -22,6 +22,12 @@ var (
 	// The default is 45 mins.
 	ComplianceScanScheduleWatcherTimeout = registerDurationSetting("ROX_COMPLIANCE_SCAN_SCHEDULE_WATCHER_TIMEOUT", 45*time.Minute)
 
+	// ComplianceReportSuiteSettleTimeout defines how long report generation waits, after the
+	// last check result of a run has been received, for the compliance suites of the scan
+	// configuration to reach a terminal phase. Reports are otherwise generated while the
+	// suites are still RUNNING, embedding stale mid-run suite statuses. The default is 1 min.
+	ComplianceReportSuiteSettleTimeout = registerDurationSetting("ROX_COMPLIANCE_REPORT_SUITE_SETTLE_TIMEOUT", time.Minute)
+
 	// ComplianceFreshnessSweepInterval defines how often the compliance data freshness sweeper runs.
 	// It must stay well under the sweeper's grace window (ComplianceScanScheduleWatcherTimeout +
 	// ComplianceScanWatcherTimeout) so stale data is surfaced promptly after the grace elapses.
