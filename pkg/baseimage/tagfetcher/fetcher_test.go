@@ -171,7 +171,7 @@ func TestTagFetcher_WithErrors(t *testing.T) {
 
 	assert.Nil(t, successResult.Error)
 	assert.NotNil(t, errorResult.Error)
-	assert.Contains(t, errorResult.Error.Error(), "registry error")
+	assert.ErrorContains(t, errorResult.Error, "registry error")
 }
 
 func TestTagFetcher_ContextCancellation(t *testing.T) {

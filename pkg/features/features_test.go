@@ -7,6 +7,7 @@ import (
 
 	"github.com/stackrox/rox/pkg/buildinfo"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type envTest struct {
@@ -43,9 +44,7 @@ func testFlagEnabled(t *testing.T, feature FeatureFlag, envSetting string, expec
 		oldValue, exists := os.LookupEnv(feature.EnvVar())
 
 		err := os.Setenv(feature.EnvVar(), envSetting)
-		if err != nil {
-			t.Fatalf("Setting env failed for %s", feature.EnvVar())
-		}
+		require.NoErrorf(t, err, "Setting env failed for %s", feature.EnvVar())
 
 		// Make sure the env var is cleaned up or reset after the test finishes
 		if !exists {

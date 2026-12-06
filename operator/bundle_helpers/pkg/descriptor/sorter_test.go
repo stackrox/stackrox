@@ -247,7 +247,7 @@ func TestFixCSVDescriptorsMap(t *testing.T) {
 			err := FixCSVDescriptorsMap(tt.input)
 			if tt.wantErr {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errMessage)
+				assert.ErrorContains(t, err, tt.errMessage)
 				return
 			}
 			require.NoError(t, err)
@@ -434,7 +434,7 @@ func TestAllowRelativeFieldDependenciesMap(t *testing.T) {
 			err := allowRelativeFieldDependenciesMap(tt.input)
 			if tt.wantErr {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errMessage)
+				assert.ErrorContains(t, err, tt.errMessage)
 				return
 			}
 			require.NoError(t, err)

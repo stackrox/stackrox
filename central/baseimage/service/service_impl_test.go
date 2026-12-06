@@ -183,7 +183,7 @@ func (suite *ServiceTestSuite) TestValidateBaseImageRepository() {
 			} else {
 				suite.Errorf(err, "validateBaseImageRepository(%q) expected error", tt.input)
 				if tt.expectedErrMsg != "" {
-					suite.Contains(err.Error(), tt.expectedErrMsg, "validateBaseImageRepository(%q) error message", tt.input)
+					suite.ErrorContains(err, tt.expectedErrMsg, "validateBaseImageRepository(%q) error message", tt.input)
 				}
 			}
 		})
@@ -277,7 +277,7 @@ func (suite *ServiceTestSuite) TestIsValidTagPattern() {
 			suite.Equal(tt.expectedValid, valid, "isValidTagPattern(%q) valid", tt.input)
 			if tt.expectedErrMsg != "" {
 				suite.Errorf(err, "isValidTagPattern(%q) expected error", tt.input)
-				suite.Contains(err.Error(), tt.expectedErrMsg, "isValidTagPattern(%q) error message", tt.input)
+				suite.ErrorContains(err, tt.expectedErrMsg, "isValidTagPattern(%q) error message", tt.input)
 			} else {
 				suite.NoError(err, "isValidTagPattern(%q) expected no error", tt.input)
 			}
@@ -354,7 +354,7 @@ func (suite *ServiceTestSuite) TestCreateBaseImageReference() {
 
 			if tt.expectedError {
 				suite.Error(err, "expected error")
-				suite.Contains(err.Error(), tt.errorContains, "error message should contain expected text")
+				suite.ErrorContains(err, tt.errorContains, "error message should contain expected text")
 			} else {
 				suite.NoError(err, "expected no error")
 			}
@@ -439,7 +439,7 @@ func (suite *ServiceTestSuite) TestUpdateBaseImageTagPattern() {
 
 			if tt.expectedError {
 				suite.Error(err, "expected error")
-				suite.Contains(err.Error(), tt.errorContains, "error message should contain expected text")
+				suite.ErrorContains(err, tt.errorContains, "error message should contain expected text")
 				if tt.errorIs != nil {
 					suite.ErrorIs(err, tt.errorIs)
 				}
@@ -509,7 +509,7 @@ func (suite *ServiceTestSuite) TestGetBaseImageReferences() {
 
 			if tt.expectedError {
 				suite.Error(err, "expected error")
-				suite.Contains(err.Error(), tt.errorContains, "error message should contain expected text")
+				suite.ErrorContains(err, tt.errorContains, "error message should contain expected text")
 			} else {
 				suite.NoError(err, "expected no error")
 				suite.NotNil(response, "expected response")
@@ -578,7 +578,7 @@ func (suite *ServiceTestSuite) TestDeleteBaseImageReference() {
 
 			if tt.expectedError {
 				suite.Error(err, "expected error")
-				suite.Contains(err.Error(), tt.errorContains, "error message should contain expected text")
+				suite.ErrorContains(err, tt.errorContains, "error message should contain expected text")
 			} else {
 				suite.NoError(err, "expected no error")
 			}

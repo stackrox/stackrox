@@ -49,7 +49,7 @@ func TestHTTPErrorDoesNotModifyFile(t *testing.T) {
 	d := New(server.URL, filePath, time.Hour, WithHTTPClient(server.Client()))
 	err := d.doDownload(t.Context())
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "unexpected HTTP status 500 Internal Server Error")
+	assert.ErrorContains(t, err, "unexpected HTTP status 500 Internal Server Error")
 
 	data, err := os.ReadFile(filePath)
 	require.NoError(t, err)
@@ -69,7 +69,7 @@ func TestOversizedResponseRejected(t *testing.T) {
 	d := New(server.URL, filePath, time.Hour, WithHTTPClient(server.Client()))
 	err := d.doDownload(t.Context())
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "exceeds maximum size")
+	assert.ErrorContains(t, err, "exceeds maximum size")
 	assert.NoFileExists(t, filePath)
 }
 
@@ -173,7 +173,7 @@ func TestStart(t *testing.T) {
 		d := New(server.URL, filepath.Join(t.TempDir(), "data.json"), minInterval, WithHTTPClient(server.Client()))
 		err := d.Start(t.Context(), true)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "503")
+		assert.ErrorContains(t, err, "503")
 	})
 
 	t.Run("should not block when waitForInitial is false, even if the first download fails", func(t *testing.T) {
@@ -231,7 +231,7 @@ func TestOnCompleteCallbackOnError(t *testing.T) {
 
 	assert.Error(t, d.DownloadOnce(t.Context()))
 	assert.Error(t, gotErr)
-	assert.Contains(t, gotErr.Error(), "503")
+	assert.ErrorContains(t, gotErr, "503")
 }
 
 func TestClampsInterval(t *testing.T) {
@@ -261,7 +261,7 @@ func TestCustomMaxSize(t *testing.T) {
 	)
 	err := d.doDownload(t.Context())
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "exceeds maximum size")
+	assert.ErrorContains(t, err, "exceeds maximum size")
 }
 
 func TestAtomicWriteFile(t *testing.T) {

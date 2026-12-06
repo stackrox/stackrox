@@ -80,7 +80,7 @@ func testSecretReconciliation(t *testing.T, runFn func(ctx context.Context, cent
 		require.NoError(t, err)
 	} else {
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), c.ExpectedError)
+		assert.ErrorContains(t, err, c.ExpectedError)
 		return
 	}
 
@@ -141,7 +141,7 @@ func testSecretReconciliationAtTime(
 		require.NoError(t, err)
 	} else {
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), c.ExpectedError)
+		assert.ErrorContains(t, err, c.ExpectedError)
 		return
 	}
 

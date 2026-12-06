@@ -105,7 +105,7 @@ func TestSendMessage(t *testing.T) {
 			err := client.SendMessage(tc.ctx, tc.inputMessage)
 			if tc.expectedError != nil {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), tc.expectedError.Error())
+				require.ErrorContains(t, err, tc.expectedError.Error())
 				return
 			}
 

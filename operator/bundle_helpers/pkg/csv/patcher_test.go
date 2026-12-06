@@ -125,8 +125,8 @@ install:
 
 	err := injectRelatedImageEnvVars(spec)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "RELATED_IMAGE_NONEXISTENT")
-	assert.Contains(t, err.Error(), "not set")
+	assert.ErrorContains(t, err, "RELATED_IMAGE_NONEXISTENT")
+	assert.ErrorContains(t, err, "not set")
 }
 
 func TestInjectRelatedImageEnvVars_NoRelatedImages(t *testing.T) {

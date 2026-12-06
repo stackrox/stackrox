@@ -1372,7 +1372,7 @@ func TestRunSelectDirectFn(t *testing.T) {
 				},
 			})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "scan destination count")
+		assert.ErrorContains(t, err, "scan destination count")
 	})
 
 	t.Run("sort by non-selected field with correct dest count succeeds", func(t *testing.T) {
