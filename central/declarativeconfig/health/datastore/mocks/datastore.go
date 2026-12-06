@@ -41,6 +41,21 @@ func (m *MockDataStore) EXPECT() *MockDataStoreMockRecorder {
 	return m.recorder
 }
 
+// DeclarativeConfigHealthExists mocks base method.
+func (m *MockDataStore) DeclarativeConfigHealthExists(ctx context.Context, id string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DeclarativeConfigHealthExists", ctx, id)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DeclarativeConfigHealthExists indicates an expected call of DeclarativeConfigHealthExists.
+func (mr *MockDataStoreMockRecorder) DeclarativeConfigHealthExists(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeclarativeConfigHealthExists", reflect.TypeOf((*MockDataStore)(nil).DeclarativeConfigHealthExists), ctx, id)
+}
+
 // GetDeclarativeConfig mocks base method.
 func (m *MockDataStore) GetDeclarativeConfig(ctx context.Context, id string) (*storage.DeclarativeConfigHealth, bool, error) {
 	m.ctrl.T.Helper()
