@@ -37,6 +37,18 @@ const parserAndOptions = {
     parserOptions,
 };
 
+const restrictedImportPaths = [
+    {
+        name: 'axios',
+        importNames: ['default'],
+        message:
+            "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
+    },
+];
+
+const unitTestRestrictedImportMessage =
+    'Vitest unit tests are for pure logic. Render components in a Cypress component test (Foo.cy.tsx) instead; see ui/apps/platform/TESTING_COMPONENT.md.';
+
 export default [
     {
         // Supersede .eslintignore file.
@@ -624,14 +636,7 @@ export default [
             'no-restricted-imports': [
                 'error',
                 {
-                    paths: [
-                        {
-                            name: 'axios',
-                            importNames: ['default'],
-                            message:
-                                "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
-                        },
-                    ],
+                    paths: restrictedImportPaths,
                 },
             ],
 
@@ -1221,6 +1226,28 @@ export default [
                 },
             ],
 
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: '@testing-library/react',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/jest-dom',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/user-event',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
+                },
+            ],
+
             ...pluginVitest.configs.recommended.rules,
 
             'vitest/expect-expect': [
@@ -1242,6 +1269,21 @@ export default [
                     testIdPattern: '^[A-Za-z]+[\\w\\-\\.]*$',
                 },
             ],
+        },
+    },
+    {
+        // These unit tests predate the rule: migrate each to a Cypress component test, then remove it from this list.
+        files: [
+            'src/Components/ReportJob/MyLastJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatusFilter.test.tsx',
+            'src/Components/TypeaheadSelect/TypeaheadSelect.test.tsx',
+            'src/Containers/ComplianceEnhanced/Coverage/ProfilesToggleGroup/ProfilesToggleGroup.test.tsx',
+            'src/hooks/useTabs.test.jsx',
+            'src/hooks/useWidgetConfig.test.tsx',
+        ],
+        rules: {
+            'no-restricted-imports': ['error', { paths: restrictedImportPaths }],
         },
     },
 ];
