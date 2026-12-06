@@ -25,6 +25,29 @@ rules:
     always_run: true
 `
 
+// runAllRules adds a label-triggered run_all override to testRules.
+const runAllRules = `run_all:
+  triggers:
+    - name: force-all
+      labels: [ci-run-all-tests]
+` + testRules
+
+func TestPlanRunAllLabel(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	rules := writeTestFile(t, filepath.Join(dir, "rules.yaml"), runAllRules)
+	// Docs-only change would skip go, but the label overrides every rule.
+	files := writeTestFile(t, filepath.Join(dir, "changed"), "README.md\n")
+	var output, diagnostic bytes.Buffer
+	require.NoError(t, run(t.Context(),
+		[]string{"plan", "--rules", rules, "--files-file", files, "--labels", "other,ci-run-all-tests"},
+		&output, &diagnostic, jobcentric.New()))
+	assert.Contains(t, output.String(), "go run\n")
+	assert.Contains(t, output.String(), "postgres run\n")
+	assert.Contains(t, output.String(), "lint run\n")
+	assert.Contains(t, diagnostic.String(), `trigger "force-all" fired: label "ci-run-all-tests"`)
+}
+
 func TestPlan(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
