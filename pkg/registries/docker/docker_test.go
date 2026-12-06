@@ -299,7 +299,7 @@ func TestListTagsError(t *testing.T) {
 	tags, err := r.ListTags(t.Context(), "test/repo")
 	assert.Error(t, err, "Should return error when repository not found")
 	assert.Nil(t, tags, "Should return nil tags on error")
-	assert.Contains(t, err.Error(), "failed to list tags", "Error should mention tag listing failure")
+	assert.ErrorContains(t, err, "failed to list tags", "Error should mention tag listing failure")
 }
 
 // TestListTagsCallerTimeout verifies that ListTags respects caller-provided
@@ -387,7 +387,7 @@ func TestListTagsCallerTimeout(t *testing.T) {
 	// Verify timeout error occurred.
 	assert.Error(t, err, "Should return error when caller's context times out")
 	assert.Nil(t, tags, "Should return nil tags on timeout")
-	assert.Contains(t, err.Error(), "context deadline exceeded",
+	assert.ErrorContains(t, err, "context deadline exceeded",
 		"Error should indicate context deadline exceeded")
 
 	// Verify we didn't wait for all pages (elapsed should be close to timeout).
@@ -477,7 +477,7 @@ func TestListTagsTimeoutManyPages(t *testing.T) {
 
 	assert.Error(t, err, "Should timeout before completing pagination")
 	assert.Nil(t, tags, "Should return nil tags on timeout")
-	assert.Contains(t, err.Error(), "context deadline exceeded")
+	assert.ErrorContains(t, err, "context deadline exceeded")
 
 	// Verify only some pages were served before timeout.
 	served := pagesServed.Load()

@@ -185,7 +185,7 @@ func TestOnErrorCallback(t *testing.T) {
 
 	w.check()
 	require.Len(t, received, 1)
-	assert.Contains(t, received[0].Error(), "exceeds maximum size")
+	assert.ErrorContains(t, received[0], "exceeds maximum size")
 }
 
 func TestStartStop(t *testing.T) {

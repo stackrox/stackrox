@@ -100,9 +100,7 @@ func (s *basePoliciesTestSuite) addImage(img *storage.Image) *storage.Image {
 
 func (s *basePoliciesTestSuite) imageWithSignatureVerificationResults(name string, results []*storage.ImageSignatureVerificationResult) *storage.Image {
 	imageName, _, err := imgUtils.GenerateImageNameFromString(name)
-	if err != nil {
-		s.T().Fatalf("failed to parse image name %q: %v", name, err)
-	}
+	require.NoErrorf(s.T(), err, "failed to parse image name %q", name)
 
 	imageName.FullName = name
 

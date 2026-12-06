@@ -135,7 +135,7 @@ func TestSensorCAHashExtension_ConsistencyCheck(t *testing.T) {
 
 			if tt.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errorMsg)
+				assert.ErrorContains(t, err, tt.errorMsg)
 			} else {
 				assert.NoError(t, err)
 			}

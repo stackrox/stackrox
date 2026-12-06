@@ -61,6 +61,6 @@ func Test_kubeClaimExtractor(t *testing.T) {
 			},
 		})
 		assert.ErrorIs(t, err, errox.NotImplemented)
-		assert.Contains(t, err.Error(), "extracting claims")
+		assert.ErrorContains(t, err, "extracting claims")
 	})
 }

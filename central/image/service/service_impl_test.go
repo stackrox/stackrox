@@ -186,9 +186,7 @@ func TestShouldUpdateExistingScan(t *testing.T) {
 func TestUpdatingImageFromRequest(t *testing.T) {
 	createImgName := func(name string) *storage.ImageName {
 		imgName, _, err := utils.GenerateImageNameFromString(name)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		return imgName
 	}
 

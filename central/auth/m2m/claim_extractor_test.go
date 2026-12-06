@@ -23,7 +23,7 @@ func Test_newClaimExtractorFromConfig(t *testing.T) {
 			},
 		})
 		assert.ErrorIs(t, err, errox.NotImplemented)
-		assert.Contains(t, err.Error(), "extracting GitHub Actions claims")
+		assert.ErrorContains(t, err, "extracting GitHub Actions claims")
 
 		claims, err := e.ExtractClaims(&IDToken{
 			Subject:  "subject",
@@ -52,7 +52,7 @@ func Test_newClaimExtractorFromConfig(t *testing.T) {
 			},
 		})
 		assert.ErrorIs(t, err, errox.NotImplemented)
-		assert.Contains(t, err.Error(), "extracting claims")
+		assert.ErrorContains(t, err, "extracting claims")
 
 		claims, err := e.ExtractClaims(&IDToken{
 			Subject:  "subject",

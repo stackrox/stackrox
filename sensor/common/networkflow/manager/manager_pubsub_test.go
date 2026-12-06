@@ -157,7 +157,7 @@ func TestResourceSyncFinished_PubSubRejectsWrongEventType(t *testing.T) {
 			LifecycleEvent: events.LifecycleEvent{Text: "wrong type"},
 		})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "unexpected event type")
+		assert.ErrorContains(t, err, "unexpected event type")
 		assert.False(t, mgr.initialSync.Load(), "must not set initialSync for wrong event type")
 	})
 }

@@ -53,7 +53,7 @@ func TestInterruptibleReader_InterruptPreRead(t *testing.T) {
 	interrupt()
 	n, err = io.ReadFull(ir, buf)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "interrupted")
+	assert.ErrorContains(t, err, "interrupted")
 	assert.Zero(t, n)
 }
 
@@ -80,5 +80,5 @@ func TestInterruptibleReader_InterruptDuringRead(t *testing.T) {
 
 	assert.Zero(t, n)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "interrupted")
+	assert.ErrorContains(t, err, "interrupted")
 }

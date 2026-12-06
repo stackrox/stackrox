@@ -264,8 +264,8 @@ func (s *serviceImplTestSuite) TestIssueSecondaryCALeafCert() {
 
 		_, err := issueSecondaryCALeafCert(mockProvider)
 		s.Require().Error(err)
-		s.Contains(err.Error(), "failed to load secondary CA for signing")
-		s.Contains(err.Error(), "secondary CA file not found")
+		s.ErrorContains(err, "failed to load secondary CA for signing")
+		s.ErrorContains(err, "secondary CA file not found")
 	})
 
 	s.Run("issued cert has short validity", func() {

@@ -6,6 +6,7 @@ import (
 	"github.com/go-logr/logr"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -267,9 +268,7 @@ func toUnstructuredCentral(t *testing.T, central *platform.Central) ctrlClient.O
 	}
 
 	objMap, err := runtime.DefaultUnstructuredConverter.ToUnstructured(central)
-	if err != nil {
-		t.Fatalf("Failed to convert Central to unstructured: %v", err)
-	}
+	require.NoError(t, err, "Failed to convert Central to unstructured")
 
 	u := &unstructured.Unstructured{Object: objMap}
 	u.SetGroupVersionKind(schema.GroupVersionKind{

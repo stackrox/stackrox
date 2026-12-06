@@ -213,7 +213,7 @@ func (s *VirtualMachineV2DataStoreTestSuite) TestUpsertVirtualMachine() {
 	// Empty ID rejected.
 	err = s.datastore.UpsertVirtualMachine(s.ctx, &storage.VirtualMachineV2{Name: "no-id"})
 	s.Error(err)
-	s.Contains(err.Error(), "cannot upsert a virtual machine without an id")
+	s.ErrorContains(err, "cannot upsert a virtual machine without an id")
 }
 
 func (s *VirtualMachineV2DataStoreTestSuite) TestUpsertScan() {
@@ -232,7 +232,7 @@ func (s *VirtualMachineV2DataStoreTestSuite) TestUpsertScan() {
 	// Empty VM ID rejected.
 	err = s.datastore.UpsertScan(s.ctx, "", parts)
 	s.Error(err)
-	s.Contains(err.Error(), "cannot upsert scan without a VM id")
+	s.ErrorContains(err, "cannot upsert scan without a VM id")
 }
 
 func (s *VirtualMachineV2DataStoreTestSuite) TestEnsureVirtualMachineExists() {
@@ -265,7 +265,7 @@ func (s *VirtualMachineV2DataStoreTestSuite) TestEnsureVirtualMachineExists() {
 	// Empty vmID returns an error.
 	err = s.datastore.EnsureVirtualMachineExists(s.ctx, "", clusterID)
 	s.Error(err)
-	s.Contains(err.Error(), "cannot ensure VM exists without an id")
+	s.ErrorContains(err, "cannot ensure VM exists without an id")
 }
 
 // endregion Upsert tests

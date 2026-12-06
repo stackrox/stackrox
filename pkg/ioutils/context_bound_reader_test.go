@@ -46,7 +46,7 @@ func TestContextBoundReader_ReadWithSequentialInterrupt(t *testing.T) {
 	n, err = io.ReadFull(cbr, buf[:])
 	assert.Zero(t, n)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "canceled")
+	assert.ErrorContains(t, err, "canceled")
 }
 
 func TestContextBoundReader_ReadWithParallelInterrupt(t *testing.T) {
@@ -75,5 +75,5 @@ func TestContextBoundReader_ReadWithParallelInterrupt(t *testing.T) {
 
 	assert.Equal(t, 2, n)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "canceled")
+	assert.ErrorContains(t, err, "canceled")
 }

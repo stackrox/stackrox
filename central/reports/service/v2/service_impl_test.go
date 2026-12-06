@@ -148,7 +148,7 @@ func (s *ReportServiceTestSuite) TestPostReportConfiguration_RejectsNodeType() {
 		Type: apiV2.ReportConfiguration_NODE_VULNERABILITY,
 	})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeTypePayloadBeforeLookup() {
@@ -176,7 +176,7 @@ func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeTypePa
 
 	_, err := s.service.UpdateReportConfiguration(s.ctx, requestConfig)
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeType() {
@@ -194,7 +194,7 @@ func (s *ReportServiceTestSuite) TestUpdateReportConfiguration_RejectsNodeType()
 	requestConfig.Id = "node-config"
 	_, err := s.service.UpdateReportConfiguration(s.ctx, requestConfig)
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestGetReportConfiguration_RejectsNodeType() {
@@ -206,7 +206,7 @@ func (s *ReportServiceTestSuite) TestGetReportConfiguration_RejectsNodeType() {
 
 	_, err := s.service.GetReportConfiguration(s.ctx, &apiV2.ResourceByID{Id: "node-config"})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_RejectsNodeType() {
@@ -218,7 +218,7 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_RejectsNodeType()
 
 	_, err := s.service.DeleteReportConfiguration(s.ctx, &apiV2.ResourceByID{Id: "node-config"})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestRunReport_RejectsNodeType() {
@@ -251,7 +251,7 @@ func (s *ReportServiceTestSuite) TestRunReport_RejectsNodeType() {
 		ReportNotificationMethod: apiV2.NotificationMethod_DOWNLOAD,
 	})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestPostViewBasedReport_RejectsNodeType() {
@@ -262,7 +262,7 @@ func (s *ReportServiceTestSuite) TestPostViewBasedReport_RejectsNodeType() {
 		Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
 	})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func imageReportTypeQuery(base *v1.Query) *v1.Query {
@@ -627,7 +627,7 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_ActiveSnapshotCou
 
 	_, err := s.service.DeleteReportConfiguration(ctx, &apiV2.ResourceByID{Id: "config-id"})
 	s.Error(err)
-	s.Contains(err.Error(), "count failed")
+	s.ErrorContains(err, "count failed")
 }
 
 func (s *ReportServiceTestSuite) upsertReportConfigTestCases(isUpdate bool) []upsertTestCase {
@@ -963,7 +963,7 @@ func (s *ReportServiceTestSuite) TestGetReportStatus_RejectsNodeType() {
 
 	_, err := s.service.GetReportStatus(s.ctx, &apiV2.ResourceByID{Id: "node-job"})
 	s.Error(err)
-	s.Contains(err.Error(), "node report service")
+	s.ErrorContains(err, "node report service")
 }
 
 func (s *ReportServiceTestSuite) TestGetReportHistory_FiltersImageReportType() {
