@@ -175,9 +175,12 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: metadata.namespace
+      {{- $complianceEnvOverrides := dict }}
       {{- if eq ._rox.env.openshift 4 }}
         - name: ROX_NODE_INDEX_HOST_PATH
           value: "/hostindex"
+      {{- else }}
+        {{- $_ := set $complianceEnvOverrides "ROX_NODE_INDEX_ENABLED" "false" }}
       {{- end }}
         - name: ROX_METRICS_PORT
         {{- if ._rox.collector.exposeMonitoring }}
@@ -196,7 +199,7 @@ spec:
           value: {{ quote ._rox.sensor.endpoint }}
         - name: ROX_NODE_SCANNING_ENDPOINT
           value: {{ quote ._rox.collector.nodescanningEndpoint }}
-        {{- include "srox.envVars" (list . "daemonset" "collector" "compliance") | nindent 8 }}
+        {{- include "srox.envVars" (list . "daemonset" "collector" "compliance" $complianceEnvOverrides) | nindent 8 }}
         image: {{ quote ._rox.image.main.fullRef }}
         imagePullPolicy: {{ ._rox.collector.complianceImagePullPolicy }}
         name: compliance
