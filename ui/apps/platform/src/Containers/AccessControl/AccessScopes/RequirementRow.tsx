@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Button, Icon, TextInput, Tooltip, ValidatedOptions } from '@patternfly/react-core';
+import { Button, Icon, TextInput, Tooltip } from '@patternfly/react-core';
 import {
     CheckCircleIcon,
     MinusCircleIcon,
@@ -55,11 +55,11 @@ function RequirementRow({
     const isDuplicateValue = values.includes(valueInput);
     const isDisabledAddValue = isInvalidValue || isDuplicateValue;
 
-    let validatedValue: ValidatedOptions = ValidatedOptions.default;
-    if (valueInput) {
-        validatedValue =
-            isInvalidValue || isDuplicateValue ? ValidatedOptions.error : ValidatedOptions.success;
-    }
+    const validatedValue = !valueInput
+        ? 'default'
+        : isInvalidValue || isDuplicateValue
+          ? 'error'
+          : 'success';
 
     function onAddValue() {
         handleValueAdd(valueInput);

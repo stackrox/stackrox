@@ -11,7 +11,6 @@ import {
     SelectOption,
     TextArea,
     TextInput,
-    ValidatedOptions,
 } from '@patternfly/react-core';
 
 import { oidcCallbackModes } from 'constants/accessControl';
@@ -111,15 +110,11 @@ function ConfigurationFormFields({
                                 isDisabled={isViewing || isActiveModificationsDisabled}
                                 isRequired
                                 onBlur={onBlur}
-                                validated={showIssuerError ? ValidatedOptions.error : 'default'}
+                                validated={showIssuerError ? 'error' : 'default'}
                             />
                             <FormHelperText>
                                 <HelperText>
-                                    <HelperTextItem
-                                        variant={
-                                            showIssuerError ? ValidatedOptions.error : 'default'
-                                        }
-                                    >
+                                    <HelperTextItem variant={showIssuerError ? 'error' : 'default'}>
                                         {showIssuerError ? (
                                             configErrors?.issuer
                                         ) : (
@@ -145,14 +140,12 @@ function ConfigurationFormFields({
                                 isDisabled={isViewing || isActiveModificationsDisabled}
                                 isRequired
                                 onBlur={onBlur}
-                                validated={showClientIdError ? ValidatedOptions.error : 'default'}
+                                validated={showClientIdError ? 'error' : 'default'}
                             />
                             <FormHelperText>
                                 <HelperText>
                                     <HelperTextItem
-                                        variant={
-                                            showClientIdError ? ValidatedOptions.error : 'default'
-                                        }
+                                        variant={showClientIdError ? 'error' : 'default'}
                                     >
                                         {showClientIdError ? configErrors?.client_id : ''}
                                     </HelperTextItem>
@@ -204,15 +197,11 @@ function ConfigurationFormFields({
                                 isDisabled={isViewing || isActiveModificationsDisabled}
                                 isRequired
                                 onBlur={onBlur}
-                                validated={showIssuerError ? ValidatedOptions.error : 'default'}
+                                validated={showIssuerError ? 'error' : 'default'}
                             />
                             <FormHelperText>
                                 <HelperText>
-                                    <HelperTextItem
-                                        variant={
-                                            showIssuerError ? ValidatedOptions.error : 'default'
-                                        }
-                                    >
+                                    <HelperTextItem variant={showIssuerError ? 'error' : 'default'}>
                                         {showIssuerError ? (
                                             configErrors?.issuer
                                         ) : (
@@ -238,14 +227,12 @@ function ConfigurationFormFields({
                                 isDisabled={isViewing || isActiveModificationsDisabled}
                                 isRequired
                                 onBlur={onBlur}
-                                validated={showClientIdError ? ValidatedOptions.error : 'default'}
+                                validated={showClientIdError ? 'error' : 'default'}
                             />
                             <FormHelperText>
                                 <HelperText>
                                     <HelperTextItem
-                                        variant={
-                                            showClientIdError ? ValidatedOptions.error : 'default'
-                                        }
+                                        variant={showClientIdError ? 'error' : 'default'}
                                     >
                                         {showClientIdError ? configErrors?.client_id : ''}
                                     </HelperTextItem>
@@ -280,19 +267,13 @@ function ConfigurationFormFields({
                                     !(config.mode === 'fragment' || config.do_not_use_client_secret)
                                 }
                                 onBlur={onBlur}
-                                validated={
-                                    showClientSecretError ? ValidatedOptions.error : 'default'
-                                }
+                                validated={showClientSecretError ? 'error' : 'default'}
                                 placeholder={isViewing ? '*****' : ''}
                             />
                             <FormHelperText>
                                 <HelperText>
                                     <HelperTextItem
-                                        variant={
-                                            showClientSecretError
-                                                ? ValidatedOptions.error
-                                                : 'default'
-                                        }
+                                        variant={showClientSecretError ? 'error' : 'default'}
                                     >
                                         {showClientSecretError ? (
                                             configErrors?.client_secret
@@ -380,14 +361,12 @@ function ConfigurationFormFields({
                                 isDisabled={isViewing || isActiveModificationsDisabled}
                                 isRequired
                                 onBlur={onBlur}
-                                validated={showSpIssuerError ? ValidatedOptions.error : 'default'}
+                                validated={showSpIssuerError ? 'error' : 'default'}
                             />
                             <FormHelperText>
                                 <HelperText>
                                     <HelperTextItem
-                                        variant={
-                                            showSpIssuerError ? ValidatedOptions.error : 'default'
-                                        }
+                                        variant={showSpIssuerError ? 'error' : 'default'}
                                     >
                                         {showSpIssuerError ? (
                                             configErrors?.sp_issuer
@@ -463,19 +442,13 @@ function ConfigurationFormFields({
                                         isDisabled={isViewing || isActiveModificationsDisabled}
                                         isRequired
                                         onBlur={onBlur}
-                                        validated={
-                                            showIdpMetadataUrlError
-                                                ? ValidatedOptions.error
-                                                : 'default'
-                                        }
+                                        validated={showIdpMetadataUrlError ? 'error' : 'default'}
                                     />
                                     <FormHelperText>
                                         <HelperText>
                                             <HelperTextItem
                                                 variant={
-                                                    showIdpMetadataUrlError
-                                                        ? ValidatedOptions.error
-                                                        : 'default'
+                                                    showIdpMetadataUrlError ? 'error' : 'default'
                                                 }
                                             >
                                                 {showIdpMetadataUrlError ? (
@@ -511,18 +484,12 @@ function ConfigurationFormFields({
                                         isDisabled={isViewing || isActiveModificationsDisabled}
                                         isRequired={config.configurationType === 'static'}
                                         onBlur={onBlur}
-                                        validated={
-                                            showIdpIssuerError ? ValidatedOptions.error : 'default'
-                                        }
+                                        validated={showIdpIssuerError ? 'error' : 'default'}
                                     />
                                     <FormHelperText>
                                         <HelperText>
                                             <HelperTextItem
-                                                variant={
-                                                    showIdpIssuerError
-                                                        ? ValidatedOptions.error
-                                                        : 'default'
-                                                }
+                                                variant={showIdpIssuerError ? 'error' : 'default'}
                                             >
                                                 {showIdpIssuerError ? (
                                                     configErrors?.idp_issuer
@@ -558,18 +525,12 @@ function ConfigurationFormFields({
                                         isDisabled={isViewing || isActiveModificationsDisabled}
                                         isRequired={config.configurationType === 'static'}
                                         onBlur={onBlur}
-                                        validated={
-                                            showIdpSsoUrlError ? ValidatedOptions.error : 'default'
-                                        }
+                                        validated={showIdpSsoUrlError ? 'error' : 'default'}
                                     />
                                     <FormHelperText>
                                         <HelperText>
                                             <HelperTextItem
-                                                variant={
-                                                    showIdpSsoUrlError
-                                                        ? ValidatedOptions.error
-                                                        : 'default'
-                                                }
+                                                variant={showIdpSsoUrlError ? 'error' : 'default'}
                                             >
                                                 {showIdpSsoUrlError ? (
                                                     configErrors?.idp_sso_url
@@ -632,18 +593,12 @@ function ConfigurationFormFields({
                                             '-----BEGIN CERTIFICATE-----\nYour certificate data\n-----END CERTIFICATE-----'
                                         }
                                         onBlur={onBlur}
-                                        validated={
-                                            showIdpCertPemError ? ValidatedOptions.error : 'default'
-                                        }
+                                        validated={showIdpCertPemError ? 'error' : 'default'}
                                     />
                                     <FormHelperText>
                                         <HelperText>
                                             <HelperTextItem
-                                                variant={
-                                                    showIdpCertPemError
-                                                        ? ValidatedOptions.error
-                                                        : 'default'
-                                                }
+                                                variant={showIdpCertPemError ? 'error' : 'default'}
                                             >
                                                 {showIdpCertPemError
                                                     ? configErrors?.idp_cert_pem
@@ -688,14 +643,12 @@ function ConfigurationFormFields({
                                 '-----BEGIN CERTIFICATE-----\nAuthority certificate data\n-----END CERTIFICATE-----'
                             }
                             onBlur={onBlur}
-                            validated={showUserPkiKeysError ? ValidatedOptions.error : 'default'}
+                            validated={showUserPkiKeysError ? 'error' : 'default'}
                         />
                         <FormHelperText>
                             <HelperText>
                                 <HelperTextItem
-                                    variant={
-                                        showUserPkiKeysError ? ValidatedOptions.error : 'default'
-                                    }
+                                    variant={showUserPkiKeysError ? 'error' : 'default'}
                                 >
                                     {showUserPkiKeysError ? configErrors?.keys : ''}
                                 </HelperTextItem>
@@ -715,13 +668,11 @@ function ConfigurationFormFields({
                             isDisabled={isViewing || isActiveModificationsDisabled}
                             isRequired
                             onBlur={onBlur}
-                            validated={showAudienceError ? ValidatedOptions.error : 'default'}
+                            validated={showAudienceError ? 'error' : 'default'}
                         />
                         <FormHelperText>
                             <HelperText>
-                                <HelperTextItem
-                                    variant={showAudienceError ? ValidatedOptions.error : 'default'}
-                                >
+                                <HelperTextItem variant={showAudienceError ? 'error' : 'default'}>
                                     {showAudienceError ? (
                                         configErrors?.audience
                                     ) : (
