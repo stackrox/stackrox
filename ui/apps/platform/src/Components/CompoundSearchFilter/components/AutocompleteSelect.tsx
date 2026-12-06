@@ -133,7 +133,16 @@ function AutocompleteSelect({
         // included in the query.
         // We also need to exclude the current search term from the autocomplete query otherwise following
         // autocomplete requests will return only the current search term as a suggestion.
-        if (key !== 'Fixable' && key.toLowerCase() !== searchTerm.toLowerCase()) {
+        // Cluster search binds Image CVE Count and Severity to the wrong tables, so the name list is empty.
+        // The namespace filter drops those same terms and keeps Platform Component, which selects entities
+        // that contain a user-workload deployment.
+        const omitFromClusterSuggestions =
+            searchCategory === 'CLUSTERS' && (key === 'Image CVE Count' || key === 'Severity');
+        if (
+            key !== 'Fixable' &&
+            key.toLowerCase() !== searchTerm.toLowerCase() &&
+            !omitFromClusterSuggestions
+        ) {
             acc[key] = searchContext[key];
         }
         return acc;
