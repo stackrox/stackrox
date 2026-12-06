@@ -157,7 +157,7 @@ func (s *imageFlavorTestSuite) TestGetImageFlavorByName() {
 				flavor, err := GetImageFlavorByName(flavorName, isRelease)
 				if testCase.expectedError != "" {
 					s.Require().Error(err)
-					s.Contains(err.Error(), testCase.expectedError)
+					s.ErrorContains(err, testCase.expectedError)
 				} else {
 					s.Equal(testCase.expectedFlavor, flavor)
 				}

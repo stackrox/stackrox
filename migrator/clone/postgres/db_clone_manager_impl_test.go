@@ -151,7 +151,7 @@ func (s *PostgresCloneManagerSuite) TestScanRestoreFromUnsupportedVersion() {
 	// and return an error indicating the restore is not compatible
 	err := dbm.Scan()
 	s.Require().Error(err, "Expected error when scanning restore from unsupported version")
-	s.Require().Contains(err.Error(), "not supported", "Error message should indicate version not supported")
+	s.Require().ErrorContains(err, "not supported", "Error message should indicate version not supported")
 }
 
 func (s *PostgresCloneManagerSuite) TestRestoreIgnoresReplacedDatabaseCompatibility() {

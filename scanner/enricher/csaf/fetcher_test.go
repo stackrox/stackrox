@@ -9,6 +9,8 @@ import (
 	"github.com/quay/claircore/test"
 	testvex "github.com/quay/claircore/test/vex"
 	"github.com/quay/claircore/toolkit/types/csaf"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFetchEnrichment(t *testing.T) {
@@ -20,14 +22,10 @@ func TestFetchEnrichment(t *testing.T) {
 		cf.URL = root + "/"
 		return nil
 	}, c)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	data, fp, err := enricher.FetchEnrichment(ctx, "")
-	if err != nil {
-		t.Fatalf("error Fetching, cannot continue: %v", err)
-	}
+	require.NoError(t, err, "error Fetching, cannot continue")
 	t.Cleanup(func() {
 		if err := data.Close(); err != nil {
 			t.Errorf("error closing data: %v", err)
@@ -35,9 +33,7 @@ func TestFetchEnrichment(t *testing.T) {
 	})
 	// Check fingerprint.
 	f, err := parseFingerprint(fp)
-	if err != nil {
-		t.Errorf("fingerprint cannot be parsed: %v", err)
-	}
+	assert.NoError(t, err, "fingerprint cannot be parsed")
 	if f.changesEtag != "something" {
 		t.Errorf("bad etag for the changes.csv endpoint: %s", f.changesEtag)
 	}
@@ -48,9 +44,7 @@ func TestFetchEnrichment(t *testing.T) {
 	r := bufio.NewReader(snappy.NewReader(data))
 	for b, err := r.ReadBytes('\n'); err == nil; b, err = r.ReadBytes('\n') {
 		_, err := csaf.Parse(bytes.NewReader(b))
-		if err != nil {
-			t.Error(err)
-		}
+		assert.NoError(t, err)
 		lnCt++
 	}
 	if lnCt != expectedLnCt {

@@ -104,7 +104,7 @@ func TestValidateReportConfiguration(t *testing.T) {
 			err := validator.ValidateReportConfiguration(tc.config)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -173,7 +173,7 @@ func TestValidateNotifiers(t *testing.T) {
 			err := validator.validateNotifiers(tc.config)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -257,7 +257,7 @@ func TestValidateEmailConfig(t *testing.T) {
 			err := validator.validateEmailConfig(tc.emailConfig)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -346,7 +346,7 @@ func TestValidateNodeResourceScope(t *testing.T) {
 			err := validator.validateNodeResourceScope(tc.scope)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -412,7 +412,7 @@ func TestValidateCollectionScope(t *testing.T) {
 			err := validator.validateCollectionScope(tc.collectionRef)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -482,7 +482,7 @@ func TestValidateNodeFilters(t *testing.T) {
 			err := validator.validateNodeFilters(tc.filters)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -563,7 +563,7 @@ func TestValidateResourceScope(t *testing.T) {
 			err := validator.validateResourceScope(tc.config)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -623,7 +623,7 @@ func TestValidateCancelReportRequest(t *testing.T) {
 			err := validator.ValidateCancelReportRequest(tc.reportID, requester)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -645,7 +645,7 @@ func TestPersistReportSnapshot_NodeOnDemandPending(t *testing.T) {
 
 	_, err := validator.PersistReportSnapshot(t.Context(), nodeOnDemandSnapshot("cfg", "u1"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "already has a report running")
+	assert.ErrorContains(t, err, "already has a report running")
 }
 
 func TestPersistReportSnapshot_NodeViewBasedPending(t *testing.T) {
@@ -657,7 +657,7 @@ func TestPersistReportSnapshot_NodeViewBasedPending(t *testing.T) {
 
 	_, err := validator.PersistReportSnapshot(t.Context(), nodeViewBasedSnapshot("u1"))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "view based report queued")
+	assert.ErrorContains(t, err, "view based report queued")
 }
 
 func TestPersistReportSnapshot_NodeViewBasedElevatesSAC(t *testing.T) {
@@ -840,7 +840,7 @@ func TestValidateAndGenerateViewBasedReportRequest(t *testing.T) {
 			result, err := validator.ValidateAndGenerateViewBasedReportRequest(tc.req, identity)
 			if tc.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.errContains)
+				assert.ErrorContains(t, err, tc.errContains)
 				assert.Nil(t, result)
 				return
 			}

@@ -138,7 +138,7 @@ func TestIsValidPriorityQuery(t *testing.T) {
 
 			if tt.expectedError {
 				assert.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errorMsg)
+				assert.ErrorContains(t, err, tt.errorMsg)
 			} else {
 				assert.NoError(t, err)
 			}
@@ -239,7 +239,7 @@ func TestBuildPriorityQuery(t *testing.T) {
 
 			if tt.expectedError {
 				assert.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errorMsg)
+				assert.ErrorContains(t, err, tt.errorMsg)
 				assert.Nil(t, query)
 			} else {
 				assert.NoError(t, err)

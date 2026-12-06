@@ -161,7 +161,7 @@ func TestValidateEntityScope(t *testing.T) {
 			if tc.expectError {
 				assert.Error(t, err)
 				if tc.errContains != "" {
-					assert.Contains(t, err.Error(), tc.errContains)
+					assert.ErrorContains(t, err, tc.errContains)
 				}
 			} else {
 				assert.NoError(t, err)
@@ -285,7 +285,7 @@ func TestValidateSchedule(t *testing.T) {
 			if c.expectError {
 				assert.Error(t, err)
 				if c.errContains != "" {
-					assert.Contains(t, err.Error(), c.errContains)
+					assert.ErrorContains(t, err, c.errContains)
 				}
 			} else {
 				assert.NoError(t, err)
@@ -326,7 +326,7 @@ func TestValidateReportFiltersQuery(t *testing.T) {
 			err := v.validateReportFilters(baseFilters(tc.query))
 			if tc.expectError {
 				assert.Error(t, err)
-				assert.Contains(t, err.Error(), "invalid query")
+				assert.ErrorContains(t, err, "invalid query")
 			} else {
 				assert.NoError(t, err)
 			}

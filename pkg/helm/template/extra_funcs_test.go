@@ -91,7 +91,7 @@ func TestRequiredError(t *testing.T) {
 			assert.Empty(t, result)
 			assert.Error(t, err)
 			for _, errorFragment := range c.expectedErrorFragments {
-				assert.Contains(t, err.Error(), errorFragment)
+				assert.ErrorContains(t, err, errorFragment)
 			}
 		})
 	}

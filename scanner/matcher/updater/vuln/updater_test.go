@@ -78,9 +78,7 @@ func TestMultiBundleUpdate(t *testing.T) {
 		var buf bytes.Buffer
 		zipWriter := zip.NewWriter(&buf)
 		err := zipWriter.Close()
-		if err != nil {
-			t.Fatalf("Failed to close zip writer: %v", err)
-		}
+		assert.NoError(t, err, "Failed to close zip writer")
 		// Return an empty ZIP file.
 		return bytes.NewReader(buf.Bytes())
 	})

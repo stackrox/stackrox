@@ -29,7 +29,7 @@ func TestK8sAuthorizer_MissingToken(t *testing.T) {
 	_, err := authorizer.authenticate(context.Background(), req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "missing or invalid bearer token")
+	assert.ErrorContains(t, err, "missing or invalid bearer token")
 }
 
 func TestK8sAuthorizer_InvalidToken(t *testing.T) {
@@ -42,7 +42,7 @@ func TestK8sAuthorizer_InvalidToken(t *testing.T) {
 	_, err := authorizer.authenticate(context.Background(), req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "missing or invalid bearer token")
+	assert.ErrorContains(t, err, "missing or invalid bearer token")
 }
 
 func TestK8sAuthorizer_TokenAuthenticationFailed(t *testing.T) {
@@ -65,7 +65,7 @@ func TestK8sAuthorizer_TokenAuthenticationFailed(t *testing.T) {
 	_, err := authorizer.authenticate(context.Background(), req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "token authentication failed")
+	assert.ErrorContains(t, err, "token authentication failed")
 }
 
 func TestK8sAuthorizer_TokenReviewAPIError(t *testing.T) {
@@ -84,8 +84,8 @@ func TestK8sAuthorizer_TokenReviewAPIError(t *testing.T) {
 	_, err := authorizer.authenticate(context.Background(), req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "performing token review")
-	assert.Contains(t, err.Error(), "API server unavailable")
+	assert.ErrorContains(t, err, "performing token review")
+	assert.ErrorContains(t, err, "API server unavailable")
 }
 
 func TestK8sAuthorizer_TokenReviewStatusError(t *testing.T) {
@@ -109,8 +109,8 @@ func TestK8sAuthorizer_TokenReviewStatusError(t *testing.T) {
 	_, err := authorizer.authenticate(context.Background(), req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "token validation error")
-	assert.Contains(t, err.Error(), "token has expired")
+	assert.ErrorContains(t, err, "token validation error")
+	assert.ErrorContains(t, err, "token has expired")
 }
 
 func TestK8sAuthorizer_AllPermissionsGranted_Namespace(t *testing.T) {
@@ -200,7 +200,7 @@ func TestK8sAuthorizer_MissingPermission_Namespace(t *testing.T) {
 
 	assert.Error(t, err)
 	// With parallel execution, any resource could fail first - check for the general pattern.
-	assert.Contains(t, err.Error(), `user "limited-user" lacks LIST permission for resource`)
+	assert.ErrorContains(t, err, `user "limited-user" lacks LIST permission for resource`)
 }
 
 func TestK8sAuthorizer_MissingPermission_ClusterWide(t *testing.T) {
@@ -236,7 +236,7 @@ func TestK8sAuthorizer_MissingPermission_ClusterWide(t *testing.T) {
 
 	assert.Error(t, err)
 	// With parallel execution, any resource could fail first - check for the general pattern.
-	assert.Contains(t, err.Error(), `user "namespace-admin" lacks cluster-wide LIST permission for resource`)
+	assert.ErrorContains(t, err, `user "namespace-admin" lacks cluster-wide LIST permission for resource`)
 }
 
 func TestK8sAuthorizer_SubjectAccessReviewError(t *testing.T) {
@@ -259,7 +259,7 @@ func TestK8sAuthorizer_SubjectAccessReviewError(t *testing.T) {
 	err := authorizer.authorize(context.Background(), userInfo, req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "API server unavailable")
+	assert.ErrorContains(t, err, "API server unavailable")
 }
 
 func TestK8sAuthorizer_SubjectAccessReviewEvaluationError(t *testing.T) {
@@ -289,8 +289,8 @@ func TestK8sAuthorizer_SubjectAccessReviewEvaluationError(t *testing.T) {
 	err := authorizer.authorize(context.Background(), userInfo, req)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "authorization evaluation error")
-	assert.Contains(t, err.Error(), "some evaluation error from API server")
+	assert.ErrorContains(t, err, "authorization evaluation error")
+	assert.ErrorContains(t, err, "some evaluation error from API server")
 
 	// Verify it's a 500 Internal Server Error
 	httpErr, ok := err.(pkghttputil.HTTPError)
@@ -400,7 +400,7 @@ func TestK8sAuthorizer_CachingBehavior_Denied(t *testing.T) {
 	assert.NoError(t, err)
 	err = authorizer.authorize(context.Background(), userInfo, req)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "lacks")
+	assert.ErrorContains(t, err, "lacks")
 
 	firstSARCallCount := sarCallCount
 	firstTokenReviewCallCount := tokenReviewCallCount
@@ -413,7 +413,7 @@ func TestK8sAuthorizer_CachingBehavior_Denied(t *testing.T) {
 	assert.NoError(t, err)
 	err = authorizer.authorize(context.Background(), userInfo, req)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "lacks")
+	assert.ErrorContains(t, err, "lacks")
 
 	// Both SAR and TokenReview calls should NOT increase (all cached)
 	assert.Equal(t, firstSARCallCount, sarCallCount, "Second authorization should use cached SAR denial results")
@@ -477,13 +477,13 @@ func TestK8sAuthorizer_TokenReviewCaching(t *testing.T) {
 		// First request - should fail
 		_, err := authorizer.authenticate(context.Background(), req)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "token authentication failed")
+		assert.ErrorContains(t, err, "token authentication failed")
 		assert.Equal(t, 1, tokenReviewCallCount, "First request should perform TokenReview")
 
 		// Second request with same token - should perform TokenReview again (not cached)
 		_, err = authorizer.authenticate(context.Background(), req)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "token authentication failed")
+		assert.ErrorContains(t, err, "token authentication failed")
 		assert.Equal(t, 2, tokenReviewCallCount, "Second request should perform TokenReview again (failures not cached)")
 	})
 }
@@ -683,7 +683,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 
 		for i := range numGoroutines {
 			require.Errorf(t, errs[i], "expected forbidden error for goroutine %d", i)
-			assert.Contains(t, errs[i].Error(), "lacks")
+			assert.ErrorContains(t, errs[i], "lacks")
 		}
 
 		// Call authorize again for the same user/namespace - should use cached forbidden result
@@ -691,7 +691,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 		err := authorizer.authorize(context.Background(), userInfo, req)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "lacks")
+		assert.ErrorContains(t, err, "lacks")
 		assert.Equal(t, int32(1), sarCallCount.Load(), "forbidden results should be cached; expected no new SAR calls")
 	})
 
@@ -731,7 +731,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 		err := authorizer.authorize(context.Background(), userInfo, req)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "transient authz backend error")
+		assert.ErrorContains(t, err, "transient authz backend error")
 
 		firstCallCount := sarCallCount.Load()
 		assert.Equal(t, int32(1), firstCallCount, "first request should make exactly 1 SAR call")
