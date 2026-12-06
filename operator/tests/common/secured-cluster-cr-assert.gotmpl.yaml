@@ -1,0 +1,123 @@
+{{ $sc_ns := .Vars.sc_ns | default "same" }}
+{{ $sc_namespace := "kuttl-sc" }}
+{{ if ne $sc_ns "separate" }}{{ $sc_namespace = .Namespace }}{{ end }}
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+collectors:
+- type: pod
+  selector: app=sensor
+  namespace: {{ $sc_namespace }}
+- type: pod
+  selector: app=admission-control
+  namespace: {{ $sc_namespace }}
+- type: pod
+  selector: app=collector
+  namespace: {{ $sc_namespace }}
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=sensor
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=admission-control
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=collector
+- command: retry-kubectl.sh describe pv
+- command: retry-kubectl.sh describe pvc -n {{ $sc_namespace }}
+# Please keep the above lists in sync with pods-debug.yaml
+- command: retry-kubectl.sh describe securedcluster.platform.stackrox.io -n {{ $sc_namespace }} stackrox-secured-cluster-services
+resourceRefs:
+- apiVersion: platform.stackrox.io/v1alpha1
+  kind: SecuredCluster
+  name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}
+  ref: sc_cr
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  namespace: {{ $sc_namespace }}
+  ref: sensor_deployment
+assertAll:
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.status=='True')"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.message.contains('installed'))"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, !c.message.contains('\\n'))"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='Initialized').exists(c, c.status=='True')"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='Irreconcilable').exists(c, c.status=='False')"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='ProxyConfigFailed').exists(c, c.status=='False')"
+- celExpr: "sc_cr.status.conditions.filter(c, c.type=='ReleaseFailed').exists(c, c.status=='False')"
+# Assert that the sensor Deployment gets the ROX_SCANNER_V4 env var propagated
+# when Scanner V4 is enabled. (The Central-side env var is asserted in the
+# central-misc test case.) Kuttl cannot match a single element of the env array
+# with plain YAML assertions, so this is expressed as a CEL expression.
+- celExpr: >-
+    sensor_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'sensor')
+      .exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_SCANNER_V4' && e.value == 'true'))
+- celExpr: |
+    sc_cr.status.productVersion.startsWith('4.9.') ||
+    sc_cr.status.conditions.filter(c, c.type=='Paused').exists(c, c.status=='False')
+- celExpr: |
+    sc_cr.status.productVersion.startsWith('4.9.') ||
+    sc_cr.status.conditions.filter(c, c.type=='Progressing').exists(c, c.status=='False')
+- celExpr: |
+    sc_cr.status.productVersion.startsWith('4.9.') ||
+    sc_cr.status.conditions.filter(c, c.type=='Available').exists(c, c.status=='True')
+- celExpr: |
+    sc_cr.status.productVersion.startsWith('4.9.') ||
+    sc_cr.status.clusterName == 'testing-cluster'
+# Note: sc_cr.status.productVersion is currently checked as part of the upgrade tests.
+timeout: 1500
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sensor
+  namespace: {{ $sc_namespace }}
+status:
+  availableReplicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admission-control
+  namespace: {{ $sc_namespace }}
+status:
+  availableReplicas: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-db
+  namespace: {{ $sc_namespace }}
+status:
+  availableReplicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-indexer
+  namespace: {{ $sc_namespace }}
+status:
+  availableReplicas: 1
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: securedcluster-stackrox-secured-cluster-services-proxy-env
+  namespace: {{ $sc_namespace }}
+data:
+  NO_PROXY: MTI3LjEuMi4zLzg= # 127.1.2.3/8
+---
+# Default ValidatingWebhookConfiguration
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: stackrox
+webhooks:
+  - name: policyeval.stackrox.io
+    rules:
+      - operations:
+          - CREATE
+          - UPDATE
+    failurePolicy: Ignore
+    timeoutSeconds: 12
+  - name: k8sevents.stackrox.io
+    rules:
+      - operations:
+          - CONNECT
+    failurePolicy: Ignore
+    timeoutSeconds: 12

@@ -1,0 +1,26 @@
+{{ $sc_ns := .Vars.sc_ns | default "same" }}
+{{ $sc_namespace := "kuttl-sc" }}
+{{ if ne $sc_ns "separate" }}{{ $sc_namespace = .Namespace }}{{ end }}
+# Make kuttl ignore this file if running against openshift, or if running in
+# "separate" SecuredCluster namespace mode: there the delegated indexer is
+# deployed from the start (Central is not co-located with the SecuredCluster),
+# so it stays around after the Central CR is deleted.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    openshift: "false"
+    sc_ns: same
+---
+# The central CR and its operands are gone in the previous step.
+# On platforms where local (delegated) scanning is not supported (i.e. non-OpenShift ones)
+# the reconciler should NOT create a local Scanner V4 indexer now that the central scanner
+# is gone. So we have this errors file to make sure it is gone and not re-created.
+#
+# TODO(ROX-36705): Need to re-evaluate this, given that delegated scanning is not restricted
+# to OpenShift.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-indexer
+  namespace: {{ $sc_namespace }}
