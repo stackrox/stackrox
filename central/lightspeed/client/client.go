@@ -29,7 +29,15 @@ var (
 
 // QueryRequest is the request payload for the OLS query API.
 type QueryRequest struct {
-	Query string `json:"query"`
+	Query       string            `json:"query"`
+	Attachments []QueryAttachment `json:"attachments,omitempty"`
+}
+
+// QueryAttachment is a file attachment that can be sent with a query.
+// The OLS API supports up to 100k characters per attachment.
+type QueryAttachment struct {
+	Filename string `json:"filename"`
+	Content  string `json:"content"`
 }
 
 // QueryResponse is the response payload from the OLS query API.
