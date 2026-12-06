@@ -12,6 +12,11 @@ on:
     - opened
     - reopened
     - synchronize
+
+permissions:
+  contents: read
+  pull-requests: read
+
 env:
   ROX_PRODUCT_BRANDING: RHACS_BRANDING
 
@@ -269,11 +274,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          # The hygiene check compares the PR merge commit with its first parent.
+          fetch-depth: 2
       - uses: ./.github/actions/job-preamble
         with:
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
       - name: Check workflow files
         run: make github-actions-lint
+      - name: Check workflow hygiene
+        if: github.event_name == 'pull_request'
+        # HEAD^1 is the base commit this PR was merged onto. The event's base.sha can be older,
+        # which would also flag workflows changed on the base branch since then.
+        run: scripts/ci/check-workflow-hygiene.sh HEAD^1
 
   github-actions-shellcheck:
     needs: detect-changes
