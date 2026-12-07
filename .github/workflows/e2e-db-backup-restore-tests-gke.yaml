@@ -26,7 +26,6 @@ jobs:
   run:
     uses: ./.github/workflows/e2e-db-backup-restore-tests.yaml
     with:
-      use-spot: ${{ github.event_name == 'pull_request' }}
       tag: ${{ inputs.tag }}
       should-run: ${{ github.event_name == 'workflow_dispatch' || inputs.should-run }}
     secrets: inherit
