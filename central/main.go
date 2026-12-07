@@ -387,9 +387,7 @@ func startServices() {
 	gcp.Singleton().Start()
 	administrationEventHandler.Singleton().Start()
 
-	if features.PlatformComponents.Enabled() {
-		platformReprocessor.Singleton().Start()
-	}
+	platformReprocessor.Singleton().Start()
 
 	// If we have no delayed integrations, we can skip spawning the goroutine
 	delayedIntegrations := iiStore.GetDelayedIntegrations()
@@ -1022,9 +1020,8 @@ func waitForTerminationSignal() {
 	stoppables := []stoppableWithName{
 		{reprocessor.Singleton(), "reprocessor loop"},
 		{suppress.Singleton(), "cve unsuppress loop"},
-	}
-	stoppables = append(stoppables, stoppableWithName{pruning.Singleton(), "garbage collector"})
-	stoppables = append(stoppables, []stoppableWithName{
+		{platformReprocessor.Singleton(), "platform components reprocessor"},
+		{pruning.Singleton(), "garbage collector"},
 		{gatherer.Singleton(), "network graph default external sources gatherer"},
 		{vulnRequestManager.Singleton(), "vuln deferral requests expiry loop"},
 		{phonehomeClient.Singleton().Gatherer(), "telemetry gatherer"},
@@ -1034,7 +1031,7 @@ func waitForTerminationSignal() {
 		{gcp.Singleton(), "GCP cloud credentials manager"},
 		{cloudSourcesManager.Singleton(), "cloud sources manager"},
 		{administrationEventHandler.Singleton(), "administration events handler"},
-	}...)
+	}
 
 	if baseImageWatcher.Enabled() {
 		stoppables = append(stoppables, stoppableWithName{baseImageWatcher.Singleton(), "base image watcher"})
@@ -1053,11 +1050,6 @@ func waitForTerminationSignal() {
 	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
-	}
-
-	if features.PlatformComponents.Enabled() {
-		stoppables = append(stoppables,
-			stoppableWithName{platformReprocessor.Singleton(), "platform components reprocessor"})
 	}
 
 	if features.BackgroundMigration.Enabled() {
