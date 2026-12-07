@@ -71,7 +71,7 @@ type recordingAuthorizer struct {
 	enrichmentContexts []context.Context
 	enrichmentMethods  []string
 
-	err      error
+	err error
 }
 
 var _ RecordingAuthorizer = (*recordingAuthorizer)(nil)
