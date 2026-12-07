@@ -1,10 +1,11 @@
+import imageCvesDescending from '../../fixtures/vulnmanagement/imageCves.json';
 import { selectors } from './VulnerabilityManagement.selectors';
 import withAuth from '../../helpers/basicAuth';
+import { expectRequestedSort, getRouteMatcherMapForGraphQL } from '../../helpers/request';
+import { visit } from '../../helpers/visit';
 import {
     assertSortedItems,
-    callbackForPairOfAscendingNumberValuesFromElements,
     callbackForPairOfAscendingVulnerabilitySeverityValuesFromElements,
-    callbackForPairOfDescendingNumberValuesFromElements,
     callbackForPairOfDescendingVulnerabilitySeverityValuesFromElements,
 } from '../../helpers/sort';
 import {
@@ -40,34 +41,39 @@ describe('Vulnerability Management Image CVEs', () => {
     });
 
     it('should sort the CVSS Score column', () => {
-        visitVulnerabilityManagementEntities(entitiesKey);
+        const routes = getRouteMatcherMapForGraphQL(['searchOptions', 'getImageCves']);
+        visit('/main/vulnerability-management/image-cves', routes, {
+            getImageCves: (req) => {
+                const results = req.body.variables.pagination.sortOption.reversed
+                    ? imageCvesDescending
+                    : [...imageCvesDescending].reverse();
+                req.reply({ body: { data: { results, count: results.length } } });
+            },
+        });
 
         const thSelector = '.rt-th:contains("CVSS Score")';
-        const tdSelector = '.rt-td:nth-child(7) [data-testid="label-chip"]';
+        function assertScores(expected) {
+            cy.get('.rt-tbody .rt-td:nth-child(7)').should((cells) => {
+                const scores = Array.from(cells, (cell) => cell.textContent.trim());
+                expect(scores).to.deep.equal(expected);
+            });
+        }
 
-        // 0. Initial table state indicates that the column is sorted descending.
         cy.get(thSelector).should('have.class', '-sort-desc');
-        cy.get(tdSelector).then((items) => {
-            assertSortedItems(items, callbackForPairOfDescendingNumberValuesFromElements);
-        });
+        assertScores(['9.8 V3', '4.3 V3', 'N/A']);
 
-        // 1. Sort ascending by the column.
-        interactAndWaitForVulnerabilityManagementEntities(() => {
-            cy.get(thSelector).click();
-        }, entitiesKey);
+        cy.get(thSelector).click();
+        cy.wait('@getImageCves')
+            .its('request.body.variables')
+            .then(expectRequestedSort({ field: 'CVSS', reversed: false }));
         cy.location('search').should('eq', '?sort[0][id]=CVSS&sort[0][desc]=false');
-
         cy.get(thSelector).should('have.class', '-sort-asc');
-        cy.get(tdSelector).then((items) => {
-            assertSortedItems(items, callbackForPairOfAscendingNumberValuesFromElements);
-        });
+        assertScores(['N/A', '4.3 V3', '9.8 V3']);
 
-        // 2. Sort descending by the column.
-        cy.get(thSelector).click(); // no request because initial response has been cached
+        cy.get(thSelector).click();
         cy.location('search').should('eq', '?sort[0][id]=CVSS&sort[0][desc]=true');
-
         cy.get(thSelector).should('have.class', '-sort-desc');
-        // Do not assert because of potential timing problem: get td elements before table re-renders.
+        assertScores(['9.8 V3', '4.3 V3', 'N/A']);
     });
 
     // TODO Investigate whether not yet supported or incorrect field in payload.
