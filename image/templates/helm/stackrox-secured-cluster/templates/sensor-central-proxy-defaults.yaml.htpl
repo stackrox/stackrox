@@ -6,7 +6,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: sensor-central-proxy-defaults
-  namespace: {{ ._rox._namespace | quote }}
+  namespace: {{ ._rox._namespace }}
   labels:
     {{- include "srox.labels" (list . "configmap" "sensor-central-proxy-defaults") | nindent 4 }}
   annotations:
