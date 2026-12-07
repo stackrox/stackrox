@@ -1,0 +1,12 @@
+name: write-all-job
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    "permissions": "write-all"
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok

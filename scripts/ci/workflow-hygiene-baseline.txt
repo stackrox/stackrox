@@ -1,0 +1,46 @@
+# Existing workflow files that are exempt from a check in check-workflow-hygiene.sh.
+# Each line is '<check> <file>', where check is missing-permissions or write-all.
+# Do not add new files. Generated with: scripts/ci/check-workflow-hygiene.sh --update-baseline
+missing-permissions .github/workflows/add-new-pr-to-oss-triaging.yml
+missing-permissions .github/workflows/add-vms-to-cluster.yml
+missing-permissions .github/workflows/audit-backport-prs.yml
+missing-permissions .github/workflows/batch-load-test-metrics.yml
+missing-permissions .github/workflows/build.yaml
+missing-permissions .github/workflows/check-crd-compatibility.yaml
+missing-permissions .github/workflows/check-pr-title.yaml
+missing-permissions .github/workflows/ci-failures-report.yml
+missing-permissions .github/workflows/create-clusters.yml
+missing-permissions .github/workflows/cut-rc.yml
+missing-permissions .github/workflows/detect-changes.yml
+missing-permissions .github/workflows/e2e-qa-tests-gke-konflux.yaml
+missing-permissions .github/workflows/e2e-qa-tests-gke.yaml
+missing-permissions .github/workflows/e2e-qa-tests-ocp-fips-konflux.yaml
+missing-permissions .github/workflows/e2e-tls-compliance-ocp-konflux.yaml
+missing-permissions .github/workflows/e2e-ui-tests-gke-konflux.yaml
+missing-permissions .github/workflows/e2e-ui-tests-gke.yaml
+missing-permissions .github/workflows/finish-release.yml
+missing-permissions .github/workflows/labeler.yaml
+missing-permissions .github/workflows/mintmaker-auto-merge.yml
+missing-permissions .github/workflows/nightly-tag.yml
+missing-permissions .github/workflows/notify-milestone-change.yml
+missing-permissions .github/workflows/performance-tests.yml
+missing-permissions .github/workflows/release-ci.yaml
+missing-permissions .github/workflows/retest_comment.yml
+missing-permissions .github/workflows/retest_periodic.yml
+missing-permissions .github/workflows/scan-image-vulnerabilities.yaml
+missing-permissions .github/workflows/scanner-db-integration-tests.yaml
+missing-permissions .github/workflows/scanner-e2e-test.yaml
+missing-permissions .github/workflows/scanner-mapping-update.yaml
+missing-permissions .github/workflows/scanner-nvd-update.yaml
+missing-permissions .github/workflows/scanner-offline-bundle-update.yaml
+missing-permissions .github/workflows/scanner-versioned-definitions-update.yaml
+missing-permissions .github/workflows/start-release.yml
+missing-permissions .github/workflows/tag-more-reviewers.yaml
+missing-permissions .github/workflows/tagged-ci.yaml
+missing-permissions .github/workflows/triage-report_periodic.yml
+missing-permissions .github/workflows/unit-tests.yaml
+missing-permissions .github/workflows/update_collector_periodic.yaml
+missing-permissions .github/workflows/update_fact_periodic.yaml
+missing-permissions .github/workflows/upgrade-test.yml
+missing-permissions .github/workflows/variables.yml
+missing-permissions .github/workflows/verify-release.yml
