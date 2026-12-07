@@ -1237,6 +1237,11 @@ export default [
                             message: unitTestRestrictedImportMessage,
                         },
                         {
+                            name: '@testing-library/react/pure',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
                             name: '@testing-library/jest-dom',
                             message: unitTestRestrictedImportMessage,
                         },
