@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	k8serr "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -270,6 +271,51 @@ func TestReconcileUpdateRetry(t *testing.T) {
 			assert.Equal(t, 3, statusWrites)
 		})
 	}
+}
+
+func TestReconcileDeleteAfterFailedAcceptanceStatus(t *testing.T) {
+	ctx := t.Context()
+	cr := newTestSecurityPolicy()
+	key := ctrlClient.ObjectKeyFromObject(cr)
+	request := ctrl.Request{NamespacedName: key}
+	apiReader := newTestPolicyClient(t, cr)
+	statusErr := errors.New("failed to record successful PUT")
+	statusWrites := 0
+	k8sClient := interceptor.NewClient(apiReader, interceptor.Funcs{
+		SubResourceUpdate: func(ctx context.Context, c ctrlClient.Client, subResource string, obj ctrlClient.Object, opts ...ctrlClient.SubResourceUpdateOption) error {
+			require.Equal(t, "status", subResource)
+			statusWrites++
+			if statusWrites == 2 {
+				return statusErr
+			}
+			return c.Status().Update(ctx, obj, opts...)
+		},
+	})
+	centralClient := mocks.NewMockCachedCentralClient(gomock.NewController(t))
+	r := &SecurityPolicyReconciler{K8sClient: k8sClient, CentralClient: centralClient, apiReader: apiReader}
+	desired, err := cr.Spec.ToProtobuf(nil)
+	require.NoError(t, err)
+	desired.Id = cr.Status.PolicyId
+	stored := desired.CloneVT()
+	stored.Disabled = true
+	expectPolicyLookup(ctx, centralClient, cr.Spec.PolicyName, stored)
+	centralClient.EXPECT().UpdatePolicy(ctx, protomock.GoMockMatcherEqualMessage(desired)).Return(nil)
+	_, err = r.Reconcile(ctx, request)
+	require.ErrorIs(t, err, statusErr)
+
+	confirmedCR := &v1alpha1.SecurityPolicy{}
+	require.NoError(t, apiReader.Get(ctx, key, confirmedCR))
+	require.Equal(t, "False", confirmedCR.Status.Conditions.GetCondition(v1alpha1.AcceptedByCentral).Status)
+	require.Equal(t, desired.GetId(), confirmedCR.Status.PolicyId)
+	require.NoError(t, k8sClient.Delete(ctx, confirmedCR))
+	centralClient.EXPECT().EnsureFresh(ctx).Return(nil)
+	centralClient.EXPECT().GetNotifiers().Return(nil)
+	centralClient.EXPECT().GetClusters().Return(nil)
+	centralClient.EXPECT().DeletePolicy(ctx, desired.GetId()).Return(nil)
+	result, err := r.Reconcile(ctx, request)
+	require.NoError(t, err)
+	assert.Equal(t, ctrl.Result{}, result)
+	assert.True(t, k8serr.IsNotFound(apiReader.Get(ctx, key, confirmedCR)))
 }
 
 func TestReconcileCreatePolicy(t *testing.T) {

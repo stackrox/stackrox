@@ -374,16 +374,25 @@ func (c *client) UpdatePolicy(ctx context.Context, policy *storage.Policy) error
 
 func (c *client) DeletePolicy(ctx context.Context, policyID string) error {
 	log.Infof("Deleting policy %q", policyID)
-	policy := c.policyObjectCache[policyID]
-	if policy.GetSource() != storage.PolicySource_DECLARATIVE {
-		return errors.New(fmt.Sprintf("policy %q is not externally managed and can be deleted only from central", policy.GetName()))
+	policy, err := c.centralSvc.GetPolicy(ctx, policyID)
+	if err != nil && status.Code(err) != codes.NotFound {
+		return errors.Wrapf(err, "fetching policy %q before deletion", policyID)
+	}
+	if err == nil {
+		if policy.GetSource() != storage.PolicySource_DECLARATIVE {
+			return errors.Errorf("policy %q is not externally managed and can be deleted only from central", policy.GetName())
+		}
+		if err := c.centralSvc.DeletePolicy(ctx, policyID); err != nil {
+			return errors.Wrapf(err, "Failed to DELETE policy %q in central", policy.GetName())
+		}
 	}
 
-	if err := c.centralSvc.DeletePolicy(ctx, policyID); err != nil {
-		return errors.Wrapf(err, "Failed to DELETE policy %q in central", policy.GetName())
+	// Discard the cached entry both after deletion and when Central no longer has the policy.
+	name := strings.TrimSpace(c.policyObjectCache[policyID].GetName())
+	if c.policyNameToIDCache[name] == policyID {
+		delete(c.policyNameToIDCache, name)
 	}
 	delete(c.policyObjectCache, policyID)
-	delete(c.policyNameToIDCache, policy.GetName())
 	return nil
 }
 

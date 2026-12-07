@@ -145,8 +145,8 @@ func (r *SecurityPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 
 		// finalizer is present, so lets handle the external dependency of deleting policy in central
 		if controllerutil.ContainsFinalizer(policyCR, policyFinalizer) {
-			// Only try to delete a policy from Central if the policy is active in Central
-			if policyCR.Status.Conditions.IsAcceptedByCentral() && policyCR.Status.PolicyId != "" {
+			// The policy ID remains recorded while a write or its final status update is pending.
+			if policyCR.Status.PolicyId != "" {
 				if err := r.CentralClient.DeletePolicy(ctx, policyCR.Status.PolicyId); err != nil {
 					// if we failed to delete the policy in central, return with error
 					// so that reconciliation can be retried.

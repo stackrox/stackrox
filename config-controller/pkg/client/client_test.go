@@ -241,6 +241,8 @@ func TestCachedClientDelete(t *testing.T) {
 		mockClient.EXPECT().GetPolicy(gomock.Any(), policies[1].GetId()).Return(policies[1], nil).Times(1)
 		mockClient.EXPECT().PostPolicy(gomock.Any(), &newPolicyDeclarative).Return(mockDecPolicyToReturn, nil).Times(1)
 		mockClient.EXPECT().PostPolicy(gomock.Any(), &newPolicyImperative).Return(mockImpPolicyToReturn, nil).Times(1)
+		mockClient.EXPECT().GetPolicy(gomock.Any(), mockDecPolicyToReturn.GetId()).Return(mockDecPolicyToReturn, nil)
+		mockClient.EXPECT().GetPolicy(gomock.Any(), mockImpPolicyToReturn.GetId()).Return(mockImpPolicyToReturn, nil)
 		mockClient.EXPECT().DeletePolicy(gomock.Any(), mockDecPolicyToReturn.GetId()).Return(nil).Times(1)
 		mockClient.EXPECT().ListNotifiers(gomock.Any()).Return(listNotifiers(), nil).Times(1)
 		mockClient.EXPECT().ListClusters(gomock.Any()).Return(listClusters(), nil).Times(1)
@@ -263,6 +265,20 @@ func TestCachedClientDelete(t *testing.T) {
 
 	err = clientTest.client.DeletePolicy(clientTest.ctx, createdImpPolicy.GetId())
 	assert.Error(t, err, "Did not receive expected error while deleting non declarative/externally managed policy")
+
+	t.Run("already absent from Central", func(t *testing.T) {
+		cached := clientTest.client.(*client)
+		policy := clientTest.policies[0]
+		ctx := clientTest.ctx
+		require.Contains(t, cached.policyObjectCache, policy.GetId())
+		require.Contains(t, cached.policyNameToIDCache, policy.GetName())
+		clientTest.mockClient.EXPECT().GetPolicy(ctx, policy.GetId()).Return(nil,
+			errors.Wrap(status.Error(codes.NotFound, "policy deleted"), "GET policy failed"))
+		clientTest.mockClient.EXPECT().DeletePolicy(ctx, policy.GetId()).Times(0)
+		require.NoError(t, cached.DeletePolicy(ctx, policy.GetId()))
+		assert.NotContains(t, cached.policyObjectCache, policy.GetId())
+		assert.NotContains(t, cached.policyNameToIDCache, policy.GetName())
+	})
 }
 
 // TestCachedClientCreate validates that the cached client creates policies as expected
