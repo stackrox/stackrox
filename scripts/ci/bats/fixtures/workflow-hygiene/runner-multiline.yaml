@@ -1,0 +1,13 @@
+name: runner-multiline
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: >-
+      ${{ github.event_name == 'push' &&
+      'ubuntu-24.04' || 'ubuntu-latest' }}
+    steps:
+      - run: echo ok
