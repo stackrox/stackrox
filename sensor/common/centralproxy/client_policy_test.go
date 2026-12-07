@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -432,6 +433,58 @@ func TestClientPolicyDuplicateEntriesFallThrough(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "Narrow Reader", grant.PermissionSets[0].GetName())
 		assert.Equal(t, []string{"configmaps"}, checked)
+	})
+}
+
+// TestClientPolicyCertificateTierEvaluationErrorsFailClosed pins the
+// certificate counterpart of the tier fall-through semantics: an unavailable
+// CA is an evaluation error, not a permission denial, so it must fail closed
+// instead of falling through to a later entry whose CA would serve the
+// request. Definitive certificate denials keep falling through.
+func TestClientPolicyCertificateTierEvaluationErrorsFailClosed(t *testing.T) {
+	narrowCA, narrowKey := testProxyCA(t)
+	cert := signedTestCertificate(t, narrowCA, narrowKey, "custom-client", x509.ExtKeyUsageClientAuth)
+	narrowRef, err := json.Marshal(clientPolicyCARef{
+		Namespace: env.SecureMetricsClientCANamespace.Setting(),
+		ConfigMap: env.SecureMetricsClientCAConfigMap.Setting() + "-narrow",
+		Key:       env.SecureMetricsClientCAKey.Setting(),
+	})
+	require.NoError(t, err)
+	entry := func(name string, caRef json.RawMessage) clientPolicyEntry {
+		return clientPolicyEntry{AuthType: clientAuthMTLS, Subject: "custom-client", CARef: caRef,
+			Access: []clientPolicyAccess{{PermissionSetName: name}}}
+	}
+	doc := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{
+		entry("Broad Reader", testClientCARef(t)), entry("Narrow Reader", narrowRef),
+	}}
+	narrowCM := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace: env.SecureMetricsClientCANamespace.Setting(),
+			Name:      env.SecureMetricsClientCAConfigMap.Setting() + "-narrow",
+		},
+		Data: map[string]string{env.SecureMetricsClientCAKey.Setting(): string(
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: narrowCA.Raw}))},
+	}
+	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
+	request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
+
+	t.Run("unavailable CA of an earlier tier fails closed", func(t *testing.T) {
+		// The broad tier's CA watch never synchronized while the narrow tier's
+		// synced CA trusts the certificate, so falling through would serve the
+		// request under a grant the evaluation never conclusively allowed.
+		policy := newStaticClientPolicy(t, doc, narrowCM)
+		_, err := policy.Authorize(t.Context(), request, nil, nil)
+		require.Error(t, err)
+		assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err),
+			"the unavailable CA must fail closed instead of falling through to the narrower tier")
+	})
+	t.Run("certificate denial of an earlier tier falls through", func(t *testing.T) {
+		broadCA, _ := testProxyCA(t)
+		policy := newStaticClientPolicy(t, doc, clientCAConfigMap(broadCA), narrowCM)
+		grant, err := policy.Authorize(t.Context(), request, nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Narrow Reader", grant.PermissionSets[0].GetName(),
+			"a certificate the earlier tier's CA rejects must still match the later tier that trusts it")
 	})
 }
 

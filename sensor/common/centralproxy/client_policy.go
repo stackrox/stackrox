@@ -290,6 +290,9 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 		}
 		if certificate != nil {
 			if err := verifyClientCertificate(r, snapshot.caRoots[entry.caRef]); err != nil {
+				if pkghttputil.StatusFromError(err) != http.StatusUnauthorized {
+					return nil, err
+				}
 				if certDenied == nil {
 					certDenied = err
 				}
