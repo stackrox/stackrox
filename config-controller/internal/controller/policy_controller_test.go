@@ -16,7 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
+	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/event"
@@ -136,7 +136,7 @@ func TestReconcileExistingPolicy(t *testing.T) {
 			apiReader := newTestPolicyClient(t, cr)
 			statusWrites := 0
 			k8sClient := interceptor.NewClient(apiReader, interceptor.Funcs{
-				SubResourceUpdate: func(ctx context.Context, c client.Client, subResource string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				SubResourceUpdate: func(ctx context.Context, c ctrlClient.Client, subResource string, obj ctrlClient.Object, opts ...ctrlClient.SubResourceUpdateOption) error {
 					require.Equal(t, "status", subResource)
 					statusWrites++
 					return c.Status().Update(ctx, obj, opts...)
@@ -156,7 +156,7 @@ func TestReconcileExistingPolicy(t *testing.T) {
 				centralClient.EXPECT().UpdatePolicy(ctx, gomock.Any()).Times(0)
 			}
 			r := &SecurityPolicyReconciler{K8sClient: k8sClient, CentralClient: centralClient, apiReader: apiReader}
-			key := client.ObjectKeyFromObject(cr)
+			key := ctrlClient.ObjectKeyFromObject(cr)
 			result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: key})
 			require.NoError(t, err)
 			assert.Equal(t, ctrl.Result{}, result)
@@ -190,7 +190,7 @@ func TestReconcileUpdateRetry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := t.Context()
 			cr := newTestSecurityPolicy()
-			key := client.ObjectKeyFromObject(cr)
+			key := ctrlClient.ObjectKeyFromObject(cr)
 			request := ctrl.Request{NamespacedName: key}
 			apiReader := newTestPolicyClient(t, cr)
 			getStoredCondition := func() *v1alpha1.SecurityPolicyCondition {
@@ -202,14 +202,14 @@ func TestReconcileUpdateRetry(t *testing.T) {
 			}
 			statusWrites := 0
 			k8sClient := interceptor.NewClient(apiReader, interceptor.Funcs{
-				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+				Get: func(ctx context.Context, c ctrlClient.WithWatch, key ctrlClient.ObjectKey, obj ctrlClient.Object, opts ...ctrlClient.GetOption) error {
 					if test.staleCache {
 						cr.DeepCopyInto(obj.(*v1alpha1.SecurityPolicy))
 						return nil
 					}
 					return c.Get(ctx, key, obj, opts...)
 				},
-				SubResourceUpdate: func(ctx context.Context, c client.Client, subResource string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
+				SubResourceUpdate: func(ctx context.Context, c ctrlClient.Client, subResource string, obj ctrlClient.Object, opts ...ctrlClient.SubResourceUpdateOption) error {
 					require.Equal(t, "status", subResource)
 					statusWrites++
 					if statusWrites == test.failStatusWrite {
@@ -298,7 +298,7 @@ func TestReconcileCreatePolicy(t *testing.T) {
 			} else {
 				cr.Status.Conditions = test.conditions(cr)
 			}
-			key := client.ObjectKeyFromObject(cr)
+			key := ctrlClient.ObjectKeyFromObject(cr)
 			k8sClient := newTestPolicyClient(t, cr)
 			centralClient := mocks.NewMockCachedCentralClient(gomock.NewController(t))
 			r := &SecurityPolicyReconciler{K8sClient: k8sClient, CentralClient: centralClient, apiReader: k8sClient}
@@ -345,7 +345,7 @@ func TestReconcileCreatePolicy(t *testing.T) {
 	}
 }
 
-func newTestPolicyClient(t *testing.T, cr *v1alpha1.SecurityPolicy) client.WithWatch {
+func newTestPolicyClient(t *testing.T, cr *v1alpha1.SecurityPolicy) ctrlClient.WithWatch {
 	t.Helper()
 	scheme := runtime.NewScheme()
 	require.NoError(t, v1alpha1.AddToScheme(scheme))
