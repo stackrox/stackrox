@@ -167,7 +167,11 @@ func (s *roleServiceGetMyPermissionsTestSuite) getTestCases() []getMyPermissions
 			acmAccessControlDelegated: true,
 
 			expectedPermissionCount: 0,
-			expectedServiceError:    errox.NoCredentials,
+			// With access control delegation enabled, the service itself
+			// does not raise a NoCredentials error anymore. The authorizer
+			// will prevent the service call from actually executing
+			// GetMyPermissions
+			expectedServiceError:    nil,
 			expectedAuthorizerError: errox.NoCredentials,
 		},
 	}
