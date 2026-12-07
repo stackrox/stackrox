@@ -58,8 +58,10 @@ runs:
   steps:
     ## Implementation Notes
     #
-    # (1) Composite action steps do not support timeout-minutes, so the wait
-    # timeout is enforced with the timeout(1) command instead in the steps below.
+    # (1) Composite action steps do not support timeout-minutes
+    # (https://github.com/actions/runner/issues/1979), so steps that need a
+    # timeout wrap the whole script with timeout(1) via a custom `shell:`.
+    # The flags after `bash` mirror GitHub's default bash invocation, plus -u.
     #
     # (2) Composite actions don't support action-level env, so we write shared
     # constants to $GITHUB_ENV once and let all subsequent steps inherit them.
@@ -156,7 +158,7 @@ runs:
 
     - name: Trigger cluster creation via infra
       if: env.CLUSTER_PROVISIONING_METHOD == 'infra'
-      uses: stackrox/actions/infra/create-cluster@9238e423c3ae1ac4eb0f254cbb98da9daae24d86 # ratchet:stackrox/actions/infra/create-cluster@v1
+      uses: stackrox/actions/infra/create-cluster@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/create-cluster@v1
       with:
         token: ${{ inputs.infra-token }}
         flavor: ${{ inputs.infra-flavor }}
@@ -174,18 +176,13 @@ runs:
     # into the environment (via ci_export writing to $GITHUB_ENV).
     - name: Create cluster via direct-gke
       if: env.CLUSTER_PROVISIONING_METHOD == 'direct-gke'
-      shell: bash
+      shell: timeout -k 30s ${{ inputs.cluster-wait-timeout-minutes || '25' }}m bash --noprofile --norc -euo pipefail {0}
       env:
-        CLUSTER_WAIT_TIMEOUT_MINUTES: ${{ inputs.cluster-wait-timeout-minutes || '25' }}
         MACHINE_TYPE: ${{ inputs.gke-machine-type || 'e2-standard-8' }}
         NUM_NODES: ${{ inputs.gke-num-nodes || '3' }}
         GKE_SPOT: ${{ inputs.gke-spot || 'false' }}
-      # Composite action steps do not support timeout-minutes, so the provisioning
-      # timeout is enforced with the timeout(1) command instead.
-      # See https://github.com/actions/runner/issues/1979.
       run: |
-        timeout -k 30s "${CLUSTER_WAIT_TIMEOUT_MINUTES}m" \
-          scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
+        scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
         echo "KUBECONFIG=${HOME}/.kube/config" | tee -a "$GITHUB_ENV"
 
     - name: Docker login to Quay.io
@@ -216,7 +213,7 @@ runs:
 
     - name: Install roxie
       if: (inputs.install-roxie || 'true') == 'true'
-      uses: stackrox/actions/roxie/install-cli@bcda9b2d6d2b644c267e699479656973e84ef7fa # ratchet:stackrox/actions@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
 
@@ -233,32 +230,25 @@ runs:
 
     - name: Wait for infra cluster and get kubeconfig
       if: env.CLUSTER_PROVISIONING_METHOD == 'infra' || env.CLUSTER_PROVISIONING_METHOD == 'dbg-existing-infra'
-      shell: bash
+      shell: timeout -k 30s ${{ inputs.cluster-wait-timeout-minutes || '25' }}m bash --noprofile --norc -euo pipefail {0}
       env:
         INFRA_TOKEN: ${{ inputs.infra-token }}
-        CLUSTER_WAIT_TIMEOUT_MINUTES: ${{ inputs.cluster-wait-timeout-minutes || '25' }}
       run: |
-        timeout -k 30s "${CLUSTER_WAIT_TIMEOUT_MINUTES}m" bash -c '
-          infractl wait "${CLUSTER_NAME}"
-          infractl artifacts "${CLUSTER_NAME}" --download-dir artifacts > /dev/null
-          echo "KUBECONFIG=${PWD}/artifacts/kubeconfig" | tee -a "$GITHUB_ENV"
-        '
+        infractl wait "${CLUSTER_NAME}"
+        infractl artifacts "${CLUSTER_NAME}" --download-dir artifacts > /dev/null
+        echo "KUBECONFIG=${PWD}/artifacts/kubeconfig" | tee -a "$GITHUB_ENV"
 
     # gcloud container clusters create is synchronous, so the cluster is
     # already RUNNING at this point. wait_for_cluster provides additional
     # guarantees by polling until all kube-system pods are ready.
     - name: Wait for cluster to stabilize
-      shell: bash
-      # Composite action steps do not support timeout-minutes, so the
-      # stabilization timeout is enforced with the timeout(1) command instead.
+      shell: timeout -k 30s 5m bash --noprofile --norc -euo pipefail {0}
       run: |
-        timeout -k 30s 5m bash -c '
-          kubectl cluster-info
-          kubectl get nodes
-          if [[ "$CLUSTER_PROVISIONING_METHOD" == "direct-gke" ]]; then
-            scripts/ci/gke.sh wait_for_cluster
-          fi
-        '
+        kubectl cluster-info
+        kubectl get nodes
+        if [[ "$CLUSTER_PROVISIONING_METHOD" == "direct-gke" ]]; then
+          scripts/ci/gke.sh wait_for_cluster
+        fi
 
     - name: Create artifact directory
       shell: bash
