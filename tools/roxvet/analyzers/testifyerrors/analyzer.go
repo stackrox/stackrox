@@ -40,27 +40,28 @@ func run(pass *analysis.Pass) (interface{}, error) {
 		(*ast.CommClause)(nil),
 		(*ast.File)(nil),
 		(*ast.FuncLit)(nil),
-		(*ast.GoStmt)(nil),
 		(*ast.IfStmt)(nil),
 	}
 
-	// End of the outermost select branch or goroutine being visited. If statements before it are not reported:
-	// require must not be called off the test goroutine.
+	// End of the outermost select branch or function literal being visited. If statements before it are not reported:
+	// require must not be called off the test goroutine, and a literal may run on any goroutine unless it is a subtest.
 	var skipIfsUntil token.Pos
+	subtests := make(map[*ast.FuncLit]bool)
 	common.FilteredPreorder(inspectResult, common.And(isTestFile, common.Not(ast.IsGenerated)), nodeFilter, func(n ast.Node) {
 		switch n := n.(type) {
 		case *ast.File:
 			// Files are not necessarily visited in position order.
 			skipIfsUntil = token.NoPos
-		case *ast.CommClause, *ast.GoStmt:
+		case *ast.CommClause:
 			skipIfsUntil = max(skipIfsUntil, n.End())
 		case *ast.FuncLit:
-			if isHTTPHandler(pass.TypesInfo, n) {
+			if !subtests[n] {
 				skipIfsUntil = max(skipIfsUntil, n.End())
 			}
 		case *ast.CallExpr:
-			if startsGoroutine(n) {
-				skipIfsUntil = max(skipIfsUntil, n.End())
+			// Calls are visited before their arguments.
+			if lit := subtestBody(pass.TypesInfo, n); lit != nil {
+				subtests[lit] = true
 			}
 			if isContainsOnErrorString(pass.TypesInfo, n) {
 				pass.Reportf(n.Pos(), containsMsg)
@@ -74,22 +75,18 @@ func run(pass *analysis.Pass) (interface{}, error) {
 	return nil, nil
 }
 
-// startsGoroutine matches x.Go(func() { ... }), as provided by sync.WaitGroup and errgroup.Group.
-func startsGoroutine(call *ast.CallExpr) bool {
-	sel, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Go" || len(call.Args) == 0 {
-		return false
+// subtestBody returns the function literal passed to t.Run or suite.Run, or nil if call is not such a call.
+func subtestBody(info *types.Info, call *ast.CallExpr) *ast.FuncLit {
+	fn := typeutil.StaticCallee(info, call)
+	if fn == nil || len(call.Args) != 2 {
+		return nil
 	}
-	_, ok = call.Args[len(call.Args)-1].(*ast.FuncLit)
-	return ok
-}
-
-// isHTTPHandler matches func(http.ResponseWriter, *http.Request) literals, which servers run on their own goroutines.
-func isHTTPHandler(info *types.Info, lit *ast.FuncLit) bool {
-	sig, ok := info.TypeOf(lit).(*types.Signature)
-	return ok && sig.Params().Len() == 2 &&
-		types.TypeString(sig.Params().At(0).Type(), nil) == "net/http.ResponseWriter" &&
-		types.TypeString(sig.Params().At(1).Type(), nil) == "*net/http.Request"
+	switch fn.FullName() {
+	case "(*testing.T).Run", "(*github.com/stretchr/testify/suite.Suite).Run":
+		lit, _ := call.Args[1].(*ast.FuncLit)
+		return lit
+	}
+	return nil
 }
 
 func isContainsOnErrorString(info *types.Info, call *ast.CallExpr) bool {
