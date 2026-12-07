@@ -122,7 +122,7 @@
   {{ $_ := set $._rox.monitoring.openshift.custom "enabled" false }}
 {{ end }}
 {{ if and $._rox.monitoring.openshift.custom.enabled (ne $._rox.env.openshift 4) }}
-  {{ include "srox.warn" (list . "Central custom metrics scraping is supported only on OpenShift 4; disabling monitoring.openshift.custom.enabled.") }}
+  {{ include "srox.warn" (list . "Central custom metrics scraping is supported only on OpenShift; disabling monitoring.openshift.custom.enabled.") }}
   {{ $_ := set $._rox.monitoring.openshift.custom "enabled" false }}
 {{ end }}
 [<- if .AutoSensePodSecurityPolicies >]
