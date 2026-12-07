@@ -380,17 +380,15 @@ func initializeFieldMetadata() FieldMetadata {
 		[]RuntimeFieldType{}, negationForbidden, operatorsForbidden,
 		imageEnrichmentRequired)
 
-	if features.CVEFixTimestampCriteria.Enabled() {
-		f.registerFieldMetadataRegex(fieldnames.DaysSinceFixAvailable,
-			querybuilders.ForDays(search.CVEFixAvailable),
-			violationmessages.VulnContextFields,
-			func(*validateConfiguration) *regexp.Regexp {
-				return integerValueRegex
-			},
-			[]storage.EventSource{storage.EventSource_NOT_APPLICABLE},
-			[]RuntimeFieldType{}, negationForbidden, operatorsForbidden,
-			imageEnrichmentRequired)
-	}
+	f.registerFieldMetadataRegex(fieldnames.DaysSinceFixAvailable,
+		querybuilders.ForDays(search.CVEFixAvailable),
+		violationmessages.VulnContextFields,
+		func(*validateConfiguration) *regexp.Regexp {
+			return integerValueRegex
+		},
+		[]storage.EventSource{storage.EventSource_NOT_APPLICABLE},
+		[]RuntimeFieldType{}, negationForbidden, operatorsForbidden,
+		imageEnrichmentRequired)
 
 	f.registerFieldMetadataRegex(fieldnames.DisallowedAnnotation,
 		querybuilders.ForFieldLabelMap(search.DeploymentAnnotation, query.MapShouldContain),

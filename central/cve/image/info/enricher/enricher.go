@@ -6,7 +6,6 @@ import (
 	imageCVEInfoDS "github.com/stackrox/rox/central/cve/image/info/datastore"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/cve"
-	"github.com/stackrox/rox/pkg/features"
 	imageEnricher "github.com/stackrox/rox/pkg/images/enricher"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac"
@@ -26,10 +25,6 @@ func New(imageCVEInfoDS imageCVEInfoDS.DataStore) imageEnricher.CVEInfoEnricher 
 
 // EnrichImageWithCVEInfo enriches a V1 image's CVEs with timing metadata.
 func (e *enricherImpl) EnrichImageWithCVEInfo(ctx context.Context, image *storage.Image) error {
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		return nil
-	}
-
 	scan := image.GetScan()
 	if scan == nil {
 		return nil
@@ -46,10 +41,6 @@ func (e *enricherImpl) EnrichImageWithCVEInfo(ctx context.Context, image *storag
 
 // EnrichImageV2WithCVEInfo enriches a V2 image's CVEs with timing metadata.
 func (e *enricherImpl) EnrichImageV2WithCVEInfo(ctx context.Context, image *storage.ImageV2) error {
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		return nil
-	}
-
 	scan := image.GetScan()
 	if scan == nil {
 		return nil
