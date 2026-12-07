@@ -44,7 +44,7 @@ test_vm_scanning_e2e() {
         fi
     fi
 
-    deploy_stackrox
+    deploy_stackrox "" "$ROOT/tests/e2e/yaml/vm-scanning-roxie.yaml"
 
     cd "$ROOT"
     ensure_vm_scan_ssh_identity

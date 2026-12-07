@@ -58,6 +58,7 @@ export -f retrying_kubectl
 # shellcheck disable=SC2120
 deploy_stackrox() {
     local tls_client_certs=${1:-}
+    local roxie_overrides=${2:-}
 
     info "About to deploy StackRox (Central + Sensor)."
 
@@ -74,6 +75,9 @@ securedCluster:
   pauseReconciliation: true
   resourceProfile: ci
 EOF
+    if [[ -n "$roxie_overrides" ]]; then
+        merge_yaml "$roxie_config" < "$roxie_overrides"
+    fi
 
     deploy_stackrox_with_roxie_compat "$roxie_config"
     rm -f "$roxie_config"

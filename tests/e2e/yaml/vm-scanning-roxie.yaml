@@ -1,0 +1,6 @@
+central:
+  spec:
+    customize:
+      envVars:
+        - name: ROX_VIRTUAL_MACHINES
+          value: "true"
