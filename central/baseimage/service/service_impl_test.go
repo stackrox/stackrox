@@ -183,7 +183,7 @@ func (suite *ServiceTestSuite) TestValidateBaseImageRepository() {
 			} else {
 				suite.Errorf(err, "validateBaseImageRepository(%q) expected error", tt.input)
 				if tt.expectedErrMsg != "" {
-					suite.ErrorContains(err, tt.expectedErrMsg, "validateBaseImageRepository(%q) error message", tt.input)
+					suite.ErrorContainsf(err, tt.expectedErrMsg, "validateBaseImageRepository(%q) error message", tt.input)
 				}
 			}
 		})
@@ -277,7 +277,7 @@ func (suite *ServiceTestSuite) TestIsValidTagPattern() {
 			suite.Equal(tt.expectedValid, valid, "isValidTagPattern(%q) valid", tt.input)
 			if tt.expectedErrMsg != "" {
 				suite.Errorf(err, "isValidTagPattern(%q) expected error", tt.input)
-				suite.ErrorContains(err, tt.expectedErrMsg, "isValidTagPattern(%q) error message", tt.input)
+				suite.ErrorContainsf(err, tt.expectedErrMsg, "isValidTagPattern(%q) error message", tt.input)
 			} else {
 				suite.NoError(err, "isValidTagPattern(%q) expected no error", tt.input)
 			}
