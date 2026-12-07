@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pkg/errors"
 	"github.com/stackrox/rox/config-controller/pkg/client/mocks"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -163,14 +164,21 @@ func TestCachedClientGet(t *testing.T) {
 	protoassert.Equal(t, stored, returnedPolicy)
 
 	notFound := status.Error(codes.NotFound, "policy deleted")
-	gomock.InOrder(
-		mockClient.EXPECT().GetPolicy(ctx, request.GetId()).Return(nil, notFound),
-		mockClient.EXPECT().ListPolicies(ctx).Return(createListPolicies(clientTest.policies[1:]), nil),
-	)
-	returnedPolicy, exists, err = clientTest.client.GetPolicy(ctx, request.GetName())
-	require.NoError(t, err)
-	assert.False(t, exists)
-	assert.Nil(t, returnedPolicy)
+	for name, getErr := range map[string]error{
+		"NotFound falls back to list lookup":         notFound,
+		"wrapped NotFound falls back to list lookup": errors.Wrap(notFound, "GET policy failed"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			gomock.InOrder(
+				mockClient.EXPECT().GetPolicy(ctx, request.GetId()).Return(nil, getErr),
+				mockClient.EXPECT().ListPolicies(ctx).Return(createListPolicies(clientTest.policies[1:]), nil),
+			)
+			policy, found, err := clientTest.client.GetPolicy(ctx, request.GetName())
+			require.NoError(t, err)
+			assert.False(t, found)
+			assert.Nil(t, policy)
+		})
+	}
 
 	replacement := clientTest.policies[0].CloneVT()
 	replacement.Id = "replacement-id"

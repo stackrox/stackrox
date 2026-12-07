@@ -56,6 +56,7 @@ type SecurityPolicyReconciler struct {
 	K8sClient     ctrlClient.Client
 	Scheme        *runtime.Scheme
 	CentralClient client.CachedCentralClient
+	apiReader     ctrlClient.Reader
 }
 
 //+kubebuilder:rbac:groups=config.stackrox.io,resources=policies,verbs=get;list;watch;create;update;patch;delete
@@ -65,14 +66,14 @@ type SecurityPolicyReconciler struct {
 func (r *SecurityPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	log.Infof("Reconciling resource %q/%q", req.Namespace, req.Name)
 
-	// Get the policy CR
+	// Read persisted status so a retry sees a pending write even before the informer catches up.
 	policyCR := &configstackroxiov1alpha1.SecurityPolicy{}
-	if err := r.K8sClient.Get(ctx, req.NamespacedName, policyCR); err != nil {
+	if err := r.apiReader.Get(ctx, req.NamespacedName, policyCR); err != nil {
 		if k8serr.IsNotFound(err) {
 			// Must have been deleted
 			return ctrl.Result{}, nil
 		}
-		return ctrl.Result{}, fmt.Errorf("Failed to get policy: namespace=%s, name=%s", req.Namespace, req.Name)
+		return ctrl.Result{}, errors.Wrapf(err, "failed to get policy: namespace=%s, name=%s", req.Namespace, req.Name)
 	}
 
 	if ok, err := policyCR.Spec.IsValid(); !ok {
@@ -202,16 +203,34 @@ func (r *SecurityPolicyReconciler) Reconcile(ctx context.Context, req ctrl.Reque
 		return ctrl.Result{}, err
 	}
 
+	accepted := policyCR.Status.Conditions.GetCondition(configstackroxiov1alpha1.AcceptedByCentral)
+	if desiredState.GetId() != "" && exists && accepted != nil && accepted.Status == "True" &&
+		policyCR.Status.PolicyId == existingPolicy.GetId() && policiesMatch(desiredState, existingPolicy) {
+		log.Debugf("Skipping update for unchanged policy %q (ID: %q)", desiredState.GetName(), desiredState.GetId())
+		return ctrl.Result{}, nil
+	}
+
+	// Central can persist a policy before propagation fails. Persist the retry marker before writing to Central.
+	if accepted == nil || accepted.Status != "False" {
+		pending := configstackroxiov1alpha1.SecurityPolicyCondition{
+			Type:    configstackroxiov1alpha1.AcceptedByCentral,
+			Status:  "False",
+			Message: "Policy write pending.",
+		}
+		if accepted == nil {
+			pending.LastTransitionTime = metav1.Now()
+			policyCR.Status.Conditions = append(policyCR.Status.Conditions, pending)
+		} else {
+			policyCR.Status.Conditions.UpdateCondition(pending)
+		}
+		if err := r.updateStatus(ctx, policyCR, lastStatus); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+
 	// policy create or update flow
 	var retErr error
 	if desiredState.GetId() != "" {
-		// A failed PUT can persist the policy before propagation fails. Retry it until Central accepts it.
-		accepted := policyCR.Status.Conditions.GetCondition(configstackroxiov1alpha1.AcceptedByCentral)
-		if exists && accepted != nil && accepted.Status == "True" &&
-			policyCR.Status.PolicyId == existingPolicy.GetId() && policiesMatch(desiredState, existingPolicy) {
-			return ctrl.Result{}, nil
-		}
-
 		log.Debugf("Updating policy %q (ID: %q)", desiredState.GetName(), desiredState.GetId())
 		if err := r.CentralClient.UpdatePolicy(ctx, desiredState); err != nil {
 			retErr = errors.Wrap(err, fmt.Sprintf("Failed to update policy '%s'", desiredState.GetName()))
@@ -345,6 +364,7 @@ func getEventFilter() predicate.Funcs {
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *SecurityPolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	r.apiReader = mgr.GetAPIReader()
 	err := ctrl.NewControllerManagedBy(mgr).
 		For(&configstackroxiov1alpha1.SecurityPolicy{}).
 		WithEventFilter(getEventFilter()).
