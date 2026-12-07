@@ -9,7 +9,7 @@ tests:
 - name: "Proxy resources without console integration or custom metrics"
   expect: |
     .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == "sensor-proxy-tls")
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
     .servicemonitors["sensor-central-metrics-stackrox"] | assertThat(. == null)
     [.deployments.sensor.spec.template.spec.containers[0].ports[] | select(.name == "proxy-https")] |
       assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])
@@ -54,6 +54,6 @@ tests:
     monitoring.openshift.custom.enabled: false
   expect: |
     .services["sensor-proxy"] | assertThat(. != null)
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
     .servicemonitors["sensor-central-metrics-stackrox"] | assertThat(. == null)
     .servicemonitors["sensor-monitor-stackrox"].spec.endpoints[0].port | assertThat(. == "monitoring-tls")

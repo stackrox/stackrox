@@ -18,7 +18,8 @@ tests:
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls", "optional": true}}])
     [.deployments.sensor.spec.template.spec.containers[0].volumeMounts[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
     .networkpolicys["sensor-proxy"] | assertThat(. == null)
-    .rolebindings["rhacs-sensor-auth-reader-stackrox"] | assertThat(. == null)
+    .rolebindings["rhacs-sensor-auth-reader-stackrox"].roleRef.name | assertThat(. == "extension-apiserver-authentication-reader")
+    .rolebindings["rhacs-sensor-auth-reader-stackrox"].subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "sensor", "namespace": "stackrox"}])
 - name: "Central proxy stays disabled by default on non-OpenShift clusters"
   set:
     env.openshift: false
@@ -311,6 +312,30 @@ tests:
 - name: "When disabled"
   set:
     monitoring.openshift.enabled: false
+    env.openshift: 4
+  tests:
+    - name: "resources are not created for prometheus-operator"
+      expect: |
+        .roles["secured-cluster-prometheus-k8s"] | assertThat(. == null)
+        .rolebindings["secured-cluster-prometheus-k8s"] | assertThat(. == null)
+        .rolebindings["rhacs-admission-control-auth-reader-stackrox"] | assertThat(. == null)
+        .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
+        .servicemonitors["admission-control-monitor-stackrox"] | assertThat(. == null)
+
+    - name: "sensor auth-reader binding stays with the default-enabled central proxy"
+      expect: |
+        .rolebindings["rhacs-sensor-auth-reader-stackrox"].roleRef.name | assertThat(. == "extension-apiserver-authentication-reader")
+        .rolebindings["rhacs-sensor-auth-reader-stackrox"].subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "sensor", "namespace": "stackrox"}])
+
+    - name: "secure metrics endpoint is disabled"
+      expect: |
+        .networkpolicys["sensor-monitoring-tls"] | assertThat(. == null)
+        .networkpolicys["admission-control-monitoring-tls"] | assertThat(. == null)
+
+- name: "When disabled together with the central proxy"
+  set:
+    monitoring.openshift.enabled: false
+    sensor.centralProxy.enabled: false
     env.openshift: 4
   tests: &disabled-test
     - name: "resources are not created for prometheus-operator"
