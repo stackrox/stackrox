@@ -121,7 +121,10 @@ runs:
         kubeconfig="$(jq -r '[.[].kubeconfig] | join(":")' <<<"$clusters")"
         contexts="$(jq -r '[.[].context] | join(" ")' <<<"$clusters")"
         {
-          echo "kubeconfig=${kubeconfig}"
+          # Uppercase: setup-multicluster-compliance-ci.sh reads KUBECONFIG,
+          # and its kind-ocp fallback cannot work on the runner (the binary
+          # lives only in $RUNNER_TEMP, not on PATH).
+          echo "KUBECONFIG=${kubeconfig}"
           echo "contexts=${contexts}"
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_ENV"
