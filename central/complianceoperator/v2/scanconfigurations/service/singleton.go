@@ -26,9 +26,7 @@ func Singleton() Service {
 		return nil
 	}
 
-	if features.ComplianceReporting.Enabled() {
-		go reportManager.Singleton().Start()
-	}
+	go reportManager.Singleton().Start()
 
 	serviceInstanceInit.Do(func() {
 		serviceInstance = New(scanSettingsDS.Singleton(), scanSettingBindingsDS.Singleton(), suiteDS.Singleton(),
