@@ -1455,7 +1455,7 @@ func (s *ReportServiceTestSuite) TestRunReport() {
 							ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
 						}
 					}
-					response, err := s.service.RunReport(tc.ctx, tc.req)
+					response, err := s.service.RunReport(ctx, tc.req)
 					if tc.isError {
 						s.Error(err)
 					} else {

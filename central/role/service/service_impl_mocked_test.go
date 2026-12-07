@@ -40,7 +40,6 @@ type roleServiceGetMyPermissionsTestSuite struct {
 	withNoneRoleAndCtxRolesCtx  context.Context
 	withNoAccessAndCtxRolesCtx  context.Context
 	withNoRoleAndCtxRolesCtx    context.Context
-	anonymousAndCtxRolesCtx     context.Context
 }
 
 func (s *roleServiceGetMyPermissionsTestSuite) SetupTest() {
