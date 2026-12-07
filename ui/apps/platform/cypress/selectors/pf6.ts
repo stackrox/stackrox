@@ -56,6 +56,10 @@ const tabsSelectors = {
     tabButton: '[data-ouia-component-type="PF6/TabButton"]',
 } as const;
 
+const tableSelectors = {
+    tableCell: (column: string) => `td[data-label="${column}"]`,
+} as const;
+
 const titleSelectors = {
     title: '[data-ouia-component-type="PF6/Title"]',
 } as const;
@@ -80,6 +84,7 @@ export default {
     ...pageHeaderSelectors,
     ...selectSelectors,
     ...switchSelectors,
+    ...tableSelectors,
     ...tabsSelectors,
     ...titleSelectors,
     ...wizardSelectors,

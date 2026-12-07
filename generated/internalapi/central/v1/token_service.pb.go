@@ -7,7 +7,6 @@
 package v1
 
 import (
-	_ "google.golang.org/genproto/googleapis/api/annotations"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	durationpb "google.golang.org/protobuf/types/known/durationpb"
@@ -278,7 +277,7 @@ var File_internalapi_central_v1_token_service_proto protoreflect.FileDescriptor
 const file_internalapi_central_v1_token_service_proto_rawDesc = "" +
 	"\n" +
 	"*internalapi/central/v1/token_service.proto\x12\n" +
-	"central.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1egoogle/protobuf/duration.proto\"\x81\x03\n" +
+	"central.v1\x1a\x1egoogle/protobuf/duration.proto\"\x81\x03\n" +
 	"*GenerateTokenForPermissionsAndScopeRequest\x12i\n" +
 	"\vpermissions\x18\x01 \x03(\v2G.central.v1.GenerateTokenForPermissionsAndScopeRequest.PermissionsEntryR\vpermissions\x12?\n" +
 	"\x0ecluster_scopes\x18\x02 \x03(\v2\x18.central.v1.ClusterScopeR\rclusterScopes\x125\n" +
@@ -299,9 +298,9 @@ const file_internalapi_central_v1_token_service_proto_rawDesc = "" +
 	"\x06Access\x12\r\n" +
 	"\tNO_ACCESS\x10\x00\x12\x0f\n" +
 	"\vREAD_ACCESS\x10\x01\x12\x15\n" +
-	"\x11READ_WRITE_ACCESS\x10\x022\xc3\x01\n" +
-	"\fTokenService\x12\xb2\x01\n" +
-	"#GenerateTokenForPermissionsAndScope\x126.central.v1.GenerateTokenForPermissionsAndScopeRequest\x1a7.central.v1.GenerateTokenForPermissionsAndScopeResponse\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/internal/v1/tokenB\x1dZ\x1b./internalapi/central/v1;v1X\x00b\x06proto3"
+	"\x11READ_WRITE_ACCESS\x10\x022\xa7\x01\n" +
+	"\fTokenService\x12\x96\x01\n" +
+	"#GenerateTokenForPermissionsAndScope\x126.central.v1.GenerateTokenForPermissionsAndScopeRequest\x1a7.central.v1.GenerateTokenForPermissionsAndScopeResponseB\x1dZ\x1b./internalapi/central/v1;v1b\x06proto3"
 
 var (
 	file_internalapi_central_v1_token_service_proto_rawDescOnce sync.Once

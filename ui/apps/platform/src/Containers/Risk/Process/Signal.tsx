@@ -9,7 +9,7 @@ export type SignalProps = {
 
 function Signal({ signals }: SignalProps) {
     return (
-        <Table variant="compact">
+        <Table variant="compact" borders={false}>
             <Thead>
                 <Tr>
                     <Th>Time</Th>

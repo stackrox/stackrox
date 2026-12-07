@@ -61,8 +61,9 @@ func (s *serviceImpl) RegisterServiceServer(grpcServer *grpc.Server) {
 }
 
 // RegisterServiceHandler registers this service with the given gRPC Gateway endpoint.
-func (s *serviceImpl) RegisterServiceHandler(ctx context.Context, mux *runtime.ServeMux, conn *grpc.ClientConn) error {
-	return v1.RegisterTokenServiceHandler(ctx, mux, conn)
+// TokenService is gRPC-only: it exposes no HTTP annotations, so there is nothing to register.
+func (s *serviceImpl) RegisterServiceHandler(_ context.Context, _ *runtime.ServeMux, _ *grpc.ClientConn) error {
+	return nil
 }
 
 // AuthFuncOverride specifies the auth criteria for this API.

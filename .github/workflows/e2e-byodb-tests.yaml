@@ -109,7 +109,7 @@ jobs:
       run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Install roxie
-      uses: stackrox/actions/roxie/install-cli@bcda9b2d6d2b644c267e699479656973e84ef7fa # ratchet:stackrox/actions@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
         gh-token: ${{ github.token }}
@@ -175,13 +175,14 @@ jobs:
       timeout-minutes: 2
       run: python3 .openshift-ci/node_disruption.py finish --outcome "$TEST_OUTCOME"
 
-    - name: Persist env vars for post-test
+    # API_ENDPOINT and ROX_ADMIN_PASSWORD are exported to $GITHUB_ENV by
+    # ci_export() calls in tests/e2e/lib.sh during the test run, so this
+    # step inherits them without re-exporting.
+    - name: Ensure API is ready for post-test
       if: always()
       run: |
         source tests/e2e/lib.sh
         wait_for_api
-        echo "API_ENDPOINT=${API_ENDPOINT}" >> "$GITHUB_ENV"
-        echo "ROX_ADMIN_PASSWORD=$(cat deploy/k8s/central-deploy/password)" >> "$GITHUB_ENV"
 
     - name: Run post-test
       if: always()
