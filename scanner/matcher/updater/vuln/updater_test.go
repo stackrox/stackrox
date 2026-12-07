@@ -71,10 +71,7 @@ func testHTTPServer(t *testing.T, content func(r *http.Request) io.ReadSeeker) (
 func TestMultiBundleUpdate(t *testing.T) {
 	// TODO(ROX-26236): Test with zst files, as a chunk of the updater function is currently untested.
 	srv, now := testHTTPServer(t, func(r *http.Request) io.ReadSeeker {
-		accept := r.Header.Get("X-Scanner-V4-Accept")
-		if accept != "application/vnd.stackrox.scanner-v4.multi-bundle+zip" {
-			t.Fatalf("X-Scanner-V4-Accept header should be set to application/vnd.stackrox.scanner-v4.multi-bundle+zip for multi-bundle")
-		}
+		assert.Equal(t, "application/vnd.stackrox.scanner-v4.multi-bundle+zip", r.Header.Get("X-Scanner-V4-Accept"))
 		var buf bytes.Buffer
 		zipWriter := zip.NewWriter(&buf)
 		err := zipWriter.Close()
