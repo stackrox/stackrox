@@ -1245,6 +1245,13 @@ export default [
                             message: unitTestRestrictedImportMessage,
                         },
                     ],
+                    patterns: [
+                        {
+                            // Wrappers around render, whether imported by alias or by path.
+                            regex: '(^|/)test-utils/renderWith(Redux|Router)(\\.jsx?)?$',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
                 },
             ],
 
