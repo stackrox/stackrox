@@ -125,7 +125,9 @@ function getWorkloadCveContextFromView(
             pageTitle = 'All vulnerable images';
             pageTitleDescription =
                 'Findings for user, platform, and inactive images simultaneously';
-            baseSearchFilter = { 'Platform Component': ['true', 'false', '-'] };
+            // Intentionally no Platform Component filter: true/false/- covers the entire
+            // nullable boolean domain, so the WHERE clause is a tautology that forces
+            // unnecessary joins to the deployments tables for image and CVE queries.
             viewContext = 'All vulnerable images';
             break;
         case inactiveImagesViewId:
