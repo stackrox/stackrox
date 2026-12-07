@@ -73,7 +73,7 @@ jobs:
           flavor: openshift-4
           name: ${{ env.CLUSTER_NAME }}
           lifespan: 5h
-          args: openshift-version=${{ env.OPENSHIFT_VERSION }},master-node-type=e2-standard-4,master-node-count=3,worker-node-type=e2-standard-8,worker-node-count=3,ssd-storage-class=true
+          args: openshift-version=${{ env.OPENSHIFT_VERSION }},master-node-type=e2-standard-8,master-node-count=1,worker-node-type=e2-standard-4,worker-node-count=1,ssd-storage-class=true
           openshift-feature-gates: '["TLSGroupPreferences=true","TLSAdherence=true"]'
           wait: false
 
@@ -129,6 +129,10 @@ jobs:
         run: |
           kubectl cluster-info
           kubectl get nodes
+          if [[ "$(oc get scheduler cluster -o jsonpath='{.spec.mastersSchedulable}')" != true ]]; then
+            oc patch scheduler cluster --type=merge -p '{"spec":{"mastersSchedulable":true}}'
+          fi
+          test "$(oc get mcp worker -o jsonpath='{.status.machineCount}')" = 1
 
       - name: Create artifact directory
         run: mkdir -p "$ARTIFACT_DIR"

@@ -35,10 +35,10 @@ jobs:
       infra-flavor: openshift-4
       infra-args: |
         openshift-version=ocp/stable
-        master-node-type=e2-standard-4
-        master-node-count=3
+        master-node-type=e2-standard-16
+        master-node-count=1
         worker-node-type=e2-standard-8
-        worker-node-count=3
+        worker-node-count=0
         ssd-storage-class=true
         fips-enabled=true
       infra-lifespan: 5h
