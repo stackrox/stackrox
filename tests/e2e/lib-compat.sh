@@ -259,9 +259,6 @@ collect_feature_flags() {
     env_with_default ROX_AI_INTEGRATIONS "true"
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
 
-    # Enabled by default in StackRox, but disabled by default for test deployments.
-    env_with_default ROX_NETWORK_GRAPH_EXTERNAL_IPS "false"
-
     # Defaults unchanged, but can be modified by test suites.
     env_with_default ROX_SENSITIVE_FILE_ACTIVITY
     env_with_default ROX_BASE_IMAGE_DETECTION
