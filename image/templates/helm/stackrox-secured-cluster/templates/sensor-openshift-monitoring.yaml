@@ -42,7 +42,15 @@ subjects:
 - kind: ServiceAccount
   name: prometheus-k8s
   namespace: openshift-monitoring
+{{- end }}
 
+{{- /*
+Sensor watches the kube-system extension-apiserver-authentication ConfigMap for the
+client CA that verifies mTLS clients: the direct secure metrics endpoint when
+operational monitoring is enabled, and the central proxy for its mTLS client
+entries, which reference that ConfigMap by default on any platform.
+*/}}
+{{- if or ._rox.monitoring.openshift.enabled ._rox.sensor.centralProxy.enabled }}
 ---
 
 {{- /*
