@@ -13836,6 +13836,11 @@
                 "type": "string"
               },
               {
+                "id": 13,
+                "name": "exec_file_path_resolved",
+                "type": "string"
+              },
+              {
                 "id": 7,
                 "name": "pid",
                 "type": "uint32"
@@ -13886,6 +13891,11 @@
                   {
                     "id": 2,
                     "name": "parent_exec_file_path",
+                    "type": "string"
+                  },
+                  {
+                    "id": 3,
+                    "name": "parent_exec_file_path_resolved",
                     "type": "string"
                   }
                 ]
