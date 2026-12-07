@@ -11,5 +11,6 @@ import (
 //go:generate mockgen-wrapper
 type Store interface {
 	Get(ctx context.Context, id string) (*storage.NetworkGraphConfig, bool, error)
+	Exists(ctx context.Context, id string) (bool, error)
 	Upsert(ctx context.Context, cluster *storage.NetworkGraphConfig) error
 }
