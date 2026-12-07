@@ -1,4 +1,5 @@
 import withAuth from '../../../helpers/basicAuth';
+import pf6 from '../../../selectors/pf6';
 
 import {
     eventAlias,
@@ -95,6 +96,73 @@ describe('Administration Events table', () => {
         interactAndWaitForAdministrationEvents(() => {
             cy.get('a.pf-v6-c-breadcrumb__link:contains("Administration events")').click();
         }, staticResponseMapForEvents);
+    });
+
+    it('links an image event to its current workloads', () => {
+        const imageId = 'c41b1d86-4d38-5f6b-b130-7842be0f65ce';
+        const deployment = {
+            id: '357148f9-c93a-409f-a70d-2f264610d26f',
+            name: 'calico-node',
+            clusterId: '4a253f67-3ac3-4fdb-bd1f-692660cdc182',
+            cluster: 'production',
+            namespace: 'kube-system',
+            created: event.createdAt,
+        };
+        const query = { query: `Image ID:"${imageId}"` };
+        cy.intercept({ pathname: '/v1/deployments', query }, { deployments: [deployment] });
+        cy.intercept({ pathname: '/v1/deploymentscount', query }, { count: 1 });
+        visitAdministrationEvents(staticResponseMapForEvents);
+        visitAdministrationEventFromTableRow(0, {
+            [eventAlias]: {
+                body: { event: { ...event, resource: { ...event.resource, id: imageId } } },
+            },
+        });
+
+        const allImages = '/main/vulnerabilities/all-images';
+        cy.findByRole('link', { name: imageId }).should(
+            'have.attr',
+            'href',
+            `${allImages}/images/${imageId}`
+        );
+        cy.findByRole('button', { name: 'Related deployments (1)' }).click();
+        cy.get(pf6.tableCell('Deployment'))
+            .findByRole('link', { name: deployment.name })
+            .should('have.attr', 'href', `${allImages}/deployments/${deployment.id}`);
+        const clusterQuery = getFilterQueryForPage('Cluster ID', deployment.clusterId);
+        cy.get(pf6.tableCell('Cluster'))
+            .findByRole('link', { name: deployment.cluster })
+            .invoke('prop', 'href')
+            .should('include', `${allImages}?${clusterQuery}`);
+        cy.get(pf6.tableCell('Namespace'))
+            .findByRole('link', { name: deployment.namespace })
+            .invoke('prop', 'href')
+            .should(
+                'include',
+                `${allImages}?${clusterQuery}&${getFilterQueryForPage('Namespace', `"${deployment.namespace}"`)}`
+            );
+    });
+
+    it('keeps the event time range and returns to page one when filtering by workload', () => {
+        const from = '2023-09-15T00:00:00Z';
+        const until = '2023-09-16T00:00:00Z';
+        visitAdministrationEvents(
+            { ...staticResponseMapForEvents, [eventsCountAlias]: { body: { count: 11 } } },
+            `?page=2&s[from]=${from}&s[until]=${until}`
+        );
+        cy.get(`@${eventsAlias}`)
+            .its('request.query')
+            .should('include', { 'pagination.offset': '10' });
+        interactAndWaitForAdministrationEvents(() => {
+            cy.findByRole('combobox', { name: 'Filter results by Cluster name' }).type(
+                'production{enter}'
+            );
+        }, staticResponseMapForEvents);
+        cy.get(`@${eventsAlias}`).its('request.query').should('include', {
+            'filter.from': from,
+            'filter.until': until,
+            'filter.workloadQuery': 'Cluster:production',
+            'pagination.offset': '0',
+        });
     });
 
     it('selects filter for Domain', () => {

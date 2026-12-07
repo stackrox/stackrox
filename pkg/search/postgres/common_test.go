@@ -508,6 +508,20 @@ func TestCountQueries(t *testing.T) {
 	}
 }
 
+func TestExistsQuery(t *testing.T) {
+	ctx := sac.WithAllAccess(context.Background())
+
+	q := search.NewQueryBuilder().AddDocIDs("test-id").ProtoQuery()
+	actual, err := standardizeQueryAndPopulatePath(ctx, q, deploymentBaseSchema, EXISTS)
+	require.NoError(t, err)
+	require.NotNil(t, actual)
+
+	sql := strings.ToLower(actual.AsSQL())
+	assert.Contains(t, sql, "select exists(")
+	assert.NotContains(t, sql, "count(")
+	assert.NotContains(t, sql, "limit")
+}
+
 func TestSelectQueries(t *testing.T) {
 
 	for _, c := range []struct {

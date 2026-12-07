@@ -67,7 +67,7 @@ wait_for_api || wait_for_api_rc=$?
 
 # IPI manages the cluster lifecycle, but end.sh expects these variables
 # to generate correct JUnit records (see PR #21101).
-set_ci_shared_export CLUSTER_FLAVOR_VARIANT "openshift-4"
+set_ci_shared_export CLUSTER_FLAVOR_VARIANT "openshift-ipi"
 if [[ "${wait_for_api_rc}" -eq 0 ]]; then
     set_ci_shared_export CREATE_CLUSTER_OUTCOME "${OUTCOME_PASSED}"
     set_ci_shared_export DESTROY_CLUSTER_OUTCOME "${OUTCOME_PASSED}"

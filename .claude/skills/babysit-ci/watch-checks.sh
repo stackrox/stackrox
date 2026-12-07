@@ -2,6 +2,10 @@
 # Watch PR checks; exit as soon as a check newly reaches a terminal (pass/fail)
 # state, so the caller can react to the newest result immediately.
 #
+# NOTE: after ANY change to this script, run the co-located regression suite:
+#   .claude/skills/babysit-ci/test-watch-checks.sh          (or QUICK=1 ... to skip slow tests)
+# It is self-contained (fakes gh, needs no cluster or network) and must pass.
+#
 # The first poll establishes the baseline (possibly empty, e.g. when no checks
 # are running yet); any checks that have already FAILED at that point are
 # reported immediately so they can be triaged. The baseline is persisted to a

@@ -14,11 +14,12 @@ func _() {
 	_ = x[DELETE-3]
 	_ = x[SELECT-4]
 	_ = x[DELETERETURNINGIDS-5]
+	_ = x[EXISTS-6]
 }
 
-const _QueryType_name = "SEARCHGETCOUNTDELETESELECTDELETERETURNINGIDS"
+const _QueryType_name = "SEARCHGETCOUNTDELETESELECTDELETERETURNINGIDSEXISTS"
 
-var _QueryType_index = [...]uint8{0, 6, 9, 14, 20, 26, 44}
+var _QueryType_index = [...]uint8{0, 6, 9, 14, 20, 26, 44, 50}
 
 func (i QueryType) String() string {
 	idx := int(i) - 0

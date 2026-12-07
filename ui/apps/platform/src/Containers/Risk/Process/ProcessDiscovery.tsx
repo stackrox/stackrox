@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Alert, Bullseye, Flex, FlexItem, Spinner, Title } from '@patternfly/react-core';
+import {
+    Alert,
+    AlertActionCloseButton,
+    AlertGroup,
+    Bullseye,
+    Flex,
+    FlexItem,
+    Spinner,
+    Title,
+} from '@patternfly/react-core';
+import orderBy from 'lodash/orderBy';
 import uniqBy from 'lodash/uniqBy';
 
+import useToasts from 'hooks/patternfly/useToasts';
+import type { Toast } from 'hooks/patternfly/useToasts';
 import usePermissions from 'hooks/usePermissions';
 import { fetchProcessesInBaseline } from 'services/ProcessBaselineService';
 import { fetchProcesses } from 'services/ProcessService';
@@ -11,7 +23,7 @@ import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
 import EventTimelineOverview from './EventTimelineOverview';
 import SpecificationBaselineList from './SpecificationBaselineList';
-import ProcessDiscoveryCards from './ProcessDiscoveryCards';
+import ProcessDiscoveryCard from './ProcessDiscoveryCard';
 import { getClusterIdAndNamespaceFromGroupedProcesses } from './process.utils';
 
 function getBaselineRequests(
@@ -39,6 +51,7 @@ function ProcessDiscovery({ deploymentId }: ProcessDiscoveryProps) {
     const [isFetching, setIsFetching] = useState(false);
     const { hasReadAccess } = usePermissions();
     const hasReadAccessForAlert = hasReadAccess('Alert');
+    const { toasts, addToast, removeToast } = useToasts();
 
     useEffect(() => {
         if (processEpoch === 0) {
@@ -85,66 +98,106 @@ function ProcessDiscovery({ deploymentId }: ProcessDiscoveryProps) {
         );
     }
 
+    const sortedProcessGroups = orderBy(processGroups, ['suspicious', 'name'], ['desc', 'asc']);
+
     return (
-        <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsLg' }}>
-            {hasReadAccessForAlert && (
+        <>
+            <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsLg' }}>
+                {hasReadAccessForAlert && (
+                    <Flex
+                        direction={{ default: 'column' }}
+                        spaceItems={{ default: 'spaceItemsMd' }}
+                    >
+                        <FlexItem>
+                            <Title headingLevel="h2">Event timeline</Title>
+                        </FlexItem>
+                        <FlexItem>
+                            <EventTimelineOverview deploymentId={deploymentId} />
+                        </FlexItem>
+                    </Flex>
+                )}
+                {errorMessage && (
+                    <Alert variant="warning" isInline title="No processes discovered" component="p">
+                        <p>{errorMessage}</p>
+                        <p>
+                            The selected deployment may not have running pods, or Collector may not
+                            be running in your cluster.
+                        </p>
+                        <p>It is recommended to check the logs for more information.</p>
+                    </Alert>
+                )}
                 <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
                     <FlexItem>
-                        <Title headingLevel="h2">Event timeline</Title>
+                        <Title headingLevel="h2">History of running processes</Title>
                     </FlexItem>
                     <FlexItem>
-                        <EventTimelineOverview deploymentId={deploymentId} />
+                        <Flex
+                            direction={{ default: 'column' }}
+                            spaceItems={{ default: 'spaceItemsMd' }}
+                        >
+                            {sortedProcessGroups.map((processGroup) => (
+                                <ProcessDiscoveryCard
+                                    key={`${processGroup.name}-${processGroup.containerName}`}
+                                    process={processGroup}
+                                    deploymentId={deploymentId}
+                                    processEpoch={processEpoch}
+                                    setProcessEpoch={setProcessEpoch}
+                                    addToast={addToast}
+                                />
+                            ))}
+                        </Flex>
                     </FlexItem>
                 </Flex>
-            )}
-            {errorMessage && (
-                <Alert variant="warning" isInline title="No processes discovered" component="p">
-                    <p>{errorMessage}</p>
-                    <p>
-                        The selected deployment may not have running pods, or Collector may not be
-                        running in your cluster.
-                    </p>
-                    <p>It is recommended to check the logs for more information.</p>
-                </Alert>
-            )}
-            <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
-                <FlexItem>
-                    <Title headingLevel="h2">History of running processes</Title>
-                </FlexItem>
-                <FlexItem>
-                    <ProcessDiscoveryCards
-                        deploymentId={deploymentId}
-                        processGroups={processGroups}
-                        processEpoch={processEpoch}
-                        setProcessEpoch={setProcessEpoch}
-                    />
-                </FlexItem>
+                {errorMessageForBaselines && (
+                    <Alert
+                        variant="warning"
+                        isInline
+                        title="Unable to fetch process baselines"
+                        component="p"
+                    >
+                        <p>{errorMessageForBaselines}</p>
+                    </Alert>
+                )}
+                {Array.isArray(processBaselines) && (
+                    <Flex
+                        direction={{ default: 'column' }}
+                        spaceItems={{ default: 'spaceItemsMd' }}
+                    >
+                        <FlexItem>
+                            <Title headingLevel="h2">Spec container baselines</Title>
+                        </FlexItem>
+                        <FlexItem>
+                            <SpecificationBaselineList
+                                processBaselines={processBaselines}
+                                processEpoch={processEpoch}
+                                setProcessEpoch={setProcessEpoch}
+                            />
+                        </FlexItem>
+                    </Flex>
+                )}
             </Flex>
-            {errorMessageForBaselines && (
-                <Alert
-                    variant="warning"
-                    isInline
-                    title="Unable to fetch process baselines"
-                    component="p"
-                >
-                    <p>{errorMessageForBaselines}</p>
-                </Alert>
-            )}
-            {Array.isArray(processBaselines) && (
-                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
-                    <FlexItem>
-                        <Title headingLevel="h2">Spec container baselines</Title>
-                    </FlexItem>
-                    <FlexItem>
-                        <SpecificationBaselineList
-                            processBaselines={processBaselines}
-                            processEpoch={processEpoch}
-                            setProcessEpoch={setProcessEpoch}
-                        />
-                    </FlexItem>
-                </Flex>
-            )}
-        </Flex>
+            <AlertGroup isToast isLiveRegion>
+                {toasts.map(({ key, variant, title, children }: Toast) => (
+                    <Alert
+                        key={key}
+                        component="p"
+                        variant={variant}
+                        title={title}
+                        timeout={variant === 'success'}
+                        onTimeout={() => removeToast(key)}
+                        actionClose={
+                            <AlertActionCloseButton
+                                title={title}
+                                variantLabel={`${variant} alert`}
+                                onClose={() => removeToast(key)}
+                            />
+                        }
+                    >
+                        {children}
+                    </Alert>
+                ))}
+            </AlertGroup>
+        </>
     );
 }
 
