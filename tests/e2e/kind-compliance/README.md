@@ -32,8 +32,10 @@ The framework deliberately owns as little as possible:
 - **[kind-ocp](https://github.com/guzalv/kind-ocp)** (external, pinned)
   creates the N kind clusters and applies the OpenShift layers each needs:
   `config.openshift.io` CRDs + singletons, the `master` node label, upstream
-  OLM, the 18 real `openshift/api` CRDs, the platform objects/SCCs, and the
-  SCC-UID admission webhook. Nothing OpenShift-related is emulated in this
+  OLM, the real `openshift/api` CRDs, the platform objects/SCCs, the
+  SCC-UID admission webhook, and the real service-ca operator (which mints
+  the serving-cert secrets every OpenShift-mode component here needs).
+  Nothing OpenShift-related is emulated in this
   repo. In CI, `.github/actions/create-kind-ocp-clusters` installs the pinned
   release, creates + verifies the clusters, and starts cloud-provider-kind.
 - **cloud-provider-kind** gives `Service type=LoadBalancer` a real IP on the
@@ -76,7 +78,8 @@ Subscription.
 
 ## Run it locally
 ```bash
-# Needs: docker, kubectl, jq, openssl, go (for roxie via scripts/roxie.sh).
+# Needs: docker, kubectl, jq, go (for roxie via scripts/roxie.sh), and
+#        kind-ocp >= v0.3.0 on PATH.
 # 1. Create the OCP-like kind clusters (full profile = OLM + real OpenShift
 #    CRDs/objects/SCCs + the SCC-UID webhook, watching openshift-compliance
 #    per kind-ocp-config.yaml) and start cloud-provider-kind:

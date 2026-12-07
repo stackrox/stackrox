@@ -67,9 +67,10 @@
 #                                       admin password, proof.json)
 #   TIMEOUT_ROLLOUT=900  TIMEOUT_RESULTS=600  seconds
 #
-# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq,
-#           openssl, yq is NOT needed. kind-ocp and cloud-provider-kind are
-#           only needed OUTSIDE (to create the clusters and their LB support).
+# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq.
+#           kind-ocp (>= v0.3.0, for the service-ca layer) and
+#           cloud-provider-kind are only needed OUTSIDE (to create the
+#           clusters and their LB support).
 #
 # See tests/e2e/kind-compliance/README.md for the framework framing and the
 # local-run recipe.
@@ -104,7 +105,7 @@ die()  { printf 'XX %s\n' "$*" >&2; exit 1; }
 
 require_tools() {
   local t
-  for t in kubectl jq openssl; do
+  for t in kubectl jq; do
     command -v "$t" >/dev/null 2>&1 || die "required tool '$t' not found on PATH"
   done
   [[ -n "$MAIN_IMAGE_TAG" ]] || die "MAIN_IMAGE_TAG is required (roxie derives all images from it)"
@@ -166,17 +167,11 @@ central_name() { set -- $MC_CLUSTER_CONTEXTS; echo "${1#kind-}"; }
 # ---------------------------------------------------------------------------
 # Compliance Operator (full OpenShift fidelity, via kind-ocp's OLM)
 # ---------------------------------------------------------------------------
-# Runs with KUBECONFIG pointing at exactly one cluster.
-# dummy serving-cert secret (OpenShift's service-ca normally injects it;
-# without it the operator os.Exit(1)s in addMetrics on OpenShift platforms).
-create_serving_cert() {
-  log "creating serving-cert secret (service-ca shim)"
-  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$WORK/co-metrics.key" -out "$WORK/co-metrics.crt" \
-    -days 365 -subj "/CN=metrics.${CO_NS}.svc" >/dev/null 2>&1
-  kubectl create secret tls compliance-operator-serving-cert -n "$CO_NS" \
-    --cert="$WORK/co-metrics.crt" --key="$WORK/co-metrics.key" \
-    --dry-run=client -o yaml | kubectl apply -f -
-}
+# Runs with KUBECONFIG pointing at exactly one cluster. The operator's
+# serving-cert secret (compliance-operator-serving-cert) is minted by
+# kind-ocp's service-ca layer from the annotation the operator itself puts on
+# its metrics Service; the operator may crash-loop once or twice until the
+# secret appears -- that is the same behavior as on real OpenShift.
 
 # Install the Compliance Operator via OLM: a CatalogSource in OLM's global
 # catalog namespace (olm -- NOT openshift-marketplace; kind-ocp's OLM only
@@ -270,7 +265,6 @@ wait_profilebundles_valid() {
 
 install_co() {
   kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl apply -f -
-  create_serving_cert
   install_co_olm
   wait_profilebundles_valid
 }
@@ -293,15 +287,6 @@ central:
     # runner and several minutes of vuln-bundle loading.
     scannerV4:
       scannerComponent: Disabled
-    # kind-ocp serves the OpenShift API surface, so the operator renders
-    # OpenShift-mode Central (a service-ca-annotated central-ocp Service plus
-    # central-ocp-tls/central-monitoring-tls secret mounts). Real OpenShift's
-    # service-ca operator fills those secrets; kind-ocp has none, so Central
-    # would block forever on FailedMount. Disable OpenShift monitoring: the
-    # suite reads Central's metrics from no Prometheus.
-    monitoring:
-      openshift:
-        enabled: false
     central:
       exposure:
         loadBalancer:
@@ -331,33 +316,7 @@ securedCluster:
     # scanner-v4 DB + indexer per cluster is ~1 GiB RAM + a PVC wasted.
     scannerV4:
       scannerComponent: Disabled
-    # kind-ocp serves config.openshift.io, so the chart auto-senses OpenShift
-    # and renders service-ca mounts for metrics (sensor-monitoring-tls,
-    # admission-control-monitoring-tls). Real OpenShift's service-ca operator
-    # fills those; kind-ocp has none yet. Metrics are not read by this suite.
-    monitoring:
-      openshift:
-        enabled: false
 EOF
-}
-
-# service-ca shim for the sensor proxy: the operator-path chart auto-senses
-# OpenShift on kind-ocp clusters and mounts secret sensor-proxy-tls (gated on
-# the default-enabled ROX_OCP_CONSOLE_INTEGRATION feature flag -- there is no
-# CR knob to turn it off). On real OpenShift the service-ca operator injects
-# that secret from the sensor-proxy Service's serving-cert annotation.
-# SHORTCUT: remove this once kind-ocp ships a service-ca layer -- it is the
-# second (with create_serving_cert) of exactly two service-ca gaps.
-create_sensor_proxy_cert() {
-  if kubectl -n "$ROX_NS" get secret sensor-proxy-tls >/dev/null 2>&1; then
-    return 0
-  fi
-  log "creating sensor-proxy-tls secret (service-ca shim)"
-  openssl req -x509 -newkey rsa:2048 -nodes -keyout "$WORK/sensor-proxy.key" -out "$WORK/sensor-proxy.crt" \
-    -days 365 -subj "/CN=sensor-proxy.${ROX_NS}.svc" >/dev/null 2>&1
-  kubectl -n "$ROX_NS" create secret tls sensor-proxy-tls \
-    --cert="$WORK/sensor-proxy.crt" --key="$WORK/sensor-proxy.key" \
-    --dry-run=client -o yaml | kubectl apply -f -
 }
 
 deploy_central_roxie() {
@@ -393,10 +352,6 @@ deploy_spoke_roxie() {
   (
     # shellcheck disable=SC2030,SC2031 # subshell isolation is the point
     export KUBECONFIG="$WORK/kc/$name"
-    # Must exist before the sensor pod starts mounting it (see the shortcut
-    # note in create_sensor_proxy_cert).
-    kubectl create namespace "$ROX_NS" --dry-run=client -o yaml | kubectl apply -f -
-    create_sensor_proxy_cert
     export ROX_ADMIN_PASSWORD ROX_CA_CERT_FILE="${ROX_CA_CERT_FILE:-}"
     "$ROXIE" deploy secured-cluster --config "$WORK/roxie-spoke-${name}.yaml"
   )

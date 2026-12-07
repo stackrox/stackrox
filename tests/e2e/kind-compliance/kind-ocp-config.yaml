@@ -14,4 +14,7 @@ layers:
     # Without this, the ProfileBundle parser pods never start
     # ("container has runAsNonRoot and image will run as root") and the
     # ocp4/rhcos4 ProfileBundles stay PENDING forever.
-    watchedNamespaces: [openshift-compliance]
+    # openshift-service-ca MUST stay in the list (it is part of kind-ocp's
+    # default): the service-ca layer's operand pod needs the same UID
+    # injection, and an override replaces the whole list.
+    watchedNamespaces: [openshift-compliance, openshift-service-ca]
