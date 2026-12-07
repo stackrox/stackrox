@@ -55,7 +55,7 @@ func New(datastore datastore.DataStore) *DatastoreBasedIntegrationHealthReporter
 
 // Register registers the integration health for an integration, if it doesn't exist
 func (d *DatastoreBasedIntegrationHealthReporter) Register(id, name string, typ storage.IntegrationHealth_Type) error {
-	_, exists, err := d.integrationDS.GetIntegrationHealth(integrationWriteCtx, id)
+	exists, err := d.integrationDS.IntegrationHealthExists(integrationWriteCtx, id)
 	if err != nil {
 		log.Errorf("Error getting health for integration %s (%s): %v", name, id, err)
 		return err
@@ -130,7 +130,7 @@ func (d *DatastoreBasedIntegrationHealthReporter) processIntegrationHealthUpdate
 				}
 			} else if protocompat.CompareTimestampToTime(health.GetLastTimestamp(), d.latestDBTimestampMap[health.GetId()]) > 0 {
 				d.latestDBTimestampMap[health.GetId()] = healthLastTime
-				_, exists, err := d.integrationDS.GetIntegrationHealth(integrationWriteCtx, health.GetId())
+				exists, err := d.integrationDS.IntegrationHealthExists(integrationWriteCtx, health.GetId())
 				if err != nil {
 					log.Errorf("Error reading health for integration %s (%s): %v", health.GetName(), health.GetId(), err)
 					continue
