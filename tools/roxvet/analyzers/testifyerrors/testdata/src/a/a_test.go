@@ -35,9 +35,16 @@ func (s *exampleSuite) TestNoError() {
 	if err != nil { // want `use require\.NoError\(t, err\)`
 		s.T().Fatal(err)
 	}
+	s.Run("sub", func() {
+		if err != nil { // want `use require\.NoError`
+			s.T().Fatal(err)
+		}
+	})
 }
 
-func TestContains(t *testing.T) {
+// The functions below are not named Test* because make go-unit-tests also runs this package.
+
+func containsCases(t *testing.T) {
 	err := doWork()
 	assert.Contains(t, err.Error(), "boom")             // want `use assert\.ErrorContains`
 	require.Contains(t, err.Error(), "boom", "message") // want `use assert\.ErrorContains`
@@ -52,7 +59,7 @@ func TestContains(t *testing.T) {
 	_ = strings.Contains(err.Error(), "boom")
 }
 
-func TestNoError(t *testing.T) {
+func noErrorCases(t *testing.T) {
 	err := doWork()
 	if err != nil { // want `use require\.NoError\(t, err\) \(or assert\.NoError for t\.Error\)`
 		t.Fatal(err)
@@ -77,7 +84,7 @@ func helper(tb testing.TB, err error) {
 	}
 }
 
-func TestOtherShapes(t *testing.T) {
+func otherShapes(t *testing.T) {
 	err := doWork()
 	if err == nil {
 		t.Fatal("expected an error")
@@ -106,7 +113,7 @@ func TestOtherShapes(t *testing.T) {
 	}
 }
 
-func TestSelect(t *testing.T) {
+func selectTimeout(t *testing.T) {
 	errC := make(chan error)
 	select {
 	case err := <-errC:
@@ -118,7 +125,7 @@ func TestSelect(t *testing.T) {
 	}
 }
 
-func TestGoroutine(t *testing.T) {
+func goroutineCases(t *testing.T) {
 	go func() {
 		err := doWork()
 		if err != nil {
@@ -140,6 +147,27 @@ func TestGoroutine(t *testing.T) {
 		if err != nil {
 			t.Error(err)
 		}
+	})
+
+	err := doWork()
+	if err != nil { // want `use require\.NoError`
+		t.Fatal(err)
+	}
+}
+
+func serve(content func(r *http.Request) string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(content(r)))
+	})
+}
+
+func callbackCases(t *testing.T) {
+	_ = serve(func(r *http.Request) string {
+		err := doWork()
+		if err != nil {
+			t.Error(err)
+		}
+		return ""
 	})
 
 	err := doWork()

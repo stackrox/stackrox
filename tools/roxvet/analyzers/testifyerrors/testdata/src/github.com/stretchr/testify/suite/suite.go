@@ -13,6 +13,8 @@ type Suite struct {
 
 func (s *Suite) T() *testing.T { return nil }
 
+func (s *Suite) Run(name string, subtest func()) bool { return true }
+
 func (s *Suite) Assert() *assert.Assertions { return nil }
 
 func (s *Suite) Require() *require.Assertions { return nil }
