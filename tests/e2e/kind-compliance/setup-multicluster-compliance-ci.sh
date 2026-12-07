@@ -288,6 +288,20 @@ central:
     scannerV4:
       scannerComponent: Disabled
     central:
+      # The 4-vCPU GHA runner node cannot fit the ci-profile scheduling
+      # requests next to kind-ocp's layers (central 1500m + db 1 CPU starved
+      # central-db into Pending on the first CI run). Requests only affect
+      # scheduling: the profile's generous limits stay, so runtime behavior
+      # is unchanged on any machine with headroom.
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      db:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 1Gi
       exposure:
         loadBalancer:
           enabled: true
@@ -316,6 +330,16 @@ securedCluster:
     # scanner-v4 DB + indexer per cluster is ~1 GiB RAM + a PVC wasted.
     scannerV4:
       scannerComponent: Disabled
+    # Same runner-capacity reason as the Central side: shrink the scheduling
+    # footprint of what this suite never exercises (admission control at 1
+    # replica instead of 3) and of sensor requests.
+    admissionControl:
+      replicas: 1
+    sensor:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
 EOF
 }
 
