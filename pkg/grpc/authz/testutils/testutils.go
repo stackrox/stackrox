@@ -42,6 +42,28 @@ func Deny(_ testing.TB) authz.Authorizer {
 	return fixedAuthorizer{Err: errox.NotAuthorized}
 }
 
+// enrichingAuthorizer is an Authorizer whose EnrichContext adds a value to
+// the context, making context chaining observable.
+type enrichingAuthorizer struct {
+	Key, Val any
+}
+
+var _ authz.Authorizer = enrichingAuthorizer{}
+
+// Authorized allows every request.
+func (enrichingAuthorizer) Authorized(context.Context, string) error { return nil }
+
+// EnrichContext returns a context with the preset value added.
+func (e enrichingAuthorizer) EnrichContext(ctx context.Context, _ string) context.Context {
+	return context.WithValue(ctx, e.Key, e.Val)
+}
+
+// NewEnrichingAuthorizer returns an Authorizer whose EnrichContext adds the
+// given key/value pair to the context. The testing.TB parameter is ignored.
+func NewEnrichingAuthorizer(_ testing.TB, key, val any) authz.Authorizer {
+	return enrichingAuthorizer{Key: key, Val: val}
+}
+
 // RecordingAuthorizer is an Authorizer that captures every Authorized call
 // for inspection.
 type RecordingAuthorizer interface {
