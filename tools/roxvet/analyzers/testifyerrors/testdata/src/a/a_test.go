@@ -14,6 +14,8 @@ import (
 
 type customError struct{}
 
+type errorFragment string
+
 func (*customError) Error() string { return "custom" }
 
 type exampleSuite struct {
@@ -44,12 +46,13 @@ func (s *exampleSuite) TestNoError() {
 
 // The functions below are not named Test* because make go-unit-tests also runs this package.
 
-func containsCases(t *testing.T) {
+func containsCases(t *testing.T, fragment errorFragment) {
 	err := doWork()
 	assert.Contains(t, err.Error(), "boom")             // want `use assert\.ErrorContains`
 	require.Contains(t, err.Error(), "boom", "message") // want `use assert\.ErrorContains`
 	assert.Contains(t, doWork().Error(), "boom")        // want `use assert\.ErrorContains`
 
+	assert.Contains(t, err.Error(), fragment)
 	assert.NotContains(t, err.Error(), "boom")
 	require.NotContains(t, err.Error(), "boom")
 	assert.Contains(t, "boom", "b")
@@ -61,17 +64,17 @@ func containsCases(t *testing.T) {
 
 func noErrorCases(t *testing.T) {
 	err := doWork()
-	if err != nil { // want `use require\.NoError\(t, err\) \(or assert\.NoError for t\.Error\)`
+	if err != nil { // want `use require\.NoError\(t, err\)`
 		t.Fatal(err)
 	}
 	if err != nil { // want `use require\.NoError`
 		t.Fatalf("failed: %v", err)
 	}
-	if err != nil { // want `use require\.NoError`
+	if err != nil { // want `use assert\.NoError`
 		t.Error(err)
 	}
 	t.Run("sub", func(t *testing.T) {
-		if err != nil { // want `use require\.NoError`
+		if err != nil { // want `if !assert\.NoError.*preserve the early return`
 			t.Errorf("failed: %v", err)
 			return
 		}

@@ -16,8 +16,10 @@ import (
 const doc = `check for hand-rolled error assertions in tests that testify provides directly`
 
 const (
-	containsMsg = "use assert.ErrorContains(t, err, ...) (or require.ErrorContains / s.ErrorContains) instead of Contains(err.Error(), ...); it fails cleanly when err is nil"
-	noErrorMsg  = "use require.NoError(t, err) (or assert.NoError for t.Error) instead of if err != nil { t.Fatal(err) }"
+	containsMsg             = "use assert.ErrorContains(t, err, ...) (or require.ErrorContains / s.ErrorContains) instead of Contains(err.Error(), ...); it fails cleanly when err is nil"
+	requireNoErrorMsg       = "use require.NoError(t, err) (or require.NoErrorf for t.Fatalf)"
+	assertNoErrorMsg        = "use assert.NoError(t, err) (or assert.NoErrorf for t.Errorf)"
+	assertNoErrorWithReturn = "use if !assert.NoError(t, err) (or !assert.NoErrorf for t.Errorf) to preserve the early return"
 )
 
 // Analyzer is the analyzer.
@@ -67,8 +69,10 @@ func run(pass *analysis.Pass) (interface{}, error) {
 				pass.Reportf(n.Pos(), containsMsg)
 			}
 		case *ast.IfStmt:
-			if n.Pos() >= skipIfsUntil && isFailOnError(pass.TypesInfo, n) {
-				pass.Reportf(n.Pos(), noErrorMsg)
+			if n.Pos() >= skipIfsUntil {
+				if diagnostic := noErrorDiagnostic(pass.TypesInfo, n); diagnostic != "" {
+					pass.Reportf(n.Pos(), "%s", diagnostic)
+				}
 			}
 		}
 	})
@@ -102,7 +106,7 @@ func isContainsOnErrorString(info *types.Info, call *ast.CallExpr) bool {
 	if fn.Signature().Recv() != nil {
 		argIdx = 0
 	}
-	if len(call.Args) <= argIdx {
+	if len(call.Args) <= argIdx+1 || !types.AssignableTo(info.TypeOf(call.Args[argIdx+1]), types.Typ[types.String]) {
 		return false
 	}
 	errCall, ok := call.Args[argIdx].(*ast.CallExpr)
@@ -113,49 +117,53 @@ func isContainsOnErrorString(info *types.Info, call *ast.CallExpr) bool {
 	return ok && sel.Sel.Name == "Error" && isError(info, sel.X)
 }
 
-// isFailOnError matches if err != nil { t.Fatal(...) }, optionally followed by a return.
-func isFailOnError(info *types.Info, ifStmt *ast.IfStmt) bool {
+func noErrorDiagnostic(info *types.Info, ifStmt *ast.IfStmt) string {
 	if ifStmt.Init != nil || ifStmt.Else != nil {
-		return false
+		return ""
 	}
 	cond, ok := ifStmt.Cond.(*ast.BinaryExpr)
 	if !ok || cond.Op != token.NEQ || !info.Types[cond.Y].IsNil() {
-		return false
+		return ""
 	}
 	if _, ok := cond.X.(*ast.Ident); !ok || !isError(info, cond.X) {
-		return false
+		return ""
 	}
 
 	stmts := ifStmt.Body.List
 	if len(stmts) == 2 {
 		if _, ok := stmts[1].(*ast.ReturnStmt); !ok {
-			return false
+			return ""
 		}
 	} else if len(stmts) != 1 {
-		return false
+		return ""
 	}
 	expr, ok := stmts[0].(*ast.ExprStmt)
 	if !ok {
-		return false
+		return ""
 	}
 	call, ok := expr.X.(*ast.CallExpr)
 	if !ok {
-		return false
+		return ""
 	}
 	sel, ok := call.Fun.(*ast.SelectorExpr)
 	if !ok {
-		return false
-	}
-	switch sel.Sel.Name {
-	case "Fatal", "Fatalf", "Error", "Errorf":
-	default:
-		return false
+		return ""
 	}
 	switch types.TypeString(info.TypeOf(sel.X), nil) {
 	case "*testing.T", "testing.TB":
-		return true
+	default:
+		return ""
 	}
-	return false
+	switch sel.Sel.Name {
+	case "Fatal", "Fatalf":
+		return requireNoErrorMsg
+	case "Error", "Errorf":
+		if len(stmts) == 2 {
+			return assertNoErrorWithReturn
+		}
+		return assertNoErrorMsg
+	}
+	return ""
 }
 
 func isError(info *types.Info, expr ast.Expr) bool {
