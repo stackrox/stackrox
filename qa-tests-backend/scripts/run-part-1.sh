@@ -120,6 +120,7 @@ EOF
 verify_strict_fips_startup() {
     local central_exec=(kubectl -n stackrox exec deploy/central -c central --)
     local host_fips output status=0
+    info "Checking strict FIPS startup for roxctl on the Central node"
     host_fips=$("${central_exec[@]}" cat /proc/sys/crypto/fips_enabled)
     if [[ "$host_fips" != 1 ]]; then
         echo >&2 "Expected a FIPS node, got fips_enabled=$host_fips"
@@ -131,6 +132,7 @@ verify_strict_fips_startup() {
         echo >&2 "Expected strict FIPS startup rejection, got status $status: $output"
         return 1
     fi
+    info "Strict FIPS startup passed: roxctl started normally and rejected GODEBUG=fips140=off"
 }
 
 reuse_config_part_1() {
