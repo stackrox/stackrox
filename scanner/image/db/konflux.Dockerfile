@@ -1,5 +1,5 @@
-FROM registry.redhat.io/rhel9/postgresql-15:latest@sha256:9637dd2e076014c1987dae86c66efdfa7427b000ebc8e058cde3d2b1d04f970f AS pg15-source
-FROM registry.redhat.io/rhel9/postgresql-16:latest@sha256:4bbbe9618959096d6451bfb368a216f42abad55248ab49017b7ac5c472db3d3a
+FROM registry.redhat.io/rhel9/postgresql-15:latest@sha256:b58a19dab304e1eff71770947867910221511d0ff147bf5eb3a522c4458e40cd AS pg15-source
+FROM registry.redhat.io/rhel9/postgresql-16:latest@sha256:cb212b8e183cb56efb2afd5854c88286c07e7a3f3ab85e9fc4b0240e2847d730
 
 ARG BUILD_TAG
 RUN if [[ "$BUILD_TAG" == "" ]]; then >&2 echo "error: required BUILD_TAG arg is unset"; exit 6; fi
@@ -29,6 +29,8 @@ ENV BUILD_TAG="${BUILD_TAG}"
 
 USER root
 
+RUN update-crypto-policies --set DEFAULT:PQ
+
 # Copy required PG15 extensions from the PG15 image to PG15 lib directory for fallback
 COPY --from=pg15-source /usr/lib64/pgsql/uuid-ossp.so /usr/lib64/pgsql/postgresql-15/lib/
 
@@ -38,7 +40,8 @@ COPY \
      scanner/image/db/scripts/cert-watcher.sh \
      /usr/local/bin/
 
-RUN localedef -f UTF-8 -i en_US en_US.UTF-8 && \
+RUN dnf install -y --setopt=install_weak_deps=0 --nodocs pg_repack && \
+    localedef -f UTF-8 -i en_US en_US.UTF-8 && \
     mkdir -p /var/lib/postgresql && \
     groupmod -g 70 postgres && \
     usermod -u 70 postgres -d /var/lib/postgresql && \

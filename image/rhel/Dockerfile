@@ -35,6 +35,7 @@ RUN rpm --import /tmp/RPM-GPG-KEY-CentOS-Official && \
         --nodocs \
         findutils \
         ca-certificates \
+        crypto-policies-scripts \
         gzip \
         less \
         tar \
@@ -48,6 +49,8 @@ FROM ubi-micro-base AS runtime-base
 ARG PG_VERSION
 
 COPY --from=package_installer /out/ /
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 # Execute the clients in the final runtime to check their version and libraries.
 RUN set -eu; \

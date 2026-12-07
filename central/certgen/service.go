@@ -5,8 +5,6 @@ import (
 	"net/http"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
-	clusterDataStore "github.com/stackrox/rox/central/cluster/datastore"
-	siStore "github.com/stackrox/rox/central/serviceidentities/datastore"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	pkgGRPC "github.com/stackrox/rox/pkg/grpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
@@ -20,10 +18,7 @@ type Service interface {
 	pkgGRPC.APIServiceWithCustomRoutes
 }
 
-type serviceImpl struct {
-	clusters          clusterDataStore.DataStore
-	serviceIdentities siStore.DataStore
-}
+type serviceImpl struct{}
 
 func (s *serviceImpl) RegisterServiceServer(_ *grpc.Server) {
 }
@@ -52,20 +47,10 @@ func (s *serviceImpl) CustomRoutes() []routes.CustomRoute {
 			ServerHandler: routes.NotImplementedOnManagedServices(http.HandlerFunc(s.scannerHandler)),
 			Compression:   false,
 		},
-
-		{
-			Route:         "/api/extensions/certgen/cluster",
-			Authorizer:    user.With(permissions.Modify(resources.Administration)),
-			ServerHandler: http.HandlerFunc(s.securedClusterHandler),
-			Compression:   false,
-		},
 	}
 }
 
 // NewService returns a new certgen service.
-func NewService(clusters clusterDataStore.DataStore, serviceIdentities siStore.DataStore) Service {
-	return &serviceImpl{
-		clusters:          clusters,
-		serviceIdentities: serviceIdentities,
-	}
+func NewService() Service {
+	return &serviceImpl{}
 }

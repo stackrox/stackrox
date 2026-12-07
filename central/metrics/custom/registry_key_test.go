@@ -22,6 +22,8 @@ func metricsIdentity(t *testing.T, tokenID, clusterID, resource string) authn.Id
 	t.Helper()
 	identity := identityMocks.NewMockIdentity(gomock.NewController(t))
 	identity.EXPECT().UID().AnyTimes().Return(tokenID)
+	identity.EXPECT().Service().AnyTimes().Return(nil)
+	identity.EXPECT().ExternalAuthProvider().AnyTimes().Return(nil)
 	identity.EXPECT().Roles().AnyTimes().Return([]permissions.ResolvedRole{&tokens.InternalRole{
 		RoleName: "internal role",
 		Clusters: tokens.ClusterScopes{clusterID: {"*"}},

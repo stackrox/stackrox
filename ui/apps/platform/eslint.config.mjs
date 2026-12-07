@@ -829,7 +829,6 @@ export default [
 
             'src/Components/BinderTabs/**', // deprecated
             'src/Components/Button/**', // deprecated
-            'src/Components/ButtonLink/**', // deprecated
             'src/Components/CVEStackedPill/**', // deprecated
             'src/Components/CollapsibleSection/**', // deprecated
             'src/Components/CveType/**', // deprecated
@@ -1000,7 +999,6 @@ export default [
             'src/services/AuthService/RefreshTokenTimeout.js', // deferred
             'src/services/AuthService/addTokenRefreshInterceptors.js', // deferred
             'src/services/CLIService.js', // rewrite
-            'src/services/CSVDownloadService.js', // deprecated
             'src/services/DownloadService.js', // rewrite
             'src/services/NetworkService.js', // rewrite
             'src/services/VulnerabilitiesService.js', // deprecated

@@ -364,9 +364,9 @@ export function addRegexPrefixToFilters(
 
         if (shouldTransform) {
             if (Array.isArray(value)) {
-                modifiedFilter[key] = value.map((item) => `r/${item}`);
-            } else {
-                modifiedFilter[key] = `r/${value}`;
+                modifiedFilter[key] = value.map((item) => applyRegexPrefix(item));
+            } else if (value) {
+                modifiedFilter[key] = applyRegexPrefix(value);
             }
         } else {
             modifiedFilter[key] = value;
@@ -561,12 +561,19 @@ export function applyRegexSearchModifiers(searchFilter: SearchFilter): SearchFil
                     const formatPart = isQuotedString(val) ? wrapInQuotes : (v: string) => `r/${v}`;
                     return formatKeyValue(rawValue, formatPart);
                 }
-                return isQuotedString(val) ? val : `r/${val}`;
+                return applyRegexPrefix(val);
             });
         }
     });
 
     return regexSearchFilter;
+}
+
+function applyRegexPrefix(val: string): string {
+    if (isQuotedString(val)) {
+        return val;
+    }
+    return `r/${val}`;
 }
 
 function stripRegexPrefix(val: string): string {
