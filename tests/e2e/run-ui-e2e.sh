@@ -67,16 +67,20 @@ test_ui_e2e() {
     # deploy the optional components before stackrox
     deploy_optional_e2e_components
     ensure_roxie_on_path
+    local resource_profile=tiny
+    if [[ "${ORCHESTRATOR_FLAVOR}" == "openshift" ]]; then
+        resource_profile=ci
+    fi
     local roxie_config; roxie_config="$(mktemp)"
     cat <<EOF > "${roxie_config}"
 central:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: tiny
+  resourceProfile: ${resource_profile}
 securedCluster:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: tiny
+  resourceProfile: ${resource_profile}
 EOF
 
     deploy_stackrox_with_roxie_compat "$roxie_config"
