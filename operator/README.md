@@ -32,9 +32,9 @@ kubectl apply -n stackrox -f tests/common/central-cr.yaml
 4. Once Central services come online, create Secured Cluster using test sample.
 
 ```bash
-# Get init-bundle secrets document from Central and save as secrets in the cluster
+# Obtain a cluster registration secret (CRS) from Central and save as a secret in the cluster
 kubectl -n stackrox exec deploy/central -- \
-  roxctl central init-bundles generate my-test-bundle --insecure-skip-tls-verify --password letmein --output-secrets - \
+  roxctl central crs generate my-test-cluster --insecure-skip-tls-verify --password letmein --output - \
   | kubectl -n stackrox apply -f -
 
 # Create Secured Cluster CR
