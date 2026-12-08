@@ -16,6 +16,15 @@
 - query: (sum(container_memory_working_set_bytes{name!="",container!="POD",namespace="stackrox"}) by (container, pod, namespace))
   metricName: stackrox_container_memory_working_set_bytes
 
+- query: sum by (container) (increase(kube_pod_container_status_restarts_total{namespace="stackrox"}[5m]))
+  metricName: stackrox_container_restarts
+
+- query: sum by (container) (increase(kube_pod_container_status_restarts_total{namespace="stackrox"}[5m]) and on (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{namespace="stackrox",reason="OOMKilled"} == 1))
+  metricName: stackrox_container_oom_restarts
+
+- query: sum by (container) (increase(container_oom_events_total{namespace="stackrox",container!="",container!="POD"}[5m]))
+  metricName: stackrox_container_oom_events
+
 # File: metrics-acs-central.yml
 
 - query: file_extraction_count_bucket{namespace="stackrox",container="central"}
