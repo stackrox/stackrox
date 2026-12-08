@@ -24,7 +24,6 @@ import (
 	"github.com/stackrox/rox/central/audit"
 	authDS "github.com/stackrox/rox/central/auth/datastore"
 	internalTokenAuthService "github.com/stackrox/rox/central/auth/internaltokens/service"
-	openshiftAuth "github.com/stackrox/rox/central/auth/openshift"
 	authService "github.com/stackrox/rox/central/auth/service"
 	"github.com/stackrox/rox/central/auth/userpass"
 	authProviderRegistry "github.com/stackrox/rox/central/authprovider/registry"
@@ -34,7 +33,6 @@ import (
 	baseImageService "github.com/stackrox/rox/central/baseimage/service"
 	baseImageWatcher "github.com/stackrox/rox/central/baseimage/watcher"
 	centralHealthService "github.com/stackrox/rox/central/centralhealth/service"
-	"github.com/stackrox/rox/central/certgen"
 	certHandler "github.com/stackrox/rox/central/certs/handlers"
 	"github.com/stackrox/rox/central/cli"
 	"github.com/stackrox/rox/central/cloudproviders/gcp"
@@ -46,8 +44,6 @@ import (
 	"github.com/stackrox/rox/central/clusterinit/backend"
 	clusterInitService "github.com/stackrox/rox/central/clusterinit/service"
 	clusterInitStore "github.com/stackrox/rox/central/clusterinit/store/singleton"
-	clustersHelmConfig "github.com/stackrox/rox/central/clusters/helmconfig"
-	clustersZip "github.com/stackrox/rox/central/clusters/zip"
 	v2ComplianceResults "github.com/stackrox/rox/central/complianceoperator/v2/checkresults/service"
 	v2ComplianceStats "github.com/stackrox/rox/central/complianceoperator/v2/checkresults/stats/service"
 	v2ComplianceMgr "github.com/stackrox/rox/central/complianceoperator/v2/compliancemanager"
@@ -96,7 +92,6 @@ import (
 	groupService "github.com/stackrox/rox/central/group/service"
 	"github.com/stackrox/rox/central/grpc/metrics"
 	grpcPreferences "github.com/stackrox/rox/central/grpcpreference/service"
-	"github.com/stackrox/rox/central/helmcharts"
 	imageDatastore "github.com/stackrox/rox/central/image/datastore"
 	imageService "github.com/stackrox/rox/central/image/service"
 	"github.com/stackrox/rox/central/imageintegration"
@@ -151,7 +146,6 @@ import (
 	"github.com/stackrox/rox/central/role/sachelper"
 	roleService "github.com/stackrox/rox/central/role/service"
 	centralSAC "github.com/stackrox/rox/central/sac"
-	"github.com/stackrox/rox/central/scanner"
 	scannerDefinitionsHandler "github.com/stackrox/rox/central/scannerdefinitions/handler"
 	searchService "github.com/stackrox/rox/central/search/service"
 	secretService "github.com/stackrox/rox/central/secret/service"
@@ -159,7 +153,6 @@ import (
 	"github.com/stackrox/rox/central/sensor/service/connection"
 	"github.com/stackrox/rox/central/sensor/service/pipeline/all"
 	serviceAccountService "github.com/stackrox/rox/central/serviceaccount/service"
-	siStore "github.com/stackrox/rox/central/serviceidentities/datastore"
 	siService "github.com/stackrox/rox/central/serviceidentities/service"
 	signatureIntegrationDS "github.com/stackrox/rox/central/signatureintegration/datastore"
 	signatureIntegrationService "github.com/stackrox/rox/central/signatureintegration/service"
@@ -393,9 +386,7 @@ func startServices() {
 	gcp.Singleton().Start()
 	administrationEventHandler.Singleton().Start()
 
-	if features.PlatformComponents.Enabled() {
-		platformReprocessor.Singleton().Start()
-	}
+	platformReprocessor.Singleton().Start()
 
 	// If we have no delayed integrations, we can skip spawning the goroutine
 	delayedIntegrations := iiStore.GetDelayedIntegrations()
@@ -424,7 +415,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 		authService.Singleton(),
 		backupRestoreService.Singleton(),
 		centralHealthService.Singleton(),
-		certgen.ServiceSingleton(),
 		cloudSourcesService.Singleton(),
 		clusterCVEService.Singleton(),
 		clusterInitService.Singleton(),
@@ -441,7 +431,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 		featureFlagService.Singleton(),
 		groupService.Singleton(),
 		grpcPreferences.Singleton(),
-		helmcharts.NewService(),
 		iiService.Singleton(),
 		imageService.Singleton(),
 		integrationHealthService.Singleton(),
@@ -595,8 +584,6 @@ func startGRPCServer() {
 	}
 
 	basicAuthProvider := userpass.RegisterAuthProviderOrPanic(authProviderRegisteringCtx, basicAuthMgr, registry)
-
-	openshiftAuth.SeedMetricsAuthProvider(authProviderRegisteringCtx, registry, roleDataStore.Singleton(), groupDataStore.Singleton())
 
 	clusterInitBackend := backend.Singleton()
 	serviceMTLSExtractor, err := service.NewExtractorWithCertValidation(clusterInitBackend)
@@ -788,18 +775,6 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 	customRoutes = []routes.CustomRoute{
 		uiRoute(),
 		{
-			Route:         "/api/extensions/clusters/zip",
-			Authorizer:    or.SensorOr(user.With(permissions.View(resources.Cluster), permissions.View(resources.Administration))),
-			ServerHandler: clustersZip.Handler(clusterDataStore.Singleton(), siStore.Singleton()),
-			Compression:   false,
-		},
-		{
-			Route:         "/api/extensions/scanner/zip",
-			Authorizer:    user.With(permissions.View(resources.Administration)),
-			ServerHandler: scanner.Handler(),
-			Compression:   false,
-		},
-		{
 			Route:         "/api/cli/download/",
 			Authorizer:    user.Authenticated(),
 			ServerHandler: cli.Handler(),
@@ -925,12 +900,6 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 			Compression:   false,
 		},
 		{
-			Route:         "/api/extensions/clusters/helm-config.yaml",
-			Authorizer:    or.SensorOr(user.With(permissions.View(resources.Cluster))),
-			ServerHandler: clustersHelmConfig.Handler(clusterDataStore.Singleton()),
-			Compression:   true,
-		},
-		{
 			Route:         "/api/administration/usage/secured-units/csv",
 			Authorizer:    user.With(permissions.View(resources.Administration)),
 			ServerHandler: administrationUsageCSV.CSVHandler(administrationUsageDataStore.Singleton()),
@@ -943,12 +912,10 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 			Compression:   true,
 		},
 		{
-			// User configured Prometheus metrics will be exposed on this path.
-			// The access is behind authorization because the metric label
-			// values may include sensitive data, such as deployment names and
-			// CVEs.
+			// Authenticate scrapes; the metrics collectors apply resource permissions
+			// and access scopes to the data they expose.
 			Route:         "GET /metrics",
-			Authorizer:    user.With(permissions.View(resources.Administration)),
+			Authorizer:    user.Authenticated(),
 			ServerHandler: customMetrics.Singleton(),
 			Compression:   true,
 		},
@@ -1051,9 +1018,8 @@ func waitForTerminationSignal() {
 	stoppables := []stoppableWithName{
 		{reprocessor.Singleton(), "reprocessor loop"},
 		{suppress.Singleton(), "cve unsuppress loop"},
-	}
-	stoppables = append(stoppables, stoppableWithName{pruning.Singleton(), "garbage collector"})
-	stoppables = append(stoppables, []stoppableWithName{
+		{platformReprocessor.Singleton(), "platform components reprocessor"},
+		{pruning.Singleton(), "garbage collector"},
 		{gatherer.Singleton(), "network graph default external sources gatherer"},
 		{vulnRequestManager.Singleton(), "vuln deferral requests expiry loop"},
 		{phonehomeClient.Singleton().Gatherer(), "telemetry gatherer"},
@@ -1063,7 +1029,7 @@ func waitForTerminationSignal() {
 		{gcp.Singleton(), "GCP cloud credentials manager"},
 		{cloudSourcesManager.Singleton(), "cloud sources manager"},
 		{administrationEventHandler.Singleton(), "administration events handler"},
-	}...)
+	}
 
 	if baseImageWatcher.Enabled() {
 		stoppables = append(stoppables, stoppableWithName{baseImageWatcher.Singleton(), "base image watcher"})
@@ -1082,11 +1048,6 @@ func waitForTerminationSignal() {
 	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
-	}
-
-	if features.PlatformComponents.Enabled() {
-		stoppables = append(stoppables,
-			stoppableWithName{platformReprocessor.Singleton(), "platform components reprocessor"})
 	}
 
 	if features.BackgroundMigration.Enabled() {

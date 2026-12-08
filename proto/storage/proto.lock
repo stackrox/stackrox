@@ -1641,6 +1641,11 @@
                 "name": "history",
                 "type": "BaseImageHistoryEntry",
                 "is_repeated": true
+              },
+              {
+                "id": 10,
+                "name": "metadata_version",
+                "type": "uint32"
               }
             ],
             "maps": [
@@ -1971,11 +1976,23 @@
               },
               {
                 "name": "MANAGER_TYPE_MANUAL",
-                "integer": 1
+                "integer": 1,
+                "options": [
+                  {
+                    "name": "deprecated",
+                    "value": "true"
+                  }
+                ]
               },
               {
                 "name": "MANAGER_TYPE_HELM_CHART",
-                "integer": 2
+                "integer": 2,
+                "options": [
+                  {
+                    "name": "deprecated",
+                    "value": "true"
+                  }
+                ]
               },
               {
                 "name": "MANAGER_TYPE_KUBERNETES_OPERATOR",
@@ -15723,6 +15740,30 @@
             ]
           },
           {
+            "name": "AccessConstraint",
+            "enum_fields": [
+              {
+                "name": "ACCESS_CONSTRAINT_UNSPECIFIED"
+              },
+              {
+                "name": "ACCESS_CONSTRAINT_READ",
+                "integer": 1
+              }
+            ]
+          },
+          {
+            "name": "ScopeConstraint",
+            "enum_fields": [
+              {
+                "name": "SCOPE_CONSTRAINT_UNSPECIFIED"
+              },
+              {
+                "name": "SCOPE_CONSTRAINT_CLUSTER_NAMESPACE",
+                "integer": 1
+              }
+            ]
+          },
+          {
             "name": "EffectiveAccessScope.State",
             "enum_fields": [
               {
@@ -15826,6 +15867,16 @@
                 "id": 5,
                 "name": "traits",
                 "type": "Traits"
+              },
+              {
+                "id": 6,
+                "name": "access_constraint",
+                "type": "AccessConstraint"
+              },
+              {
+                "id": 7,
+                "name": "scope_constraint",
+                "type": "ScopeConstraint"
               }
             ],
             "maps": [

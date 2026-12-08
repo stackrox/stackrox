@@ -57,15 +57,14 @@ spec:
         operator: in
         values: [ "Failed" ]
       taskRef:
+        resolver: git
         params:
-        - name: name
-          value: slack-webhook-notification
-        - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-slack-webhook-notification:0.1@sha256:02842e9c752056c47a409f69ed462cfd38cbd6b15facb796564a610b549222ea
-        - name: kind
-          value: task
-        resolver: bundles
-
+        - name: url
+          value: https://github.com/konflux-ci/tekton-integration-catalog.git
+        - name: revision
+          value: 5d9486140df10bc8a0b8e78b6ee6a6138de5bf53
+        - name: pathInRepo
+          value: tasks/slack-webhook-notification/0.1/slack-webhook-notification.yaml
     - name: post-metric-end
       params:
       - name: AGGREGATE_TASKS_STATUS
@@ -75,7 +74,7 @@ spec:
         - name: name
           value: post-bigquery-metrics
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:18defc6b58a3792ef4d1c7268ce22167c833e7846523b97e0f3219094df0d510
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -132,7 +131,7 @@ spec:
         - name: SHOULD_REALLY_WORK
         steps:
         - name: determine
-          image: registry.redhat.io/ubi9-minimal:latest@sha256:baafce2d34783a28b4a472779f304e97e00f9d35c99553bc53b068b14344d9a9
+          image: registry.redhat.io/ubi9-minimal:latest@sha256:8f9823218c47955ba8bb32eb9840a3c0ee5c95a026f301cc96d041afa9fec411
           imagePullPolicy: IfNotPresent
           # The script expresses the same condition as pipelinesascode.tekton.dev/on-cel-expression in other pipelines
           # but in a more verbose way because, as it turns out, both syntax and fields of CEL expressions are slightly
@@ -201,7 +200,7 @@ spec:
         - name: name
           value: git-clone-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:a3678910c2bf9187a66a96066193cb41046fbb7097160bf2be6a374ed5e49d30
+          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:63c89cd856aca8ae77f39b7d0158b97540b572ecc794c85f23bb9950f6619939
         - name: kind
           value: task
         resolver: bundles
@@ -224,7 +223,7 @@ spec:
         - name: name
           value: determine-image-tag
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:18defc6b58a3792ef4d1c7268ce22167c833e7846523b97e0f3219094df0d510
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -242,7 +241,7 @@ spec:
         - name: name
           value: wait-for-image
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:18defc6b58a3792ef4d1c7268ce22167c833e7846523b97e0f3219094df0d510
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -315,7 +314,7 @@ spec:
         - name: name
           value: create-snapshot-from-bundle
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:18defc6b58a3792ef4d1c7268ce22167c833e7846523b97e0f3219094df0d510
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
