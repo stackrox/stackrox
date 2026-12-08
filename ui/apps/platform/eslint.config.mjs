@@ -849,8 +849,6 @@ export default [
             'src/Components/RadioButtonGroup/**', // deprecated
             'src/Components/ReactSelect/**', // deprecated
             'src/Components/ResourceCountPopper/**', // deprecated
-            'src/Components/SidePanelAbsoluteArea.tsx', // deprecated
-            'src/Components/SidePanelAdjacentArea.tsx', // deprecated
             'src/Components/TableCellLink/**', // deprecated
             'src/Components/TextSelect/**', // deprecated
             'src/Components/TileContent/**', // deprecated
