@@ -53,6 +53,11 @@ The tool implements a small test suite to tie down the Gateway API contract.
 - [Triggering ProwJobs via the REST](https://docs.ci.openshift.org/how-tos/triggering-prowjobs-via-rest/)
 - [gangway.proto](https://github.com/kubernetes-sigs/prow/blob/main/pkg/gangway/gangway.proto)
 
+## Next features
+
+- retest based on provided jobURL
+- integration with `./tools/retest` and allow more automated retesting.
+
 ### Retesting presubmit jobs
 
 Presubmit jobs are intentionally out of scope. They run against open PRs and should
