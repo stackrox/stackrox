@@ -10,6 +10,12 @@ Put an entry in this file if your change is user-visible and you consider it _pa
 
 Changes should still be described appropriately in JIRA/doc input pages, for inclusion in downstream release notes.
 
+## [5.0.2]
+
+**Full Changelog**: [NEXT RELEASE...5.0.2](https://github.com/stackrox/stackrox/compare/NEXT RELEASE...5.0.2)
+
+For a description of the changes, review the [Release Notes](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/html/release_notes/index) on the Red Hat Documentation portal.
+
 ## [NEXT RELEASE]
 
 ### Technical Changes
