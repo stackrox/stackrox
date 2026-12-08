@@ -89,7 +89,10 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 	eventsToAdd := slices.Collect(maps.Values(c.pending))
 
 	if !c.prepared {
-		// De-duplicate against stored events during Flush to avoid a database read for each emitted log event.
+		// The events we currently hold in the buffer are de-duplicated within the context of the buffer. However, they are
+		// not de-duplicated against stored events from the database. The reason why we do the de-duplication during Flush
+		// instead of upon adding is to lower the amount of database operations, since adding events may be done quite
+		// frequently (i.e. for each emitted log statement that is subject to administration events creation).
 		stored, _, err := c.store.GetMany(ctx, protoutils.GetIDs(eventsToAdd))
 		if err != nil {
 			return errors.Wrap(err, "failed to query for existing records")
