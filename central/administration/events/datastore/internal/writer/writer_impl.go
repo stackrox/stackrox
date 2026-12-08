@@ -11,6 +11,7 @@ import (
 	"github.com/stackrox/rox/central/metrics/custom/refresh"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/administration/events"
+	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/protoutils"
 	"github.com/stackrox/rox/pkg/sync"
 )
@@ -84,15 +85,20 @@ func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEve
 
 	enrichedEvent := event.ToStorageEvent()
 
-	c.mutex.Lock()
-	for len(c.buffer) >= maxWriterSize {
-		c.mutex.Unlock()
+	for !c.tryBuffer(enrichedEvent) {
 		if err := c.flush(ctx, maxWriterSize); err != nil {
 			return errors.Wrap(err, "failed to flush events when buffer was full")
 		}
-		c.mutex.Lock()
 	}
+	return nil
+}
+
+func (c *writerImpl) tryBuffer(enrichedEvent *storage.AdministrationEvent) bool {
+	c.mutex.Lock()
 	defer c.mutex.Unlock()
+	if len(c.buffer) >= maxWriterSize {
+		return false
+	}
 
 	var baseEvent *storage.AdministrationEvent
 	// We operate the de-duplication under the context of the buffer and are not taking into account events within
@@ -110,7 +116,7 @@ func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEve
 	}
 
 	c.writeNoLock(enrichedEvent)
-	return nil
+	return true
 }
 
 func (c *writerImpl) Flush(ctx context.Context) error {
@@ -144,16 +150,17 @@ func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
 		}
 	}
 
-	c.mutex.Lock()
+	concurrency.WithLock(&c.mutex, func() {
+		// Another waiter may have drained the full buffer while this caller waited.
+		if len(c.buffer) >= minBatchSize {
+			c.pending = c.buffer
+			c.resetNoLock()
+		}
+	})
 	// Short-circuit here in case we have no events to be added.
-	// Another waiter may have drained the full buffer while this caller waited.
-	if len(c.buffer) < minBatchSize {
-		c.mutex.Unlock()
+	if len(c.pending) == 0 {
 		return nil
 	}
-	c.pending = c.buffer
-	c.resetNoLock()
-	c.mutex.Unlock()
 
 	return c.flushPending(ctx)
 }
