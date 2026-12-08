@@ -459,11 +459,6 @@ cli: cli-build cli-install
 .PHONY: cli_host-arch
 cli_host-arch: roxctl_$(HOST_OS)-$(GOARCH) roxagent_$(HOST_OS)-$(GOARCH)
 
-upgrader: bin/$(HOST_OS)_$(GOARCH)/upgrader
-
-bin/$(HOST_OS)_$(GOARCH)/upgrader: build-prep
-	GOOS=$(HOST_OS) GOARCH=$(GOARCH) $(GOBUILD) ./sensor/upgrader
-
 bin/$(HOST_OS)_$(GOARCH)/admission-control: build-prep
 	GOOS=$(HOST_OS) GOARCH=$(GOARCH) $(GOBUILD) ./sensor/admission-control
 
@@ -490,7 +485,6 @@ sensor-kubernetes-build-dockerized: build-volumes
 .PHONY: sensor-build
 sensor-build:
 	$(GOBUILD) sensor/kubernetes sensor/admission-control
-	CGO_ENABLED=0 $(GOBUILD) sensor/upgrader
 
 .PHONY: sensor-kubernetes-build
 sensor-kubernetes-build:
@@ -513,7 +507,6 @@ main-build-nodeps:
 		scanner/cmd/scanner \
 		sensor/admission-control \
 		sensor/kubernetes \
-		sensor/upgrader \
 		compliance/virtualmachines/roxagent
 	mv bin/linux_$(GOARCH)/cmd bin/linux_$(GOARCH)/stackrox-operator
 ifndef CI
@@ -689,6 +682,38 @@ docker-build-main-image: copy-binaries-to-image-dir
 	@echo "Built main image for RHEL with tag: $(TAG), image flavor: $(ROX_IMAGE_FLAVOR)"
 	@echo "You may wish to:       export MAIN_IMAGE_TAG=$(TAG)"
 
+# $(call unless-image-exists,<image-ref>,<command>) runs <command>, unless SKIP_EXISTING_IMAGES=1
+# and <image-ref> already exists in the local image store.
+unless-image-exists = \
+    $(if $(filter 1,$(SKIP_EXISTING_IMAGES)), \
+        $(call image-exists-or-skip,$(1)) || \
+    ) \
+    $(2)
+
+# Shell snippet which succeeds, announcing the skip, if <image-ref> exists locally.
+image-exists-or-skip = \
+    ref="$(1)"; \
+    $(CONTAINER_ENGINE) image inspect "$$ref" >/dev/null 2>&1 && \
+    echo "Skipping $$ref: image exists"
+
+# Image refs of subdirectory builds are queried from the owning Makefile.
+subdir-image-ref = $$($(MAKE) --quiet --no-print-directory -C $(1) $(2)-image-ref)
+
+# Set SKIP_EXISTING_IMAGES=1 to only build images which do not exist locally yet.
+.PHONY: all-images
+all-images:
+ifeq ($(SKIP_EXISTING_IMAGES),1)
+ifneq ($(filter %-dirty,$(TAG)),)
+	@echo "WARNING: Working tree is dirty (tag $(TAG)). Existing images for this tag may be stale and will not be rebuilt." >&2
+endif
+endif
+	$(call unless-image-exists,$(DEFAULT_IMAGE_REGISTRY)/main:$(TAG),CGO_ENABLED=0 $(MAKE) main-image)
+	$(call unless-image-exists,$(DEFAULT_IMAGE_REGISTRY)/central-db:$(TAG),CGO_ENABLED=0 $(MAKE) central-db-image)
+	$(call unless-image-exists,$(call subdir-image-ref,operator/,operator),$(MAKE) -C operator/ docker-build)
+	$(call unless-image-exists,$(call subdir-image-ref,operator/,operator-bundle),DOCKER_BUILD_LOAD=1 $(MAKE) -C operator/ bundle-build)
+	$(call unless-image-exists,$(call subdir-image-ref,scanner/,scanner),$(MAKE) -C scanner/ image-scanner)
+	$(call unless-image-exists,$(call subdir-image-ref,scanner/,scanner-db),$(MAKE) -C scanner/ image-db)
+
 .PHONY: docker-build-roxctl-image
 docker-build-roxctl-image:
 	cp -f bin/linux_$(GOARCH)/roxctl image/roxctl/roxctl-linux
@@ -720,7 +745,6 @@ endif
 endif
 	cp bin/linux_$(GOARCH)/migrator image/rhel/bin/migrator
 	cp bin/linux_$(GOARCH)/kubernetes        image/rhel/bin/kubernetes-sensor
-	cp bin/linux_$(GOARCH)/upgrader          image/rhel/bin/sensor-upgrader
 	cp bin/linux_$(GOARCH)/admission-control image/rhel/bin/admission-control
 	cp bin/linux_$(GOARCH)/compliance        image/rhel/bin/compliance
 	cp bin/linux_$(GOARCH)/roxagent          image/rhel/bin/roxagent
@@ -851,7 +875,7 @@ install-dev-tools: gotools-all
 	@echo "+ $@"
 
 .PHONY: roxvet
-roxvet: skip-dirs := operator/pkg/clientset /generated/ /mocks
+roxvet: skip-dirs := operator/pkg/clientset ui/apps/platform/node_modules /generated/ /mocks
 roxvet: $(ROXVET_BIN)
 	@echo "+ $@"
 	@# TODO(ROX-7574): Add options to ignore specific files or paths in roxvet

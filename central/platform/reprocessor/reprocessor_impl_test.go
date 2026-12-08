@@ -42,6 +42,7 @@ func (s *platformReprocessorImplTestSuite) SetupTest() {
 
 	s.reprocessor = &platformReprocessorImpl{
 		alertDatastore:      s.alertDatastore,
+		configDatastore:     s.configDatastore,
 		deploymentDatastore: s.deploymentDatastore,
 		platformMatcher:     s.matcher,
 		stopSignal:          concurrency.NewSignal(),
@@ -56,6 +57,8 @@ func (s *platformReprocessorImplTestSuite) TearDownTest() {
 
 func (s *platformReprocessorImplTestSuite) TestRunReprocessing() {
 	ctx := sac.WithAllAccess(context.Background())
+	s.configDatastore.EXPECT().GetPlatformComponentConfig(gomock.Any()).Return(&storage.PlatformComponentConfig{NeedsReevaluation: true}, true, nil).AnyTimes()
+	s.configDatastore.EXPECT().MarkPCCReevaluated(gomock.Any()).Return(nil).AnyTimes()
 
 	// Case: Needs reprocessing is false for both alerts and deployments
 	s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()

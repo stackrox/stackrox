@@ -41,9 +41,8 @@ jobs:
       KUBERNETES_PROVIDER: gke
       SCANNER_V4_DB_STORAGE_CLASS: stackrox-gke-ssd
       POSTGRES_VERSION: "17"
-      LONGTERM_LICENSE: "unused"
       BYODB_TEST: "true"
-      # roxctl helm values pin scannerV4.disable=true unless this is set.
+      # Secured cluster install values pin scannerV4.disable=true unless this is set.
       ROX_SCANNER_V4: "true"
       ROX_RISK_REPROCESSING_INTERVAL: "15s"
       ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL: "30s"
@@ -82,7 +81,7 @@ jobs:
       env:
         MACHINE_TYPE: e2-standard-8
         NUM_NODES: "1"
-        GKE_SPOT: "false"
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
       timeout-minutes: 20
       run: |
         scripts/ci/gke.sh provision_gke_cluster byodb
@@ -109,7 +108,7 @@ jobs:
       run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Install roxie
-      uses: stackrox/actions/roxie/install-cli@bcda9b2d6d2b644c267e699479656973e84ef7fa # ratchet:stackrox/actions@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
         gh-token: ${{ github.token }}
@@ -126,7 +125,14 @@ jobs:
         from pre_tests import PreSystemTests
         PreSystemTests().run()
 
+    - name: Start node monitor
+      id: start-node-monitor
+      continue-on-error: true
+      timeout-minutes: 1
+      run: python3 .openshift-ci/node_disruption.py start
+
     - name: Run BYODB test
+      id: run-product-tests
       env:
         QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
         QUAY_RHACS_ENG_RO_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
@@ -153,7 +159,6 @@ jobs:
         SLACK_FIXABLE_VULNS_CHANNEL: ${{ secrets.SLACK_FIXABLE_VULNS_CHANNEL }}
         SLACK_MAIN_WEBHOOK: ${{ secrets.SLACK_MAIN_WEBHOOK }}
         SLACK_ALT_WEBHOOK: ${{ secrets.SLACK_ALT_WEBHOOK }}
-        OCM_OFFLINE_TOKEN: ${{ secrets.OCM_OFFLINE_TOKEN }}
         CLOUD_SOURCES_TEST_OCM_CLIENT_ID: ${{ secrets.CLOUD_SOURCES_TEST_OCM_CLIENT_ID }}
         CLOUD_SOURCES_TEST_OCM_CLIENT_SECRET: ${{ secrets.CLOUD_SOURCES_TEST_OCM_CLIENT_SECRET }}
         BUILD_ID: ${{ github.run_id }}
@@ -161,13 +166,22 @@ jobs:
       timeout-minutes: 245
       run: tests/byodb/run.sh /tmp/byodb-test-logs
 
-    - name: Persist env vars for post-test
+    - name: Finish node monitor
+      if: always() && steps.start-node-monitor.outcome != 'skipped'
+      env:
+        TEST_OUTCOME: ${{ steps.run-product-tests.outcome }}
+      continue-on-error: true
+      timeout-minutes: 2
+      run: python3 .openshift-ci/node_disruption.py finish --outcome "$TEST_OUTCOME"
+
+    # API_ENDPOINT and ROX_ADMIN_PASSWORD are exported to $GITHUB_ENV by
+    # ci_export() calls in tests/e2e/lib.sh during the test run, so this
+    # step inherits them without re-exporting.
+    - name: Ensure API is ready for post-test
       if: always()
       run: |
         source tests/e2e/lib.sh
         wait_for_api
-        echo "API_ENDPOINT=${API_ENDPOINT}" >> "$GITHUB_ENV"
-        echo "ROX_ADMIN_PASSWORD=$(cat deploy/k8s/central-deploy/password)" >> "$GITHUB_ENV"
 
     - name: Run post-test
       if: always()
@@ -221,9 +235,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}

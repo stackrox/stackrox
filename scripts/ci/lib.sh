@@ -61,6 +61,34 @@ validate_image_tag() {
     fi
 }
 
+# is_sensitive_env_name returns success when it guesses by the variable name that it may have some sensitive secret value
+is_sensitive_env_name() {
+    local name="$1"
+    [[ "$name" =~ (PASSWORD|TOKEN|SECRET|_SA|KEY|WEBHOOK|IDENTITY|SERVICE_ACCOUNT|CRED) ]]
+}
+
+# is_not_sensitive_value returns success for empty or placeholder values that need no
+# masking even under a sensitive-looking name.
+is_not_sensitive_value() {
+    local value="$1"
+    case "${value,,}" in
+        ''|true|false|disabled|enabled|none|null|on|off|yes|no|auto|'[]'|'{}') return 0 ;;
+    esac
+    return 1
+}
+
+# gha_mask_value registers a value with GitHub Actions so later log output shows it as "***".
+# Masking only applies to output written after this runs.
+# The runner decodes %25, %0D, and %0A in command data, so the value is encoded the same way as
+# escapeData in actions/toolkit (% first). Otherwise the registered mask could differ from the value.
+gha_mask_value() {
+    local value="$1"
+    value="${value//%/%25}"
+    value="${value//$'\r'/%0D}"
+    value="${value//$'\n'/%0A}"
+    printf '::add-mask::%s\n' "$value"
+}
+
 ci_export() {
     if [[ "$#" -ne 2 ]]; then
         die "missing args. usage: ci_export <env-name> <env-value>"
@@ -70,6 +98,12 @@ ci_export() {
     local env_value="$2"
 
     if is_GITHUB_ACTIONS; then
+        # Mask before writing to GITHUB_ENV. GHA prints GITHUB_ENV values in the env: block of
+        # every later step. It only masks values that come from the secrets context
+        # (e.g. ${{ secrets.FOO }}), and values generated at runtime are not among them.
+        if is_sensitive_env_name "$env_name" && ! is_not_sensitive_value "$env_value"; then
+            gha_mask_value "$env_value"
+        fi
         export "${env_name}"="${env_value}"
         if [[ -z "${GITHUB_ENV:-}" ]]; then
             die "GITHUB_ENV is unset in the environment even though GITHUB_ACTION is set"
@@ -1156,7 +1190,8 @@ check_rhacs_eng_image_exists() {
             info "Warning: It is only supported for the following public image repositories: ${public_images[*]}"
         fi
     fi
-    check=$(curl --location -sS "${extra_args[@]}" "$url")
+    # Expand empty array safely: Bash < 4.4 treats "${arr[@]}" as unbound under set -u.
+    check=$(curl --location -sS ${extra_args[@]+"${extra_args[@]}"} "$url")
     echo "$check"
     [[ "$(jq -r '.tags | first | .name' <<<"$check")" == "$tag" ]]
 }
@@ -1712,7 +1747,7 @@ handle_nightly_binary_version_mismatch() {
     echo "Current roxctl is: $(command -v roxctl || true), version: $(roxctl version || true)"
 
     if ! [[ "$(roxctl version || true)" =~ nightly-$(date '+%Y%m%d') ]]; then
-        make cli_host-arch upgrader
+        make cli_host-arch
         make cli-install
         echo "Replacement roxctl is: $(command -v roxctl || true), version: $(roxctl version || true)"
     fi
@@ -1820,7 +1855,7 @@ post_process_test_results() {
 
         csv_output="$(mktemp --suffix=.csv)"
         base_link="$(get_base_link)"
-        curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.30/junit2jira-linux-amd64 -o junit2jira && \
+        curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.31/junit2jira-linux-amd64 -o junit2jira && \
         chmod +x junit2jira && \
         ./junit2jira \
             --enable-auto-priority \
@@ -1871,7 +1906,7 @@ gate_flaky_tests() {
     fi
 
     # Prepare flakechecker
-    curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.30/flakechecker-linux-amd64 -o /tmp/flakechecker || exit "${exit_code}"
+    curl --retry 5 --retry-connrefused -SsfL https://github.com/stackrox/junit2jira/releases/download/v0.0.31/flakechecker-linux-amd64 -o /tmp/flakechecker || exit "${exit_code}"
     chmod +x /tmp/flakechecker
     setup_gcp || echo "setup_gcp called"
 
@@ -2333,7 +2368,7 @@ junit_contains_failure() {
     # There should be few files in such dir, and they should have well-behaved names,
     # and "return" does not mix with piping to "while read", so we use a "for" over find.
     # shellcheck disable=SC2044
-    for f in $(find "$dir" -type f -iname '*.xml'); do
+    for f in $(find "$dir" -type f -iname '*.xml' ! -name 'junit-node-monitor.xml'); do
         # Match both <failure> and <failure ...> formats
         if grep -q '<failure[ >]' "$f"; then
             return 0
@@ -2787,3 +2822,44 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     shift
     "$fn" "$@"
 fi
+
+# OLM version detection for operator e2e tests
+
+get_ocp_version() {
+  # Returns OCP version as X.Y.Z to stdout
+  # Returns 1 on error (not an OpenShift cluster or version cannot be retrieved)
+  local version
+  if ! version=$("${SCRIPTS_ROOT}/operator/hack/retry-kubectl.sh" < /dev/null get clusterversion -o jsonpath='{.items[0].status.desired.version}' 2>/dev/null); then
+    echo "Failed to get OpenShift version - cluster may not be OpenShift or clusterversion resource is unavailable" >&2
+    return 1
+  fi
+  if [[ -z "$version" ]]; then
+    echo "OpenShift version is empty - clusterversion resource may be misconfigured" >&2
+    return 1
+  fi
+  echo "$version"
+}
+
+get_olm_version() {
+  # Returns "v1" to stdout if OLMv1 should be used (OCP >= 4.20.1), "v0" otherwise
+  # Returns 1 on error (OCP version cannot be determined)
+  local ocp_version
+  if ! ocp_version="$(get_ocp_version)"; then
+    return 1
+  fi
+
+  if [[ ! "$ocp_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+    echo "Could not parse OCP version '$ocp_version' - expected format X.Y.Z" >&2
+    return 1
+  fi
+
+  local -r min_version="4.20.1"
+  # sort -CV succeeds iff the two lines are already in version order, i.e. ocp_version >= min_version.
+  if printf '%s\n%s\n' "$min_version" "$ocp_version" | sort -CV; then
+    info "OCP version $ocp_version >= $min_version, using OLMv1" >&2
+    echo "v1"  # Function return value (captured by caller)
+  else
+    info "OCP version $ocp_version < $min_version, using OLMv0" >&2
+    echo "v0"  # Function return value (captured by caller)
+  fi
+}

@@ -59,6 +59,7 @@ const (
 	DELETE
 	SELECT
 	DELETERETURNINGIDS
+	EXISTS
 )
 
 func replaceVars(s string) string {
@@ -246,6 +247,8 @@ func (q *query) getPortionBeforeFromClause() string {
 			selectStrs = append(selectStrs, f.PathForSelectPortion())
 		}
 		return "select " + stringutils.JoinNonEmpty(", ", selectStrs...)
+	case EXISTS:
+		return "select 1"
 	case SELECT:
 		allSelectFields := q.SelectedFields
 		allSelectFields = append(allSelectFields, q.ExtraSelectedFieldPaths()...)
@@ -284,6 +287,16 @@ func (q *query) isDistinctAppliedToSelects() bool {
 }
 
 func (q *query) AsSQL() string {
+	// Performing this operation on full query is safe since table names and column names
+	// can only contain alphanumeric and underscore character.
+	queryString := replaceVars(q.sqlTemplate())
+	if env.PostgresQueryLogger.BooleanSetting() {
+		log.Info(queryString)
+	}
+	return queryString
+}
+
+func (q *query) sqlTemplate() string {
 	if q == nil {
 		return ""
 	}
@@ -379,6 +392,11 @@ func (q *query) AsSQL() string {
 		querySB.WriteString(strings.Join(returnedColumnPaths, ", "))
 	}
 
+	if q.QueryType == EXISTS {
+		// Existence is answered by the subquery; ordering and limits are irrelevant.
+		return fmt.Sprintf("select exists(%s)", querySB.String())
+	}
+
 	// Handle pagination (use special logic for different query types)
 	if q.QueryType == GET && len(q.Joins) > 0 && q.Pagination.hasAnyOrdering() {
 		// For GET with joins, handle ordering specially when we have ordering
@@ -437,13 +455,7 @@ func (q *query) AsSQL() string {
 			querySB.WriteString(paginationSQL)
 		}
 	}
-	// Performing this operation on full query is safe since table names and column names
-	// can only contain alphanumeric and underscore character.
-	queryString := replaceVars(querySB.String())
-	if env.PostgresQueryLogger.BooleanSetting() {
-		log.Info(queryString)
-	}
-	return queryString
+	return querySB.String()
 }
 
 // hasAnyOrdering checks if there are any ORDER BY clauses present
@@ -497,7 +509,7 @@ func standardizeQueryAndPopulatePath(ctx context.Context, q *v1.Query, schema *w
 	standardizeFieldNamesInQuery(q)
 	joins, dbFields := getJoinsAndFields(schema, q, nil)
 
-	queryEntry, err := compileQueryToPostgres(schema, q, dbFields, nowForQuery)
+	queryEntry, err := compileQueryToPostgres(ctx, schema, q, dbFields, nowForQuery)
 	if err != nil {
 		return nil, err
 	}
@@ -537,7 +549,7 @@ func standardizeQueryAndPopulatePath(ctx context.Context, q *v1.Query, schema *w
 
 	// If selects are provided in a SEARCH query, process them to enable single-pass SearchResult construction (ROX-29943)
 	if len(q.GetSelects()) > 0 && queryType == SEARCH {
-		if err := populateSelect(parsedQuery, schema, q, dbFields, nowForQuery, nil); err != nil {
+		if err := populateSelect(ctx, parsedQuery, schema, q, dbFields, nowForQuery, nil); err != nil {
 			return nil, errors.Wrapf(err, "failed to parse select portion of query -- %s --", q.String())
 		}
 	}
@@ -567,6 +579,7 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 	seenQueries := set.StringSet{}
 	seenSelectFields := set.StringSet{}
 	values := make([]any, 0, len(entries))
+	var forceArray bool
 	// skip for complex queries (having, groupby, multiple values and selects)
 	// here we support only simple cases of multiple exact match statements
 	// TODO(ROX-27944): add support for complex queries as well
@@ -582,6 +595,7 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 		}
 		seenQueries.Add(entry.Where.Query)
 		values = append(values, fmt.Sprintf("%s", entry.Where.Values[0]))
+		forceArray = forceArray || entry.ForceArrayForDisjunction
 	}
 
 	// if we've seen more than a single exact query this means we have multiple
@@ -595,11 +609,12 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 	where = strings.TrimSuffix(where, exactQuerySuffix)
 
 	// For large value sets, use = ANY($$) with a single array parameter
-	// to avoid the 65535 parameter limit. For small sets, use IN ($1, $2, ...)
-	// for better plan quality since the planner can inspect individual values.
+	// to avoid the 65535 parameter limit. Scope fields force arrays even for
+	// small sets; other fields keep IN for better plan quality, since the planner
+	// can inspect individual values.
 	// pgx infers the array type from the element type ([]uuid.UUID → uuid[],
 	// []string → text[], etc.) so no explicit cast is needed.
-	if len(values) >= env.PostgresParameterThreshold.IntegerSetting() {
+	if forceArray || len(values) >= env.PostgresParameterThreshold.IntegerSetting() {
 		originalValues := make([]interface{}, len(entries))
 		for i, entry := range entries {
 			originalValues[i] = entry.Where.Values[0]
@@ -705,6 +720,7 @@ func combineQueryEntries(entries []*pgsearch.QueryEntry, separator string) *pgse
 }
 
 func entriesFromQueries(
+	ctx context.Context,
 	table *walker.Schema,
 	queries []*v1.Query,
 	queryFields map[string]searchFieldMetadata,
@@ -712,7 +728,7 @@ func entriesFromQueries(
 ) ([]*pgsearch.QueryEntry, error) {
 	var entries []*pgsearch.QueryEntry
 	for _, q := range queries {
-		entry, err := compileQueryToPostgres(table, q, queryFields, nowForQuery)
+		entry, err := compileQueryToPostgres(ctx, table, q, queryFields, nowForQuery)
 		if err != nil {
 			return nil, err
 		}
@@ -724,7 +740,7 @@ func entriesFromQueries(
 	return entries, nil
 }
 
-func compileQueryToPostgres(schema *walker.Schema, q *v1.Query, queryFields map[string]searchFieldMetadata, nowForQuery time.Time) (*pgsearch.QueryEntry, error) {
+func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Query, queryFields map[string]searchFieldMetadata, nowForQuery time.Time) (*pgsearch.QueryEntry, error) {
 	if err := validateDerivedFieldDataType(queryFields); err != nil {
 		return nil, err
 	}
@@ -756,6 +772,8 @@ func compileQueryToPostgres(schema *walker.Schema, q *v1.Query, queryFields map[
 			return qe, nil
 		case *v1.BaseQuery_MatchNoneQuery:
 			return pgsearch.NewFalseQuery(), nil
+		case *v1.BaseQuery_MatchFieldSubQuery:
+			return compileSubQuery(ctx, subBQ.MatchFieldSubQuery, queryFields)
 		case *v1.BaseQuery_MatchLinkedFieldsQuery:
 			var entries []*pgsearch.QueryEntry
 			for _, q := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
@@ -773,19 +791,19 @@ func compileQueryToPostgres(schema *walker.Schema, q *v1.Query, queryFields map[
 			panic("unsupported")
 		}
 	case *v1.Query_Conjunction:
-		entries, err := entriesFromQueries(schema, sub.Conjunction.GetQueries(), queryFields, nowForQuery)
+		entries, err := entriesFromQueries(ctx, schema, sub.Conjunction.GetQueries(), queryFields, nowForQuery)
 		if err != nil {
 			return nil, err
 		}
 		return combineQueryEntries(entries, " and "), nil
 	case *v1.Query_Disjunction:
-		entries, err := entriesFromQueries(schema, sub.Disjunction.GetQueries(), queryFields, nowForQuery)
+		entries, err := entriesFromQueries(ctx, schema, sub.Disjunction.GetQueries(), queryFields, nowForQuery)
 		if err != nil {
 			return nil, err
 		}
 		return combineDisjunction(entries), nil
 	case *v1.Query_BooleanQuery:
-		entries, err := entriesFromQueries(schema, sub.BooleanQuery.GetMust().GetQueries(), queryFields, nowForQuery)
+		entries, err := entriesFromQueries(ctx, schema, sub.BooleanQuery.GetMust().GetQueries(), queryFields, nowForQuery)
 		if err != nil {
 			return nil, err
 		}
@@ -794,7 +812,7 @@ func compileQueryToPostgres(schema *walker.Schema, q *v1.Query, queryFields map[
 			cqe = pgsearch.NewTrueQuery()
 		}
 
-		entries, err = entriesFromQueries(schema, sub.BooleanQuery.GetMustNot().GetQueries(), queryFields, nowForQuery)
+		entries, err = entriesFromQueries(ctx, schema, sub.BooleanQuery.GetMustNot().GetQueries(), queryFields, nowForQuery)
 		if err != nil {
 			return nil, err
 		}
@@ -840,6 +858,8 @@ func standardizeFieldNamesInQuery(q *v1.Query) {
 		switch bq := bq.GetQuery().(type) {
 		case *v1.BaseQuery_MatchFieldQuery:
 			bq.MatchFieldQuery.Field = strings.ToLower(bq.MatchFieldQuery.GetField())
+		case *v1.BaseQuery_MatchFieldSubQuery:
+			bq.MatchFieldSubQuery.Field = strings.ToLower(bq.MatchFieldSubQuery.GetField())
 		case *v1.BaseQuery_MatchLinkedFieldsQuery:
 			for _, q := range bq.MatchLinkedFieldsQuery.GetQuery() {
 				q.Field = strings.ToLower(q.GetField())
@@ -1057,6 +1077,39 @@ func RunCountRequestForSchema(ctx context.Context, schema *walker.Schema, q *v1.
 			return 0, errors.Wrap(err, "error executing query")
 		}
 		return count, nil
+	})
+}
+
+// RunExistsRequestForSchema executes a request for whether any row matches the query.
+func RunExistsRequestForSchema(ctx context.Context, schema *walker.Schema, q *v1.Query, db postgres.DB) (bool, error) {
+	if q == nil {
+		q = searchPkg.EmptyQuery()
+	}
+
+	query, err := standardizeQueryAndPopulatePath(ctx, q, schema, EXISTS)
+	if err != nil {
+		return false, err
+	}
+	// A nil-query implies no results.
+	if query == nil {
+		return false, nil
+	}
+	queryStr := query.AsSQL()
+
+	var pool postgres.Queryable
+	pool = db
+	if tx, parentTxExists := postgres.TxFromContext(ctx); parentTxExists {
+		pool = tx
+	}
+
+	return pgutils.Retry2(ctx, func() (bool, error) {
+		var exists bool
+		row := tracedQueryRow(ctx, pool, queryStr, query.Data...)
+		if err := row.Scan(&exists); err != nil {
+			log.Errorf("Query issue: %s: %v", queryStr, err)
+			return false, errors.Wrap(err, "error executing query")
+		}
+		return exists, nil
 	})
 }
 

@@ -13,13 +13,21 @@ import spock.lang.Tag
 class NamespaceTest extends BaseSpecification {
 
     @Tag("BAT")
-    @IgnoreIf({ System.getenv("OPENSHIFT_CI_CLUSTER_CLAIM") == "openshift-4" })
+    @IgnoreIf({ System.getenv("OPENSHIFT_CI_CLUSTER_CLAIM") in ["openshift-4", "openshift-ipi"] })
     def "Verify namespace details"() {
         // https://issues.redhat.com/browse/ROX-6844
         Assume.assumeFalse(ClusterService.isOpenShift4())
 
         given:
         "ACS and Orchestrator have the same namespaces"
+        // A namespace deleted by an earlier suite can still be listed while the
+        // namespace controller empties it, and Central only drops it after
+        // sensor reports the deletion. Wait for the orchestrator's list to stop
+        // changing so a diff reflects a real mismatch and not cleanup in flight.
+        List<String> terminating = orchestrator.waitForNamespaceListToSettle()
+        if (!terminating.isEmpty()) {
+            log.warn "Namespaces still terminating before the comparison: ${terminating}"
+        }
         List<String> orchestratorNamespaces = new ArrayList<>()
         Map<String, String> stackroxNamespaces
         withRetry(3, 5) {

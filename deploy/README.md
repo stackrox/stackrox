@@ -34,8 +34,6 @@ so you can use roxie CLI flags even with `deploy.sh`, e.g.:
 ./deploy/deploy.sh --tag 4.11.0
 ```
 
-The legacy deployment scripts will be removed entirely soon.
-
 If you would like to use roxie directly, but roxie is not installed on your system, all `roxie`
 commands below can also be run via `scripts/roxie.sh` instead:
 
@@ -87,25 +85,25 @@ makes deployments self-documenting and reproducible.
 **Before (environment variables):**
 
 ```bash
-ROX_NETWORK_GRAPH_EXTERNAL_IPS=true ./deploy/deploy.sh
+ROX_COMPLIANCE_SURFACE_STALE_DATA=true ./deploy/deploy.sh
 ```
 
 **After (roxie CLI):**
 
 ```bash
-roxie deploy --features ROX_NETWORK_GRAPH_EXTERNAL_IPS
+roxie deploy --features ROX_COMPLIANCE_SURFACE_STALE_DATA
 ```
 
 The `--features` flag accepts a comma-separated list. Prefix with `-` to disable:
 
 ```bash
-roxie deploy --features ROX_NETWORK_GRAPH_EXTERNAL_IPS,-ROX_CISA_KEV
+roxie deploy --features ROX_COMPLIANCE_SURFACE_STALE_DATA,-ROX_CISA_KEV
 ```
 
 **Via deploy.sh with roxie under the hood:**
 
 ```bash
-./deploy/deploy.sh --features ROX_NETWORK_GRAPH_EXTERNAL_IPS
+./deploy/deploy.sh --features ROX_COMPLIANCE_SURFACE_STALE_DATA
 ```
 
 ### Deployment

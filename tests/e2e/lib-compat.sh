@@ -108,11 +108,12 @@ roxie_config_from_environment_compat() {
     while read -r var_val; do
         local name="${var_val%%=*}"
         local value="${var_val#*=}"
+        ci_export "$name" "$value"
         info "  ${name}=${value}"
         set_custom_env "$config_file" "central" "$name" "$value"
-        ci_export "$name" "$value"
     done < <(
-        # These are set in env.sh and picked up roxctl/central/generate/generate.go:updateConfig().
+        # Legacy environmental configuration knobs supported in this compat layer.
+        # For new tests it is better to maintain a test-specific roxie deploy configuration.
         env_with_default ROX_DEVELOPMENT_BUILD "true"   # pkg/devbuild/setting.go.
         env_with_default ROX_HOTRELOAD "false"          # pkg/env/hot_reload.go.
         env_with_default ROX_NETWORK_ACCESS_LOG "false" # pkg/env/networklog.go.
@@ -131,7 +132,6 @@ roxie_config_from_environment_compat() {
         env_with_default ROX_NETWORK_BASELINE_OBSERVATION_PERIOD "2m" # pkg/env/network_baseline_observation_period.go.
         env_with_default ROX_TELEMETRY_STORAGE_KEY_V1 "DISABLED"      # pkg/env/telemetry.go.
 
-        # Configured by test suites, picked up by roxctl/central/generate/generate.go:updateConfig().
         env_with_default ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL # pkg/env/sensor.go.
 
         # Set in export_test_environment().
@@ -155,9 +155,9 @@ roxie_config_from_environment_compat() {
     while read -r var_val; do
         local name="${var_val%%=*}"
         local value="${var_val#*=}"
+        ci_export "$name" "$value"
         info "  ${name}=${value}"
         set_custom_env "$config_file" "securedCluster" "$name" "$value"
-        ci_export "$name" "$value"
     done < <(
         # Set in export_test_environment() and deploy_sensor_via_operator().
         env_with_default ROX_NETFLOW_BATCHING "true"       # pkg/env/sensor.go.
@@ -174,9 +174,9 @@ roxie_config_from_environment_compat() {
     while read -r var_val; do
         local name="${var_val%%=*}"
         local value="${var_val#*=}"
+        ci_export "$name" "$value"
         info "  ${name}=${value} for DaemonSet/collector"
         set_overlay_env "$config_file" "securedCluster" "apps/v1" "DaemonSet" "collector" "collector" "$name" "$value"
-        ci_export "$name" "$value"
     done < <(
         # Set in deploy_sensor_via_operator() and deploy_sensor().
         env_with_default ROX_AFTERGLOW_PERIOD "15"
@@ -258,9 +258,6 @@ collect_feature_flags() {
     env_with_default ROX_UI_SECRETS_PAGE_MIGRATION "true"
     env_with_default ROX_AI_INTEGRATIONS "true"
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
-
-    # Enabled by default in StackRox, but disabled by default for test deployments.
-    env_with_default ROX_NETWORK_GRAPH_EXTERNAL_IPS "false"
 
     # Defaults unchanged, but can be modified by test suites.
     env_with_default ROX_SENSITIVE_FILE_ACTIVITY

@@ -580,6 +580,7 @@ export default [
 
             // Turn off new rules until after we fix errors in follow-up contributions.
             'cypress/no-unnecessary-waiting': 'off', // disable or fix about 8 errors
+            'cypress/unsafe-to-chain-command': 'off', // fix getInputByLabel calls
 
             'cypress/no-chained-get': 'error',
             // 'cypress/no-force': 'error', // TODO fix errors
@@ -828,7 +829,6 @@ export default [
 
             'src/Components/BinderTabs/**', // deprecated
             'src/Components/Button/**', // deprecated
-            'src/Components/ButtonLink/**', // deprecated
             'src/Components/CVEStackedPill/**', // deprecated
             'src/Components/CollapsibleSection/**', // deprecated
             'src/Components/CveType/**', // deprecated
@@ -842,7 +842,6 @@ export default [
             'src/Components/MetadataStatsList/**', // deprecated
             'src/Components/NoComponentVulnMessage/**', // deprecated
             'src/Components/PageHeader/**', // deprecated
-            'src/Components/Pagination/**', // deprecated
             'src/Components/PanelButton/**', // deprecated
             'src/Components/RiskScore/**', // deprecated
             'src/Components/RowActionButton/**', // deprecated
@@ -850,14 +849,11 @@ export default [
             'src/Components/RadioButtonGroup/**', // deprecated
             'src/Components/ReactSelect/**', // deprecated
             'src/Components/ResourceCountPopper/**', // deprecated
-            'src/Components/SidePanelAbsoluteArea.tsx', // deprecated
-            'src/Components/SidePanelAdjacentArea.tsx', // deprecated
             'src/Components/TableCellLink/**', // deprecated
             'src/Components/TextSelect/**', // deprecated
             'src/Components/TileContent/**', // deprecated
             'src/Components/TileLink/**', // deprecated
             'src/Components/ToggleSwitch/**', // deprecated
-            'src/Components/TooltipFieldValue/**', // deprecated
             'src/Components/TopCvssLabel/**', // deprecated
             'src/Components/Widget/**', // deprecated
             'src/Components/animations/**', // deprecated
@@ -1001,7 +997,6 @@ export default [
             'src/services/AuthService/RefreshTokenTimeout.js', // deferred
             'src/services/AuthService/addTokenRefreshInterceptors.js', // deferred
             'src/services/CLIService.js', // rewrite
-            'src/services/CSVDownloadService.js', // deprecated
             'src/services/DownloadService.js', // rewrite
             'src/services/NetworkService.js', // rewrite
             'src/services/VulnerabilitiesService.js', // deprecated

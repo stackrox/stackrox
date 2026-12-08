@@ -1,7 +1,9 @@
 ARG PG_VERSION=16
-FROM registry.redhat.io/rhel9/postgresql-${PG_VERSION}:latest@sha256:18c881e262861c94e59de14b4723c635acc5c5d82ce59297341a2feebc3ab05e AS final
+FROM registry.redhat.io/rhel9/postgresql-${PG_VERSION}:latest@sha256:cb212b8e183cb56efb2afd5854c88286c07e7a3f3ab85e9fc4b0240e2847d730 AS final
 
 USER root
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 ARG BUILD_TAG
 RUN if [[ "$BUILD_TAG" == "" ]]; then >&2 echo "error: required BUILD_TAG arg is unset"; exit 6; fi
@@ -25,7 +27,8 @@ LABEL \
     # We also set it to not inherit one from a base stage in case it's RHEL or UBI.
     release="1"
 
-RUN localedef -f UTF-8 -i en_US en_US.UTF-8 && \
+RUN dnf install -y --setopt=install_weak_deps=0 --nodocs pg_repack && \
+    localedef -f UTF-8 -i en_US en_US.UTF-8 && \
     mkdir -p /var/lib/postgresql && \
     groupmod -g 70 postgres && \
     usermod -u 70 postgres -d /var/lib/postgresql && \

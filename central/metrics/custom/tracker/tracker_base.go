@@ -3,6 +3,7 @@ package tracker
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"maps"
@@ -15,6 +16,8 @@ import (
 	"github.com/stackrox/rox/central/metrics"
 	"github.com/stackrox/rox/central/telemetry/centralclient"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/auth/permissions"
+	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/set"
@@ -51,7 +54,9 @@ func (ll LazyLabelGetters[F]) GetLabels() []string {
 
 type Tracker interface {
 	// Gather the data and update the metrics registry.
-	Gather(context.Context)
+	// It uses a stable cache key without replacing the request identity
+	// used by the underlying data sources for authorization.
+	Gather(context.Context, string)
 	// NewConfiguration checks the provided metrics storage configuration
 	// and returns a tracker configuration, without reconfiguring the tracker.
 	NewConfiguration(*storage.PrometheusMetrics_Group) (*Configuration, error)
@@ -59,6 +64,10 @@ type Tracker interface {
 	Reconfigure(*Configuration)
 	// GetPrefix returns the metric prefix.
 	GetPrefix() string
+	// CanView checks whether the caller may read this tracker's cached series.
+	CanView(context.Context) bool
+	// IsGlobal reports whether the tracker shares its registry between identities.
+	IsGlobal() bool
 	// Refresh the data on the next scrape request without waiting for the next
 	// gathering period.
 	Refresh()
@@ -100,6 +109,14 @@ func (g *gatherer[F]) updateMetrics(generator iter.Seq2[F, error]) error {
 	return nil
 }
 
+func (g *gatherer[F]) clearMetrics() {
+	g.registry.Lock()
+	defer g.registry.Unlock()
+	for metric := range g.aggregator.result {
+		g.registry.Reset(string(metric))
+	}
+}
+
 func (g *gatherer[F]) trySetRunning() bool {
 	return g.running.CompareAndSwap(false, true)
 }
@@ -117,6 +134,7 @@ type TrackerBase[F Finding] struct {
 	getters      LazyLabelGetters[F]
 	generator    FindingGenerator[F]
 	scoped       bool
+	requiredView *permissions.ResourceMetadata
 
 	// metricsConfig can be changed with an API call.
 	config           *Configuration
@@ -166,6 +184,26 @@ func makeTrackerBase[F Finding](metricPrefix, description string, scoped bool,
 
 func (tracker *TrackerBase[F]) GetPrefix() string {
 	return tracker.metricPrefix
+}
+
+// RequireView protects a global tracker's cached series with the specified permission.
+func (tracker *TrackerBase[F]) RequireView(resource permissions.ResourceMetadata) *TrackerBase[F] {
+	tracker.requiredView = &resource
+	return tracker
+}
+
+// IsGlobal reports whether this tracker uses the shared registry.
+func (tracker *TrackerBase[F]) IsGlobal() bool {
+	return !tracker.scoped
+}
+
+// CanView checks the caller's current permissions before reading cached global series.
+func (tracker *TrackerBase[F]) CanView(ctx context.Context) bool {
+	if tracker.requiredView == nil {
+		return tracker.scoped
+	}
+	id, err := authn.IdentityFromContext(ctx)
+	return err == nil && tracker.requiredView.IsPermittedBy(id.Permissions(), storage.Access_READ_ACCESS)
 }
 
 // NewConfiguration does not apply the configuration.
@@ -318,13 +356,17 @@ func (tracker *TrackerBase[F]) setConfiguration(config *Configuration) *Configur
 }
 
 // Gather the data not more often then maxAge.
-func (tracker *TrackerBase[F]) Gather(ctx context.Context) {
+// It reuses a registry across equivalent authorized scrape identities.
+// The original identity and access scope in ctx remain unchanged for data sources.
+func (tracker *TrackerBase[F]) Gather(ctx context.Context, cacheKey string) {
 	cfg := tracker.getConfiguration()
 	if !cfg.isEnabled() {
 		return
 	}
 	id := globalScopeID
-	if tracker.scoped {
+	if cacheKey != "" {
+		id = cacheKey
+	} else if tracker.scoped {
 		userID, err := authn.IdentityFromContext(ctx)
 		if err != nil {
 			utils.Should(err)
@@ -346,6 +388,9 @@ func (tracker *TrackerBase[F]) Gather(ctx context.Context) {
 	}
 	begin := time.Now()
 	if err := gatherer.updateMetrics(tracker.generator(ctx, cfg.metrics)); err != nil {
+		if tracker.scoped && errors.Is(err, errox.NotAuthorized) {
+			gatherer.clearMetrics()
+		}
 		log.Errorf("Failed to gather %s metrics: %v", tracker.description, err)
 	}
 	end := time.Now()

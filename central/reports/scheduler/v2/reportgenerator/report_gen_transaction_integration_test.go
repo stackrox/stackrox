@@ -33,10 +33,11 @@ const (
 	colCVE         = 6
 	colFixable     = 7
 	colFixedBy     = 8
-	colSeverity    = 9
-	colCVSS        = 10
-	colNVDCVSS     = 11
-	colEPSS        = 12
+	colFixDate     = 9
+	colSeverity    = 10
+	colCVSS        = 11
+	colNVDCVSS     = 12
+	colEPSS        = 13
 )
 
 // colOf returns the index of the named column in the current CSV layout, which
@@ -205,7 +206,7 @@ func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_F
 // TestGenerateReportTransaction_DeployedAndWatched verifies that both deployed
 // and watched image queries are executed within the same transaction.
 //
-// Test data: 4 deployed CVEs + 4 watched CVEs (2 watched images × 2 CVEs) = 8 data rows.
+// Test data: 8 deployed CVEs + 4 watched CVEs (2 watched images × 2 CVEs) = 12 data rows.
 func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_DeployedAndWatched() {
 	rg, blobStore, configStore := s.setupTransactionDeps()
 	snap := s.prepareSnapshot(configStore, "col1",
@@ -225,6 +226,8 @@ func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_D
 	rows := s.readBlobCSV(blobStore, snap.GetReportConfigurationId(), snap.GetReportId())
 	// 8 deployed (4 deps × 2 CVEs) + 4 watched (2 images × 2 CVEs) + 1 header = 13
 	s.Require().Len(rows, 13, "1 header + 8 deployed + 4 watched")
+	containerNameColumn := slices.Index(rows[0], "Container Name")
+	s.Require().NotEqual(-1, containerNameColumn)
 	stateColumn := slices.Index(rows[0], "Vulnerability State")
 	s.Require().NotEqual(-1, stateColumn)
 	statesByCVE := map[string]string{
@@ -233,6 +236,13 @@ func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_D
 		"CVE-fixable_critical-w0_img_comp":        "Deferred",
 		"CVE-fixable_critical-w1_img_comp":        "False Positive",
 	}
+	fixDateColumn := slices.Index(rows[0], "Fix Date")
+	s.Require().NotEqual(-1, fixDateColumn)
+	s.Require().Equal(colFixDate, fixDateColumn)
+	fixDatesByCVE := map[string]string{
+		"CVE-fixable_critical-c1_ns1_dep0_img_comp": "July 01, 2024",
+		"CVE-fixable_critical-w0_img_comp":          "July 01, 2024",
+	}
 	for _, row := range rows[1:] {
 		s.Require().Len(row, len(rows[0]))
 		state, ok := statesByCVE[row[colCVE]]
@@ -240,6 +250,16 @@ func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_D
 			state = "Observed"
 		}
 		s.Equal(state, row[stateColumn], "CVE %s", row[colCVE])
+		fixDate, ok := fixDatesByCVE[row[colCVE]]
+		if !ok {
+			fixDate = "Not Available"
+		}
+		s.Equal(fixDate, row[fixDateColumn], "CVE %s", row[colCVE])
+		if row[colDeployment] == "" {
+			s.Empty(row[containerNameColumn], "watched image %s", row[colImage])
+		} else {
+			s.Equal(row[colDeployment]+"_container", row[containerNameColumn])
+		}
 	}
 }
 
@@ -286,6 +306,7 @@ func (s *NewDataModelEnhancedReportingTestSuite) TestGenerateReportTransaction_C
 	s.Equal("c1", row[colCluster])
 	s.Equal("ns1", row[colNamespace])
 	s.Equal("c1_ns1_dep0", row[colDeployment])
+	s.Equal("c1_ns1_dep0_container", row[colOf("Container Name")])
 	s.Equal("c1_ns1_dep0_img", row[colImage])
 	s.Equal("c1_ns1_dep0_img_comp", row[colComponent])
 	s.Equal("1.0", row[colCompVersion])

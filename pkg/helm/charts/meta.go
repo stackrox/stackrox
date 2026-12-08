@@ -37,10 +37,9 @@ type MetaValues struct {
 	AdvertisedEndpoint               string
 	CollectionMethod                 string
 	TolerationsEnabled               bool
-	CreateUpgraderSA                 bool
 	EnvVars                          map[string]string
 	K8sCommand                       string
-	K8sConfig                        map[string]interface{} // renderer.K8sConfig // introduces a cycle in the dependencies
+	K8sConfig                        map[string]interface{} // untyped to avoid a dependency cycle with the renderer package
 	OfflineMode                      bool
 	AdmissionController              bool
 	AdmissionControlListenOnUpdates  bool

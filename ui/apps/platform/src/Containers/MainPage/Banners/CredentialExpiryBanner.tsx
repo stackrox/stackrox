@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Banner, Button } from '@patternfly/react-core';
+import { Banner } from '@patternfly/react-core';
 
-import { generateCertSecretForComponent } from 'services/CertGenerationService';
 import { fetchCertExpiryForComponent } from 'services/CredentialExpiryService';
 import type { CertExpiryComponent } from 'types/credentialExpiryService.proto';
 import {
@@ -11,21 +10,23 @@ import {
     getCredentialExpiryVariant,
     nameOfComponent,
 } from 'utils/credentialExpiry';
+import type { CredentialExpiryVariant } from 'utils/credentialExpiry';
 
 type CredentialExpiryBannerProps = {
     component: CertExpiryComponent;
-    showCertGenerateAction: boolean;
 };
 
-function CredentialExpiryBanner({
-    component,
-    showCertGenerateAction,
-}: CredentialExpiryBannerProps): ReactElement | null {
+function CredentialExpiryBanner({ component }: CredentialExpiryBannerProps): ReactElement | null {
     const [expirationDate, setExpirationDate] = useState('');
+    const [type, setType] = useState<CredentialExpiryVariant>('success');
+    const [phrase, setPhrase] = useState('');
     useEffect(() => {
         fetchCertExpiryForComponent(component)
             .then((expiry) => {
                 setExpirationDate(expiry);
+                const now = new Date();
+                setType(getCredentialExpiryVariant(expiry, now));
+                setPhrase(getCredentialExpiryPhrase(expiry, now));
             })
             .catch((e) => {
                 // ignored because it's either a temporary network issue,
@@ -40,26 +41,16 @@ function CredentialExpiryBanner({
     if (!expirationDate) {
         return null;
     }
-    const now = new Date(); // is this an impure side effect?
-    const type = getCredentialExpiryVariant(expirationDate, now);
     if (type === 'success') {
         return null;
     }
-    const downloadLink = (
-        <Button variant="link" isInline onClick={() => generateCertSecretForComponent(component)}>
-            download this YAML file
-        </Button>
-    );
     const name = nameOfComponent[component];
 
     return (
         <Banner className="pf-v6-u-text-align-center" color={getBannerVariant(type)}>
-            {`${name} certificate ${getCredentialExpiryPhrase(expirationDate, now)}. `}
-            {showCertGenerateAction ? (
-                <>To use renewed certificates, {downloadLink} and apply it to your cluster.</>
-            ) : (
-                'Contact your administrator.'
-            )}
+            {`${name} certificate ${phrase}. `}
+            Investigate Central status for problems with updating the certificate. Contact your
+            administrator.
         </Banner>
     );
 }

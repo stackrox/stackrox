@@ -215,7 +215,6 @@ func (s *serviceImplTestSuite) TestGetCentralCapabilities() {
 		s.Equal(v1.CentralServicesCapabilities_CapabilityDisabled, caps.GetCentralScanningCanUseContainerIamRoleForEcr())
 		s.Equal(v1.CentralServicesCapabilities_CapabilityDisabled, caps.GetCentralCanUseCloudBackupIntegrations())
 		s.Equal(v1.CentralServicesCapabilities_CapabilityDisabled, caps.GetCentralCanDisplayDeclarativeConfigHealth())
-		s.Equal(v1.CentralServicesCapabilities_CapabilityDisabled, caps.GetCentralCanUpdateCert())
 		s.Equal(v1.CentralServicesCapabilities_CapabilityAvailable, caps.GetCentralCanUseAcscsEmailIntegration())
 	})
 
@@ -231,7 +230,6 @@ func (s *serviceImplTestSuite) TestGetCentralCapabilities() {
 			s.Equal(v1.CentralServicesCapabilities_CapabilityAvailable, caps.GetCentralScanningCanUseContainerIamRoleForEcr())
 			s.Equal(v1.CentralServicesCapabilities_CapabilityAvailable, caps.GetCentralCanUseCloudBackupIntegrations())
 			s.Equal(v1.CentralServicesCapabilities_CapabilityAvailable, caps.GetCentralCanDisplayDeclarativeConfigHealth())
-			s.Equal(v1.CentralServicesCapabilities_CapabilityAvailable, caps.GetCentralCanUpdateCert())
 		})
 	}
 }

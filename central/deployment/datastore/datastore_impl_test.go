@@ -245,11 +245,6 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 }
 
 func (suite *DeploymentDataStoreTestSuite) TestUpsert_PlatformComponentAssignment() {
-	suite.T().Setenv(features.PlatformComponents.EnvVar(), "true")
-	if !features.PlatformComponents.Enabled() {
-		suite.T().Skip("Skip test when ROX_PLATFORM_COMPONENTS disabled")
-		suite.T().SkipNow()
-	}
 	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher)
 	ctx := sac.WithAllAccess(context.Background())
 	suite.storage.EXPECT().Get(gomock.Any(), gomock.Any()).Return(nil, false, nil).AnyTimes()

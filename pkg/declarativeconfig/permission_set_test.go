@@ -5,7 +5,7 @@ import (
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stretchr/testify/assert"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 func TestPermissionSetYAMLTransformation(t *testing.T) {
@@ -34,4 +34,30 @@ resources:
 	bytes, err := yaml.Marshal(&ps)
 	assert.NoError(t, err)
 	assert.Equal(t, string(data), string(bytes))
+}
+
+func TestPermissionSetConstraintYAML(t *testing.T) {
+	data := []byte(`name: scoped-reader
+accessConstraint: ACCESS_CONSTRAINT_READ
+scopeConstraint: SCOPE_CONSTRAINT_CLUSTER_NAMESPACE
+`)
+	var ps PermissionSet
+	assert.NoError(t, yaml.Unmarshal(data, &ps))
+	assert.Equal(t, storage.AccessConstraint_ACCESS_CONSTRAINT_READ, storage.AccessConstraint(ps.AccessConstraint))
+	assert.Equal(t, storage.ScopeConstraint_SCOPE_CONSTRAINT_CLUSTER_NAMESPACE, storage.ScopeConstraint(ps.ScopeConstraint))
+	encoded, err := yaml.Marshal(&ps)
+	assert.NoError(t, err)
+	assert.Equal(t, string(data), string(encoded))
+}
+
+func TestPermissionSetInvalidConstraintYAML(t *testing.T) {
+	for name, data := range map[string]string{
+		"access": "accessConstraint: invalid",
+		"scope":  "scopeConstraint: invalid",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var ps PermissionSet
+			assert.Error(t, yaml.Unmarshal([]byte(data), &ps))
+		})
+	}
 }

@@ -51,10 +51,18 @@ When creating pull requests, you must follow these requirements:
   - include: problem definition, considered alternatives, explain whys for chosen solution, if applicable.
   - include benchmark results if applicable
 
+### Watching CI
+
+When a PR is created or its tests are triggered, ask the user if they want you to babysit CI.
+If so, follow `.claude/skills/babysit-ci/SKILL.md` (user-invocable as `/babysit-ci`): it watches
+GitHub Actions and Prow checks, reacts to each result as it lands, and triages failures
+(Prow via the `stackrox-ci-failure-investigator` agent).
+
 ## Common Development Commands
 
 ### Build Commands
 - `make image` - Build the main StackRox container image with tag from `make tag`
+- `make all-images` - Build all images (operator + operand) from this repo, sharing (essentially) the tag from `make tag`. Set `SKIP_EXISTING_IMAGES=1` to skip rebuilding images.
 - `make main-build-dockerized` - Compile all Go binaries using Docker
 - `make main-build` - Build main binaries with dependency prep
 - `make cli` - Build and install CLI tools for all platforms
