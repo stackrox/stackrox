@@ -1,65 +1,79 @@
-import { Button, Tooltip } from '@patternfly/react-core';
-import { MinusIcon } from '@patternfly/react-icons';
+import { Button, Content, Flex, FlexItem, List, ListItem } from '@patternfly/react-core';
 
+import type { AlertVariantType } from 'hooks/patternfly/useToasts';
 import usePermissions from 'hooks/usePermissions';
 import { removeProcessesFromBaseline } from 'services/ProcessBaselineService';
-import type { ProcessBaselineElement, ProcessBaselineKey } from 'types/processBaseline.proto';
+import type {
+    ProcessBaselineElement,
+    ProcessBaselineItem,
+    ProcessBaselineKey,
+} from 'types/processBaseline.proto';
+import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
 export type ProcessBaselineElementListProps = {
     baselineKey: ProcessBaselineKey;
     elements: ProcessBaselineElement[];
     processEpoch: number;
-    setProcessEpoch: (number) => void;
+    setProcessEpoch: (epoch: number) => void;
+    addToast: (title: string, variant?: AlertVariantType) => void;
 };
 
-const ProcessBaselineElementList = ({
+function ProcessBaselineElementList({
     baselineKey,
     elements,
     processEpoch,
     setProcessEpoch,
-}: ProcessBaselineElementListProps) => {
+    addToast,
+}: ProcessBaselineElementListProps) {
     const { hasReadWriteAccess } = usePermissions();
     const hasWriteAccessForDeploymentExtension = hasReadWriteAccess('DeploymentExtension');
 
     if (!elements || !elements.length) {
-        return <span className="p-3 block"> No elements in this baseline </span>;
+        return <Content component="p">No processes in this baseline</Content>;
     }
 
-    function deleteCurrentProcess(element) {
+    function removeProcess(element: ProcessBaselineItem) {
+        const label = element.processName || 'this process';
         return () => {
             const query = {
                 keys: [{ ...baselineKey }],
                 removeElements: [element],
             };
-            return removeProcessesFromBaseline(query).then(() => {
-                setProcessEpoch(processEpoch + 1);
-            });
-            // TODO catch finally?
+            return removeProcessesFromBaseline(query)
+                .then(() => {
+                    setProcessEpoch(processEpoch + 1);
+                })
+                .catch((error) => {
+                    addToast(
+                        `Failed to remove ${label} from the baseline: ${getAxiosErrorMessage(error)}`,
+                        'danger'
+                    );
+                });
         };
     }
 
     return (
-        <ul className="pl-3 pr-3">
+        <List isPlain isBordered>
             {elements.map(({ element }) => (
-                <li
-                    key={element.processName}
-                    className="py-3 pb-2 leading-normal border-b border-base-300 flex justify-between items-center"
-                >
-                    <span>{element.processName}</span>
-                    {hasWriteAccessForDeploymentExtension && (
-                        <Tooltip content="Remove process from baseline">
-                            <Button
-                                variant="control"
-                                aria-label="Remove process from baseline"
-                                icon={<MinusIcon />}
-                                onClick={deleteCurrentProcess(element)}
-                            />
-                        </Tooltip>
-                    )}
-                </li>
+                <ListItem key={element.processName}>
+                    <Flex
+                        alignItems={{ default: 'alignItemsCenter' }}
+                        justifyContent={{ default: 'justifyContentSpaceBetween' }}
+                        flexWrap={{ default: 'nowrap' }}
+                    >
+                        <FlexItem className="pf-v6-u-text-break-word">
+                            {element.processName}
+                        </FlexItem>
+                        {hasWriteAccessForDeploymentExtension && (
+                            <Button variant="secondary" onClick={removeProcess(element)}>
+                                Remove from baseline
+                            </Button>
+                        )}
+                    </Flex>
+                </ListItem>
             ))}
-        </ul>
+        </List>
     );
-};
+}
 
 export default ProcessBaselineElementList;
