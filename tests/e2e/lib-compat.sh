@@ -134,7 +134,8 @@ roxie_config_from_environment_compat() {
 
         env_with_default ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL # pkg/env/sensor.go.
 
-        # Feature flag enabled by the ACM-enabled GKE QA E2E suite (e2e-qa-tests-gke-acm).
+        # Feature flag enabled by the ACM-enabled QA E2E suites
+        # (e2e-qa-tests-gke-acm, e2e-qa-tests-ocp-acm).
         env_with_default ROX_ACM_ACCESS_CONTROL_DELEGATION # pkg/features/list.go.
 
         # Set in export_test_environment().
