@@ -2,9 +2,22 @@
 
 This is a utility tool to trigger re-runs of Prow (periodic and postsubmit) jobs, because it is not possible through the Prow UI.
 
+## Prerequisites
+
+The `oc` CLI must be installed and available on your `PATH`.
+
 ## Usage
 
-In this directory, run the CLI:
+From the repository root (this is a separate Go module):
+
+```
+go run -C tools/prow-retest . \
+--job-name <job name> \
+--base-ref <branch name> \
+--base-sha <40-digit SHA>
+```
+
+Or from within this directory:
 
 ```
 go run . \
@@ -13,8 +26,23 @@ go run . \
 --base-sha <40-digit SHA>
 ```
 
-The tool will prompt you to login to the app.ci cluster. A browser will open for you to complete the login with your RHSSO. The auth token is then obtained automatically via `oc whoami -t`.
 Optionally, you can provide `--org` (default: `stackrox`) and --repo (default: `stackrox`) arguments.
+
+## Authentication
+
+The tool fetches a fresh auth token via `oc whoami -t` on every run. The kubeconfig used for the `oc` commands is determined in order of preference:
+
+1. the `KUBECONFIG` environment variable, if set
+2. the `--kubeconfig <path>` flag
+3. if neither is set: the tool prompts you to login to the app.ci cluster (a browser opens for the RHSSO login) and stores the session in a temporary kubeconfig, which is removed after the token has been fetched
+
+Relative `--kubeconfig` paths are resolved against the directory the tool is invoked from (relevant when using `go run -C`).
+
+To log in to the cluster manually — e.g. to reuse an existing session with options 1 or 2 — run:
+
+```
+oc login --server=https://api.ci.l2s4.p1.openshiftapps.com:6443 --web
+```
 
 ## Testing
 

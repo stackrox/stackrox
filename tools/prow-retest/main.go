@@ -11,13 +11,15 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
 
-// The CI (app.ci) cluster of the OpenShift CI infrastructure and its Gangway
-// service, which exposes the REST API for triggering Prow jobs.
-// See https://docs.ci.openshift.org/how-tos/triggering-prowjobs-via-rest/
+// The app.ci cluster of the OpenShift CI infrastructure and its Gangway
+// service, which exposes the REST API for triggering Prow jobs:
+// https://docs.ci.openshift.org/how-tos/triggering-prowjobs-via-rest/
 const (
 	appCIServerHost = "ci.l2s4.p1.openshiftapps.com"
 	appCIServer     = "https://api." + appCIServerHost + ":6443"
@@ -25,8 +27,7 @@ const (
 	jobUrlTemplate  = "https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs"
 )
 
-// CreateJobExecutionRequest is the request body for triggering a job via the
-// Gangway REST API. It mirrors the message of the same name in
+// CreateJobExecutionRequest mirrors the message of the same name in
 // https://github.com/kubernetes-sigs/prow/blob/main/pkg/gangway/gangway.proto,
 // minus the fields this tool does not need (e.g. pod_spec_options).
 type CreateJobExecutionRequest struct {
@@ -35,9 +36,7 @@ type CreateJobExecutionRequest struct {
 	Refs             Refs   `json:"refs"`
 }
 
-// Refs identifies the repository and revision a job ran against. It mirrors the
-// Refs message in gangway.proto, which is a 1:1 translation of the Refs struct
-// in prow's prowjobs/v1 API.
+// Refs mirrors the Refs message in gangway.proto.
 type Refs struct {
 	Org     string `json:"org"`
 	Repo    string `json:"repo"`
@@ -64,12 +63,14 @@ func main() {
 	var repo string
 	var baseRef string
 	var baseSha string
+	var kubeconfigPath string
 
 	flag.StringVar(&jobName, "job-name", "", "The name of the job to re-run")
 	flag.StringVar(&org, "org", "stackrox", "The org of the job to re-run")
 	flag.StringVar(&repo, "repo", "stackrox", "The repo of the job to re-run")
 	flag.StringVar(&baseRef, "base-ref", "", "The base ref of the job to re-run")
 	flag.StringVar(&baseSha, "base-sha", "", "The base sha of the job to re-run (40 characters long)")
+	flag.StringVar(&kubeconfigPath, "kubeconfig", "", "Path to the kubeconfig file to use for oc commands (precedence: KUBECONFIG env var, this flag, or a temporary kubeconfig with an interactive login)")
 	flag.Parse()
 
 	if jobName == "" || baseRef == "" || baseSha == "" {
@@ -81,8 +82,19 @@ func main() {
 		log.Fatalf("Base SHA must be 40 characters long")
 	}
 
-	login()
-	token := getToken()
+	kubeconfigArgs, tempKubeconfigPath, err := resolveKubeconfig(kubeconfigPath)
+	if err != nil {
+		log.Fatalf("Failed to resolve kubeconfig: %v", err)
+	}
+	if tempKubeconfigPath != "" {
+		login(kubeconfigArgs)
+	}
+	token := getToken(kubeconfigArgs)
+	if tempKubeconfigPath != "" {
+		if err := os.Remove(tempKubeconfigPath); err != nil {
+			log.Printf("Failed to remove temporary kubeconfig %s: %v", tempKubeconfigPath, err)
+		}
+	}
 
 	log.Printf("Retrigging job: %s (%s/%s @ %s (%s))", jobName, org, repo, baseSha, baseRef)
 
@@ -92,8 +104,48 @@ func main() {
 	log.Printf("Successfully retriggered job: %s\n", jobUrl)
 }
 
-func login() {
-	fmt.Printf("This will run: oc login --server=%s --web\n", appCIServer)
+// resolveKubeconfig determines the kubeconfig to use for oc commands, in order
+// of preference: the KUBECONFIG environment variable, the --kubeconfig flag,
+// or (for neither) a temporary file populated by an interactive login. The
+// KUBECONFIG case needs no arguments, as oc honors the variable by itself.
+func resolveKubeconfig(kubeconfigPath string) ([]string, string, error) {
+	if kubeconfigEnv := os.Getenv("KUBECONFIG"); kubeconfigEnv != "" {
+		log.Printf("Using kubeconfig from KUBECONFIG env var: %s", kubeconfigEnv)
+		return nil, "", nil
+	}
+	if kubeconfigPath != "" {
+		kubeconfigPath = resolveInvocationPath(kubeconfigPath)
+		log.Printf("Using kubeconfig from --kubeconfig flag: %s", kubeconfigPath)
+		return []string{"--kubeconfig", kubeconfigPath}, "", nil
+	}
+	file, err := os.CreateTemp("", "prow-retest-kubeconfig-")
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to create temporary kubeconfig: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return nil, "", fmt.Errorf("failed to close temporary kubeconfig: %w", err)
+	}
+	path := file.Name()
+	log.Printf("Using temporary kubeconfig: %s", path)
+	return []string{"--kubeconfig", path}, path, nil
+}
+
+// resolveInvocationPath resolves a relative path against the invocation
+// directory instead of the process working directory, which differs when the
+// tool is started via `go run -C <dir>` ($PWD still points to the invocation
+// directory in that case).
+func resolveInvocationPath(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	if pwd := os.Getenv("PWD"); pwd != "" {
+		return filepath.Join(pwd, path)
+	}
+	return path
+}
+
+func login(kubeconfigArgs []string) {
+	log.Printf("This will run: oc login --server=%s --web", appCIServer)
 	fmt.Print("A browser will open for you to complete the login. Continue? [y/n] ")
 	reader := bufio.NewReader(os.Stdin)
 	answer, _ := reader.ReadString('\n')
@@ -101,15 +153,15 @@ func login() {
 	if answer != "" && answer != "y" && answer != "yes" {
 		log.Fatalf("Login cancelled by user")
 	}
-	if err := ocRun("login", "--server="+appCIServer, "--web"); err != nil {
+	if err := ocRun(kubeconfigArgs, "login", "--server="+appCIServer, "--web"); err != nil {
 		log.Fatalf("Failed to login: %v", err)
 	}
 }
 
-func getToken() string {
-	token, err := ocOutput("whoami", "-t")
+func getToken(kubeconfigArgs []string) string {
+	token, err := ocOutput(kubeconfigArgs, "whoami", "-t")
 	if err != nil {
-		log.Fatalf("Failed to get token via `oc whoami -t`: %v", err)
+		log.Fatalf("Failed to get token via `oc whoami -t` (not logged in? run `oc login --server=%s --web` first): %v", appCIServer, err)
 	}
 	return token
 }
@@ -152,26 +204,23 @@ func postRequest(requestBody []byte, token string) (int, string) {
 	}
 	bodyString := string(body)
 
-	log.Printf("Response body: %s", bodyString)
-	log.Printf("Response status: %s", resp.Status)
-
 	if resp.StatusCode != http.StatusOK {
 		log.Fatalf("Failed to post request: %v. Response body: %s", resp.Status, bodyString)
 	}
 	return resp.StatusCode, bodyString
 }
 
-func ocRun(args ...string) error {
-	cmd := exec.Command("oc", args...)
+func ocRun(kubeconfigArgs []string, args ...string) error {
+	cmd := exec.Command("oc", slices.Concat(kubeconfigArgs, args)...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
 
-func ocOutput(args ...string) (string, error) {
+func ocOutput(kubeconfigArgs []string, args ...string) (string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := exec.Command("oc", args...)
+	cmd := exec.Command("oc", slices.Concat(kubeconfigArgs, args)...)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	err := cmd.Run()
