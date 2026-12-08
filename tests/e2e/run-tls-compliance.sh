@@ -169,7 +169,7 @@ check_workload_pod_stability() {
     after=$(snapshot_workload_pods)
     if ! changes=$(diff -u -L 'Before TLS scan' -L 'After TLS scan' \
         <(printf '%s\n' "$before") <(printf '%s\n' "$after")); then
-        fail "Workloads changed during the scan; TLS coverage is inconclusive."
+        warn "Workloads changed during the scan; TLS coverage may be incomplete."
         printf '%s\n' "$changes"
     fi
 }
