@@ -15,81 +15,35 @@ import (
 	"github.com/stackrox/rox/pkg/sync"
 )
 
-const maxWriterSize = 1000
+var (
+	_ Writer = (*writerImpl)(nil)
 
-var _ Writer = (*writerImpl)(nil)
+	maxWriterSize = 1000
+)
 
 type writerImpl struct {
-	mutex  sync.Mutex
+	mutex sync.Mutex
+
 	buffer map[string]*storage.AdministrationEvent
+	store  store.Store
 
 	// The flush slot serializes DB writes and protects the batch retained for retry.
 	flushSlot chan struct{}
 	pending   map[string]*storage.AdministrationEvent
 	prepared  bool
-	store     store.Store
 }
 
-func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEvent) error {
-	if err := event.Validate(); err != nil {
-		return err
-	}
-
-	enriched := event.ToStorageEvent()
-	for {
-		c.mutex.Lock()
-		if len(c.buffer) < maxWriterSize {
-			// We operate the de-duplication under the context of the buffer and are not taking into account events within
-			// the database. This will be done once Flush is called. The reason for this is that upserting events is done in a
-			// high frequency (i.e. each time a log statement is issued that is subject to administration event creation), and
-			// we want to avoid high bursts of read operations for the database and instead do those _only_ during the flush
-			// operation.
-			// Merge events to up the occurrence and update the time stamps.
-			c.buffer[enriched.GetId()] = mergeEvents(enriched, c.buffer[enriched.GetId()])
-			c.mutex.Unlock()
-			return nil
-		}
-		c.mutex.Unlock()
-
-		if err := c.flush(ctx, maxWriterSize); err != nil {
-			return errors.Wrap(err, "failed to flush events when buffer was full")
-		}
-	}
+func (c *writerImpl) readNoLock(id string) (*storage.AdministrationEvent, bool) {
+	event, found := c.buffer[id]
+	return event, found
 }
 
-func (c *writerImpl) Flush(ctx context.Context) error {
-	return c.flush(ctx, 1)
+func (c *writerImpl) writeNoLock(event *storage.AdministrationEvent) {
+	c.buffer[event.GetId()] = event
 }
 
-func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case c.flushSlot <- struct{}{}:
-		defer func() { <-c.flushSlot }()
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if len(c.pending) > 0 {
-		if err := c.flushPending(ctx); err != nil {
-			return err
-		}
-	}
-
-	c.mutex.Lock()
-	// Short-circuit here in case we have no events to be added.
-	// Another waiter may have drained the full buffer while this caller waited.
-	if len(c.buffer) < minBatchSize {
-		c.mutex.Unlock()
-		return nil
-	}
-	c.pending = c.buffer
+func (c *writerImpl) resetNoLock() {
 	c.buffer = make(map[string]*storage.AdministrationEvent)
-	c.mutex.Unlock()
-
-	return c.flushPending(ctx)
 }
 
 func (c *writerImpl) flushPending(ctx context.Context) error {
@@ -121,6 +75,77 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 	c.pending = nil
 	refresh.RefreshTracker(metrics.AdminEvents)
 	return nil
+}
+
+func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEvent) error {
+	if err := event.Validate(); err != nil {
+		return err
+	}
+
+	enrichedEvent := event.ToStorageEvent()
+
+	c.mutex.Lock()
+	for len(c.buffer) >= maxWriterSize {
+		c.mutex.Unlock()
+		if err := c.flush(ctx, maxWriterSize); err != nil {
+			return errors.Wrap(err, "failed to flush events when buffer was full")
+		}
+		c.mutex.Lock()
+	}
+	defer c.mutex.Unlock()
+
+	var baseEvent *storage.AdministrationEvent
+	// We operate the de-duplication under the context of the buffer and are not taking into account events within
+	// the database. This will be done once Flush is called. The reason for this is that upserting events is done in a
+	// high frequency (i.e. each time a log statement is issued that is subject to administration event creation), and
+	// we want to avoid high bursts of read operations for the database and instead do those _only_ during the flush
+	// operation.
+	eventInBuffer, foundInBuffer := c.readNoLock(enrichedEvent.GetId())
+	if foundInBuffer {
+		baseEvent = eventInBuffer
+	}
+	// Merge events to up the occurrence and update the time stamps.
+	if baseEvent != nil {
+		enrichedEvent = mergeEvents(enrichedEvent, baseEvent)
+	}
+
+	c.writeNoLock(enrichedEvent)
+	return nil
+}
+
+func (c *writerImpl) Flush(ctx context.Context) error {
+	return c.flush(ctx, 1)
+}
+
+func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case c.flushSlot <- struct{}{}:
+		defer func() { <-c.flushSlot }()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if len(c.pending) > 0 {
+		if err := c.flushPending(ctx); err != nil {
+			return err
+		}
+	}
+
+	c.mutex.Lock()
+	// Short-circuit here in case we have no events to be added.
+	// Another waiter may have drained the full buffer while this caller waited.
+	if len(c.buffer) < minBatchSize {
+		c.mutex.Unlock()
+		return nil
+	}
+	c.pending = c.buffer
+	c.resetNoLock()
+	c.mutex.Unlock()
+
+	return c.flushPending(ctx)
 }
 
 // Modifies `updated` with the values of the base event and returns the merged event.
