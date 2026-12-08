@@ -111,7 +111,7 @@ deploy_acs() {
     cat > "$roxie_config" <<EOF
 roxie:
   version: "${MAIN_IMAGE_TAG}"
-  konfluxImages: true
+  konfluxImages: ${USE_KONFLUX_IMAGES:-true}
 central:
   namespace: ${ACS_NS}
   resourceProfile: ci
