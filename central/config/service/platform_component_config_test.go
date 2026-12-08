@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"errors"
+	"regexp"
 	"testing"
 
 	"github.com/stackrox/rox/central/config/datastore"
@@ -58,11 +60,8 @@ func TestPlatformComponentUpdatesApplyStoredRules(t *testing.T) {
 					store.EXPECT().Upsert(ctx, gomock.Any()).Return(nil)
 					ds := datastore.New(store)
 					platformMatcher := matcher.New(ds)
-					s := &serviceImpl{
-						datastore:                     ds,
-						aggregator:                    platformConfigTestMetricsRunner{},
-						applyPlatformComponentRegexes: platformMatcher.SetRegexes,
-					}
+					s := New(ds, platformConfigTestMetricsRunner{}).(*serviceImpl)
+					s.applyPlatformComponentRegexes = platformMatcher.SetRegexes
 
 					require.NoError(t, update(s, ctx, rules))
 					for namespace, want := range map[string]bool{
@@ -77,6 +76,33 @@ func TestPlatformComponentUpdatesApplyStoredRules(t *testing.T) {
 					}
 				})
 			}
+
+			t.Run("invalid regex", func(t *testing.T) {
+				store := storeMocks.NewMockStore(gomock.NewController(t))
+				s := New(datastore.New(store), platformConfigTestMetricsRunner{}).(*serviceImpl)
+				s.applyPlatformComponentRegexes = func([]*regexp.Regexp) {
+					t.Error("invalid rules reached the matcher")
+				}
+				invalidRule := customRule.CloneVT()
+				invalidRule.NamespaceRule.Regex = "["
+
+				err := update(s, sac.WithAllAccess(context.Background()), []*storage.PlatformComponentConfig_Rule{invalidRule})
+				require.ErrorContains(t, err, "error parsing regexp")
+			})
+
+			t.Run("storage error", func(t *testing.T) {
+				ctx := sac.WithAllAccess(context.Background())
+				writeErr := errors.New("storage write failed")
+				store := storeMocks.NewMockStore(gomock.NewController(t))
+				store.EXPECT().Get(ctx).Return(&storage.Config{}, true, nil)
+				store.EXPECT().Upsert(ctx, gomock.Any()).Return(writeErr)
+				s := New(datastore.New(store), platformConfigTestMetricsRunner{}).(*serviceImpl)
+				s.applyPlatformComponentRegexes = func([]*regexp.Regexp) {
+					t.Error("unsaved rules reached the matcher")
+				}
+
+				require.ErrorIs(t, update(s, ctx, nil), writeErr)
+			})
 		})
 	}
 }
