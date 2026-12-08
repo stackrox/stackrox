@@ -17,7 +17,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	pkgGRPC "github.com/stackrox/rox/pkg/grpc"
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/allow"
@@ -234,9 +233,6 @@ func (s *serviceImpl) UpdateVulnerabilityExceptionConfig(ctx context.Context, re
 }
 
 func (s *serviceImpl) GetPlatformComponentConfig(ctx context.Context, _ *v1.Empty) (*storage.PlatformComponentConfig, error) {
-	if !features.CustomizablePlatformComponents.Enabled() {
-		return nil, errors.Errorf("Cannot fulfill request. Environment variable %s=false", features.CustomizablePlatformComponents.EnvVar())
-	}
 	config, found, err := s.datastore.GetPlatformComponentConfig(ctx)
 	if !found || err != nil {
 		return nil, err
@@ -245,9 +241,6 @@ func (s *serviceImpl) GetPlatformComponentConfig(ctx context.Context, _ *v1.Empt
 }
 
 func (s *serviceImpl) UpdatePlatformComponentConfig(ctx context.Context, req *v1.PutPlatformComponentConfigRequest) (*storage.PlatformComponentConfig, error) {
-	if !features.CustomizablePlatformComponents.Enabled() {
-		return nil, errors.Errorf("Cannot fulfill request. Environment variable %s=false", features.CustomizablePlatformComponents.EnvVar())
-	}
 	regexes := make([]*regexp.Regexp, 0)
 	for _, rule := range req.GetRules() {
 		if len(rule.GetNamespaceRule().GetRegex()) == 0 || len(rule.GetName()) == 0 {
