@@ -14,6 +14,7 @@ COPY --from=pg15-source /usr/lib64/pgsql/uuid-ossp.so /usr/lib64/pgsql/postgresq
 RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
     --mount=type=cache,target=/var/cache/yum,sharing=locked \
     dnf upgrade -y --nobest && \
+    dnf install -y --setopt=install_weak_deps=0 --nodocs pg_repack && \
     update-crypto-policies --set DEFAULT:PQ && \
     localedef -f UTF-8 -i en_US en_US.UTF-8 && \
     mkdir -p /var/lib/postgresql && \

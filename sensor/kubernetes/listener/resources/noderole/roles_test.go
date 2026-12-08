@@ -11,6 +11,15 @@ import (
 func mcpWithSpec(selector *mcpv1.MachineConfigPoolSpec) *mcpv1.MachineConfigPool {
 	return &mcpv1.MachineConfigPool{
 		Spec: *selector,
+		// Pools are assumed to have machines unless a test says otherwise.
+		Status: mcpv1.MachineConfigPoolStatus{MachineCount: 1},
+	}
+}
+
+func mcpWithSpecAndMachineCount(selector *mcpv1.MachineConfigPoolSpec, machineCount int32) *mcpv1.MachineConfigPool {
+	return &mcpv1.MachineConfigPool{
+		Spec:   *selector,
+		Status: mcpv1.MachineConfigPoolStatus{MachineCount: machineCount},
 	}
 }
 
@@ -25,6 +34,21 @@ func TestRolesFromMachineConfigPool(t *testing.T) {
 		},
 		"no selectors": {
 			mcp:  mcpWithSpec(&mcpv1.MachineConfigPoolSpec{}),
+			want: nil,
+		},
+		"pool without machines contributes no roles": {
+			mcp: mcpWithSpecAndMachineCount(&mcpv1.MachineConfigPoolSpec{
+				NodeSelector: &metav1.LabelSelector{
+					MatchLabels: map[string]string{
+						"node-role.kubernetes.io/infra": "",
+					},
+				},
+				MachineConfigSelector: &metav1.LabelSelector{
+					MatchLabels: map[string]string{
+						"machineconfiguration.openshift.io/role": "worker",
+					},
+				},
+			}, 0),
 			want: nil,
 		},
 		"node selector matchLabels": {

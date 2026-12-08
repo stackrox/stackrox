@@ -21,7 +21,6 @@ import (
 )
 
 func TestImageCriteria(t *testing.T) {
-	t.Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
 	suite.Run(t, new(ImageCriteriaTestSuite))
 }
 

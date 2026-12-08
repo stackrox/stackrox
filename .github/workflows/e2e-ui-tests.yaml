@@ -83,8 +83,8 @@ jobs:
 
     - name: Create GKE cluster
       env:
-        MACHINE_TYPE: e2-standard-8
-        NUM_NODES: "3"
+        MACHINE_TYPE: e2-standard-4
+        NUM_NODES: "1"
         GKE_SPOT: "false"
       timeout-minutes: 20
       run: |
@@ -96,7 +96,7 @@ jobs:
       run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Install roxie
-      uses: stackrox/actions/roxie/install-cli@43bb707aa4f32ead5bfb8d5ab11fb409f971ffc8 # ratchet:stackrox/actions/roxie/install-cli@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions/roxie/install-cli@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
 
@@ -121,6 +121,11 @@ jobs:
         sys.path.append('.openshift-ci')
         from pre_tests import PreSystemTests
         PreSystemTests().run()
+
+    - name: Set up Node.js
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # ratchet:actions/setup-node@v6
+      with:
+        node-version-file: ui/package.json
 
     - name: Start node monitor
       id: start-node-monitor

@@ -62,7 +62,6 @@ func downloadDiagnosticsCommand(cliEnvironment environment.Environment) *cobra.C
 				Method:         http.MethodGet,
 				Timeout:        flags.Timeout(c),
 				BundleType:     "diagnostic",
-				ExpandZip:      false,
 				OutputDir:      outputDir,
 				OutputFileName: outputFileName,
 			}, cliEnvironment)

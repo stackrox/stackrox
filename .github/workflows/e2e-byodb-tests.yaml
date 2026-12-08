@@ -41,7 +41,6 @@ jobs:
       KUBERNETES_PROVIDER: gke
       SCANNER_V4_DB_STORAGE_CLASS: stackrox-gke-ssd
       POSTGRES_VERSION: "17"
-      LONGTERM_LICENSE: "unused"
       BYODB_TEST: "true"
       # Secured cluster install values pin scannerV4.disable=true unless this is set.
       ROX_SCANNER_V4: "true"
@@ -109,7 +108,7 @@ jobs:
       run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Install roxie
-      uses: stackrox/actions/roxie/install-cli@bcda9b2d6d2b644c267e699479656973e84ef7fa # ratchet:stackrox/actions@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
         gh-token: ${{ github.token }}

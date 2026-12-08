@@ -15,17 +15,19 @@ ENV BUILD_TAG="$BUILD_TAG"
 
 ENV GOFLAGS=""
 # TODO(ROX-20240): enable non-release development builds.
-ENV GOTAGS="release"
+ENV GOTAGS="release,no_openssl"
 ENV CI=1
+ENV CGO_ENABLED=0
+ENV GOFIPS140=certified
+ENV GOLANG_FIPS=0
+# Require Go FIPS mode at startup on FIPS-enabled hosts.
+ENV GOEXPERIMENT=strictfipsruntime
+
+# Red Hat Go reads the node FIPS flag when the compiled default is auto.
+RUN go mod edit -godebug=fips140=auto
 
 # TODO(ROX-13200): make sure roxctl cli is built without running go mod tidy.
-# CLI builds are without strictfipsruntime (and CGO_ENABLED is set to 0) because these binaries are for user download and use outside the cluster.
 RUN make roxctl-build
-
-ENV CGO_ENABLED=1
-# TODO(ROX-27054): Remove the redundant strictfipsruntime option if one is found to be so.
-ENV GOTAGS="release,strictfipsruntime"
-ENV GOEXPERIMENT=strictfipsruntime
 
 RUN make main-build-nodeps
 
@@ -49,7 +51,7 @@ RUN arch=$(uname -m) ; \
        /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl
 
 
-FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:1a665a02f713a5e29916111b566dad9c8da512ad06e601d80eb9265f9c8717a5 as ui-builder
+FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:31c6e7f104ba24988f4dfd42371ff7d55b841c67f4aba9cefb3d37c7dd1984e9 as ui-builder
 
 WORKDIR /go/src/github.com/stackrox/rox/app
 
@@ -73,7 +75,7 @@ RUN make -C ui build
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db AS ubi-micro-base
 
-FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:d23de56b875028e6e557a45a635792feecae22f74fe7794dba41198cae0cc16b AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:7e9e550cff08de263c70e4808b5d93d3cc9efd371e23e5ef2700919896696609 AS package_installer
 
 ARG PG_VERSION
 
@@ -95,7 +97,6 @@ RUN dnf module enable -y \
         findutils \
         gzip \
         less \
-        openssl \
         postgresql \
         tar && \
     dnf clean all --installroot=/out/ && \

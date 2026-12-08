@@ -45,11 +45,6 @@ export type DynamicConfig = {
     };
 };
 
-export type CentralEnv = {
-    kernelSupportAvailable?: boolean;
-    successfullyFetched?: boolean;
-};
-
 export type CertExpiryStatus = {
     sensorCertExpiry: string; // ISO 8601
     sensorCertNotBefore: string; // ISO 8601

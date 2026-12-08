@@ -20,7 +20,7 @@ import (
 	"github.com/quay/claircore/toolkit/types"
 	"github.com/stackrox/rox/pkg/scannerv4/updater/manual"
 	"github.com/stackrox/rox/pkg/utils"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // Vulnerability represents a manually entered vulnerability found int vulns.yaml.

@@ -42,9 +42,6 @@ export type CentralServicesCapabilities = {
     // sets, notifiers) to the user.
     centralCanDisplayDeclarativeConfigHealth: CentralServicesCapabilityStatus;
 
-    // Ability to trigger generation of new certificates
-    centralCanUpdateCert: CentralServicesCapabilityStatus;
-
     // Ability to use integration of type acscsEmail
     centralCanUseAcscsEmailIntegration: CentralServicesCapabilityStatus;
 };

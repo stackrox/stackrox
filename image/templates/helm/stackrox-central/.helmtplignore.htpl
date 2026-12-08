@@ -5,20 +5,6 @@ templates/*
 [< else if eq .RenderMode "scannerTLSOnly" >]
 !templates/_*.tpl
 templates/*
-[< else if eq .RenderMode "scannerV4TLSOnly" >]
-!templates/_*.tpl
-!templates/02-scanner-v4-03-db-tls-secret.yaml
-!templates/02-scanner-v4-03-indexer-tls-secret.yaml
-!templates/02-scanner-v4-03-matcher-tls-secret.yaml
-templates/*
-[< else if eq .RenderMode "centralTLSOnly" >]
-!templates/_*.tpl
-!templates/01-central-05-tls-secret.yaml
-templates/*
-[< else if eq .RenderMode "centralDBTLSOnly" >]
-!templates/_*.tpl
-!templates/01-central-05-db-tls-secret.yaml
-templates/*
 [< else if eq .RenderMode "centralDBOnly" >]
 !templates/_*.tpl
 !templates/01-central-*-central-db.yaml

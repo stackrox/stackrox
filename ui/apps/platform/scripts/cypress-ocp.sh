@@ -4,9 +4,9 @@
 # - ORCHESTRATOR_FLAVOR is 'openshift'
 # - OpenShift version is a supported version
 #
-# Version detection from CLUSTER_FLAVOR_VARIANT format: openshift-4-ocp/<prefix>-<major>.<minor>
+# Version detection from CLUSTER_FLAVOR_VARIANT format: openshift-<4|ipi>-ocp/<prefix>-<major>.<minor>
 # See scripts/ci/jobs/ocp_qa_e2e_tests.py
-# Example: openshift-4-ocp/gcp-4.16 -> major=4, minor=16
+# Example: openshift-ipi-ocp/latest-4.16 -> major=4, minor=16
 #
 # Edge cases default to RUNNING tests to avoid silently skipping them:
 # - If version cannot be parsed, tests run
@@ -31,7 +31,7 @@ minor=""
 
 if [[ -z "${CLUSTER_FLAVOR_VARIANT:-}" ]]; then
     echo "CLUSTER_FLAVOR_VARIANT is not set, running cypress-ocp (no version check possible)"
-elif [[ "${CLUSTER_FLAVOR_VARIANT}" =~ openshift-4-ocp/[^-]+-([0-9]+)\.([0-9]+) ]]; then
+elif [[ "${CLUSTER_FLAVOR_VARIANT}" =~ openshift-[a-z0-9]+-ocp/[^-]+-([0-9]+)\.([0-9]+) ]]; then
     major="${BASH_REMATCH[1]}"
     minor="${BASH_REMATCH[2]}"
     export CYPRESS_OSCI_OPENSHIFT_VERSION="${major}.${minor}"
