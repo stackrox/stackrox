@@ -401,7 +401,7 @@ deploy_scaled_workload() {
         --early-readiness \
         --set securedCluster.spec.clusterName=scale-remote
 
-    CI_SCALE_SENSOR_MEMORY=16Gi ./scale/launch_workload.sh scale-test
+    ./scale/launch_workload.sh scale-test
 
     # The historical scale script requests 5 CPUs per component. Leave room for
     # both scanners by reducing Central and Central DB's CPU reservations.
