@@ -41,7 +41,7 @@ kubectl -n stackrox exec deploy/central -- \
 kubectl apply -n stackrox -f tests/common/secured-cluster-cr.yaml
 ```
 
-4. Check status of the custom resource.
+5. Check status of the custom resource.
 
 ```bash
 # For Central
@@ -53,7 +53,7 @@ kubectl get -n stackrox securedclusters.platform.stackrox.io
 kubectl get -n stackrox securedclusters.platform.stackrox.io stackrox-secured-cluster-services --output=json
 ```
 
-5. Delete the custom resource.
+6. Delete the custom resource.
 
 ```bash
 # Central
