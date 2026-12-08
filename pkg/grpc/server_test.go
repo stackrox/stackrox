@@ -15,8 +15,10 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/pkg/errors"
 	v1 "github.com/stackrox/rox/generated/api/v1"
+	"github.com/stackrox/rox/generated/internalapi/sensor"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/grpc/alpn"
 	"github.com/stackrox/rox/pkg/grpc/authz/allow"
 	"github.com/stackrox/rox/pkg/grpc/routes"
 	"github.com/stackrox/rox/pkg/mtls/verifier"
@@ -24,6 +26,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 )
 
 type APIServerSuite struct {
@@ -150,6 +156,130 @@ func (a *APIServerSuite) Test_Stop_CalledMultipleTimes() {
 	a.Require().True(api.Stop())
 	// second call should return false as stop already finished
 	a.Require().False(api.Stop())
+}
+
+type shutdownStreamService struct {
+	sensor.UnimplementedComplianceServiceServer
+}
+
+func (s *shutdownStreamService) RegisterServiceServer(server *grpc.Server) {
+	sensor.RegisterComplianceServiceServer(server, s)
+}
+
+func (*shutdownStreamService) RegisterServiceHandler(context.Context, *runtime.ServeMux, *grpc.ClientConn) error {
+	return nil
+}
+
+func (*shutdownStreamService) AuthFuncOverride(ctx context.Context, _ string) (context.Context, error) {
+	return ctx, nil
+}
+
+func (*shutdownStreamService) Communicate(stream sensor.ComplianceService_CommunicateServer) error {
+	if err := stream.SendHeader(metadata.MD{}); err != nil {
+		return err
+	}
+	_, err := stream.Recv()
+	return err
+}
+
+func (a *APIServerSuite) Test_ShutdownActiveStream() {
+	for name, finishStream := range map[string]bool{
+		"client finishes during drain": true,
+		"client stays connected":       false,
+	} {
+		a.Run(name, func() {
+			port := testutils.GetFreeTestPort()
+			addr := fmt.Sprintf("localhost:%d", port)
+			api := newAPIForTest(a.T(), defaultConf(port))
+			api.Register(&shutdownStreamService{})
+			a.Require().NoError(api.Start().Wait())
+			a.T().Cleanup(func() { api.Stop() })
+
+			creds := credentials.NewTLS(&tls.Config{
+				InsecureSkipVerify: true,
+				NextProtos:         []string{alpn.PureGRPCALPNString},
+			})
+			conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(creds))
+			a.Require().NoError(err)
+			a.T().Cleanup(func() { a.Require().NoError(conn.Close()) })
+			ctx, cancel := context.WithTimeout(a.T().Context(), 10*time.Second)
+			defer cancel()
+			stream, err := sensor.NewComplianceServiceClient(conn).Communicate(ctx)
+			a.Require().NoError(err)
+			_, err = stream.Header()
+			a.Require().NoError(err)
+
+			timeout := 100 * time.Millisecond
+			if finishStream {
+				timeout = 5 * time.Second
+			}
+			drainCtx, cancelDrain := context.WithTimeout(ctx, timeout)
+			defer cancelDrain()
+			done := make(chan bool, 1)
+			go func() { done <- api.Shutdown(drainCtx) }()
+			if finishStream {
+				// Wait for shutdown to close the listener before finishing the RPC.
+				a.Require().Eventually(func() bool {
+					probe, err := net.DialTimeout("tcp", addr, 100*time.Millisecond)
+					if err != nil {
+						return errors.Is(err, syscall.ECONNREFUSED)
+					}
+					_ = probe.Close()
+					return false
+				}, 3*time.Second, 10*time.Millisecond)
+				a.Require().False(api.Stop())
+				a.Require().NoError(stream.Send(&sensor.MsgFromCompliance{}))
+			}
+			_, err = stream.Recv()
+			if finishStream {
+				a.Require().ErrorIs(err, io.EOF)
+			} else {
+				a.Require().Equal(codes.Unavailable, status.Code(err))
+				a.Require().ErrorIs(drainCtx.Err(), context.DeadlineExceeded)
+			}
+			select {
+			case started := <-done:
+				a.Require().True(started)
+			case <-ctx.Done():
+				a.FailNow("Shutdown did not return")
+			}
+			if finishStream {
+				a.Require().NoError(drainCtx.Err())
+			}
+		})
+	}
+}
+
+func (a *APIServerSuite) Test_ShutdownActiveHTTP() {
+	port := testutils.GetFreeTestPort()
+	cfg, reached := configWithCustomRoute(port)
+	cfg.CustomRoutes[0].ServerHandler = http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		reached.Signal()
+		<-r.Context().Done()
+	})
+	api := newAPIForTest(a.T(), cfg)
+	a.Require().NoError(api.Start().Wait())
+	a.T().Cleanup(func() { api.Stop() })
+	client := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}},
+		Timeout:   10 * time.Second,
+	}
+	defer client.CloseIdleConnections()
+	done := make(chan error, 1)
+	go func() {
+		resp, err := client.Get(fmt.Sprintf("https://localhost:%d/test", port))
+		testutils.SafeClientClose(resp)
+		done <- err
+	}()
+	a.waitForSignal(reached)
+
+	ctx, cancel := context.WithTimeout(a.T().Context(), 100*time.Millisecond)
+	defer cancel()
+	a.Require().True(api.Shutdown(ctx))
+	a.Require().ErrorIs(ctx.Err(), context.DeadlineExceeded)
+	err := <-done
+	a.Require().Error(err)
+	a.Require().NotErrorIs(err, context.DeadlineExceeded, "the server should close the connection before the client times out")
 }
 
 func (a *APIServerSuite) Test_CantCallStartMultipleTimes() {
