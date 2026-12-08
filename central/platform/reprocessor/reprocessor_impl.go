@@ -80,21 +80,29 @@ func (pr *platformReprocessorImpl) RunReprocessor() {
 	config, _, err := pr.configDatastore.GetPlatformComponentConfig(reprocessorCtx)
 	if err != nil {
 		log.Errorf("Error getting platform component config: %v", err)
+		return
 	}
-	if config.GetNeedsReevaluation() {
-		err := pr.reprocessAlerts()
-		if err != nil {
-			log.Errorf("Error reprocessing alerts with platform rules: %v", err)
-		}
+	if !config.GetNeedsReevaluation() {
+		return
+	}
 
-		err = pr.reprocessDeployments()
-		if err != nil {
-			log.Errorf("Error reprocessing deployments with platform rules: %v", err)
+	alertErr := pr.reprocessAlerts()
+	if alertErr != nil && !errors.Is(alertErr, context.Canceled) {
+		log.Errorf("Error reprocessing alerts with platform rules: %v", alertErr)
+	}
+	deploymentErr := pr.reprocessDeployments()
+	if deploymentErr != nil && !errors.Is(deploymentErr, context.Canceled) {
+		log.Errorf("Error reprocessing deployments with platform rules: %v", deploymentErr)
+	}
+	if alertErr != nil || deploymentErr != nil {
+		if pr.stopSignal.IsDone() {
+			log.Info("Stop called, stopping platform reprocessor")
 		}
-		err = pr.configDatastore.MarkPCCReevaluated(reprocessorCtx)
-		if err != nil {
-			log.Errorf("Error marking platform component config as reevaluated: %v", err)
-		}
+		return
+	}
+
+	if err := pr.configDatastore.MarkPCCReevaluated(reprocessorCtx); err != nil {
+		log.Errorf("Error marking platform component config as reevaluated: %v", err)
 	}
 }
 
@@ -107,8 +115,7 @@ func (pr *platformReprocessorImpl) reprocessAlerts() error {
 	var alerts []*storage.Alert
 	for {
 		if pr.stopSignal.IsDone() {
-			log.Info("Stop called, stopping platform reprocessor")
-			break
+			return context.Canceled
 		}
 
 		err := pr.alertDatastore.WalkByQuery(reprocessorCtx, q, func(alert *storage.Alert) error {
@@ -146,8 +153,7 @@ func (pr *platformReprocessorImpl) reprocessDeployments() error {
 
 	for {
 		if pr.stopSignal.IsDone() {
-			log.Info("Stop called, stopping platform reprocessor")
-			break
+			return context.Canceled
 		}
 		deps, err := pr.deploymentDatastore.SearchRawDeployments(reprocessorCtx, q)
 		if err != nil {
