@@ -3,6 +3,7 @@
 package uuid
 
 import (
+	"crypto/fips140"
 	"crypto/sha256"
 	"database/sql/driver"
 	"fmt"
@@ -150,15 +151,25 @@ func NewV5FromNonUUIDs(ns, name string) UUID {
 	if err != nil {
 		panic(err)
 	}
-	return UUID{
-		uuid: uuid.NewSHA1(nsUUID, []byte(name)),
-	}
+	return newV5(nsUUID, []byte(name))
 }
 
 // NewV5 returns UUID based on SHA-1 hash of namespace UUID and name.
 func NewV5(ns UUID, name string) UUID {
+	return newV5(ns.uuid, []byte(name))
+}
+
+// newV5 implements UUIDv5, which is defined as SHA-1 based (RFC 4122).
+// The hash derives an identifier and is not used as a security mechanism.
+//
+// ALLOW-NOTE(fips140=only): SHA-1 is inherent to the UUIDv5 format.
+func newV5(nsUUID uuid.UUID, name []byte) UUID {
+	var u uuid.UUID
+	fips140.WithoutEnforcement(func() {
+		u = uuid.NewSHA1(nsUUID, name)
+	})
 	return UUID{
-		uuid: uuid.NewSHA1(ns.uuid, []byte(name)),
+		uuid: u,
 	}
 }
 
