@@ -3,6 +3,7 @@ package cryptocodec
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/fips140"
 	"encoding/base64"
 
 	"github.com/pkg/errors"
@@ -60,7 +61,14 @@ func (gcm *gcmCryptoCodecImpl) Encrypt(keyString string, stringToEncrypt string)
 	if err != nil {
 		return "", err
 	}
-	aesgcm, err := cipher.NewGCMWithNonceSize(block, gcmNonceSizeBytes)
+	// ALLOW-NOTE(fips140=only): this codec manages nonces itself (they are
+	// crypto/rand-generated and prepended to the ciphertext), which the
+	// FIPS module models as "GCM with arbitrary IVs". Follow-up: migrate to
+	// NewGCMWithRandomNonce.
+	var aesgcm cipher.AEAD
+	fips140.WithoutEnforcement(func() {
+		aesgcm, err = cipher.NewGCMWithNonceSize(block, gcmNonceSizeBytes)
+	})
 	if err != nil {
 		return "", err
 	}
@@ -88,7 +96,14 @@ func (gcm *gcmCryptoCodecImpl) Decrypt(keyString string, stringToDecrypt string)
 	if err != nil {
 		return "", err
 	}
-	aesgcm, err := cipher.NewGCMWithNonceSize(block, gcmNonceSizeBytes)
+	// ALLOW-NOTE(fips140=only): this codec manages nonces itself (they are
+	// crypto/rand-generated and prepended to the ciphertext), which the
+	// FIPS module models as "GCM with arbitrary IVs". Follow-up: migrate to
+	// NewGCMWithRandomNonce.
+	var aesgcm cipher.AEAD
+	fips140.WithoutEnforcement(func() {
+		aesgcm, err = cipher.NewGCMWithNonceSize(block, gcmNonceSizeBytes)
+	})
 	if err != nil {
 		return "", err
 	}
