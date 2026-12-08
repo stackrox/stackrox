@@ -39,6 +39,12 @@ func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEve
 	for {
 		c.mutex.Lock()
 		if len(c.buffer) < maxWriterSize {
+			// We operate the de-duplication under the context of the buffer and are not taking into account events within
+			// the database. This will be done once Flush is called. The reason for this is that upserting events is done in a
+			// high frequency (i.e. each time a log statement is issued that is subject to administration event creation), and
+			// we want to avoid high bursts of read operations for the database and instead do those _only_ during the flush
+			// operation.
+			// Merge events to up the occurrence and update the time stamps.
 			c.buffer[enriched.GetId()] = mergeEvents(enriched, c.buffer[enriched.GetId()])
 			c.mutex.Unlock()
 			return nil
@@ -73,6 +79,7 @@ func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
 	}
 
 	c.mutex.Lock()
+	// Short-circuit here in case we have no events to be added.
 	// Another waiter may have drained the full buffer while this caller waited.
 	if len(c.buffer) < minBatchSize {
 		c.mutex.Unlock()
@@ -97,6 +104,7 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrap(err, "failed to query for existing records")
 		}
+		// Merge the events in the buffer with the stored event's information (i.e. timestamps and occurrences).
 		for _, event := range stored {
 			mergeEvents(c.pending[event.GetId()], event)
 		}
@@ -115,6 +123,7 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 	return nil
 }
 
+// Modifies `updated` with the values of the base event and returns the merged event.
 // mergeEvents sums occurrence counts and keeps the earliest creation and latest occurrence timestamps.
 func mergeEvents(updated *storage.AdministrationEvent, base *storage.AdministrationEvent) *storage.AdministrationEvent {
 	if base == nil {
