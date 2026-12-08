@@ -57,6 +57,14 @@ central:
   namespace: stackrox
   pauseReconciliation: true
   resourceProfile: tiny
+  spec:
+    scannerV4:
+      db:
+        resources:
+          requests:
+            memory: 4Gi
+          limits:
+            memory: 4Gi
 securedCluster:
   namespace: stackrox
   pauseReconciliation: true
