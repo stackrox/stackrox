@@ -40,20 +40,23 @@ func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEve
 	for {
 		c.mutex.Lock()
 		if len(c.buffer) < maxWriterSize {
-			// Merge events to up the occurrence and update the time stamps.
 			c.buffer[enriched.GetId()] = mergeEvents(enriched, c.buffer[enriched.GetId()])
 			c.mutex.Unlock()
 			return nil
 		}
 		c.mutex.Unlock()
 
-		if err := c.Flush(ctx); err != nil {
+		if err := c.flush(ctx, maxWriterSize); err != nil {
 			return errors.Wrap(err, "failed to flush events when buffer was full")
 		}
 	}
 }
 
 func (c *writerImpl) Flush(ctx context.Context) error {
+	return c.flush(ctx, 1)
+}
+
+func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
 	if err := c.flushSem.Acquire(ctx, 1); err != nil {
 		return err
 	}
@@ -66,8 +69,8 @@ func (c *writerImpl) Flush(ctx context.Context) error {
 	}
 
 	c.mutex.Lock()
-	// Short-circuit here in case we have no events to be added.
-	if len(c.buffer) == 0 {
+	// Another waiter may have drained the full buffer while this caller waited.
+	if len(c.buffer) < minBatchSize {
 		c.mutex.Unlock()
 		return nil
 	}
@@ -87,7 +90,6 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 		if err != nil {
 			return errors.Wrap(err, "failed to query for existing records")
 		}
-		// Merge the events in the batch with the stored event's information (i.e. timestamps and occurrences).
 		for _, event := range stored {
 			mergeEvents(c.pending[event.GetId()], event)
 		}
@@ -106,7 +108,7 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 	return nil
 }
 
-// Modifies `updated` with the values of the base event and returns the merged event.
+// mergeEvents sums occurrence counts and keeps the earliest creation and latest occurrence timestamps.
 func mergeEvents(updated *storage.AdministrationEvent, base *storage.AdministrationEvent) *storage.AdministrationEvent {
 	if base == nil {
 		return updated

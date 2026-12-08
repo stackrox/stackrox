@@ -2,7 +2,9 @@ package writer
 
 import (
 	"context"
+	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stackrox/rox/central/administration/events/datastore/internal/store"
@@ -40,6 +42,45 @@ func TestFlushRetriesWhileEventsArrive(t *testing.T) {
 	require.ErrorIs(t, <-flushed, context.Canceled)
 	require.NoError(t, writer.Flush(ctx))
 	require.EqualValues(t, 4, db.stored.GetNumOccurrences())
+}
+
+func TestQueuedUpsertsPreserveBatching(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		db := &batchStore{}
+		w := New(db).(*writerImpl)
+		for i := range maxWriterSize {
+			id := strconv.Itoa(i)
+			w.buffer[id] = &storage.AdministrationEvent{Id: id}
+		}
+		ctx := t.Context()
+		require.NoError(t, w.flushSem.Acquire(ctx, 1))
+		event := fixtures.GetAdministrationEvent()
+		done := make(chan error, 3)
+		for range cap(done) {
+			go func() { done <- w.Upsert(ctx, event) }()
+		}
+		synctest.Wait()
+		w.flushSem.Release(1)
+		for range cap(done) {
+			require.NoError(t, <-done)
+		}
+		require.Equal(t, []int{maxWriterSize}, db.sizes)
+		require.NoError(t, w.Flush(ctx))
+		require.Equal(t, []int{maxWriterSize, 1}, db.sizes)
+	})
+}
+
+type batchStore struct {
+	store.Store
+	sizes []int
+}
+
+func (*batchStore) GetMany(context.Context, []string) ([]*storage.AdministrationEvent, []int, error) {
+	return nil, nil, nil
+}
+func (s *batchStore) UpsertMany(_ context.Context, updates []*storage.AdministrationEvent) error {
+	s.sizes = append(s.sizes, len(updates))
+	return nil
 }
 
 type retryStore struct {
