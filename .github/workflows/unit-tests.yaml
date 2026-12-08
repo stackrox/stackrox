@@ -40,17 +40,19 @@ jobs:
       fail-fast: false
       matrix:
         gotags: [ 'GOTAGS=""', 'GOTAGS=release' ]
+        # fips is the GODEBUG fips140 value for the copy. The include entry
+        # overwrites fips for GOTAGS="" and so adds a third copy that runs
+        # with GODEBUG=fips140=only: any use of non-approved crypto panics
+        # in the offending test and surfaces the offending code path.
+        fips: [ 'on' ]
         include:
-          # FIPS 140-only copy: same tests as the default run but with
-          # GODEBUG=fips140=only, so any use of non-approved crypto panics
-          # in the offending test and surfaces the offending code path.
           - gotags: 'GOTAGS=""'
-            fips-only: true
+            fips: 'only'
         exclude:
           - gotags: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-release-build') && 'GOTAGS=release' }}
-          # Run the FIPS 140-only copy on master/tag/nightly pushes, or PRs
+          # Run the fips140=only copy on master/tag/nightly pushes, or PRs
           # with any fips-prefixed label (fips, fips-strict, ...).
-          - fips-only: ${{ github.event_name == 'pull_request' && !contains(toJSON(github.event.pull_request.labels.*.name), '"fips') && true }}
+          - fips: ${{ github.event_name == 'pull_request' && !contains(toJSON(github.event.pull_request.labels.*.name), '"fips') && 'only' }}
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
@@ -71,11 +73,11 @@ jobs:
     - name: Go Unit Tests
       env:
         # fips140=only: non-approved crypto use panics in the offending test.
-        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
+        GODEBUG: fips140=${{ matrix.fips }}
       run: ${{ matrix.gotags }} make go-unit-tests
 
     - name: FIPS 140-only violation report
-      if: always() && matrix.fips-only
+      if: always() && matrix.fips == 'only'
       run: scripts/ci/fips-only-report.sh test-output/test.log | tee -a "$GITHUB_STEP_SUMMARY"
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
@@ -95,17 +97,17 @@ jobs:
 
     - name: Go Integration Unit Tests
       env:
-        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
+        GODEBUG: fips140=${{ matrix.fips }}
       run: ${{ matrix.gotags }} make integration-unit-tests
 
     - name: Go Operator Integration Tests
       env:
-        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
+        GODEBUG: fips140=${{ matrix.fips }}
       run: ${{ matrix.gotags }} make -C operator/ test-integration
 
     - name: Go Operator Helm Tests
       env:
-        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
+        GODEBUG: fips140=${{ matrix.fips }}
       run: ${{ matrix.gotags }} make -C operator/ test-helm
 
     - name: Generate junit report
