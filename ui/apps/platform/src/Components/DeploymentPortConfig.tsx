@@ -11,6 +11,7 @@ import {
     StackItem,
 } from '@patternfly/react-core';
 
+import { portExposureLabels } from 'messages/common';
 import type { PortConfig } from 'types/deployment.proto';
 
 type DeploymentPortConfigProps = {
@@ -50,7 +51,9 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                         </DescriptionListGroup>
                         <DescriptionListGroup>
                             <DescriptionListTerm>Exposure</DescriptionListTerm>
-                            <DescriptionListDescription>{port.exposure}</DescriptionListDescription>
+                            <DescriptionListDescription>
+                                {portExposureLabels[port.exposure] || portExposureLabels.UNSET}
+                            </DescriptionListDescription>
                         </DescriptionListGroup>
                         <DescriptionListGroup>
                             <DescriptionListTerm>Exposed port</DescriptionListTerm>
@@ -74,7 +77,8 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                                                 <DescriptionListGroup>
                                                     <DescriptionListTerm>Level</DescriptionListTerm>
                                                     <DescriptionListDescription>
-                                                        {exposureInfo.level}
+                                                        {portExposureLabels[exposureInfo.level] ||
+                                                            portExposureLabels.UNSET}
                                                     </DescriptionListDescription>
                                                 </DescriptionListGroup>
                                                 <DescriptionListGroup>
