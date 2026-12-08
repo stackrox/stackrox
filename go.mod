@@ -26,14 +26,14 @@ require (
 	github.com/adhocore/gronx v1.20.11
 	github.com/andygrunwald/go-jira v1.17.0
 	github.com/aws/aws-sdk-go-v2 v1.49.0
-	github.com/aws/aws-sdk-go-v2/config v1.33.24
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.6
+	github.com/aws/aws-sdk-go-v2/config v1.33.26
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.7
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.12
-	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.32
+	github.com/aws/aws-sdk-go-v2/feature/s3/manager v1.23.34
 	github.com/aws/aws-sdk-go-v2/service/ecr v1.70.1
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.1
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.88.3
-	github.com/aws/aws-sdk-go-v2/service/sts v1.53.3
+	github.com/aws/aws-sdk-go-v2/service/sts v1.54.0
 	github.com/aws/smithy-go v1.28.11
 	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/cenkalti/backoff/v4 v4.3.0
