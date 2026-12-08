@@ -2,6 +2,8 @@
 package connectivitymap
 
 import (
+	"crypto/fips140"
+
 	npguard "github.com/np-guard/netpol-analyzer/pkg/netpol/connlist"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/roxctl/common/environment"
@@ -59,7 +61,14 @@ func (cmd *Cmd) analyze(analyzer netpolAnalyzer) (w []error, e []error) {
 		return warns, errs
 	}
 
-	conns, _, err := analyzer.ConnlistFromResourceInfos(infos)
+	// ALLOW-NOTE(fips140=only): the np-guard analyzer derives workload
+	// variant keys from pod labels with SHA-1; used for map keys, not for
+	// security.
+	var conns []npguard.Peer2PeerConnection
+	var err error
+	fips140.WithoutEnforcement(func() {
+		conns, _, err = analyzer.ConnlistFromResourceInfos(infos)
+	})
 	if err != nil {
 		return warns, append(errs, errors.Wrap(err, "connectivity analysis"))
 	}
