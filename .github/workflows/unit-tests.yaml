@@ -40,8 +40,17 @@ jobs:
       fail-fast: false
       matrix:
         gotags: [ 'GOTAGS=""', 'GOTAGS=release' ]
+        include:
+          # FIPS 140-only copy: same tests as the default run but with
+          # GODEBUG=fips140=only, so any use of non-approved crypto panics
+          # in the offending test and surfaces the offending code path.
+          - gotags: 'GOTAGS=""'
+            fips-only: true
         exclude:
           - gotags: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-release-build') && 'GOTAGS=release' }}
+          # Run the FIPS 140-only copy on master/tag/nightly pushes, or PRs
+          # with the ci-fips-only-tests label.
+          - fips-only: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-fips-only-tests') && true }}
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
@@ -61,7 +70,8 @@ jobs:
 
     - name: Go Unit Tests
       env:
-        GODEBUG: fips140=on
+        # fips140=only: non-approved crypto use panics in the offending test.
+        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
       run: ${{ matrix.gotags }} make go-unit-tests
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
@@ -81,17 +91,17 @@ jobs:
 
     - name: Go Integration Unit Tests
       env:
-        GODEBUG: fips140=on
+        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
       run: ${{ matrix.gotags }} make integration-unit-tests
 
     - name: Go Operator Integration Tests
       env:
-        GODEBUG: fips140=on
+        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
       run: ${{ matrix.gotags }} make -C operator/ test-integration
 
     - name: Go Operator Helm Tests
       env:
-        GODEBUG: fips140=on
+        GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
       run: ${{ matrix.gotags }} make -C operator/ test-helm
 
     - name: Generate junit report
