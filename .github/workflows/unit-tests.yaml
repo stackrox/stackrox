@@ -74,6 +74,10 @@ jobs:
         GODEBUG: ${{ matrix.fips-only && 'fips140=only' || 'fips140=on' }}
       run: ${{ matrix.gotags }} make go-unit-tests
 
+    - name: FIPS 140-only violation report
+      if: always() && matrix.fips-only
+      run: scripts/ci/fips-only-report.sh test-output/test.log | tee -a "$GITHUB_STEP_SUMMARY"
+
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
