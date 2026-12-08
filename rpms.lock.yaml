@@ -368,13 +368,13 @@ arches:
     name: gettext-libs
     evr: 0.19.8.1-17.el8
     sourcerpm: gettext-0.19.8.1-17.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/g/glib2-2.56.4-178.el8_10.aarch64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/g/glib2-2.56.4-179.el8_10.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
-    size: 2556132
-    checksum: sha256:a20aaf27db0b148e27b75b8ce38f7278779c392bc42959018bdce49a92cce87a
+    size: 2555224
+    checksum: sha256:668ac7f820aea509b74ad097ef0f52fb8dc19ae87af2ede36211c88a25316e54
     name: glib2
-    evr: 2.56.4-178.el8_10
-    sourcerpm: glib2-2.56.4-178.el8_10.src.rpm
+    evr: 2.56.4-179.el8_10
+    sourcerpm: glib2-2.56.4-179.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/os/Packages/g/glibc-2.28-251.el8_10.53.aarch64.rpm
     repoid: rhel-8-for-aarch64-baseos-rpms
     size: 1883612
@@ -1429,12 +1429,12 @@ arches:
     checksum: sha256:114be9b072a7726f2ac557fda6b8a86254ae3b7ed984ed14cfa7733bea9005d4
     name: gettext
     evr: 0.19.8.1-17.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/g/glib2-2.56.4-178.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/g/glib2-2.56.4-179.el8_10.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
-    size: 7190380
-    checksum: sha256:c65db6aeab4710bd1f43f3fdafad05188d0d3bbcbcaced740f2d7337229a9339
+    size: 7192538
+    checksum: sha256:d27f782e46ee0a6e6d956290001a12ed9e2649d3f1dda3b464b7ce5f61295481
     name: glib2
-    evr: 2.56.4-178.el8_10
+    evr: 2.56.4-179.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/baseos/source/SRPMS/Packages/g/glibc-2.28-251.el8_10.53.src.rpm
     repoid: rhel-8-for-aarch64-baseos-source-rpms
     size: 18693710
@@ -1916,10 +1916,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/aarch64/appstream/os/repodata/19b7b2b441c65f4c1ace5719bf7a71127c2b006f7e0b95d153f4cac41886dd54-modules.yaml.gz
     repoid: rhel-8-for-aarch64-appstream-rpms
     size: 879587
-    checksum: sha256:e46852a39ac5021263b70fdba1019029de5507041181e3eafc98ddce987d4012
+    checksum: sha256:19b7b2b441c65f4c1ace5719bf7a71127c2b006f7e0b95d153f4cac41886dd54
 - arch: ppc64le
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/Packages/j/jq-1.6-12.el8_10.ppc64le.rpm
@@ -2286,13 +2286,13 @@ arches:
     name: gettext-libs
     evr: 0.19.8.1-17.el8
     sourcerpm: gettext-0.19.8.1-17.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/g/glib2-2.56.4-178.el8_10.ppc64le.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/g/glib2-2.56.4-179.el8_10.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
-    size: 2706000
-    checksum: sha256:c77174af680accf9911a03ce7283b2bdfcb7e2e6131501c1ef2cb5cfd45d10a1
+    size: 2705592
+    checksum: sha256:882e04a95cdc4b56a94ab73bd2c8aeee7043b59d8d768e8625f9dc6b429bb1cb
     name: glib2
-    evr: 2.56.4-178.el8_10
-    sourcerpm: glib2-2.56.4-178.el8_10.src.rpm
+    evr: 2.56.4-179.el8_10
+    sourcerpm: glib2-2.56.4-179.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/os/Packages/g/glibc-2.28-251.el8_10.53.ppc64le.rpm
     repoid: rhel-8-for-ppc64le-baseos-rpms
     size: 3555612
@@ -3354,12 +3354,12 @@ arches:
     checksum: sha256:114be9b072a7726f2ac557fda6b8a86254ae3b7ed984ed14cfa7733bea9005d4
     name: gettext
     evr: 0.19.8.1-17.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/g/glib2-2.56.4-178.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/g/glib2-2.56.4-179.el8_10.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
-    size: 7190380
-    checksum: sha256:c65db6aeab4710bd1f43f3fdafad05188d0d3bbcbcaced740f2d7337229a9339
+    size: 7192538
+    checksum: sha256:d27f782e46ee0a6e6d956290001a12ed9e2649d3f1dda3b464b7ce5f61295481
     name: glib2
-    evr: 2.56.4-178.el8_10
+    evr: 2.56.4-179.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/baseos/source/SRPMS/Packages/g/glibc-2.28-251.el8_10.53.src.rpm
     repoid: rhel-8-for-ppc64le-baseos-source-rpms
     size: 18693710
@@ -3847,10 +3847,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/bda739350786f0042ce476ceeadf32272596c72cfb7efc39f265ec0fb14ef9fd-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/ppc64le/appstream/os/repodata/e722e1d71264dac8632dd8a27eb71594daec3a65b16a39d6f700923af6d8597d-modules.yaml.gz
     repoid: rhel-8-for-ppc64le-appstream-rpms
     size: 876687
-    checksum: sha256:bda739350786f0042ce476ceeadf32272596c72cfb7efc39f265ec0fb14ef9fd
+    checksum: sha256:e722e1d71264dac8632dd8a27eb71594daec3a65b16a39d6f700923af6d8597d
 - arch: s390x
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/Packages/j/jq-1.6-12.el8_10.s390x.rpm
@@ -4252,13 +4252,13 @@ arches:
     name: gdbm-libs
     evr: 1:1.18-2.el8
     sourcerpm: gdbm-1.18-2.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/g/glib2-2.56.4-178.el8_10.s390x.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/g/glib2-2.56.4-179.el8_10.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
-    size: 2535736
-    checksum: sha256:18f5e3946bf137bd8412141c0a136c81aad7242f292c171fce6b69d1b49ac183
+    size: 2534932
+    checksum: sha256:8ba4befc9b696244a7b69222b47f1bb424453190767c49516631e3bb0b0f497d
     name: glib2
-    evr: 2.56.4-178.el8_10
-    sourcerpm: glib2-2.56.4-178.el8_10.src.rpm
+    evr: 2.56.4-179.el8_10
+    sourcerpm: glib2-2.56.4-179.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/os/Packages/g/glibc-2.28-251.el8_10.53.s390x.rpm
     repoid: rhel-8-for-s390x-baseos-rpms
     size: 1896164
@@ -5504,12 +5504,12 @@ arches:
     checksum: sha256:e91abeb46538fc264936c0eed825c28eab9eef47288c9eb1d2d4d078bccad5d1
     name: gdbm
     evr: 1:1.18-2.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/g/glib2-2.56.4-178.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/g/glib2-2.56.4-179.el8_10.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
-    size: 7190380
-    checksum: sha256:c65db6aeab4710bd1f43f3fdafad05188d0d3bbcbcaced740f2d7337229a9339
+    size: 7192538
+    checksum: sha256:d27f782e46ee0a6e6d956290001a12ed9e2649d3f1dda3b464b7ce5f61295481
     name: glib2
-    evr: 2.56.4-178.el8_10
+    evr: 2.56.4-179.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/baseos/source/SRPMS/Packages/g/glibc-2.28-251.el8_10.53.src.rpm
     repoid: rhel-8-for-s390x-baseos-source-rpms
     size: 18693710
@@ -6147,10 +6147,10 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/c1ebadb74f12b1ca857c544189f11dacfd571c1d160bc8945963cb51b2ce2cb5-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/s390x/appstream/os/repodata/88145f1b5b1af4428e9b397af37a7edfae98bb3aa6baa4f3080f5480ddcee9cb-modules.yaml.gz
     repoid: rhel-8-for-s390x-appstream-rpms
     size: 878033
-    checksum: sha256:c1ebadb74f12b1ca857c544189f11dacfd571c1d160bc8945963cb51b2ce2cb5
+    checksum: sha256:88145f1b5b1af4428e9b397af37a7edfae98bb3aa6baa4f3080f5480ddcee9cb
 - arch: x86_64
   packages:
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/Packages/j/jq-1.6-12.el8_10.x86_64.rpm
@@ -6517,13 +6517,13 @@ arches:
     name: gettext-libs
     evr: 0.19.8.1-17.el8
     sourcerpm: gettext-0.19.8.1-17.el8.src.rpm
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/g/glib2-2.56.4-178.el8_10.x86_64.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/g/glib2-2.56.4-179.el8_10.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
-    size: 2616900
-    checksum: sha256:2c4a3370b8c444876a230c450830bdb843a160f9ce34993b49a1eb000833bd62
+    size: 2616008
+    checksum: sha256:c6f5c6cad09fff674da2790fc4a0f7636858182a643ac1763ad20b1ad40e99fc
     name: glib2
-    evr: 2.56.4-178.el8_10
-    sourcerpm: glib2-2.56.4-178.el8_10.src.rpm
+    evr: 2.56.4-179.el8_10
+    sourcerpm: glib2-2.56.4-179.el8_10.src.rpm
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/os/Packages/g/glibc-2.28-251.el8_10.53.x86_64.rpm
     repoid: rhel-8-for-x86_64-baseos-rpms
     size: 2336644
@@ -7578,12 +7578,12 @@ arches:
     checksum: sha256:114be9b072a7726f2ac557fda6b8a86254ae3b7ed984ed14cfa7733bea9005d4
     name: gettext
     evr: 0.19.8.1-17.el8
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/g/glib2-2.56.4-178.el8_10.src.rpm
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/g/glib2-2.56.4-179.el8_10.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
-    size: 7190380
-    checksum: sha256:c65db6aeab4710bd1f43f3fdafad05188d0d3bbcbcaced740f2d7337229a9339
+    size: 7192538
+    checksum: sha256:d27f782e46ee0a6e6d956290001a12ed9e2649d3f1dda3b464b7ce5f61295481
     name: glib2
-    evr: 2.56.4-178.el8_10
+    evr: 2.56.4-179.el8_10
   - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/baseos/source/SRPMS/Packages/g/glibc-2.28-251.el8_10.53.src.rpm
     repoid: rhel-8-for-x86_64-baseos-source-rpms
     size: 18693710
@@ -8065,7 +8065,7 @@ arches:
     name: zstd
     evr: 1.4.4-1.el8
   module_metadata:
-  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e-modules.yaml.gz
+  - url: https://cdn.redhat.com/content/dist/rhel8/8/x86_64/appstream/os/repodata/10ac83879bb7a82f5a9992d0d86cf3d9491e33a79bac959c71a51ae6a0e9de79-modules.yaml.gz
     repoid: rhel-8-for-x86_64-appstream-rpms
     size: 903243
-    checksum: sha256:ca69e6c212117842896d622308213c8f78aaad1fe521edff2e0283d5a7bc8f8e
+    checksum: sha256:10ac83879bb7a82f5a9992d0d86cf3d9491e33a79bac959c71a51ae6a0e9de79
