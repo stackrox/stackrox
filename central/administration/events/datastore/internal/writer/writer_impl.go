@@ -40,6 +40,7 @@ func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEve
 	for {
 		c.mutex.Lock()
 		if len(c.buffer) < maxWriterSize {
+			// Merge events to up the occurrence and update the time stamps.
 			c.buffer[enriched.GetId()] = mergeEvents(enriched, c.buffer[enriched.GetId()])
 			c.mutex.Unlock()
 			return nil
@@ -65,6 +66,7 @@ func (c *writerImpl) Flush(ctx context.Context) error {
 	}
 
 	c.mutex.Lock()
+	// Short-circuit here in case we have no events to be added.
 	if len(c.buffer) == 0 {
 		c.mutex.Unlock()
 		return nil
@@ -80,10 +82,12 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 	eventsToAdd := slices.Collect(maps.Values(c.pending))
 
 	if !c.prepared {
+		// De-duplicate against stored events during Flush to avoid a database read for each emitted log event.
 		stored, _, err := c.store.GetMany(ctx, protoutils.GetIDs(eventsToAdd))
 		if err != nil {
 			return errors.Wrap(err, "failed to query for existing records")
 		}
+		// Merge the events in the batch with the stored event's information (i.e. timestamps and occurrences).
 		for _, event := range stored {
 			mergeEvents(c.pending[event.GetId()], event)
 		}
@@ -91,6 +95,7 @@ func (c *writerImpl) flushPending(ctx context.Context) error {
 		c.prepared = true
 	}
 
+	// After merging events, upsert both the newly added events, and the merged events.
 	if err := c.store.UpsertMany(ctx, eventsToAdd); err != nil {
 		return errors.Wrap(err, "failed to upsert events chunk")
 	}
