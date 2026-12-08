@@ -156,13 +156,13 @@ jobs:
       continue-on-error: true
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
         post = PostClusterTest(
             check_stackrox_logs=True,
         )
-        post.run(['${{ env.ARTIFACT_DIR }}'])
+        post.run([os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always() && env.KUBECONFIG != ''
