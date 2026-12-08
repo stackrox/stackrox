@@ -117,14 +117,24 @@ func (c *writerImpl) Flush(ctx context.Context) error {
 	return c.flush(ctx, 1)
 }
 
+// Serialize database writes separately so a slow flush can leave the buffer available for incoming events.
 func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
 	select {
-	case <-ctx.Done():
-		return ctx.Err()
 	case c.flushSlot <- struct{}{}:
-		defer func() { <-c.flushSlot }()
+	default:
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case c.flushSlot <- struct{}{}:
+		}
 	}
+	defer func() { <-c.flushSlot }()
 	if err := ctx.Err(); err != nil {
+		c.mutex.Lock()
+		defer c.mutex.Unlock()
+		if len(c.pending) == 0 && len(c.buffer) == 0 {
+			return nil
+		}
 		return err
 	}
 
