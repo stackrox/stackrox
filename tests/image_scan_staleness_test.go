@@ -125,13 +125,14 @@ func TestImageScanStaleness(t *testing.T) {
 	assert.Equal(t, scan1.GetScan().GetScanTime().AsTime(), scan1b.GetScan().GetScanTime().AsTime(),
 		"a scan that is current w.r.t. the definitions must be reused by a force=false scan")
 
-	// Phase 2: re-serve the same dump with a mtime one second after the
+	// Phase 2: re-serve the same dump with a mtime a few seconds after the
 	// cached scan, let the matcher import it, and verify a force=false scan
-	// is refreshed. Zip mtimes are second-granular while the cached scan
-	// time carries nanoseconds, so +1s is the smallest mtime strictly newer
-	// than the scan; dating it further ahead would make the refreshed scan
-	// itself compare as stale.
-	serveDump(t, ctx, k8s, scan1.GetScan().GetScanTime().AsTime().Unix()+1)
+	// is refreshed. Zip timestamps use the DOS date format, which has
+	// two-second granularity and rounds down: +3s is the smallest offset
+	// guaranteed strictly newer than the scan regardless of where in the
+	// two-second window the scan time landed; dating it further ahead would
+	// make the refreshed scan itself compare as stale.
+	serveDump(t, ctx, k8s, scan1.GetScan().GetScanTime().AsTime().Unix()+3)
 	rolloutRestart(t, ctx, k8s, scanStalenessMatcherName)
 	waitMatcherReady(t, ctx, k8s)
 	defs2 := waitDefsTimestamp(t, ctx, healthSvc, defs1.Format(time.RFC3339Nano))
