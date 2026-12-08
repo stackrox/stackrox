@@ -1,6 +1,7 @@
 package indexer
 
 import (
+	"crypto/fips140"
 	"errors"
 	"io"
 	"net/http"
@@ -74,12 +75,18 @@ func TestGetIndexReport(t *testing.T) {
 		Return(nil)
 	metadataStore := mockindexer.NewMockIndexerMetadataStore(ctrl)
 
-	ccIndexer, err := libindex.New(ctx, &libindex.Options{
-		Store:      store,
-		Locker:     updates.NewLocalLockSource(),
-		FetchArena: libindex.NewRemoteFetchArena(http.DefaultClient, ""),
-		Ecosystems: ecosystems(ctx),
-	}, http.DefaultClient)
+	// ALLOW-NOTE(fips140=only): claircore's libindex hashes its indexer
+	// state with MD5 for change detection, not as a security mechanism.
+	var ccIndexer *libindex.Libindex
+	var err error
+	fips140.WithoutEnforcement(func() {
+		ccIndexer, err = libindex.New(ctx, &libindex.Options{
+			Store:      store,
+			Locker:     updates.NewLocalLockSource(),
+			FetchArena: libindex.NewRemoteFetchArena(http.DefaultClient, ""),
+			Ecosystems: ecosystems(ctx),
+		}, http.DefaultClient)
+	})
 	require.NoError(t, err)
 
 	vscnrs, err := versionedScanners(ctx, ccIndexer.Ecosystems)
