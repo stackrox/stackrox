@@ -36,7 +36,8 @@ func TestPlatformComponentUpdatesApplyStoredRules(t *testing.T) {
 				PrivateConfig: &storage.PrivateConfig{
 					VulnerabilityExceptionConfig: &storage.VulnerabilityExceptionConfig{
 						ExpiryOptions: &storage.VulnerabilityExceptionConfig_ExpiryOptions{
-							DayOptions: []*storage.DayOption{{NumDays: 14, Enabled: true}},
+							DayOptions:        []*storage.DayOption{{NumDays: 14, Enabled: true}},
+							FixableCveOptions: &storage.VulnerabilityExceptionConfig_FixableCVEOptions{},
 						},
 					},
 				},
