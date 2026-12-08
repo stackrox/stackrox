@@ -13,7 +13,6 @@ import (
 	"github.com/stackrox/rox/pkg/administration/events"
 	"github.com/stackrox/rox/pkg/protoutils"
 	"github.com/stackrox/rox/pkg/sync"
-	"golang.org/x/sync/semaphore"
 )
 
 const maxWriterSize = 1000
@@ -24,11 +23,11 @@ type writerImpl struct {
 	mutex  sync.Mutex
 	buffer map[string]*storage.AdministrationEvent
 
-	// The flush semaphore serializes DB writes and protects the batch retained for retry.
-	flushSem *semaphore.Weighted
-	pending  map[string]*storage.AdministrationEvent
-	prepared bool
-	store    store.Store
+	// The flush slot serializes DB writes and protects the batch retained for retry.
+	flushSlot chan struct{}
+	pending   map[string]*storage.AdministrationEvent
+	prepared  bool
+	store     store.Store
 }
 
 func (c *writerImpl) Upsert(ctx context.Context, event *events.AdministrationEvent) error {
@@ -57,10 +56,15 @@ func (c *writerImpl) Flush(ctx context.Context) error {
 }
 
 func (c *writerImpl) flush(ctx context.Context, minBatchSize int) error {
-	if err := c.flushSem.Acquire(ctx, 1); err != nil {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case c.flushSlot <- struct{}{}:
+		defer func() { <-c.flushSlot }()
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	defer c.flushSem.Release(1)
 
 	if len(c.pending) > 0 {
 		if err := c.flushPending(ctx); err != nil {

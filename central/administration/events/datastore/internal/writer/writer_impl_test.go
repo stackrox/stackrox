@@ -44,6 +44,22 @@ func TestFlushRetriesWhileEventsArrive(t *testing.T) {
 	require.EqualValues(t, 4, db.stored.GetNumOccurrences())
 }
 
+func TestCancelQueuedFlush(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := New(nil).(*writerImpl)
+		w.flushSlot <- struct{}{}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() { done <- w.Flush(ctx) }()
+		synctest.Wait()
+		cancel()
+		require.ErrorIs(t, <-done, context.Canceled)
+		<-w.flushSlot
+		require.ErrorIs(t, w.Flush(ctx), context.Canceled)
+	})
+}
+
 func TestQueuedUpsertsPreserveBatching(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		db := &batchStore{}
@@ -53,14 +69,14 @@ func TestQueuedUpsertsPreserveBatching(t *testing.T) {
 			w.buffer[id] = &storage.AdministrationEvent{Id: id}
 		}
 		ctx := t.Context()
-		require.NoError(t, w.flushSem.Acquire(ctx, 1))
+		w.flushSlot <- struct{}{}
 		event := fixtures.GetAdministrationEvent()
 		done := make(chan error, 3)
 		for range cap(done) {
 			go func() { done <- w.Upsert(ctx, event) }()
 		}
 		synctest.Wait()
-		w.flushSem.Release(1)
+		<-w.flushSlot
 		for range cap(done) {
 			require.NoError(t, <-done)
 		}
