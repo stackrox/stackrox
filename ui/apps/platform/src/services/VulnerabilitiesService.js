@@ -14,10 +14,10 @@ function getBaseCveUrl(cveType) {
  *
  * @param {string} cveType The type of CVEs to suppress
  * @param {string[]} cveNames CVE names to suppress
- * @param {string} duration CVE suppress duration, in hours, if "0" then CVEs are suppressed indefinitely
+ * @param {string} duration CVE suppress duration, in seconds followed by "s" (e.g. "86400s"), or "0s" for an indefinite snooze
  * @returns {Promise<AxiosResponse, Error>} fulfilled in case of success or rejected with an error
  */
-export function suppressVulns(cveType, cveNames, duration = '0') {
+export function suppressVulns(cveType, cveNames, duration = '0s') {
     const baseUrl = getBaseCveUrl(cveType);
     return baseUrl
         ? axios

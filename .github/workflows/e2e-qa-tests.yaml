@@ -141,7 +141,7 @@ jobs:
 
       - name: Trigger cluster creation via infra
         if: inputs.cluster-provisioning-method == 'infra'
-        uses: stackrox/actions/infra/create-cluster@f3893761af7aff7477e3dde7a4d9656b173fc687 # ratchet:stackrox/actions/infra/create-cluster@v1
+        uses: stackrox/actions/infra/create-cluster@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/create-cluster@v1
         with:
           token: ${{ secrets.INFRA_TOKEN }}
           flavor: ${{ inputs.infra-flavor }}
@@ -190,7 +190,7 @@ jobs:
         run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
       - name: Install roxie
-        uses: stackrox/actions/roxie/install-cli@bcda9b2d6d2b644c267e699479656973e84ef7fa # ratchet:stackrox/actions@v1
+        uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
         with:
           version: "v${{ steps.roxie-version.outputs.version }}"
           gh-token: ${{ github.token }}
@@ -250,7 +250,16 @@ jobs:
           from pre_tests import PreSystemTests
           PreSystemTests().run()
 
+      - name: Start node monitor (part-1)
+        id: start-node-monitor-part-1
+        if: inputs.cluster-provisioning-method == 'direct-gke' || inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          python3 .openshift-ci/node_disruption.py start --phase part-1
+
       - name: Run Part 1 tests
+        id: run-product-tests
         env: &test_env
           USE_ROXIE_DEPLOY: true
           QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
@@ -285,6 +294,15 @@ jobs:
         timeout-minutes: ${{ inputs.part1-timeout-minutes }}
         run: qa-tests-backend/scripts/run-part-1.sh
 
+      - name: Finish node monitor (part-1)
+        if: always() && steps.start-node-monitor-part-1.outcome != 'skipped'
+        env:
+          TEST_OUTCOME: ${{ steps.run-product-tests.outcome }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python3 .openshift-ci/node_disruption.py finish --phase part-1 --outcome "$TEST_OUTCOME"
+
       - name: Run Part 1 post-test
         if: always() && env.KUBECONFIG != ''
         shell: python
@@ -298,11 +316,28 @@ jobs:
           )
           post.run([os.environ['ARTIFACT_DIR']])
 
+      - name: Start node monitor (part-2)
+        id: start-node-monitor-part-2
+        if: inputs.cluster-provisioning-method == 'direct-gke' || inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          python3 .openshift-ci/node_disruption.py start --phase part-2
+
       - name: Run Part 2 tests
         id: run-part-2
         env: *test_env
         timeout-minutes: ${{ inputs.part2-timeout-minutes }}
         run: qa-tests-backend/scripts/run-part-2.sh
+
+      - name: Finish node monitor (part-2)
+        if: always() && steps.start-node-monitor-part-2.outcome != 'skipped'
+        env:
+          TEST_OUTCOME: ${{ steps.run-part-2.outcome }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          python3 .openshift-ci/node_disruption.py finish --phase part-2 --outcome "$TEST_OUTCOME"
 
       - name: Run Part 2 post-test
         if: always() && steps.run-part-2.outcome != 'skipped' && env.KUBECONFIG != ''
@@ -342,9 +377,10 @@ jobs:
       - name: Report junit failures in jira
         if: (!cancelled())
         id: junit2jira
-        uses: ./.github/actions/junit2jira
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
-          create-jiras: ${{ github.event_name == 'push' }}
+          dry-run: ${{ github.event_name != 'push' }}
+          enable-auto-priority: true
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}

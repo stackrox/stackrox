@@ -259,26 +259,32 @@ class RiskTest extends BaseSpecification {
         def before = whenOneHasRisk
         def withRiskIndex = before.get(0).deployment.name == deploymentWithRisk.name ? 0 : 1
         def riskBefore = risk(before.get(withRiskIndex).deployment)
+        def key = ProcessBaselineOuterClass.ProcessBaselineKey.newBuilder()
+                .setClusterId(clusterId)
+                .setNamespace(deploymentWithRisk.namespace)
+                .setDeploymentId(deploymentWithRisk.deploymentUid)
+                .setContainerName(deploymentWithRisk.name)
+                .build()
         def response = null
+        Exception lastUpdateError = null
         def t = new Timer(RETRIES, RETRY_DELAY)
         while (t.IsValid()) {
-            response = ProcessBaselineService.updateProcessBaselines(
-                    [ProcessBaselineOuterClass.ProcessBaselineKey
-                        .newBuilder()
-                            .setClusterId(clusterId)
-                            .setNamespace(deploymentWithRisk.namespace)
-                            .setDeploymentId(deploymentWithRisk.deploymentUid)
-                            .setContainerName(deploymentWithRisk.name)
-                        .build(),] as ProcessBaselineOuterClass.ProcessBaselineKey[],
-                    ["/bin/ls",] as String[],
-                    [] as String
-            )
+            try {
+                response = ProcessBaselineService.updateProcessBaselines([key], ["/bin/ls"], [])
+                lastUpdateError = null
+            } catch (Exception e) {
+                lastUpdateError = e
+                response = null
+            }
             if (!response || response.size() == 0) {
                 log.info "not yet ready to test - could not update the baseline"
                 continue
             }
             log.info "the process baseline is updated"
             break
+        }
+        if (lastUpdateError != null) {
+            throw lastUpdateError
         }
         assert response && response.size() > 0
 

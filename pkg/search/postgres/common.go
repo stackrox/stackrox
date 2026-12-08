@@ -59,6 +59,7 @@ const (
 	DELETE
 	SELECT
 	DELETERETURNINGIDS
+	EXISTS
 )
 
 func replaceVars(s string) string {
@@ -246,6 +247,8 @@ func (q *query) getPortionBeforeFromClause() string {
 			selectStrs = append(selectStrs, f.PathForSelectPortion())
 		}
 		return "select " + stringutils.JoinNonEmpty(", ", selectStrs...)
+	case EXISTS:
+		return "select 1"
 	case SELECT:
 		allSelectFields := q.SelectedFields
 		allSelectFields = append(allSelectFields, q.ExtraSelectedFieldPaths()...)
@@ -387,6 +390,11 @@ func (q *query) sqlTemplate() string {
 			returnedColumnPaths = append(returnedColumnPaths, f.PathForSelectPortion())
 		}
 		querySB.WriteString(strings.Join(returnedColumnPaths, ", "))
+	}
+
+	if q.QueryType == EXISTS {
+		// Existence is answered by the subquery; ordering and limits are irrelevant.
+		return fmt.Sprintf("select exists(%s)", querySB.String())
 	}
 
 	// Handle pagination (use special logic for different query types)
@@ -571,6 +579,7 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 	seenQueries := set.StringSet{}
 	seenSelectFields := set.StringSet{}
 	values := make([]any, 0, len(entries))
+	var forceArray bool
 	// skip for complex queries (having, groupby, multiple values and selects)
 	// here we support only simple cases of multiple exact match statements
 	// TODO(ROX-27944): add support for complex queries as well
@@ -586,6 +595,7 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 		}
 		seenQueries.Add(entry.Where.Query)
 		values = append(values, fmt.Sprintf("%s", entry.Where.Values[0]))
+		forceArray = forceArray || entry.ForceArrayForDisjunction
 	}
 
 	// if we've seen more than a single exact query this means we have multiple
@@ -599,11 +609,12 @@ func combineDisjunction(entries []*pgsearch.QueryEntry) *pgsearch.QueryEntry {
 	where = strings.TrimSuffix(where, exactQuerySuffix)
 
 	// For large value sets, use = ANY($$) with a single array parameter
-	// to avoid the 65535 parameter limit. For small sets, use IN ($1, $2, ...)
-	// for better plan quality since the planner can inspect individual values.
+	// to avoid the 65535 parameter limit. Scope fields force arrays even for
+	// small sets; other fields keep IN for better plan quality, since the planner
+	// can inspect individual values.
 	// pgx infers the array type from the element type ([]uuid.UUID → uuid[],
 	// []string → text[], etc.) so no explicit cast is needed.
-	if len(values) >= env.PostgresParameterThreshold.IntegerSetting() {
+	if forceArray || len(values) >= env.PostgresParameterThreshold.IntegerSetting() {
 		originalValues := make([]interface{}, len(entries))
 		for i, entry := range entries {
 			originalValues[i] = entry.Where.Values[0]
@@ -1066,6 +1077,39 @@ func RunCountRequestForSchema(ctx context.Context, schema *walker.Schema, q *v1.
 			return 0, errors.Wrap(err, "error executing query")
 		}
 		return count, nil
+	})
+}
+
+// RunExistsRequestForSchema executes a request for whether any row matches the query.
+func RunExistsRequestForSchema(ctx context.Context, schema *walker.Schema, q *v1.Query, db postgres.DB) (bool, error) {
+	if q == nil {
+		q = searchPkg.EmptyQuery()
+	}
+
+	query, err := standardizeQueryAndPopulatePath(ctx, q, schema, EXISTS)
+	if err != nil {
+		return false, err
+	}
+	// A nil-query implies no results.
+	if query == nil {
+		return false, nil
+	}
+	queryStr := query.AsSQL()
+
+	var pool postgres.Queryable
+	pool = db
+	if tx, parentTxExists := postgres.TxFromContext(ctx); parentTxExists {
+		pool = tx
+	}
+
+	return pgutils.Retry2(ctx, func() (bool, error) {
+		var exists bool
+		row := tracedQueryRow(ctx, pool, queryStr, query.Data...)
+		if err := row.Scan(&exists); err != nil {
+			log.Errorf("Query issue: %s: %v", queryStr, err)
+			return false, errors.Wrap(err, "error executing query")
+		}
+		return exists, nil
 	})
 }
 

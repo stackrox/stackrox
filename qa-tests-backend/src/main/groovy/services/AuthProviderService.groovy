@@ -9,7 +9,6 @@ import groovy.transform.CompileStatic
 import groovy.util.logging.Slf4j
 import io.restassured.config.RestAssuredConfig
 import io.restassured.config.SSLConfig
-import org.apache.http.conn.ssl.SSLSocketFactory
 
 import io.stackrox.proto.api.v1.AuthProviderServiceGrpc
 import io.stackrox.proto.api.v1.AuthproviderService
@@ -78,8 +77,6 @@ class AuthProviderService extends BaseService {
         sslContext.init(Keys.keyManagerFactory().keyManagers, Keys.trustManagerFactory().trustManagers,
                 new SecureRandom())
 
-        def socketFactory = new SSLSocketFactory(sslContext, SSLSocketFactory.ALLOW_ALL_HOSTNAME_VERIFIER)
-
         def location = loginUrl
         // There are two redirects: first from the generic URL to the auth provider's URL, and then from the auth
         // provider's URL to the token response URL.
@@ -88,7 +85,7 @@ class AuthProviderService extends BaseService {
                 def response =
                         given().header("Content-Type", "application/json")
                                 .config(RestAssuredConfig.newConfig().sslConfig(
-                                SSLConfig.sslConfig().with().sslSocketFactory(socketFactory)
+                                SSLConfig.sslConfig().with().sslContext(sslContext)
                                         .and().allowAllHostnames()))
                                 .when()
                                 .redirects().follow(false)

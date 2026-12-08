@@ -220,9 +220,6 @@ function BaseImagesModal({
     };
 
     const modalTitle = isEditMode ? 'Edit base image tag pattern' : 'Add base image path';
-    const successMessage = isEditMode
-        ? 'Base image tag pattern successfully updated'
-        : 'Base image successfully added';
     const errorTitle = isEditMode ? 'Error updating base image' : 'Error adding base image';
 
     return (
@@ -239,9 +236,6 @@ function BaseImagesModal({
             </ModalHeader>
             <ModalBody>
                 <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
-                    {activeMutation.isSuccess && (
-                        <Alert variant="success" isInline title={successMessage} component="p" />
-                    )}
                     {activeMutation.isError && (
                         <Alert variant="danger" isInline title={errorTitle} component="p">
                             {getAxiosErrorMessage(activeMutation.error)}

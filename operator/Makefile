@@ -167,6 +167,14 @@ help: ## Display this help.
 tag: ## Print the correct operator version (== image tag).
 	@echo $(VERSION)
 
+.PHONY: operator-image-ref
+operator-image-ref: ## Print the operator image ref built by docker-build.
+	@echo $(IMG)
+
+.PHONY: operator-bundle-image-ref
+operator-bundle-image-ref: ## Print the bundle image ref built by bundle-build.
+	@echo $(BUNDLE_IMG)
+
 .PHONY: replaced-version
 replaced-version: ## Print the replaced operator version, without the v prefix.
 	@sed -E -n 's/^[[:space:]]*replaces:[[:space:]]*[^.]+\.v?(.*)$$/\1/p' build/bundle/manifests/rhacs-operator.clusterserviceversion.yaml
@@ -196,6 +204,7 @@ include $(PROJECT_DIR)/../make/goproxy.mk
 include $(PROJECT_DIR)/../make/gotools.mk
 
 $(call go-tool, CONTROLLER_GEN, sigs.k8s.io/controller-tools/cmd/controller-gen, tools/controller-gen)
+$(call go-tool, CRD_SCHEMA_CHECKER, github.com/openshift/crd-schema-checker/cmd/crd-schema-checker, tools/crd-schema-checker)
 $(call go-tool, ENVTEST, sigs.k8s.io/controller-runtime/tools/setup-envtest, tools/envtest)
 $(call go-tool, KUSTOMIZE, sigs.k8s.io/kustomize/kustomize/v5, tools/kustomize)
 $(call go-tool, KUBEBUILDER, sigs.k8s.io/kubebuilder/v4, tools/kubebuilder)

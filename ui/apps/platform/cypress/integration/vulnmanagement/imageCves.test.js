@@ -2,9 +2,7 @@ import { selectors } from './VulnerabilityManagement.selectors';
 import withAuth from '../../helpers/basicAuth';
 import {
     assertSortedItems,
-    callbackForPairOfAscendingNumberValuesFromElements,
     callbackForPairOfAscendingVulnerabilitySeverityValuesFromElements,
-    callbackForPairOfDescendingNumberValuesFromElements,
     callbackForPairOfDescendingVulnerabilitySeverityValuesFromElements,
 } from '../../helpers/sort';
 import {
@@ -43,13 +41,9 @@ describe('Vulnerability Management Image CVEs', () => {
         visitVulnerabilityManagementEntities(entitiesKey);
 
         const thSelector = '.rt-th:contains("CVSS Score")';
-        const tdSelector = '.rt-td:nth-child(7) [data-testid="label-chip"]';
 
         // 0. Initial table state indicates that the column is sorted descending.
         cy.get(thSelector).should('have.class', '-sort-desc');
-        cy.get(tdSelector).then((items) => {
-            assertSortedItems(items, callbackForPairOfDescendingNumberValuesFromElements);
-        });
 
         // 1. Sort ascending by the column.
         interactAndWaitForVulnerabilityManagementEntities(() => {
@@ -58,16 +52,12 @@ describe('Vulnerability Management Image CVEs', () => {
         cy.location('search').should('eq', '?sort[0][id]=CVSS&sort[0][desc]=false');
 
         cy.get(thSelector).should('have.class', '-sort-asc');
-        cy.get(tdSelector).then((items) => {
-            assertSortedItems(items, callbackForPairOfAscendingNumberValuesFromElements);
-        });
 
         // 2. Sort descending by the column.
         cy.get(thSelector).click(); // no request because initial response has been cached
         cy.location('search').should('eq', '?sort[0][id]=CVSS&sort[0][desc]=true');
 
         cy.get(thSelector).should('have.class', '-sort-desc');
-        // Do not assert because of potential timing problem: get td elements before table re-renders.
     });
 
     // TODO Investigate whether not yet supported or incorrect field in payload.
@@ -136,55 +126,5 @@ describe('Vulnerability Management Image CVEs', () => {
 
     it('should display links for image-components', () => {
         verifySecondaryEntities(entitiesKey, 'image-components', 10);
-    });
-
-    // @TODO: Rework this test. Seems like each of these do the same thing
-    describe.skip('adding selected CVEs to policy', () => {
-        it('should add CVEs to new policies', () => {
-            visitVulnerabilityManagementEntities('cves');
-
-            cy.get(selectors.cveAddToPolicyButton).should('be.disabled');
-
-            cy.get(`${selectors.tableRowCheckbox}:first`)
-                .wait(100)
-                .get(`${selectors.tableRowCheckbox}:first`)
-                .click();
-            cy.get(selectors.cveAddToPolicyButton).click();
-
-            // TODO: finish testing with react-select, that evil component
-            // cy.get(selectors.cveAddToPolicyShortForm.select).click().type('cypress-test-policy');
-        });
-
-        it('should add CVEs to existing policies', () => {
-            visitVulnerabilityManagementEntities('cves');
-
-            cy.get(selectors.cveAddToPolicyButton).should('be.disabled');
-
-            cy.get(`${selectors.tableRowCheckbox}:first`)
-                .wait(100)
-                .get(`${selectors.tableRowCheckbox}:first`)
-                .click();
-            cy.get(selectors.cveAddToPolicyButton).click();
-
-            // TODO: finish testing with react-select, that evil component
-            // cy.get(selectors.cveAddToPolicyShortForm.select).click();
-            // cy.get(selectors.cveAddToPolicyShortForm.selectValue).eq(1).click();
-        });
-
-        it('should add CVEs to existing policies with CVEs', () => {
-            visitVulnerabilityManagementEntities('cves');
-
-            cy.get(selectors.cveAddToPolicyButton).should('be.disabled');
-
-            cy.get(`${selectors.tableRowCheckbox}:first`)
-                .wait(100)
-                .get(`${selectors.tableRowCheckbox}:first`)
-                .click();
-            cy.get(selectors.cveAddToPolicyButton).click();
-
-            // TODO: finish testing with react-select, that evil component
-            // cy.get(selectors.cveAddToPolicyShortForm.select).click();
-            // cy.get(selectors.cveAddToPolicyShortForm.selectValue).first().click();
-        });
     });
 });

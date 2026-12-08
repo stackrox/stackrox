@@ -21,7 +21,6 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	mockIdentity "github.com/stackrox/rox/pkg/grpc/authn/mocks"
@@ -255,7 +254,6 @@ func (s *ReportServiceTestSuite) TestRunReport_RejectsNodeType() {
 }
 
 func (s *ReportServiceTestSuite) TestPostViewBasedReport_RejectsNodeType() {
-	s.T().Setenv(features.VulnerabilityViewBasedReports.EnvVar(), "true")
 	creator := &storage.SlimUser{Id: "uid", Name: "name"}
 	ctx := s.getContextForUser(creator)
 	_, err := s.service.PostViewBasedReport(ctx, &apiV2.ReportRequestViewBased{
@@ -590,7 +588,7 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfiguration() {
 		if !tc.isError {
 			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), gomock.Any()).
 				Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
-			s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).Return([]*storage.ReportSnapshot{}, nil).Times(1)
+			s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, nil).Times(1)
 			s.reportConfigDataStore.EXPECT().RemoveReportConfiguration(allAccessContext, tc.id).Return(nil).Times(1)
 		}
 		_, err := s.service.DeleteReportConfiguration(allAccessContext, &apiV2.ResourceByID{Id: tc.id})
@@ -609,13 +607,25 @@ func (s *ReportServiceTestSuite) TestDeleteReportConfigurationWithCentralWorker(
 	ctx := sac.WithAllAccess(context.Background())
 	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
 		Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
-	s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).Return([]*storage.ReportSnapshot{}, nil).Times(1)
+	s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, nil).Times(1)
 	s.reportConfigDataStore.EXPECT().RemoveReportConfiguration(ctx, configID).Return(nil).Times(1)
 	s.db.EXPECT().Exec(ctx, "SELECT pg_notify($1, $2)", pgNotify.ReportConfigChanged, configID).
 		Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
 
 	_, err := s.service.DeleteReportConfiguration(ctx, &apiV2.ResourceByID{Id: configID})
 	s.NoError(err)
+}
+
+func (s *ReportServiceTestSuite) TestDeleteReportConfiguration_ActiveSnapshotCountError() {
+	ctx := sac.WithAllAccess(context.Background())
+	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "config-id").
+		Return(fixtures.GetValidReportConfigWithMultipleNotifiersV2(), true, nil).Times(1)
+	s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).
+		Return(0, errors.New("count failed")).Times(1)
+
+	_, err := s.service.DeleteReportConfiguration(ctx, &apiV2.ResourceByID{Id: "config-id"})
+	s.Error(err)
+	s.Contains(err.Error(), "count failed")
 }
 
 func (s *ReportServiceTestSuite) upsertReportConfigTestCases(isUpdate bool) []upsertTestCase {
@@ -1723,9 +1733,6 @@ func (s *ReportServiceTestSuite) TestDeleteReport() {
 }
 
 func (s *ReportServiceTestSuite) TestPostViewBasedReport() {
-	// Enable the view-based reports feature flag for this test
-	s.T().Setenv(features.VulnerabilityViewBasedReports.EnvVar(), "true")
-
 	user := &storage.SlimUser{
 		Id:   "test-user-id",
 		Name: "test-user-name",
@@ -1849,9 +1856,6 @@ func (s *ReportServiceTestSuite) TestPostViewBasedReport() {
 }
 
 func (s *ReportServiceTestSuite) TestGetViewBasedReportHistory() {
-	// Enable the view-based reports feature flag for this test
-	s.T().Setenv(features.VulnerabilityViewBasedReports.EnvVar(), "true")
-
 	testCases := []struct {
 		desc    string
 		req     *apiV2.GetViewBasedReportHistoryRequest
@@ -1954,9 +1958,6 @@ func (s *ReportServiceTestSuite) TestGetViewBasedReportHistory() {
 }
 
 func (s *ReportServiceTestSuite) TestGetViewBasedMyReportHistory() {
-	// Enable the view-based reports feature flag for this test
-	s.T().Setenv(features.VulnerabilityViewBasedReports.EnvVar(), "true")
-
 	userA := &storage.SlimUser{
 		Id:   "user-a",
 		Name: "user-a",

@@ -42,12 +42,12 @@ def enable_sfa_for_ocp():
 
         # A special case, OCP release candidate version. Most certainly newer
         # than we require.
-        if ocp_variant == "openshift-4-ocp/candidate":
+        if ocp_variant in ("openshift-4-ocp/candidate", "openshift-ipi-ocp/candidate"):
             os.environ["SFA_AGENT"] = "true"
             log_print("Enabled SFA agent for OCP", ocp_variant)
             return
 
-        expr = r"openshift-4-ocp/\w+-(?P<major>\d+)\.(?P<minor>\d+)"
+        expr = r"openshift-(?:4|ipi)-ocp/\w+-(?P<major>\d+)\.(?P<minor>\d+)"
         m = re.match(expr, ocp_variant)
         if m:
             major = int(m.group("major"))

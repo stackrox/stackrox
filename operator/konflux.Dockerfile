@@ -9,10 +9,15 @@ RUN if [[ "$BUILD_TAG" == "" ]]; then >&2 echo "error: required BUILD_TAG arg is
 ENV BUILD_TAG="$BUILD_TAG"
 
 # TODO(ROX-20240): enable non-release development builds.
-# TODO(ROX-27054): Remove the redundant strictfipsruntime option if one is found to be so.
-ENV GOTAGS="release,strictfipsruntime"
+ENV GOTAGS="release,no_openssl"
+ENV CI=1 GOFLAGS="" CGO_ENABLED=0
+ENV GOFIPS140=certified
+ENV GOLANG_FIPS=0
+# Require Go FIPS mode at startup on FIPS-enabled hosts.
 ENV GOEXPERIMENT=strictfipsruntime
-ENV CI=1 GOFLAGS="" CGO_ENABLED=1
+
+# Red Hat Go reads the node FIPS flag when the compiled default is auto.
+RUN go mod edit -godebug=fips140=auto
 
 RUN GOOS=linux GOARCH=$(go env GOARCH) scripts/go-build-file.sh operator/cmd/main.go image/bin/operator
 
@@ -20,7 +25,7 @@ RUN GOOS=linux GOARCH=$(go env GOARCH) scripts/go-build-file.sh operator/cmd/mai
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest@sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db AS ubi-micro-base
 
 
-FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:1e9f0ed9fceafb40878bc1705ff124aa150e3fed873f18c42cdc2dded319e0a8 AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:7e9e550cff08de263c70e4808b5d93d3cc9efd371e23e5ef2700919896696609 AS package_installer
 
 # Copy ubi-micro base to /out/ to preserve its rpmdb
 COPY --from=ubi-micro-base / /out/
@@ -35,9 +40,9 @@ RUN dnf install -y \
     --setopt=reposdir=/etc/yum.repos.d \
     --nodocs \
     ca-certificates \
+    crypto-policies-scripts \
     gzip \
     less \
-    openssl \
     tar && \
     dnf clean all --installroot=/out/ && \
     rm -rf /out/var/cache/*
@@ -73,6 +78,8 @@ COPY --from=builder /go/src/github.com/stackrox/rox/app/image/bin/operator /usr/
 COPY LICENSE /licenses/LICENSE
 
 ENV ROX_IMAGE_FLAVOR="rhacs"
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 # The following are numeric uid and gid of `nobody` user in UBI.
 # We can't use symbolic names because otherwise k8s will fail to start the pod with an error like this:

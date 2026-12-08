@@ -83,8 +83,8 @@ jobs:
 
     - name: Create GKE cluster
       env:
-        MACHINE_TYPE: e2-standard-8
-        NUM_NODES: "3"
+        MACHINE_TYPE: e2-standard-4
+        NUM_NODES: "1"
         GKE_SPOT: "false"
       timeout-minutes: 20
       run: |
@@ -96,7 +96,7 @@ jobs:
       run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
 
     - name: Install roxie
-      uses: stackrox/actions/roxie/install-cli@43bb707aa4f32ead5bfb8d5ab11fb409f971ffc8 # ratchet:stackrox/actions/roxie/install-cli@v1
+      uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions/roxie/install-cli@v1
       with:
         version: "v${{ steps.roxie-version.outputs.version }}"
 
@@ -122,7 +122,19 @@ jobs:
         from pre_tests import PreSystemTests
         PreSystemTests().run()
 
+    - name: Set up Node.js
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # ratchet:actions/setup-node@v6
+      with:
+        node-version-file: ui/package.json
+
+    - name: Start node monitor
+      id: start-node-monitor
+      continue-on-error: true
+      timeout-minutes: 1
+      run: python3 .openshift-ci/node_disruption.py start
+
     - name: Run UI E2E tests
+      id: run-product-tests
       env:
         QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
         QUAY_RHACS_ENG_RO_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
@@ -130,6 +142,14 @@ jobs:
         REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
       timeout-minutes: 120
       run: tests/e2e/run-ui-e2e.sh
+
+    - name: Finish node monitor
+      if: always() && steps.start-node-monitor.outcome != 'skipped'
+      env:
+        TEST_OUTCOME: ${{ steps.run-product-tests.outcome }}
+      continue-on-error: true
+      timeout-minutes: 2
+      run: python3 .openshift-ci/node_disruption.py finish --outcome "$TEST_OUTCOME"
 
     - name: Run post-test
       if: always() && env.KUBECONFIG != ''
@@ -184,9 +204,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}

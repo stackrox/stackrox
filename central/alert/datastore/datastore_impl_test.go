@@ -14,7 +14,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/alert/convert"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
@@ -1060,12 +1059,6 @@ func (s *AlertDatastoreImplSuite) TestSearchAlertDeploymentIDsResourceAlerts() {
 // TestUpsert_PlatformComponentAndEntityTypeAssignment tests platform component assignment logic
 // Moved from datastore_test.go and converted to use real data instead of mocks
 func (s *AlertDatastoreImplSuite) TestUpsert_PlatformComponentAndEntityTypeAssignment() {
-	s.T().Setenv(features.PlatformComponents.EnvVar(), "true")
-	if !features.PlatformComponents.Enabled() {
-		s.T().Skip("Skip test when ROX_PLATFORM_COMPONENTS disabled")
-		s.T().SkipNow()
-	}
-
 	// Test Case 1: Resource alert
 	resourceAlert := &storage.Alert{
 		Id: fixtureconsts.AlertFake,

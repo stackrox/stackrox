@@ -58,38 +58,27 @@ export -f retrying_kubectl
 # shellcheck disable=SC2120
 deploy_stackrox() {
     local tls_client_certs=${1:-}
-    local central_namespace=${2:-stackrox}
-    local sensor_namespace=${3:-stackrox}
 
     info "About to deploy StackRox (Central + Sensor)."
 
-    setup_podsecuritypolicies_config
+    ensure_roxie_on_path
 
-    deploy_stackrox_operator
+    local roxie_config; roxie_config="$(mktemp)"
+    merge_yaml "$roxie_config" <<'EOF'
+central:
+  namespace: stackrox
+  pauseReconciliation: true
+  resourceProfile: ci
+securedCluster:
+  namespace: stackrox
+  pauseReconciliation: true
+  resourceProfile: ci
+EOF
 
-    deploy_central "${central_namespace}"
-
-    export_central_basic_auth_creds
-    wait_for_api "${central_namespace}"
+    deploy_stackrox_with_roxie_compat "$roxie_config"
+    rm -f "$roxie_config"
 
     setup_client_TLS_certs "${tls_client_certs}"
-    record_build_info "${central_namespace}"
-
-    deploy_sensor "${sensor_namespace}" "${central_namespace}"
-    echo "Sensor deployed. Waiting for sensor to be up"
-    sensor_wait "${sensor_namespace}"
-
-    sensor_wait "${sensor_namespace}"
-
-    wait_for_collectors_to_be_operational "${sensor_namespace}"
-
-    pause_stackrox_operator_reconcile "${central_namespace}" "${sensor_namespace}"
-
-    if retrying_kubectl </dev/null -n "${central_namespace}" get deployment scanner-v4-indexer >/dev/null 2>&1; then
-        wait_for_scanner_V4 "${central_namespace}"
-    fi
-
-    touch "${STATE_DEPLOYED}"
 }
 
 # Ensure the roxie CLI is installed and on PATH. run.sh runs under both GitHub Actions and
@@ -168,11 +157,6 @@ deploy_stackrox_with_roxie() {
     done < <(yq eval --prettyPrint "$config_file")
     info "------------------------------------"
 
-    # Replaces deploy_stackrox steps:
-    # - deploy_stackrox_operator (implicit)
-    # - deploy_central
-    # - pause_stackrox_operator_reconcile (--pause-reconciliation)
-    # - wait_for_api (implicit)
     local roxie_envrc; roxie_envrc="$(mktemp)"
 
     # Note, we use early-readiness=false here so that roxie waits until all workloads are ready.
@@ -233,7 +217,7 @@ EOF
 
 check_for_roxie() {
     if ! command -v roxie >/dev/null 2>&1; then
-        die "ERROR: roxie command not found in PATH. Please install roxie or set USE_ROXIE_DEPLOY=false"
+        die "ERROR: roxie command not found in PATH. Please install roxie."
     fi
 
     info "roxie found, version: $(roxie version)"
@@ -291,7 +275,7 @@ deploy_stackrox_with_custom_central_and_sensor_versions() {
     local config_file; config_file="$(mktemp)"
     local roxie_envrc; roxie_envrc="$(mktemp)"
 
-    # Fix the cluster name so setup_generated_certs_for_test can look it up by name.
+    # Fix the cluster name, which several tests use to look up the cluster.
     merge_yaml "$config_file" <<EOF
 securedCluster:
   spec:
@@ -406,17 +390,12 @@ export_test_environment() {
     ci_export ROX_REGISTRY_RESPONSE_TIMEOUT "${ROX_REGISTRY_RESPONSE_TIMEOUT:-90s}"
     ci_export ROX_REGISTRY_CLIENT_TIMEOUT "${ROX_REGISTRY_CLIENT_TIMEOUT:-120s}"
     ci_export ROX_SCAN_SCHEDULE_REPORT_JOBS "${ROX_SCAN_SCHEDULE_REPORT_JOBS:-true}"
-    ci_export ROX_PLATFORM_COMPONENTS "${ROX_PLATFORM_COMPONENTS:-true}"
     ci_export ROX_EXTERNAL_IPS "${ROX_EXTERNAL_IPS:-true}"
     ci_export ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS "${ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS:-true}"
-    ci_export ROX_NETWORK_GRAPH_EXTERNAL_IPS "${ROX_NETWORK_GRAPH_EXTERNAL_IPS:-false}"
     ci_export ROX_FLATTEN_IMAGE_DATA "${ROX_FLATTEN_IMAGE_DATA:-true}"
-    ci_export ROX_VULNERABILITY_VIEW_BASED_REPORTS "${ROX_VULNERABILITY_VIEW_BASED_REPORTS:-true}"
-    ci_export ROX_CUSTOMIZABLE_PLATFORM_COMPONENTS "${ROX_CUSTOMIZABLE_PLATFORM_COMPONENTS:-true}"
     ci_export ROX_ADMISSION_CONTROLLER_CONFIG "${ROX_ADMISSION_CONTROLLER_CONFIG:-true}"
     ci_export ROX_CISA_KEV "${ROX_CISA_KEV:-true}"
     ci_export ROX_SENSITIVE_FILE_ACTIVITY "${ROX_SENSITIVE_FILE_ACTIVITY:-true}"
-    ci_export ROX_CVE_FIX_TIMESTAMP "${ROX_CVE_FIX_TIMESTAMP:-true}"
     ci_export ROX_BASE_IMAGE_DETECTION "${ROX_BASE_IMAGE_DETECTION:-true}"
     ci_export ROX_LABEL_BASED_POLICY_SCOPING "${ROX_LABEL_BASED_POLICY_SCOPING:-true}"
     ci_export ROX_VULNERABILITY_REPORTS_ENHANCED_FILTERING "${ROX_VULNERABILITY_REPORTS_ENHANCED_FILTERING:-true}"
@@ -487,14 +466,7 @@ deploy_central() {
     if [[ "${DEPLOY_STACKROX_VIA_OPERATOR}" == "true" ]]; then
         deploy_central_via_operator "${central_namespace}"
     else
-        if [[ -z "${OUTPUT_FORMAT:-}" ]]; then
-            if [[ "${CI:-}" == "true" ]] && pr_has_label ci-helm-deploy; then
-                ci_export OUTPUT_FORMAT helm
-            fi
-        fi
-
-        DEPLOY_DIR="deploy/${ORCHESTRATOR_FLAVOR}"
-        CENTRAL_NAMESPACE="${central_namespace}" "${ROOT}/${DEPLOY_DIR}/central.sh"
+        die "Legacy deployment scripts have been removed. Set DEPLOY_STACKROX_VIA_OPERATOR=true to use operator deployment, or use deploy_stackrox_with_roxie() instead."
     fi
 }
 
@@ -565,6 +537,17 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_COMPLIANCE_SURFACE_STALE_DATA'
     customize_envVars+=$'\n        value: "true"'
+    # Shorten the compliance data-freshness timeouts so the freshness tests finish within the
+    # test budget. Only the compliance e2e job opts in, so other jobs keep production timings.
+    # The sweep interval is 1m because Central clamps anything lower to its 1m floor.
+    if [[ "${SHORTEN_COMPLIANCE_FRESHNESS_TIMINGS:-}" == "true" ]]; then
+        customize_envVars+=$'\n      - name: ROX_COMPLIANCE_SCAN_WATCHER_TIMEOUT'
+        customize_envVars+=$'\n        value: "10s"'
+        customize_envVars+=$'\n      - name: ROX_COMPLIANCE_SCAN_SCHEDULE_WATCHER_TIMEOUT'
+        customize_envVars+=$'\n        value: "10s"'
+        customize_envVars+=$'\n      - name: ROX_COMPLIANCE_FRESHNESS_SWEEP_INTERVAL'
+        customize_envVars+=$'\n        value: "1m"'
+    fi
     customize_envVars+=$'\n      - name: ROX_COMPLIANCE_CUSTOM_NODE_ROLES'
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_REGISTRY_RESPONSE_TIMEOUT'
@@ -575,19 +558,11 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_SCAN_SCHEDULE_REPORT_JOBS'
     customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_PLATFORM_COMPONENTS'
-    customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_EXTERNAL_IPS'
     customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_NETWORK_GRAPH_EXTERNAL_IPS'
-    customize_envVars+=$'\n        value: "false"'
     customize_envVars+=$'\n      - name: ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS'
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_FLATTEN_IMAGE_DATA'
-    customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_VULNERABILITY_VIEW_BASED_REPORTS'
-    customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_CUSTOMIZABLE_PLATFORM_COMPONENTS'
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_ADMISSION_CONTROLLER_CONFIG'
     customize_envVars+=$'\n        value: "true"'
@@ -595,8 +570,6 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_SENSITIVE_FILE_ACTIVITY'
     customize_envVars+=$'\n        value: "'"${ROX_SENSITIVE_FILE_ACTIVITY}"'"'
-    customize_envVars+=$'\n      - name: ROX_CVE_FIX_TIMESTAMP'
-    customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_VULNERABILITY_REPORTS_ENHANCED_FILTERING'
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_NODE_VULNERABILITY_REPORTS'
@@ -682,22 +655,7 @@ deploy_sensor() {
     if [[ "${DEPLOY_STACKROX_VIA_OPERATOR}" == "true" ]]; then
         deploy_sensor_via_operator "${sensor_namespace}" "${central_namespace}" "${validate}"
     else
-        if [[ "${OUTPUT_FORMAT:-}" == "helm" ]]; then
-            echo "Preparing deployment of Sensor using Helm ..."
-            ci_export SENSOR_HELM_DEPLOY "true"
-            ci_export ADMISSION_CONTROLLER "true"
-        else
-            echo "Preparing deployment of Sensor using kubectl ... "
-            if [[ -n "${IS_RACE_BUILD:-}" ]]; then
-                # builds with -race are slow at generating the sensor bundle
-                # https://stack-rox.atlassian.net/browse/ROX-6987
-                ci_export ROXCTL_TIMEOUT "60s"
-            fi
-        fi
-
-        DEPLOY_DIR="deploy/${ORCHESTRATOR_FLAVOR}"
-        ROX_CA_CERT_FILE="" # force sensor.sh to fetch the actual cert.
-        CENTRAL_NAMESPACE="${central_namespace}" SENSOR_NAMESPACE="${sensor_namespace}" "${ROOT}/${DEPLOY_DIR}/sensor.sh"
+        die "Legacy deployment scripts have been removed. Set DEPLOY_STACKROX_VIA_OPERATOR=true to use operator deployment, or use deploy_stackrox_with_roxie() instead."
     fi
 }
 
@@ -799,24 +757,6 @@ deploy_sensor_via_operator() {
     if [[ ${#collector_envs[@]} -gt 0 ]]; then
         retrying_kubectl </dev/null -n "${sensor_namespace}" set env ds/collector "${collector_envs[@]}"
     fi
-}
-
-pause_stackrox_operator_reconcile() {
-    if [[ "${DEPLOY_STACKROX_VIA_OPERATOR}" == "false" ]]; then
-        return
-    fi
-    local central_namespace=${1:-stackrox}
-    local sensor_namespace=${2:-stackrox}
-
-    retrying_kubectl </dev/null annotate -n "${central_namespace}" \
-        centrals.platform.stackrox.io \
-        stackrox-central-services \
-        stackrox.io/pause-reconcile=true
-
-    retrying_kubectl </dev/null annotate -n "${sensor_namespace}" \
-        securedclusters.platform.stackrox.io \
-        stackrox-secured-cluster-services \
-        stackrox.io/pause-reconcile=true
 }
 
 export_central_basic_auth_creds() {
@@ -992,26 +932,22 @@ setup_client_CA_auth_provider() {
         central userpki create test-userpki -r Analyst -c "$CLIENT_CA_PATH"
 }
 
-setup_generated_certs_for_test() {
+# Extract the certs that sensor persists in the tls-cert-sensor secret, for use
+# as a client certificate by endpoints_test.go.
+extract_sensor_certs_for_test() {
     if [[ "$#" -ne 1 ]]; then
-        die "missing args. usage: setup_generated_certs_for_test <dir>"
+        die "missing args. usage: extract_sensor_certs_for_test <dir>"
     fi
 
-    info "Setting up generated certs for test"
+    info "Extracting sensor certs for test"
 
     local dir="$1"
 
-    require_environment "API_ENDPOINT"
-    require_environment "ROX_ADMIN_PASSWORD"
+    local secret_json
+    secret_json="$(retrying_kubectl </dev/null -n stackrox get secret tls-cert-sensor -o json)"
 
-    roxctl -e "$API_ENDPOINT" --ca "" --insecure-skip-tls-verify \
-        sensor generate-certs remote --output-dir "$dir"
-    [[ -f "$dir"/cluster-remote-tls.yaml ]]
-    # Use the certs in future steps that will use client auth.
-    # This will ensure that the certs are valid.
-    sensor_tls_cert="$(retrying_kubectl </dev/null create --dry-run=client -o json -f "$dir"/cluster-remote-tls.yaml | jq 'select(.metadata.name=="sensor-tls")')"
-    for file in ca.pem sensor-cert.pem sensor-key.pem; do
-        echo "${sensor_tls_cert}" | jq --arg filename "${file}" '.stringData[$filename]' -r > "$dir/${file}"
+    for file in ca.pem cert.pem key.pem; do
+        jq -re --arg filename "${file}" '.data[$filename]' <<< "$secret_json" | base64 -d > "$dir/${file}"
     done
 }
 
@@ -1800,15 +1736,17 @@ restore_postgres_backup() {
     require_environment "API_ENDPOINT"
     require_environment "ROX_ADMIN_PASSWORD"
 
+    PREVIOUS_VERSION="${PREVIOUS_VERSION:-4.10.0}"
+
     # CI activates the stackrox SA via setup_gcp. Local runs keep the caller's
     # gcloud credentials; this bucket is readable with typical ACS engineer ADC.
     if is_CI; then
         setup_gcp
     fi
-    gsutil cp gs://stackrox-ci-upgrade-test-fixtures/upgrade-test-dbs/postgres_db_4.10.0.sql.zip .
+    gsutil cp "gs://stackrox-ci-upgrade-test-fixtures/upgrade-test-dbs/postgres_db_${PREVIOUS_VERSION}.sql.zip" .
 
     roxctl -e "$API_ENDPOINT" --ca "" --insecure-skip-tls-verify \
-            central db restore --timeout 5m postgres_db_4.10.0.sql.zip
+            central db restore --timeout 5m "postgres_db_${PREVIOUS_VERSION}.sql.zip"
 }
 
 update_public_config() {
