@@ -73,6 +73,7 @@ def main():
         Job(name='e2e-qa-tests-gke', require_pr_label=True),
         Job(name='e2e-qa-tests-gke-acm', require_pr_label=True),
         Job(name='e2e-qa-tests-gke-konflux', require_konflux_build=True),
+        Job(name='e2e-qa-tests-ocp-acm', require_pr_label=True),
         Job(name='e2e-qa-tests-ocp-fips-konflux', require_konflux_build=True),
         Job(name='e2e-tls-compliance-ocp', require_pr_label=True, require_nightly=True),
         Job(name='e2e-tls-compliance-ocp-konflux', require_pr_label=True, require_konflux_build=True, require_nightly=True),
