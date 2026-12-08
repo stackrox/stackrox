@@ -402,6 +402,7 @@ deploy_scaled_workload() {
         --set securedCluster.spec.clusterName=scale-remote
 
     ./scale/launch_workload.sh scale-test
+    kubectl -n stackrox set resources deploy/sensor -c sensor --requests=memory=16Gi --limits=memory=16Gi
 
     # The historical scale script requests 5 CPUs per component. Leave room for
     # both scanners by reducing Central and Central DB's CPU reservations.
