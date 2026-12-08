@@ -113,7 +113,8 @@ func WaitForV2VMLatestScan(ctx context.Context, client v2.VirtualMachineV2Servic
 	})
 }
 
-// WaitForV2ScanReady polls until the VM has scanned components and none are NOT_SCANNED.
+// WaitForV2ScanReady polls until the full component list is present and contains
+// neither NOT_SCANNED nor SCAN_PENDING rows.
 func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceClient, opts WaitOptions, id string) (*v2.VMDetail, error) {
 	var detail *v2.VMDetail
 	err := pollUntil(ctx, opts, fmt.Sprintf("V2 scan ready (id=%q)", id), func(ctx context.Context) (bool, string, error) {
@@ -132,13 +133,13 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 		}
 
 		var ready, pending []string
-		if total > 0 {
+		if total > 0 && len(comps) == int(total) {
 			ready = append(ready, fmt.Sprintf("components=%d", total))
 		} else {
-			pending = append(pending, "components")
+			pending = append(pending, fmt.Sprintf("components=%d/%d", len(comps), total))
 		}
 
-		if total > 0 && !slices.ContainsFunc(comps, func(c *v2.VMComponentRow) bool {
+		if len(comps) > 0 && !slices.ContainsFunc(comps, func(c *v2.VMComponentRow) bool {
 			return c.GetScanStatus() == v2.ScanStatus_NOT_SCANNED || c.GetScanStatus() == v2.ScanStatus_SCAN_PENDING
 		}) {
 			ready = append(ready, "all-scanned")

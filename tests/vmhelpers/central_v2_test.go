@@ -409,6 +409,13 @@ func TestWaitForV2ScanMissingComponent(t *testing.T) {
 func TestWaitForV2ScanReady(t *testing.T) {
 	ctx := t.Context()
 	opts := WaitOptions{Timeout: 200 * time.Millisecond, PollInterval: 5 * time.Millisecond}
+	scanned := &v2.VMComponentRow{Name: "bash", ScanStatus: v2.ScanStatus_SCANNED}
+	polls := []*v2.ListVMComponentsResponse{
+		{TotalCount: 1, Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_NOT_SCANNED}}},
+		{TotalCount: 2, Components: []*v2.VMComponentRow{scanned}},
+		{TotalCount: 1, Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_SCAN_PENDING}}},
+		{TotalCount: 1, Components: []*v2.VMComponentRow{scanned}},
+	}
 	var calls int
 	client := &stubV2Client{
 		getVMFn: func(_ context.Context, req *v2.GetVMRequest) (*v2.VMDetail, error) {
@@ -422,23 +429,16 @@ func TestWaitForV2ScanReady(t *testing.T) {
 			}, nil
 		},
 		listVMComponentsFn: func(context.Context, *v2.ListVMComponentsRequest) (*v2.ListVMComponentsResponse, error) {
+			require.Less(t, calls, len(polls))
+			resp := polls[calls]
 			calls++
-			if calls == 1 {
-				return &v2.ListVMComponentsResponse{
-					TotalCount: 1,
-					Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_NOT_SCANNED}},
-				}, nil
-			}
-			return &v2.ListVMComponentsResponse{
-				TotalCount: 1,
-				Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_SCANNED}},
-			}, nil
+			return resp, nil
 		},
 	}
 	vm, err := WaitForV2ScanReady(ctx, client, opts, "vid")
 	require.NoError(t, err)
 	require.Equal(t, "vid", vm.GetId())
-	require.GreaterOrEqual(t, calls, 2)
+	require.Equal(t, len(polls), calls)
 }
 
 func TestWaitForV2ScanReady_RetriesTransientListError(t *testing.T) {

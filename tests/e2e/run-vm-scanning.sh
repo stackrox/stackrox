@@ -20,6 +20,7 @@ test_vm_scanning_e2e() {
 
     info "Starting VM scanning e2e tests"
 
+    export SCANNER_V4_VULN_READINESS=true
     export_test_environment
     setup_deployment_env true false # with docker login, no websockets
     ensure_vm_scanning_cluster_prereqs
