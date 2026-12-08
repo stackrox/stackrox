@@ -180,7 +180,7 @@ runs:
       env:
         MACHINE_TYPE: ${{ inputs.gke-machine-type || 'e2-standard-8' }}
         NUM_NODES: ${{ inputs.gke-num-nodes || '3' }}
-        GKE_SPOT: ${{ inputs.gke-spot || 'false' }}
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
       run: |
         scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
         echo "KUBECONFIG=${HOME}/.kube/config" | tee -a "$GITHUB_ENV"
@@ -225,7 +225,7 @@ runs:
           | tar xz -C /usr/local/bin oc
         oc version --client
 
-    - uses: stackrox/actions/infra/install-infractl@3b27674f0fa69f2d8c31ab26aa63c9f76401c64e # ratchet:stackrox/actions/infra/install-infractl@v1
+    - uses: stackrox/actions/infra/install-infractl@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/install-infractl@v1
       if: env.CLUSTER_PROVISIONING_METHOD == 'infra' || env.CLUSTER_PROVISIONING_METHOD == 'dbg-existing-infra'
 
     - name: Wait for infra cluster and get kubeconfig
