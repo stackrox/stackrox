@@ -9,9 +9,11 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +35,7 @@ const (
 type CreateJobExecutionRequest struct {
 	JobName          string `json:"job_name"`
 	JobExecutionType string `json:"job_execution_type"`
-	Refs             Refs   `json:"refs"`
+	Refs             *Refs  `json:"refs,omitempty"`
 }
 
 // Refs mirrors the Refs message in gangway.proto.
@@ -57,12 +59,23 @@ func (j JobExecutionType) String() string {
 	return strconv.Itoa(int(j))
 }
 
+// ProwJob mirrors the fields of interest in the ProwJob object that Prow
+// stores as the prowjob.json artifact next to each job run's logs.
+type ProwJob struct {
+	Spec struct {
+		Job  string `json:"job"`
+		Type string `json:"type"`
+		Refs *Refs  `json:"refs"`
+	} `json:"spec"`
+}
+
 func main() {
 	var jobName string
 	var org string
 	var repo string
 	var baseRef string
 	var baseSha string
+	var jobURL string
 	var kubeconfigPath string
 
 	flag.StringVar(&jobName, "job-name", "", "The name of the job to re-run")
@@ -70,16 +83,29 @@ func main() {
 	flag.StringVar(&repo, "repo", "stackrox", "The repo of the job to re-run")
 	flag.StringVar(&baseRef, "base-ref", "", "The base ref of the job to re-run")
 	flag.StringVar(&baseSha, "base-sha", "", "The base sha of the job to re-run (40 characters long)")
+	flag.StringVar(&jobURL, "job-url", "", "View URL of a specific job run to re-run; derives the job name, execution type and refs from the run")
 	flag.StringVar(&kubeconfigPath, "kubeconfig", "", "Path to the kubeconfig file to use for oc commands (precedence: KUBECONFIG env var, this flag, or a temporary kubeconfig with an interactive login)")
 	flag.Parse()
 
-	if jobName == "" || baseRef == "" || baseSha == "" {
-		flag.PrintDefaults()
-		log.Fatalf("Missing required flags")
-	}
+	var jobExecutionType JobExecutionType
+	var refs *Refs
 
-	if len(baseSha) != 40 {
-		log.Fatalf("Base SHA must be 40 characters long")
+	if jobURL != "" {
+		var err error
+		jobName, jobExecutionType, refs, err = jobFromURL(jobURL)
+		if err != nil {
+			log.Fatalf("Failed to resolve job from URL: %v", err)
+		}
+	} else {
+		if jobName == "" || baseRef == "" || baseSha == "" {
+			flag.PrintDefaults()
+			log.Fatalf("Missing required flags")
+		}
+		if len(baseSha) != 40 {
+			log.Fatalf("Base SHA must be 40 characters long")
+		}
+		jobExecutionType = JobExecutionTypePostsubmit
+		refs = &Refs{Org: org, Repo: repo, BaseRef: baseRef, BaseSha: baseSha}
 	}
 
 	kubeconfigArgs, tempKubeconfigPath, err := resolveKubeconfig(kubeconfigPath)
@@ -96,12 +122,76 @@ func main() {
 		}
 	}
 
-	log.Printf("Retrigging job: %s (%s/%s @ %s (%s))", jobName, org, repo, baseSha, baseRef)
+	if refs != nil {
+		log.Printf("Retriggering job: %s (%s/%s @ %s (%s))", jobName, refs.Org, refs.Repo, refs.BaseSha, refs.BaseRef)
+	} else {
+		log.Printf("Retriggering job: %s", jobName)
+	}
 
-	requestBody := buildRequestBody(jobName, JobExecutionTypePostsubmit, org, repo, baseRef, baseSha)
+	requestBody := buildRequestBody(jobName, jobExecutionType, refs)
 	postRequest(requestBody, token)
-	jobUrl := fmt.Sprintf("%s/%s", jobUrlTemplate, jobName)
-	log.Printf("Successfully retriggered job: %s\n", jobUrl)
+	historyURL := fmt.Sprintf("%s/%s", jobUrlTemplate, jobName)
+	log.Printf("Successfully retriggered job: %s\n", historyURL)
+}
+
+// jobFromURL derives the job name, execution type and refs to re-run a job
+// from the view URL of one of its runs.
+func jobFromURL(rawURL string) (string, JobExecutionType, *Refs, error) {
+	bucket, jobName, buildID, err := parseJobURL(rawURL)
+	if err != nil {
+		return "", 0, nil, err
+	}
+	job, err := fetchProwJob(bucket, jobName, buildID)
+	if err != nil {
+		return "", 0, nil, err
+	}
+	switch job.Spec.Type {
+	case "periodic":
+		return job.Spec.Job, JobExecutionTypePeriodic, nil, nil
+	case "postsubmit":
+		if job.Spec.Refs == nil {
+			return "", 0, nil, fmt.Errorf("postsubmit job %s has no refs", job.Spec.Job)
+		}
+		return job.Spec.Job, JobExecutionTypePostsubmit, job.Spec.Refs, nil
+	case "presubmit":
+		return "", 0, nil, fmt.Errorf("not implemented, use /retest comments")
+	default:
+		return "", 0, nil, fmt.Errorf("unsupported job type %q", job.Spec.Type)
+	}
+}
+
+var jobURLPathRegex = regexp.MustCompile(`^/view/gs/([^/]+)/logs/([^/]+)/([0-9]+)$`)
+
+func parseJobURL(rawURL string) (string, string, string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", "", "", fmt.Errorf("invalid URL: %w", err)
+	}
+	if strings.HasPrefix(u.Path, "/job-history/") {
+		return "", "", "", fmt.Errorf("job history URLs do not identify a specific run, use the view URL of the run to retest")
+	}
+	m := jobURLPathRegex.FindStringSubmatch(u.Path)
+	if m == nil {
+		return "", "", "", fmt.Errorf("expected a view URL like https://prow.ci.openshift.org/view/gs/<bucket>/logs/<job name>/<build ID>")
+	}
+	return m[1], m[2], m[3], nil
+}
+
+func fetchProwJob(bucket, jobName, buildID string) (*ProwJob, error) {
+	artifactURL := fmt.Sprintf("https://storage.googleapis.com/%s/logs/%s/%s/prowjob.json", bucket, jobName, buildID)
+	resp, err := http.Get(artifactURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch %s: %w", artifactURL, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch %s: %s", artifactURL, resp.Status)
+	}
+	var job ProwJob
+	if err := json.NewDecoder(resp.Body).Decode(&job); err != nil {
+		return nil, fmt.Errorf("failed to decode %s: %w", artifactURL, err)
+	}
+	return &job, nil
 }
 
 // resolveKubeconfig determines the kubeconfig to use for oc commands, in order
@@ -166,16 +256,11 @@ func getToken(kubeconfigArgs []string) string {
 	return token
 }
 
-func buildRequestBody(jobName string, jobExecutionType JobExecutionType, org string, repo string, baseRef string, baseSha string) []byte {
+func buildRequestBody(jobName string, jobExecutionType JobExecutionType, refs *Refs) []byte {
 	body := CreateJobExecutionRequest{
 		JobName:          jobName,
 		JobExecutionType: jobExecutionType.String(),
-		Refs: Refs{
-			Org:     org,
-			Repo:    repo,
-			BaseRef: baseRef,
-			BaseSha: baseSha,
-		},
+		Refs:             refs,
 	}
 
 	data, err := json.Marshal(body)

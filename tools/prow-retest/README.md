@@ -8,19 +8,18 @@ The `oc` CLI must be installed and available on your `PATH`.
 
 ## Usage
 
-From the repository root (this is a separate Go module):
+Retest a specific job run by its Prow view URL — the job name, execution type and refs are derived from the run's `prowjob.json` artifact:
+
+```
+go run -C tools/prow-retest . --job-url https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/<job name>/<build ID>
+```
+
+Periodic jobs are triggered without refs; presubmit jobs are rejected with an error (use `/retest` comments instead).
+
+Alternatively, specify the job manually (postsubmit only):
 
 ```
 go run -C tools/prow-retest . \
---job-name <job name> \
---base-ref <branch name> \
---base-sha <40-digit SHA>
-```
-
-Or from within this directory:
-
-```
-go run . \
 --job-name <job name> \
 --base-ref <branch name> \
 --base-sha <40-digit SHA>
@@ -55,7 +54,6 @@ The tool implements a small test suite to tie down the Gateway API contract.
 
 ## Next features
 
-- retest based on provided jobURL
 - integration with `./tools/retest` and allow more automated retesting.
 
 ### Retesting presubmit jobs

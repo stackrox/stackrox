@@ -11,19 +11,18 @@ func TestBuildRequestBody(t *testing.T) {
 	testCases := map[string]struct {
 		jobName          string
 		jobExecutionType JobExecutionType
-		org              string
-		repo             string
-		baseRef          string
-		baseSha          string
+		refs             *Refs
 		expected         string
 	}{
 		"postsubmit request": {
 			jobName:          "branch-ci-stackrox-stackrox-ros-ocp-4.19",
 			jobExecutionType: JobExecutionTypePostsubmit,
-			org:              "stackrox",
-			repo:             "stackrox",
-			baseRef:          "master",
-			baseSha:          "994b4d2015000000000000000000000000000000",
+			refs: &Refs{
+				Org:     "stackrox",
+				Repo:    "stackrox",
+				BaseRef: "master",
+				BaseSha: "994b4d2015000000000000000000000000000000",
+			},
 			expected: `{
 				"job_name": "branch-ci-stackrox-stackrox-ros-ocp-4.19",
 				"job_execution_type": "2",
@@ -35,29 +34,19 @@ func TestBuildRequestBody(t *testing.T) {
 				}
 			}`,
 		},
-		"periodic request": {
+		"periodic request without refs": {
 			jobName:          "periodic-ci-stackrox-stackrox-ros-ocp-4.19-nightly",
 			jobExecutionType: JobExecutionTypePeriodic,
-			org:              "stackrox",
-			repo:             "stackrox",
-			baseRef:          "release-4.6",
-			baseSha:          "8078b0e121000000000000000000000000000000",
 			expected: `{
 				"job_name": "periodic-ci-stackrox-stackrox-ros-ocp-4.19-nightly",
-				"job_execution_type": "1",
-				"refs": {
-					"org": "stackrox",
-					"repo": "stackrox",
-					"base_ref": "release-4.6",
-					"base_sha": "8078b0e121000000000000000000000000000000"
-				}
+				"job_execution_type": "1"
 			}`,
 		},
 	}
 
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
-			data := buildRequestBody(tc.jobName, tc.jobExecutionType, tc.org, tc.repo, tc.baseRef, tc.baseSha)
+			data := buildRequestBody(tc.jobName, tc.jobExecutionType, tc.refs)
 			require.JSONEq(t, tc.expected, string(data))
 		})
 	}
@@ -71,5 +60,48 @@ func TestJobExecutionTypeString(t *testing.T) {
 
 	for jobExecutionType, expected := range testCases {
 		assert.Equal(t, expected, jobExecutionType.String())
+	}
+}
+
+func TestParseJobURL(t *testing.T) {
+	testCases := map[string]struct {
+		url            string
+		expectedBucket string
+		expectedJob    string
+		expectedBuild  string
+		expectError    bool
+	}{
+		"view URL": {
+			url:            "https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/branch-ci-stackrox-stackrox-master-merge-gke-nongroovy-compatibility-tests/2130253101100175360",
+			expectedBucket: "test-platform-results-public",
+			expectedJob:    "branch-ci-stackrox-stackrox-master-merge-gke-nongroovy-compatibility-tests",
+			expectedBuild:  "2130253101100175360",
+		},
+		"job history URL": {
+			url:         "https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs/some-job",
+			expectError: true,
+		},
+		"view URL without build ID": {
+			url:         "https://prow.ci.openshift.org/view/gs/test-platform-results-public/logs/some-job",
+			expectError: true,
+		},
+		"non-Prow URL": {
+			url:         "https://example.com/some/path",
+			expectError: true,
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			bucket, jobName, buildID, err := parseJobURL(tc.url)
+			if tc.expectError {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedBucket, bucket)
+			assert.Equal(t, tc.expectedJob, jobName)
+			assert.Equal(t, tc.expectedBuild, buildID)
+		})
 	}
 }
