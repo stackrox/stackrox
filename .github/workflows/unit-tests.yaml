@@ -49,8 +49,8 @@ jobs:
         exclude:
           - gotags: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-release-build') && 'GOTAGS=release' }}
           # Run the FIPS 140-only copy on master/tag/nightly pushes, or PRs
-          # with the ci-fips-only-tests label.
-          - fips-only: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-fips-only-tests') && true }}
+          # with any fips-prefixed label (fips, fips-strict, ...).
+          - fips-only: ${{ github.event_name == 'pull_request' && !contains(toJSON(github.event.pull_request.labels.*.name), '"fips') && true }}
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
