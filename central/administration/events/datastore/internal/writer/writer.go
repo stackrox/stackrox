@@ -6,6 +6,7 @@ import (
 	"github.com/stackrox/rox/central/administration/events/datastore/internal/store"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/administration/events"
+	"golang.org/x/sync/semaphore"
 )
 
 // Writer implements a buffered write for the administration events datastore.
@@ -31,7 +32,8 @@ type Writer interface {
 // New returns a new writer instance.
 func New(store store.Store) Writer {
 	return &writerImpl{
-		buffer: make(map[string]*storage.AdministrationEvent),
-		store:  store,
+		flushSem: semaphore.NewWeighted(1),
+		buffer:   make(map[string]*storage.AdministrationEvent),
+		store:    store,
 	}
 }
