@@ -27,6 +27,11 @@ const (
 	// k8sAPITimeout is the maximum time allowed for Kubernetes API calls (TokenReview, SubjectAccessReview).
 	// This ensures that API calls don't hang indefinitely when all callers have cancelled.
 	k8sAPITimeout = 30 * time.Second
+	// maxConcurrentAuthzChecks bounds the parallel SubjectAccessReview checks of a
+	// single authorization. The default console policy issues 18 checks and stays
+	// fully parallel; the bound keeps larger administrator-configured policies from
+	// spawning goroutines that would mostly queue on the client's rate limiter.
+	maxConcurrentAuthzChecks = 20
 )
 
 // authzCacheKey uniquely identifies an authorization check for caching.
@@ -260,16 +265,28 @@ func (a *k8sAuthorizer) buildAuthzCacheKey(userInfo *authenticationv1.UserInfo, 
 	}
 }
 
-// checkAllPermissions runs all SubjectAccessReview checks in parallel.
+// checkAllPermissions runs all SubjectAccessReview checks in parallel, with at
+// most maxConcurrentAuthzChecks running at a time.
 func (a *k8sAuthorizer) checkAllPermissions(ctx context.Context, userInfo *authenticationv1.UserInfo,
 	namespace string, requirements []clientPolicyK8sRequirement,
 ) authzResult {
 	// Use errgroup with context cancellation to short-circuit on first error/denial.
 	g, groupCtx := errgroup.WithContext(ctx)
+	g.SetLimit(maxConcurrentAuthzChecks)
 
 	for _, requirement := range requirements {
 		for _, verb := range requirement.Verbs {
+			// A check already failed; stop scheduling and keep its error rather
+			// than reporting the context cancellation.
+			if groupCtx.Err() != nil {
+				return authzResult{err: g.Wait()}
+			}
 			g.Go(func() error {
+				// A slot may free only after cancellation, in which case the
+				// check is moot; errgroup keeps the first (original) error.
+				if groupCtx.Err() != nil {
+					return groupCtx.Err()
+				}
 				allowed, err := a.performSubjectAccessReview(groupCtx, userInfo, verb, namespace, requirement)
 				if err != nil {
 					return pkghttputil.Errorf(http.StatusInternalServerError,
