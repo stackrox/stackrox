@@ -18,7 +18,7 @@ inputs:
     default: '2'
   prefix:
     description: kind-ocp cluster name prefix (clusters are <prefix>-<i>)
-    default: co-ci
+    default: mc-ci
   profile:
     description: kind-ocp layer profile
     default: full

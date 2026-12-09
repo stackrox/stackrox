@@ -49,11 +49,12 @@ The framework deliberately owns as little as possible:
 
 ## Run it locally
 ```bash
-# Needs: docker, kubectl, jq, go (for roxie via scripts/roxie.sh), and
-#        kind-ocp >= v0.3.0 on PATH.
+# Needs: docker, kubectl, jq, git + curl (roxie is curl-downloaded by
+#        scripts/roxie.sh), kind-ocp >= v0.3.0 and cloud-provider-kind on
+#        PATH.
 # 1. Create the OCP-like kind clusters (full profile = OLM + real OpenShift
 #    CRDs/objects/SCCs + the SCC-UID webhook) and start cloud-provider-kind:
-kind-ocp create --prefix mc-ci --count 2 --profile full
+kind-ocp create --config '' --prefix mc-ci --count 2 --profile full
 setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
 # (If you ever delete/recreate the clusters, restart cloud-provider-kind too:
 # it caches per-cluster apiserver endpoints and will not serve LoadBalancers
@@ -85,7 +86,10 @@ sources it and composes the stages around its own setup:
    `MC_CLUSTER_CONTEXTS` to match the clusters the suite creates, and
    `MAIN_IMAGE_TAG` — **before** sourcing, so the framework defaults do not
    apply.
-2. `source tests/e2e/kind-multicluster/setup-multicluster-ci.sh`.
+2. `source tests/e2e/kind-multicluster/setup-multicluster-ci.sh`. Sourcing
+   applies `set -euo pipefail` to the sourcing shell and assigns
+   `SCRIPT_DIR`, `REPO_ROOT`, `WORK`, `STATE_DIR`, `ROX_NS`, and the `MC_*`
+   defaults — define your own `MC_*` before sourcing.
 3. `stage` — prechecks and kubeconfig staging (one minified kubeconfig per
    cluster under `$WORK/kc/<name>`).
 4. Insert the suite's own setup here, between `stage` and `deploy` — e.g.
@@ -93,9 +97,11 @@ sources it and composes the stages around its own setup:
    `KUBECONFIG="$WORK/kc/$name"` pointing at exactly one cluster.
 5. `deploy` — Central on the first cluster, SecuredCluster on every cluster
    (roxie owns it all).
-6. Optionally override `cluster_ready` after sourcing: the default gate is
-   "cluster is registered in Central (has a cluster id)"; a suite can
-   redefine it to add suite-specific readiness (an integration going HEALTHY,
-   a profile syncing, ...). `verify` calls it once per cluster.
+6. Optionally override functions after sourcing. `cluster_ready`: the
+   default gate is "cluster is registered in Central (has a cluster id)"; a
+   suite can redefine it to add suite-specific readiness (an integration
+   going HEALTHY, a profile syncing, ...). `verify` calls it once per
+   cluster. `write_central_config` and `write_spoke_config` are overridable
+   the same way — a suite that needs scanners overrides them.
 7. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json`.

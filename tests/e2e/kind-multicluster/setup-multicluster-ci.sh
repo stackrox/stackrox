@@ -63,7 +63,7 @@
 #                                       one if unset)
 #   WORK=...                            state/work dir (charts, kubeconfigs,
 #                                       admin password, proof.json)
-#   TIMEOUT_ROLLOUT=900  TIMEOUT_RESULTS=600  seconds
+#   TIMEOUT_RESULTS=600                 seconds
 #
 # REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq.
 #           kind-ocp (>= v0.3.0, for the service-ca layer) and
@@ -85,7 +85,6 @@ MAIN_IMAGE_TAG="${MAIN_IMAGE_TAG:-}"
 ROXIE="${ROXIE:-$REPO_ROOT/scripts/roxie.sh}"
 ROX_ADMIN_PASSWORD="${ROX_ADMIN_PASSWORD:-}"
 WORK="${WORK:-${TMPDIR:-/tmp}/kind-mc-ci/${MC_CLUSTER_PREFIX}}"
-TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 TIMEOUT_RESULTS="${TIMEOUT_RESULTS:-600}"
 ROX_NS="stackrox"
 
@@ -172,8 +171,9 @@ central:
   namespace: ${ROX_NS}
   resourceProfile: ci
   spec:
-    # The compliance suite needs no scanner; skipping it saves ~2 GiB RAM per
-    # runner and several minutes of vuln-bundle loading.
+    # No scanner by default: no framework suite scans anything, and skipping
+    # it saves ~2 GiB RAM per runner and several minutes of vuln-bundle
+    # loading.
     scannerV4:
       scannerComponent: Disabled
     central:
@@ -209,14 +209,14 @@ securedCluster:
   spec:
     clusterName: ${name}
     centralEndpoint: ${endpoint}
-    # No runtime collection in this suite; the compliance checks do not need
-    # it and collector would not schedule on a kind node anyway.
+    # No runtime collection by default: no framework suite needs it and
+    # collector would not schedule on a kind node anyway.
     perNode:
       collector:
         collection: NoCollection
-    # No local Scanner V4 on secured clusters either (the PR's
-    # scannerV4.disable=true equivalent): this suite scans nothing, and a
-    # scanner-v4 DB + indexer per cluster is ~1 GiB RAM + a PVC wasted.
+    # No local Scanner V4 on secured clusters either (the
+    # scannerV4.disable=true equivalent): no framework suite scans anything,
+    # and a scanner-v4 DB + indexer per cluster is ~1 GiB RAM + a PVC wasted.
     scannerV4:
       scannerComponent: Disabled
     # Same runner-capacity reason as the Central side: shrink the scheduling
