@@ -11,6 +11,10 @@ class Job:
     require_konflux_build: bool = False
     is_ui_test: bool = False
     require_nightly: bool = False
+    # PR-only jobs never run on branch/tag pushes, no matter which paths
+    # changed. Used by pilot jobs whose cost is too high to pay on every
+    # push and that are explicitly opted into per PR via require_pr_label.
+    pr_only: bool = False
 
     def should_run(self, inputs):
         """Return whether the job is eligible for the workflow inputs.
@@ -22,6 +26,8 @@ class Job:
             return False
 
         if inputs.event_name != 'pull_request':
+            if self.pr_only:
+                return False
             if self.require_nightly:
                 return '-nightly-' in getattr(inputs, 'ref_name', '')
             return True
@@ -66,7 +72,8 @@ def main():
     jobs_registry = [
         Job(name='e2e-byodb-tests', require_pr_label=True),
         # PoC: multi-cluster compliance e2e on kind (Central + N secured clusters).
-        Job(name='e2e-multicluster-compliance-kind', require_pr_label=True),
+        # pr_only: the pilot runs exclusively via the PR label, never on pushes.
+        Job(name='e2e-multicluster-compliance-kind', require_pr_label=True, pr_only=True),
         Job(name='e2e-db-backup-restore-tests-gke'),
         Job(name='e2e-db-backup-restore-tests-gke-konflux', require_konflux_build=True),
         Job(name='e2e-gke-upgrade-tests'),
