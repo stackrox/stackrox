@@ -15,8 +15,13 @@ import (
 	v2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/pkg/testutils/centralgrpc"
 	"github.com/stackrox/rox/pkg/uuid"
+	"github.com/stackrox/rox/tests/compliancemc"
+	"github.com/stackrox/rox/tests/k8sutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/clientcmd"
+	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
 func hasProfile(profiles []*v2.ComplianceProfile, name string) bool {
@@ -76,6 +81,97 @@ func findScanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfiguratio
 	return nil, nil
 }
 
+// dynamicClientForStagedCluster builds a controller-runtime client for one
+// staged cluster, from the self-contained kubeconfig the framework stages
+// per cluster under $MC_KUBECONFIG_DIR. Every call the test makes through
+// it is bounded by a context timeout.
+func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctrlClient.Client {
+	path := filepath.Join(kubeconfigDir, name)
+	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: path},
+		&clientcmd.ConfigOverrides{},
+	).ClientConfig()
+	require.NoErrorf(t, err, "loading kubeconfig for staged cluster %q from %s", name, path)
+	k8sutil.ConfigureRetryableTransport(t, restCfg)
+	return newDynamicClientForConfig(t, restCfg)
+}
+
+// requireClusterSuiteDone waits for the cluster's OWN ComplianceSuite for
+// the scan configuration to reach phase DONE, reading the object directly
+// -- the on-cluster counterpart of the Central-side PhaseDone assertion.
+func requireClusterSuiteDone(t *testing.T, client ctrlClient.Client, scanName string) {
+	t.Logf("waiting for ComplianceSuite %s to reach DONE phase on the cluster", scanName)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
+		defer cancel()
+		var suite complianceoperatorv1.ComplianceSuite
+		err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &suite)
+		require.NoErrorf(c, err, "getting ComplianceSuite %s in namespace %s", scanName, coNamespaceV2)
+		require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
+			"ComplianceSuite %s not DONE on the cluster (current phase is %q)", scanName, suite.Status.Phase)
+	}, waitForDoneTimeout, waitForDoneInterval)
+}
+
+// checkResultsByUID lists the cluster's own ComplianceCheckResults for the
+// suite, keyed by object UID -- the id sensor forwards as the result id and
+// Central exposes as check_uid. This is the per-cluster truth the Central
+// rows are compared against.
+func checkResultsByUID(t *testing.T, client ctrlClient.Client, scanName string) map[string]complianceoperatorv1.ComplianceCheckStatus {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var list complianceoperatorv1.ComplianceCheckResultList
+	err := client.List(ctx, &list,
+		ctrlClient.InNamespace(coNamespaceV2),
+		ctrlClient.MatchingLabels{complianceoperatorv1.SuiteLabel: scanName},
+	)
+	require.NoErrorf(t, err, "listing ComplianceCheckResults labeled %s=%s in namespace %s",
+		complianceoperatorv1.SuiteLabel, scanName, coNamespaceV2)
+	require.NotEmptyf(t, list.Items, "cluster has no ComplianceCheckResults labeled %s=%s in namespace %s",
+		complianceoperatorv1.SuiteLabel, scanName, coNamespaceV2)
+	results := make(map[string]complianceoperatorv1.ComplianceCheckStatus, len(list.Items))
+	for _, item := range list.Items {
+		results[string(item.GetUID())] = item.Status
+	}
+	return results
+}
+
+// centralRowsForScanConfig fetches ALL of Central's check-result rows for
+// the scan configuration, paging through the results endpoint's 1000-row
+// page cap (central's maxPaginationLimit) and failing explicitly on
+// truncation rather than silently comparing a partial set. New rows landing
+// between pages can shift offsets; that surfaces as a duplicate or missing
+// UID in the caller's comparison and is absorbed by its retry window.
+func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
+	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
+	const pageLimit = 1000
+	var rows []*v2.ComplianceCheckData
+	total := int32(-1)
+	for offset := int32(0); ; offset += pageLimit {
+		resp, err := svc.GetComplianceScanConfigurationResults(ctx, &v2.ComplianceScanResultsRequest{
+			ScanConfigName: scanName,
+			Query:          &v2.RawQuery{Pagination: &v2.Pagination{Limit: pageLimit, Offset: offset}},
+		})
+		if err != nil {
+			require.NoErrorf(c, err, "fetching compliance scan results for config %s (offset %d)", scanName, offset)
+			return nil
+		}
+		if total < 0 {
+			total = resp.GetTotalCount()
+		}
+		rows = append(rows, resp.GetScanResults()...)
+		if len(resp.GetScanResults()) == 0 || int32(len(rows)) >= total {
+			break
+		}
+	}
+	if int32(len(rows)) < total {
+		require.Failf(c, "truncated results",
+			"Central returned only %d of %d check result rows for scan config %s; refusing to compare a partial set",
+			len(rows), total, scanName)
+		return nil
+	}
+	return rows
+}
+
 // TestComplianceV2MultiClusterScanFanout exercises a scenario that has no
 // automated coverage today: StackRox's compliance integration across MORE
 // THAN ONE secured cluster. Prow only ever runs a single OpenShift cluster
@@ -96,16 +192,20 @@ func findScanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfiguratio
 //     duplicated, or extra).
 //  2. A SINGLE scan configuration targeting all staged clusters fans out
 //     its status to every one of them, and every cluster's ComplianceSuite
-//     for that configuration actually RUNS to completion (phase DONE).
+//     for that configuration actually RUNS to completion (phase DONE, seen
+//     both through Central and by reading the suite on the cluster itself).
 //  3. Real OVAL-evaluated PASS and FAIL results round-trip from each staged
-//     cluster and are attributed to that cluster in Central.
+//     cluster and are attributed to that cluster in Central: Central's
+//     per-cluster rows for the scan configuration are compared, keyed by
+//     check UID (the ComplianceCheckResult object UID sensor forwards as
+//     the result id), against each cluster's OWN live Compliance Operator
+//     results -- so a result set swapped or copied between cluster ids
+//     cannot pass.
 //
-// NOTE on attribution: both staged clusters run the same profile on
-// near-identical clusters, so identical-looking result sets per cluster are
-// expected; this test cannot distinguish a result set that Central copied
-// or swapped between cluster ids from a correctly attributed one. Closing
-// that gap needs per-cluster distinguishable expectations (see the suite
-// README's known limitations).
+// NOTE on attribution limits: if the suite's schedule fires a rerun while
+// the test polls, a transient mismatch is possible (the retry window
+// absorbs it), and result payloads copied onto the correct destination
+// UIDs are undetectable by any comparison against the source clusters.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
@@ -207,30 +307,65 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 	}, 5*time.Minute, 30*time.Second)
 
+	// 2c. Independent-channel attribution data: read each staged cluster's
+	// OWN Compliance Operator objects directly, through its staged
+	// kubeconfig: its ComplianceSuite for this configuration reached DONE,
+	// and its ComplianceCheckResults for that suite (keyed by object UID)
+	// form that cluster's expected result set. Because the check UIDs are
+	// per-cluster Kubernetes object identities, two clusters running the
+	// same profile produce distinct UID sets -- the property that makes a
+	// swapped or copied result set detectable in step 3.
+	kubeconfigDir := os.Getenv("MC_KUBECONFIG_DIR")
+	require.NotEmpty(t, kubeconfigDir,
+		"MC_KUBECONFIG_DIR must point at the per-cluster kubeconfig dir staged by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
+	expectedByCluster := make(map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, len(staged))
+	uidOwner := make(map[string]string, len(staged)) // check uid -> cluster id that produced it
+	for _, sc := range staged {
+		clusterClient := dynamicClientForStagedCluster(t, kubeconfigDir, sc.name)
+		requireClusterSuiteDone(t, clusterClient, scanName)
+		results := checkResultsByUID(t, clusterClient, scanName)
+		for uid := range results {
+			other, dup := uidOwner[uid]
+			require.Falsef(t, dup,
+				"check result uid %s exists on staged clusters %s and %s; attribution cannot be verified when clusters share check UIDs",
+				uid, other, sc.id)
+			uidOwner[uid] = sc.id
+		}
+		expectedByCluster[sc.id] = results
+		t.Logf("cluster %q (%s): %d live ComplianceCheckResults for suite %s", sc.name, sc.id, len(results), scanName)
+	}
+
 	// 3. Each staged cluster should produce real results (at least one PASS
 	// and one FAIL from the real ocp4-cis OVAL evaluation, not
-	// NOT-APPLICABLE), attributed to that cluster in Central. ocp4-cis
+	// NOT-APPLICABLE), attributed to that cluster in Central, and Central's
+	// per-cluster rows for this scan configuration must match the cluster's
+	// own Compliance Operator results exactly: same check UIDs, same
+	// statuses, no duplicates, no rows for unstaged clusters. ocp4-cis
 	// platform checks are real OVAL evaluations against kind-ocp's real
-	// OpenShift API surface and platform objects, so give it a generous
-	// window.
+	// OpenShift API surface and platform objects, and Central needs time to
+	// ingest them, so give it a generous window.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		results, err := resultsSvc.GetComplianceScanResults(ctx, &v2.RawQuery{Query: ""})
-		require.NoError(c, err)
+		rows := centralRowsForScanConfig(ctx, c, resultsSvc, scanName)
 		byCluster := make(map[string]map[v2.ComplianceCheckStatus]bool)
-		for _, r := range results.GetScanResults() {
-			if r.GetScanName() != scanName {
-				continue
+		centralRows := make([]compliancemc.CentralRow, 0, len(rows))
+		for _, r := range rows {
+			centralRows = append(centralRows, compliancemc.CentralRow{
+				ClusterID: r.GetClusterId(),
+				CheckUID:  r.GetResult().GetCheckUid(),
+				Status:    r.GetResult().GetStatus(),
+			})
+			if byCluster[r.GetClusterId()] == nil {
+				byCluster[r.GetClusterId()] = make(map[v2.ComplianceCheckStatus]bool)
 			}
-			cid := r.GetClusterId()
-			if byCluster[cid] == nil {
-				byCluster[cid] = make(map[v2.ComplianceCheckStatus]bool)
-			}
-			byCluster[cid][r.GetResult().GetStatus()] = true
+			byCluster[r.GetClusterId()][r.GetResult().GetStatus()] = true
 		}
 		for _, sc := range staged {
 			require.Containsf(c, byCluster, sc.id, "no results yet for cluster %q (%s)", sc.name, sc.id)
 			assert.Truef(c, byCluster[sc.id][v2.ComplianceCheckStatus_PASS], "cluster %q missing a real PASS result (ocp4-cis would be all N/A without kind-ocp's OpenShift platform objects)", sc.name)
 			assert.Truef(c, byCluster[sc.id][v2.ComplianceCheckStatus_FAIL], "cluster %q missing a real FAIL result (ocp4-cis would be all N/A without kind-ocp's OpenShift platform objects)", sc.name)
 		}
+		mismatches := compliancemc.CompareCheckResults(expectedByCluster, centralRows)
+		assert.Emptyf(c, mismatches,
+			"Central's per-cluster results do not match the clusters' own Compliance Operator results (staged clusters: %s)", staged)
 	}, 15*time.Minute, 30*time.Second)
 }
