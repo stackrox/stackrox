@@ -274,6 +274,53 @@ func TestPromoteTags_PerPlatform(t *testing.T) {
 	require.NoError(t, w.promoteTags(context.Background(), repo))
 }
 
+// TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms verifies that
+// promoteTags does not call ReplaceByRepository when any top-N tag has no
+// platform metadata yet (e.g. a legacy row pending its post-upgrade refetch, or
+// one whose refetch failed this pass): doing so would delete that tag's
+// previously promoted base images with nothing to replace them.
+func TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockTagDS := tagDSMocks.NewMockDataStore(ctrl)
+	mockBaseImageDS := baseImageDSMocks.NewMockDataStore(ctrl)
+
+	tags := []*storage.BaseImageTag{
+		{
+			Id:                    "00000000-0000-0000-0000-000000000c01",
+			BaseImageRepositoryId: "repo-1",
+			Tag:                   "8.10",
+			ManifestDigest:        "sha256:good",
+			Platforms: []*storage.BaseImagePlatform{
+				{Os: "linux", Architecture: "amd64", ManifestDigest: "sha256:amd", LayerDigests: []string{"sha256:amd-l1"}},
+			},
+		},
+		{
+			// Legacy row: no platforms yet (pending refetch, or refetch failed this pass).
+			Id:                    "00000000-0000-0000-0000-000000000c02",
+			BaseImageRepositoryId: "repo-1",
+			Tag:                   "8.9",
+			ManifestDigest:        "sha256:legacy",
+		},
+	}
+	repo := &storage.BaseImageRepository{
+		Id:             "repo-1",
+		RepositoryPath: "registry.redhat.io/ubi8/ubi",
+	}
+
+	mockTagDS.EXPECT().
+		ListTagsByRepository(gomock.Any(), "repo-1").
+		Return(tags, nil)
+	// ReplaceByRepository must NOT be called: no expectation is set, so gomock
+	// fails the test if it is.
+
+	w := &watcherImpl{
+		tagDS:       mockTagDS,
+		baseImageDS: mockBaseImageDS,
+		tagLimit:    10,
+	}
+	require.Error(t, w.promoteTags(context.Background(), repo))
+}
+
 func TestWatcher_StartsAndStops(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockRepoDS := repoDSMocks.NewMockDataStore(ctrl)
