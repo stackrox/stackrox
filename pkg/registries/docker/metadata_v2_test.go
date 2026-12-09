@@ -206,6 +206,24 @@ func TestMetadataForAllPlatforms(t *testing.T) {
 		assert.Nil(t, result)
 	})
 
+	t.Run("manifest list with one unresolvable linux platform errors, even though another resolves", func(t *testing.T) {
+		// arm64's manifest is intentionally absent from getBodies (404s), simulating a
+		// transient per-platform failure.
+		list := manifestListJSONWithDigests(
+			platformEntry{amdManifest, "linux", "amd64", ""},
+			platformEntry{armManifest, "linux", "arm64", ""},
+		)
+		reg := newTestRegistry(t, listDigest, manifestlist.MediaTypeManifestList, map[string]string{
+			"/v2/test/repo/manifests/" + listDigest:  list,
+			"/v2/test/repo/manifests/" + amdManifest: schema2ManifestJSON(amdConfig, amdLayers...),
+			"/v2/test/repo/blobs/" + amdConfig:       configBlobJSON("linux", "amd64"),
+		})
+
+		result, err := reg.MetadataForAllPlatforms(imageForTest(t, reg, "latest"))
+		assert.Error(t, err)
+		assert.Nil(t, result)
+	})
+
 	t.Run("nil image returns nil", func(t *testing.T) {
 		reg := newTestRegistry(t, listDigest, manifestlist.MediaTypeManifestList, nil)
 		result, err := reg.MetadataForAllPlatforms(nil)

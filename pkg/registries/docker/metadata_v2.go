@@ -163,8 +163,8 @@ func handleManifestsAllPlatforms(r *Registry, manifestType, remote, ref string) 
 
 // handleManifestListAllPlatforms resolves each linux platform in a manifest list to its
 // own metadata. os/architecture come from the list descriptor, which is authoritative.
-// Non-linux platforms are skipped (base image matching is linux-only). A single failed
-// platform is skipped; an error is only returned if no linux platform could be resolved.
+// Non-linux platforms are skipped (base image matching is linux-only). Any failure to
+// resolve a targeted platform fails the whole call so a partial result doesn't get cached
 func handleManifestListAllPlatforms(r *Registry, remote, ref string, manifests []manifestlist.ManifestDescriptor) ([]*types.PlatformMetadata, error) {
 	if len(manifests) == 0 {
 		return nil, errors.Errorf("no valid manifests found for %s:%s", remote, ref)
@@ -177,8 +177,6 @@ func handleManifestListAllPlatforms(r *Registry, remote, ref string, manifests [
 		}
 		md, err := handleManifests(r, m.MediaType, remote, m.Digest.String())
 		if err != nil {
-			// Log here as well as collecting: when at least one platform succeeds the
-			// error is otherwise dropped, hiding partial failures from investigation.
 			log.Warnf("Failed to resolve metadata for %s:%s platform %s/%s/%s: %v",
 				remote, ref, m.Platform.OS, m.Platform.Architecture, m.Platform.Variant, err)
 			errs = append(errs, errors.Wrapf(err, "platform %s/%s/%s", m.Platform.OS, m.Platform.Architecture, m.Platform.Variant))
@@ -193,6 +191,10 @@ func handleManifestListAllPlatforms(r *Registry, remote, ref string, manifests [
 	}
 	if len(results) == 0 {
 		return nil, errors.Errorf("no linux manifests resolved for %s:%s: %v", remote, ref, errs)
+	}
+	if len(errs) > 0 {
+		return nil, errors.Errorf("incomplete platform resolution for %s:%s (%d/%d linux platforms resolved): %v",
+			remote, ref, len(results), len(results)+len(errs), errs)
 	}
 	return results, nil
 }
