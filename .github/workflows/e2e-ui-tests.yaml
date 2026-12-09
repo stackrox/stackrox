@@ -19,14 +19,6 @@ on:
         description: "Used as prefix in provisioned cluster names. Maximum 20 characters."
         required: true
         type: string
-      num-nodes:
-        description: Number of GKE workers.
-        type: number
-        default: 3
-      machine-type:
-        description: GKE worker machine type.
-        type: string
-        default: e2-standard-8
       extra-env-vars:
         description: "Environment variables for this flavor of UI E2E tests, as multi-line KEY=VALUE pairs"
         required: false
@@ -91,9 +83,9 @@ jobs:
 
     - name: Create GKE cluster
       env:
-        MACHINE_TYPE: ${{ inputs.machine-type }}
-        NUM_NODES: ${{ inputs.num-nodes }}
-        GKE_SPOT: "false"
+        MACHINE_TYPE: e2-standard-4
+        NUM_NODES: "1"
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
       timeout-minutes: 20
       run: |
         scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
@@ -164,13 +156,13 @@ jobs:
       continue-on-error: true
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
         post = PostClusterTest(
             check_stackrox_logs=True,
         )
-        post.run(['${{ env.ARTIFACT_DIR }}'])
+        post.run([os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always() && env.KUBECONFIG != ''

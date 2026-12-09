@@ -81,7 +81,7 @@ jobs:
       env:
         MACHINE_TYPE: e2-standard-8
         NUM_NODES: "1"
-        GKE_SPOT: "false"
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
       timeout-minutes: 20
       run: |
         scripts/ci/gke.sh provision_gke_cluster "${CLUSTER_NAME_PREFIX}"
@@ -168,13 +168,13 @@ jobs:
       if: always()
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import CheckStackroxLogs
         CheckStackroxLogs(
             check_for_errors_in_stackrox_logs=True,
             artifact_destination_prefix="db-test",
-        ).run(['/tmp/db-backup-restore-test', '${{ env.ARTIFACT_DIR }}'])
+        ).run(['/tmp/db-backup-restore-test', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()

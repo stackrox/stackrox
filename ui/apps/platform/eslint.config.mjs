@@ -37,6 +37,18 @@ const parserAndOptions = {
     parserOptions,
 };
 
+const restrictedImportPaths = [
+    {
+        name: 'axios',
+        importNames: ['default'],
+        message:
+            "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
+    },
+];
+
+const unitTestRestrictedImportMessage =
+    'Vitest unit tests are for pure logic. Render components in a Cypress component test (Foo.cy.tsx) instead; see ui/apps/platform/TESTING_COMPONENT.md.';
+
 export default [
     {
         // Supersede .eslintignore file.
@@ -624,14 +636,7 @@ export default [
             'no-restricted-imports': [
                 'error',
                 {
-                    paths: [
-                        {
-                            name: 'axios',
-                            importNames: ['default'],
-                            message:
-                                "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
-                        },
-                    ],
+                    paths: restrictedImportPaths,
                 },
             ],
 
@@ -829,7 +834,6 @@ export default [
 
             'src/Components/BinderTabs/**', // deprecated
             'src/Components/Button/**', // deprecated
-            'src/Components/ButtonLink/**', // deprecated
             'src/Components/CVEStackedPill/**', // deprecated
             'src/Components/CollapsibleSection/**', // deprecated
             'src/Components/CveType/**', // deprecated
@@ -850,8 +854,6 @@ export default [
             'src/Components/RadioButtonGroup/**', // deprecated
             'src/Components/ReactSelect/**', // deprecated
             'src/Components/ResourceCountPopper/**', // deprecated
-            'src/Components/SidePanelAbsoluteArea.tsx', // deprecated
-            'src/Components/SidePanelAdjacentArea.tsx', // deprecated
             'src/Components/TableCellLink/**', // deprecated
             'src/Components/TextSelect/**', // deprecated
             'src/Components/TileContent/**', // deprecated
@@ -1000,7 +1002,6 @@ export default [
             'src/services/AuthService/RefreshTokenTimeout.js', // deferred
             'src/services/AuthService/addTokenRefreshInterceptors.js', // deferred
             'src/services/CLIService.js', // rewrite
-            'src/services/CSVDownloadService.js', // deprecated
             'src/services/DownloadService.js', // rewrite
             'src/services/NetworkService.js', // rewrite
             'src/services/VulnerabilitiesService.js', // deprecated
@@ -1223,6 +1224,40 @@ export default [
                 },
             ],
 
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: '@testing-library/react',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/react/pure',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/jest-dom',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/user-event',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
+                    patterns: [
+                        {
+                            // Wrappers around render, whether imported by alias or by path.
+                            regex: '(^|/)test-utils/renderWith(Redux|Router)(\\.jsx?)?$',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
+                },
+            ],
+
             ...pluginVitest.configs.recommended.rules,
 
             'vitest/expect-expect': [
@@ -1244,6 +1279,21 @@ export default [
                     testIdPattern: '^[A-Za-z]+[\\w\\-\\.]*$',
                 },
             ],
+        },
+    },
+    {
+        // These unit tests predate the rule: migrate each to a Cypress component test, then remove it from this list.
+        files: [
+            'src/Components/ReportJob/MyLastJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatusFilter.test.tsx',
+            'src/Components/TypeaheadSelect/TypeaheadSelect.test.tsx',
+            'src/Containers/ComplianceEnhanced/Coverage/ProfilesToggleGroup/ProfilesToggleGroup.test.tsx',
+            'src/hooks/useTabs.test.jsx',
+            'src/hooks/useWidgetConfig.test.tsx',
+        ],
+        rules: {
+            'no-restricted-imports': ['error', { paths: restrictedImportPaths }],
         },
     },
 ];

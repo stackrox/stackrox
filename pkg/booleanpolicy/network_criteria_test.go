@@ -8,7 +8,6 @@ import (
 	"github.com/stackrox/rox/pkg/booleanpolicy/augmentedobjs"
 	"github.com/stackrox/rox/pkg/booleanpolicy/fieldnames"
 	"github.com/stackrox/rox/pkg/booleanpolicy/violationmessages/printer"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/assert"
@@ -16,7 +15,6 @@ import (
 )
 
 func TestNetworkCriteria(t *testing.T) {
-	t.Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
 	suite.Run(t, new(NetworkCriteriaTestSuite))
 }
 
