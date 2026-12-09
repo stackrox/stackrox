@@ -321,6 +321,56 @@ func TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms(t *testing.T) {
 	require.Error(t, w.promoteTags(context.Background(), repo))
 }
 
+// TestPromoteTags_DeduplicatesCollidingPlatformIDs verifies that two platform
+// descriptors sharing the same os/architecture/variant (e.g. a malformed
+// manifest list with a duplicate entry) produce at most one BaseImage, since
+// they'd otherwise collide on the same deterministic ID. A duplicate ID in the
+// replacement batch would violate the base_images primary key and fail the
+// whole repository's promotion, not just the duplicated platform.
+func TestPromoteTags_DeduplicatesCollidingPlatformIDs(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockTagDS := tagDSMocks.NewMockDataStore(ctrl)
+	mockBaseImageDS := baseImageDSMocks.NewMockDataStore(ctrl)
+
+	tag := &storage.BaseImageTag{
+		Id:                    "00000000-0000-0000-0000-000000000d01",
+		BaseImageRepositoryId: "repo-1",
+		Tag:                   "8.10",
+		ManifestDigest:        "sha256:list",
+		Platforms: []*storage.BaseImagePlatform{
+			{Os: "linux", Architecture: "amd64", ManifestDigest: "sha256:first", LayerDigests: []string{"sha256:first-l1"}},
+			// Duplicate os/architecture/variant: same platformImageUUID as above.
+			{Os: "linux", Architecture: "amd64", ManifestDigest: "sha256:second", LayerDigests: []string{"sha256:second-l1"}},
+		},
+	}
+	repo := &storage.BaseImageRepository{
+		Id:             "repo-1",
+		RepositoryPath: "registry.redhat.io/ubi8/ubi",
+	}
+
+	mockTagDS.EXPECT().
+		ListTagsByRepository(gomock.Any(), "repo-1").
+		Return([]*storage.BaseImageTag{tag}, nil)
+	mockBaseImageDS.EXPECT().
+		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string) error {
+			require.Len(t, images, 1, "colliding platform descriptors must produce one base image, not two")
+			ids := map[string]struct{}{}
+			for img := range images {
+				ids[img.GetId()] = struct{}{}
+			}
+			require.Len(t, ids, 1)
+			return nil
+		})
+
+	w := &watcherImpl{
+		tagDS:       mockTagDS,
+		baseImageDS: mockBaseImageDS,
+		tagLimit:    10,
+	}
+	require.NoError(t, w.promoteTags(context.Background(), repo))
+}
+
 func TestWatcher_StartsAndStops(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockRepoDS := repoDSMocks.NewMockDataStore(ctrl)
