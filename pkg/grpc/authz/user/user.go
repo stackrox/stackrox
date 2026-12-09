@@ -41,13 +41,16 @@ func (p *permissionChecker) EnrichContext(ctx context.Context, _ string) context
 		}
 		authProvider := id.ExternalAuthProvider()
 		roleMapper := authProvider.RoleMapper()
-		resolvedRoles, err := roleMapper.FromUserDescriptor(ctx, id.UserDescriptor())
+		resolvedRoles, err := roleMapper.FromUserDescriptor(elevatePermissionsForRoleMapper(ctx), id.UserDescriptor())
 		if err != nil {
 			return ctx
 		}
+		// Restrict the user's roles to the minimal set needed for the service
+		// request: any role granting at least one of the required permissions
+		// contributes to the union check performed in Authorized.
 		filteredRoles := make([]permissions.ResolvedRole, 0, len(resolvedRoles))
 		for _, role := range resolvedRoles {
-			if p.checkPermissions(role.GetPermissions()) == nil {
+			if p.matchesAnyPermission(role.GetPermissions()) {
 				filteredRoles = append(filteredRoles, role)
 			}
 		}
@@ -82,6 +85,20 @@ func (p *permissionChecker) checkPermissions(rolePerms map[string]storage.Access
 		}
 	}
 	return nil
+}
+
+// matchesAnyPermission returns true if the given permissions satisfy at least
+// one of the required permissions, unlike checkPermissions, which requires
+// all of them to be satisfied.
+// If no permissions are required, any role matches, mirroring the semantics
+// of the Authenticated authorizer.
+func (p *permissionChecker) matchesAnyPermission(rolePerms map[string]storage.Access) bool {
+	for _, requiredPerm := range p.requiredPermissions {
+		if evaluateAgainstPermissions(rolePerms, requiredPerm) {
+			return true
+		}
+	}
+	return len(p.requiredPermissions) == 0
 }
 
 func evaluateAgainstPermissions(perms map[string]storage.Access, perm permissions.ResourceWithAccess) bool {

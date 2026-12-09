@@ -2,14 +2,18 @@ package user
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stackrox/rox/pkg/auth"
+	authProviderMocks "github.com/stackrox/rox/pkg/auth/authproviders/mocks"
 	"github.com/stackrox/rox/pkg/auth/permissions"
+	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
+	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
@@ -30,7 +34,7 @@ func TestWithRole_Authorized(t *testing.T) {
 		wantErr error
 	}{
 		"no identity in context": {
-			ctx:     context.Background(),
+			ctx:     t.Context(),
 			wantErr: errox.NoCredentials,
 		},
 		"identity with no roles": {
@@ -82,32 +86,116 @@ func TestWithRole_Authorized(t *testing.T) {
 }
 
 func TestWithRole_EnrichContext(t *testing.T) {
+	const requiredRole = "Admin"
+
 	type ctxKey struct{}
 
+	adminRole := roletest.NewResolvedRoleWithDenyAll(requiredRole, nil)
+	analystRole := roletest.NewResolvedRoleWithDenyAll("Analyst", nil)
+	vulnManagerRole := roletest.NewResolvedRoleWithDenyAll("Vuln Manager", nil)
+
+	// makeCtxWithRoleMapper returns a context with an identity whose role mapper
+	// resolves the given roles, or fails with the given error. It also verifies
+	// that the role mapper is invoked with an elevated context.
+	makeCtxWithRoleMapper := func(it *testing.T, resolvedRoles []permissions.ResolvedRole, mapperErr error) context.Context {
+		ctrl := gomock.NewController(it)
+		userDescriptor := &permissions.UserDescriptor{UserID: "user-id"}
+		roleMapper := permissionsMocks.NewMockRoleMapper(ctrl)
+		roleMapper.EXPECT().FromUserDescriptor(gomock.Any(), userDescriptor).DoAndReturn(
+			func(mapperCtx context.Context, _ *permissions.UserDescriptor) ([]permissions.ResolvedRole, error) {
+				// The role mapper must be invoked with elevated permissions, so it
+				// can fetch role assignments regardless of the caller's own scopes.
+				assert.True(it, sac.GlobalAccessScopeChecker(mapperCtx).IsAllowed())
+				return resolvedRoles, mapperErr
+			}).AnyTimes()
+		provider := authProviderMocks.NewMockProvider(ctrl)
+		provider.EXPECT().RoleMapper().Return(roleMapper).AnyTimes()
+		id := mocks.NewMockIdentity(ctrl)
+		id.EXPECT().ExternalAuthProvider().Return(provider).AnyTimes()
+		id.EXPECT().UserDescriptor().Return(userDescriptor).AnyTimes()
+		// The identity context deliberately has no access, so that the elevation
+		// asserted above is meaningful.
+		idCtx := sac.WithNoAccess(authn.ContextWithIdentity(context.WithValue(it.Context(), ctxKey{}, "v"), id, it))
+		assert.False(it, sac.GlobalAccessScopeChecker(idCtx).IsAllowed())
+		return idCtx
+	}
+
 	tests := map[string]struct {
-		ctx        context.Context
+		setupCtx   func(it *testing.T) context.Context
 		methodName string
+		wantRoles  []permissions.ResolvedRole
 	}{
 		"background context": {
-			ctx:        context.Background(),
+			setupCtx:   func(it *testing.T) context.Context { return it.Context() },
 			methodName: "/some.Service/Method",
 		},
-		"context with value": {
-			ctx:        context.WithValue(context.Background(), ctxKey{}, "v"),
+		"context with value but no identity": {
+			setupCtx: func(it *testing.T) context.Context {
+				return context.WithValue(it.Context(), ctxKey{}, "v")
+			},
 			methodName: "/some.Service/Method",
 		},
 		"empty method name": {
-			ctx:        context.Background(),
+			setupCtx:   func(it *testing.T) context.Context { return it.Context() },
 			methodName: "",
+		},
+		"role mapper returns an error": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, nil, errors.New("role mapping failed"))
+			},
+			methodName: "/some.Service/Method",
+		},
+		"resolved roles contain only the required role": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{adminRole}, nil)
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{adminRole},
+		},
+		"resolved roles contain the required role among others": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{analystRole, adminRole, vulnManagerRole}, nil)
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{adminRole},
+		},
+		"resolved roles contain multiple instances of the required role": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{adminRole, analystRole, adminRole}, nil)
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{adminRole, adminRole},
+		},
+		"resolved roles contain no matching role": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{analystRole, vulnManagerRole}, nil)
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{},
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(it *testing.T) {
-			enriched := WithRole("Admin").EnrichContext(tt.ctx, tt.methodName)
-			// The role checker must not alter the context in any way.
-			assert.Equal(it, tt.ctx, enriched)
-			if v := tt.ctx.Value(ctxKey{}); v != nil {
-				assert.Equal(it, v, enriched.Value(ctxKey{}))
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					ctx := tt.setupCtx(iit)
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					enriched := WithRole(requiredRole).EnrichContext(ctx, tt.methodName)
+					// The identity and any pre-existing context values must be preserved.
+					assert.Equal(iit, authn.IdentityFromContextOrNil(ctx), authn.IdentityFromContextOrNil(enriched))
+					if v := ctx.Value(ctxKey{}); v != nil {
+						assert.Equal(iit, v, enriched.Value(ctxKey{}))
+					}
+					wantRoles := tt.wantRoles
+					if !acmAccessControlDelegationEnabled {
+						// With the feature disabled, the context is returned unchanged.
+						assert.Equal(iit, ctx, enriched)
+						wantRoles = nil
+					}
+					assert.Equal(iit, wantRoles, permissions.ResolvedRolesFromContext(enriched))
+				})
 			}
 		})
 	}
