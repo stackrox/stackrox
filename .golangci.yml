@@ -175,6 +175,8 @@ linters:
     modernize:
       disable:
         - any
+        - embedlit
+        - stringscut
   exclusions:
     generated: lax
     rules:
