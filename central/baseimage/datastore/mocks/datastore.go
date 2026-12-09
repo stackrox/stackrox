@@ -102,17 +102,17 @@ func (mr *MockDataStoreMockRecorder) ListCandidateBaseImages(ctx, firstLayer any
 }
 
 // ReplaceByRepository mocks base method.
-func (m *MockDataStore) ReplaceByRepository(ctx context.Context, repositoryID string, images map[*storage.BaseImage][]string) error {
+func (m *MockDataStore) ReplaceByRepository(ctx context.Context, repositoryID string, images map[*storage.BaseImage][]string, preserveTags map[string]struct{}) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "ReplaceByRepository", ctx, repositoryID, images)
+	ret := m.ctrl.Call(m, "ReplaceByRepository", ctx, repositoryID, images, preserveTags)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // ReplaceByRepository indicates an expected call of ReplaceByRepository.
-func (mr *MockDataStoreMockRecorder) ReplaceByRepository(ctx, repositoryID, images any) *gomock.Call {
+func (mr *MockDataStoreMockRecorder) ReplaceByRepository(ctx, repositoryID, images, preserveTags any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceByRepository", reflect.TypeOf((*MockDataStore)(nil).ReplaceByRepository), ctx, repositoryID, images)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplaceByRepository", reflect.TypeOf((*MockDataStore)(nil).ReplaceByRepository), ctx, repositoryID, images, preserveTags)
 }
 
 // UpsertImage mocks base method.

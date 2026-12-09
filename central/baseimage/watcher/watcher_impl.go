@@ -482,7 +482,9 @@ func (w *watcherImpl) doScan(ctx context.Context, repo *storage.BaseImageReposit
 }
 
 // promoteTags promotes the top-N tags by created timestamp from cache to base_images.
-// This replaces all base_images entries for the repository with the current top-N from cache.
+// This replaces all base_images entries for the repository with the current top-N from cache,
+// except tags whose cached metadata has no platforms yet (see preserveTags below): their
+// existing base images are left untouched rather than deleted.
 func (w *watcherImpl) promoteTags(
 	ctx context.Context,
 	repo *storage.BaseImageRepository,
@@ -501,14 +503,18 @@ func (w *watcherImpl) promoteTags(
 	// that platform's layers so matching works for any workload architecture.
 	imgs := make(map[*storage.BaseImage][]string, len(tags))
 	seenIDs := make(map[string]struct{}, len(tags))
+	preserveTags := make(map[string]struct{})
 	for _, tag := range tags {
 		platforms := tag.GetPlatforms()
 		if len(platforms) == 0 {
-			// This tag hasn't been successfully refetched since promotion became per-platform. Replacing
-			// now would delete its existing base images with nothing to replace them, so skip this pass
-			// and retry when the tag has platform metadata.
-			return fmt.Errorf("repository=%q tag=%q has no platform metadata yet, skipping base image promotion",
+			// This tag hasn't been successfully refetched since promotion became per-platform
+			// (e.g. a legacy row pending its post-upgrade refetch, or one whose refetch failed
+			// this pass). Leave its existing base images untouched rather than deleting them,
+			// and keep promoting every other tag; retry this one once it has platform metadata.
+			log.Warnf("Preserving existing base images: repository=%q tag=%q has no platform metadata yet",
 				repo.GetRepositoryPath(), tag.GetTag())
+			preserveTags[tag.GetTag()] = struct{}{}
+			continue
 		}
 		for _, p := range platforms {
 			id, err := platformImageUUID(tag.GetId(), p.GetOs(), p.GetArchitecture(), p.GetVariant())
@@ -549,7 +555,7 @@ func (w *watcherImpl) promoteTags(
 	}
 
 	// Atomically replace base images for this repository.
-	return w.baseImageDS.ReplaceByRepository(ctx, repo.GetId(), imgs)
+	return w.baseImageDS.ReplaceByRepository(ctx, repo.GetId(), imgs, preserveTags)
 }
 
 // toStoragePlatforms converts fetched per-platform metadata into its storage form.

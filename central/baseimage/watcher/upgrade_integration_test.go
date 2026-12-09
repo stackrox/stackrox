@@ -86,7 +86,7 @@ func TestUpgradeRefetchesLegacyTagCacheEntry(t *testing.T) {
 			ManifestDigest:        digest,
 			Created:               timestamppb.New(time.Now().Add(-time.Hour)),
 		}: {layer},
-	}))
+	}, nil))
 	promotedBefore, err := baseImages.ListByRepository(ctx, repo.GetId())
 	require.NoError(t, err)
 	require.Len(t, promotedBefore, 1)

@@ -54,7 +54,7 @@ func createTestWatcher(
 
 	// Create default baseImageDS mock.
 	mockBaseImageDS := baseImageDSMocks.NewMockDataStore(ctrl)
-	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	// Allow tag datastore calls.
 	mockTagDS.EXPECT().ListTagsByRepository(gomock.Any(), gomock.Any()).Return([]*storage.BaseImageTag{}, nil).AnyTimes()
@@ -116,8 +116,8 @@ func TestPromoteTags_CopiesHistory(t *testing.T) {
 		ListTagsByRepository(gomock.Any(), "repo-1").
 		Return([]*storage.BaseImageTag{tag}, nil)
 	mockBaseImageDS.EXPECT().
-		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string) error {
+		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string, _ map[string]struct{}) error {
 			require.Len(t, images, 1)
 			for img, digests := range images {
 				protoassert.SlicesEqual(t, history, img.GetHistory())
@@ -168,7 +168,7 @@ func TestDoScan_StampsMetadataVersion(t *testing.T) {
 			return nil
 		})
 	mockBaseImageDS.EXPECT().
-		ReplaceByRepository(gomock.Any(), repoID, gomock.Any()).
+		ReplaceByRepository(gomock.Any(), repoID, gomock.Any(), gomock.Any()).
 		Return(nil)
 
 	w := &watcherImpl{
@@ -241,8 +241,8 @@ func TestPromoteTags_PerPlatform(t *testing.T) {
 		ListTagsByRepository(gomock.Any(), "repo-1").
 		Return([]*storage.BaseImageTag{tag}, nil)
 	mockBaseImageDS.EXPECT().
-		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string) error {
+		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string, _ map[string]struct{}) error {
 			require.Len(t, images, 3, "one base image per platform")
 
 			byPlatform := map[string]*storage.BaseImage{}
@@ -274,12 +274,13 @@ func TestPromoteTags_PerPlatform(t *testing.T) {
 	require.NoError(t, w.promoteTags(context.Background(), repo))
 }
 
-// TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms verifies that
-// promoteTags does not call ReplaceByRepository when any top-N tag has no
-// platform metadata yet (e.g. a legacy row pending its post-upgrade refetch, or
-// one whose refetch failed this pass): doing so would delete that tag's
-// previously promoted base images with nothing to replace them.
-func TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms(t *testing.T) {
+// TestPromoteTags_PreservesExistingImagesForTagMissingPlatforms verifies that
+// when one top-N tag has no platform metadata yet (e.g. a legacy row pending
+// its post-upgrade refetch, or one whose refetch failed this pass), promoteTags
+// still promotes every other tag's refreshed metadata, and asks
+// ReplaceByRepository to preserve the incomplete tag's existing base images
+// rather than deleting them (it has nothing to replace them with this pass).
+func TestPromoteTags_PreservesExistingImagesForTagMissingPlatforms(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	mockTagDS := tagDSMocks.NewMockDataStore(ctrl)
 	mockBaseImageDS := baseImageDSMocks.NewMockDataStore(ctrl)
@@ -310,15 +311,24 @@ func TestPromoteTags_SkipsReplacementWhenATagIsMissingPlatforms(t *testing.T) {
 	mockTagDS.EXPECT().
 		ListTagsByRepository(gomock.Any(), "repo-1").
 		Return(tags, nil)
-	// ReplaceByRepository must NOT be called: no expectation is set, so gomock
-	// fails the test if it is.
+	mockBaseImageDS.EXPECT().
+		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string, preserveTags map[string]struct{}) error {
+			require.Len(t, images, 1, "only the tag with platform metadata should be promoted")
+			for img := range images {
+				assert.Equal(t, "8.10", img.GetTag())
+			}
+			assert.Equal(t, map[string]struct{}{"8.9": {}}, preserveTags,
+				"the tag missing platform metadata should be preserved, not deleted")
+			return nil
+		})
 
 	w := &watcherImpl{
 		tagDS:       mockTagDS,
 		baseImageDS: mockBaseImageDS,
 		tagLimit:    10,
 	}
-	require.Error(t, w.promoteTags(context.Background(), repo))
+	require.NoError(t, w.promoteTags(context.Background(), repo))
 }
 
 // TestPromoteTags_DeduplicatesCollidingPlatformIDs verifies that two platform
@@ -352,8 +362,8 @@ func TestPromoteTags_DeduplicatesCollidingPlatformIDs(t *testing.T) {
 		ListTagsByRepository(gomock.Any(), "repo-1").
 		Return([]*storage.BaseImageTag{tag}, nil)
 	mockBaseImageDS.EXPECT().
-		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string) error {
+		ReplaceByRepository(gomock.Any(), "repo-1", gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ string, images map[*storage.BaseImage][]string, _ map[string]struct{}) error {
 			require.Len(t, images, 1, "colliding platform descriptors must produce one base image, not two")
 			ids := map[string]struct{}{}
 			for img := range images {
@@ -1252,7 +1262,7 @@ func TestWatcher_IncrementalUpdate_SkipTagsWithLargeCache(t *testing.T) {
 		AnyTimes()
 
 	mockBaseImageDS := baseImageDSMocks.NewMockDataStore(ctrl)
-	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	// Create watcher with tagLimit=2 to test skip tag behavior.
 	w := New(mockRepoDS, mockTagDS, mockBaseImageDS, mockRegistrySet, mockDelegator,
@@ -2423,7 +2433,7 @@ func TestWatcher_RecoveryDoesNotCorruptActiveScans(t *testing.T) {
 	mockRegistry.EXPECT().ListTags(gomock.Any(), gomock.Any()).Return([]string{}, nil).AnyTimes()
 	mockRegistry.EXPECT().Source().Return(&storage.ImageIntegration{Id: "integration-1"}).AnyTimes()
 	mockRegistrySet.EXPECT().GetAllUnique().Return([]types.ImageRegistry{mockRegistry}).AnyTimes()
-	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+	mockBaseImageDS.EXPECT().ReplaceByRepository(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
 
 	// Short cadence so second tick fires while scan is blocked.
 	w := New(mockRepoDS, mockTagDS, mockBaseImageDS, mockRegistrySet, mockDelegator,
