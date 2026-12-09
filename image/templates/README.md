@@ -62,7 +62,7 @@ Example:
 
 Chart templates are instantiated by the StackRox Operator, which renders the charts embedded
 in the operator image. To deploy a development instance of Central, use `roxie deploy`
-(see `deploy/AGENTS.md`).
+(see `deploy/README.md`).
 
 To access central, forward port 443:
 ```
