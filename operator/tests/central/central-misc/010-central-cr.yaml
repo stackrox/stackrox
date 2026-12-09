@@ -11,7 +11,7 @@ spec:
     resources:
       requests:
         memory: 1Gi
-        cpu: 250m
+        cpu: 100m
       limits:
         memory: 4Gi
         cpu: 1
@@ -19,7 +19,7 @@ spec:
       resources:
         requests:
           memory: 1Gi
-          cpu: 250m
+          cpu: 100m
         limits:
           memory: 4Gi
           cpu: 1
@@ -41,7 +41,7 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: "250m"
+          cpu: 80m
           memory: "1500Mi"
         limits:
           cpu: "1000m"
@@ -53,7 +53,7 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: "250m"
+          cpu: 80m
           memory: "1Gi"
         limits:
           cpu: "1000m"
@@ -61,7 +61,7 @@ spec:
     db:
       resources:
         requests:
-          cpu: "400m"
+          cpu: 80m
           memory: "2Gi"
         limits:
           cpu: "1000m"
