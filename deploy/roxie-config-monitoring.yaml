@@ -7,6 +7,13 @@
 #
 # The monitoring chart's Prometheus only scrapes its own namespace, so Central, SecuredCluster
 # and the monitoring chart must all be in the same namespace.
+#
+# Usage: roxie --config deploy/roxie-config-monitoring.yaml deploy
+#
+# Required environment variable:
+#   PAGERDUTY_INTEGRATION_KEY - substituted into the monitoring chart's values.yaml (envSubst: true).
+#     If unset, Alertmanager crash-loops on an empty PagerDuty key. Any placeholder value works
+#     when PagerDuty notifications are not needed.
 
 central:
   namespace: stackrox
