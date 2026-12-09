@@ -31,13 +31,8 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .setName (NGINXDEPLOYMENT)
                 .setImage (TEST_IMAGE)
                 .addLabel ( "app", "test" ),
-            new Deployment()
-                .setName (STRUTSDEPLOYMENT)
-                .setImagePrefetcherAffinity()
-                .setImage("quay.io/rhacs-eng/qa-multi-arch:struts-app")
-                .setEnv(["JAVA_TOOL_OPTIONS": STRUTS_JAVA_OPTIONS])
-                .addLimits("memory", "128Mi")
-                .addLabel ("app", "test" ),
+            newStrutsDeployment(STRUTSDEPLOYMENT)
+                .setImagePrefetcherAffinity(),
             new Deployment()
                 .setName (CENTOSDEPLOYMENT)
                 .setImage ("quay.io/centos/centos:stream9")

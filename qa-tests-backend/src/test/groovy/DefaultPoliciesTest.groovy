@@ -93,13 +93,8 @@ class DefaultPoliciesTest extends BaseSpecification {
             "filestore-node - Docker CIS 5.19: Ensure mount propagation mode is not enabled",
     ]
 
-    static final private Deployment STRUTS_DEPLOYMENT = new Deployment()
-            .setName(STRUTS)
+    static final private Deployment STRUTS_DEPLOYMENT = newStrutsDeployment(STRUTS, STRUTS_IMAGE)
             .setImagePrefetcherAffinity()
-            .setImage(STRUTS_IMAGE)
-            .setEnv(["JAVA_TOOL_OPTIONS": STRUTS_JAVA_OPTIONS])
-            .addLimits("memory", "128Mi")
-            .addLabel("app", "test")
             .addPort(80)
 
     static final private List<Deployment> DEPLOYMENTS = [

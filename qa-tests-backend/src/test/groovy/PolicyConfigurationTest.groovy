@@ -85,13 +85,8 @@ class PolicyConfigurationTest extends BaseSpecification {
                     .addVolume(new Volume(name: "test-writable-volume",
                             hostPath: false,
                             mountPath: "/tmp/test")),
-            new Deployment()
-                    .setName(STRUTS)
-                    .setImagePrefetcherAffinity()
-                    .setImage("quay.io/rhacs-eng/qa-multi-arch:struts-app")
-                    .setEnv(["JAVA_TOOL_OPTIONS": STRUTS_JAVA_OPTIONS])
-                    .addLimits("memory", "128Mi")
-                    .addLabel("app", "test"),
+            newStrutsDeployment(STRUTS)
+                    .setImagePrefetcherAffinity(),
             new Deployment()
                     .setName(DNS)
                     .setImagePrefetcherAffinity()

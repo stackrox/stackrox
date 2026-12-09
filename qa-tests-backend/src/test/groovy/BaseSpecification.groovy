@@ -22,6 +22,7 @@ import io.stackrox.proto.storage.ImageIntegrationOuterClass
 import io.stackrox.proto.storage.RoleOuterClass
 
 import common.Constants
+import objects.Deployment
 import objects.K8sServiceAccount
 import objects.Secret
 import services.BaseService
@@ -50,7 +51,6 @@ class BaseSpecification extends Specification {
 
     static final Logger LOG = LoggerFactory.getLogger("test." + BaseSpecification.getSimpleName())
 
-    static final String STRUTS_JAVA_OPTIONS = "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC"
     static final String TEST_IMAGE = "quay.io/rhacs-eng/qa-multi-arch:nginx-2.0.3@$TEST_IMAGE_SHA"
     static final String TEST_IMAGE_NAME_WITH_SHA = TEST_IMAGE
     static final String TEST_IMAGE_SHA = "sha256:ebecc1ad41054eaef19ef9c84e0d95551dfbdebbf0875fd407aee697e4be3860"
@@ -84,6 +84,15 @@ class BaseSpecification extends Specification {
 
     public static boolean scannerV4Enabled = false
     public static boolean flattenImageDataEnabled = false
+
+    protected static Deployment newStrutsDeployment(String name, String image = "quay.io/rhacs-eng/qa-multi-arch:struts-app") {
+        return new Deployment()
+                .setName(name)
+                .setImage(image)
+                .setEnv(["JAVA_TOOL_OPTIONS": "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC"])
+                .addLimits("memory", "128Mi")
+                .addLabel("app", "test")
+    }
 
     private static synchronizedGlobalSetup() {
         synchronized(BaseSpecification) {
