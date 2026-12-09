@@ -590,8 +590,6 @@ export default [
             // https://github.com/cypress-io/eslint-plugin-cypress/blob/master/lib/flat.js#L45-L62
             ...pluginCypress.configs.recommended.rules,
 
-            'cypress/no-unnecessary-waiting': 'error',
-            'cypress/unsafe-to-chain-command': 'error',
             'cypress/no-chained-get': 'error',
             // 'cypress/no-force': 'error', // TODO fix errors
 
@@ -654,9 +652,6 @@ export default [
             // https://github.com/Rel1cx/eslint-react/blob/main/plugins/eslint-plugin/src/configs/recommended.ts
             ...pluginReact.configs.recommended.rules,
 
-            '@eslint-react/no-missing-key': 'error',
-            '@eslint-react/no-nested-component-definitions': 'error',
-
             // Turn off new rules until after we fix errors in follow-up contributions.
             '@eslint-react/static-components': 'off', // 14 errirs
 
@@ -702,8 +697,6 @@ export default [
             '@typescript-eslint/no-misused-promises': 'off', // more than 100 errors
             '@typescript-eslint/no-unsafe-argument': 'off', // more than 300 errors
 
-            '@typescript-eslint/prefer-promise-reject-errors': 'error',
-            '@typescript-eslint/require-await': 'error',
             '@typescript-eslint/array-type': 'error',
             '@typescript-eslint/consistent-type-exports': 'error',
             '@typescript-eslint/consistent-type-imports': 'error',
