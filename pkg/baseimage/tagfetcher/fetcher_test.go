@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -448,4 +449,109 @@ func Test_tagMetadata_MissingTopLevelDigestFallsBackToPlatform(t *testing.T) {
 	assert.NotNil(t, result.Created)
 	assert.Empty(t, result.LayerDigests)
 	assert.Nil(t, result.Error)
+}
+
+// Test_tagMetadata_PrimaryPlatformPrefersHostArchitecture verifies that the
+// legacy top-level fields mirror the platform matching this host's
+// architecture, not simply whichever platform the registry listed first.
+func Test_tagMetadata_PrimaryPlatformPrefersHostArchitecture(t *testing.T) {
+	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
+	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
+
+	platform := func(arch, digest string, layers ...string) *types.PlatformMetadata {
+		return &types.PlatformMetadata{
+			OS:           "linux",
+			Architecture: arch,
+			Metadata: &storage.ImageMetadata{
+				V1:        &storage.V1Metadata{Created: protoTime},
+				V2:        &storage.V2Metadata{Digest: digest},
+				LayerShas: layers,
+			},
+		}
+	}
+
+	// The host's architecture is listed second, so a naive "first platform"
+	// selection would pick the wrong one.
+	metadata := &types.AllPlatformsMetadata{
+		ManifestDigest: "sha256:list",
+		IsManifestList: true,
+		Platforms: []*types.PlatformMetadata{
+			platform("not-a-real-arch", "sha256:other", "sha256:other-l1"),
+			platform(runtime.GOARCH, "sha256:host", "sha256:host-l1"),
+		},
+	}
+
+	result := tagMetadata("8.10", metadata)
+
+	assert.Equal(t, []string{"sha256:host-l1"}, result.LayerDigests)
+}
+
+// Test_tagMetadata_PrimaryPlatformFallsBackToFirstPlatform verifies that when
+// no platform matches this host's architecture, the first platform is used,
+// per the documented fallback.
+func Test_tagMetadata_PrimaryPlatformFallsBackToFirstPlatform(t *testing.T) {
+	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
+	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
+
+	platform := func(arch, digest string, layers ...string) *types.PlatformMetadata {
+		return &types.PlatformMetadata{
+			OS:           "linux",
+			Architecture: arch,
+			Metadata: &storage.ImageMetadata{
+				V1:        &storage.V1Metadata{Created: protoTime},
+				V2:        &storage.V2Metadata{Digest: digest},
+				LayerShas: layers,
+			},
+		}
+	}
+
+	metadata := &types.AllPlatformsMetadata{
+		ManifestDigest: "sha256:list",
+		IsManifestList: true,
+		Platforms: []*types.PlatformMetadata{
+			platform("not-a-real-arch-1", "sha256:first", "sha256:first-l1"),
+			platform("not-a-real-arch-2", "sha256:second", "sha256:second-l1"),
+		},
+	}
+
+	result := tagMetadata("8.10", metadata)
+
+	assert.Equal(t, []string{"sha256:first-l1"}, result.LayerDigests)
+}
+
+// Test_tagMetadata_PrimaryPlatformPrefersNoVariantAmongMatchingArchitecture
+// verifies that when multiple platforms share the host's architecture (e.g. two
+// arm64 entries with different variants), the one with no variant is preferred,
+// since Go cannot detect which variant the host actually is.
+func Test_tagMetadata_PrimaryPlatformPrefersNoVariantAmongMatchingArchitecture(t *testing.T) {
+	createdTime := time.Date(2024, 1, 15, 12, 0, 0, 0, time.UTC)
+	protoTime := protocompat.ConvertTimeToTimestampOrNil(&createdTime)
+
+	platform := func(arch, variant, digest string, layers ...string) *types.PlatformMetadata {
+		return &types.PlatformMetadata{
+			OS:           "linux",
+			Architecture: arch,
+			Variant:      variant,
+			Metadata: &storage.ImageMetadata{
+				V1:        &storage.V1Metadata{Created: protoTime},
+				V2:        &storage.V2Metadata{Digest: digest},
+				LayerShas: layers,
+			},
+		}
+	}
+
+	// The no-variant match is listed after a variant match for the same
+	// architecture, so a naive "first match" selection would pick the wrong one.
+	metadata := &types.AllPlatformsMetadata{
+		ManifestDigest: "sha256:list",
+		IsManifestList: true,
+		Platforms: []*types.PlatformMetadata{
+			platform(runtime.GOARCH, "custom-variant", "sha256:variant", "sha256:variant-l1"),
+			platform(runtime.GOARCH, "", "sha256:no-variant", "sha256:no-variant-l1"),
+		},
+	}
+
+	result := tagMetadata("8.10", metadata)
+
+	assert.Equal(t, []string{"sha256:no-variant-l1"}, result.LayerDigests)
 }

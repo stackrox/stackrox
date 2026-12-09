@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 
 	"github.com/stackrox/rox/generated/storage"
 	imageUtils "github.com/stackrox/rox/pkg/images/utils"
@@ -177,21 +178,56 @@ func tagMetadata(tag string, metadata *types.AllPlatformsMetadata) TagMetadata {
 		result.ListDigests[platformKey(p.OS, p.Architecture, p.Variant)] = digest
 	}
 
+	primary, _ := getPrimaryPlatform(result.Platforms)
+
 	// Fall back to the primary platform's digest when the registry did not report a
 	// top-level manifest digest (e.g. a registry that omits Docker-Content-Digest).
 	if result.ManifestDigest == "" {
-		result.ManifestDigest = result.Platforms[0].ManifestDigest
+		result.ManifestDigest = primary.ManifestDigest
 	}
 
-	// The primary platform (first) feeds the watcher's current single-image path until
-	// promotion becomes per-platform.
-	primary := result.Platforms[0]
 	result.Created = primary.Created
 	result.LayerDigests = primary.LayerDigests
 	result.History = primary.History
 	result.MetadataVersion = CurrentMetadataVersion
 
 	return result
+}
+
+func getPrimaryPlatform(platforms []PlatformTagMetadata) (PlatformTagMetadata, error) {
+	// The primary platform feeds the watcher's current single-image path until
+	// promotion becomes per-platform: prefer this host's architecture, falling back
+	// to the first platform when none matches (e.g. a single-platform image whose
+	// architecture differs from the host's). Go has no way to detect a host's
+	// variant (e.g. which arm64 revision), so when multiple platforms share the
+	// host's architecture, the one with no variant is preferred as the generic,
+	// most-compatible build; otherwise the first matching platform is used.
+	if platforms == nil {
+		return PlatformTagMetadata{}, errors.New("cannot get primary platform from nil platforms slice")
+	}
+	if len(platforms) == 0 {
+		return PlatformTagMetadata{}, errors.New("cannot get primary platform from empty platforms slice")
+	}
+
+	var archMatch, noVariantMatch *PlatformTagMetadata
+	for i := range platforms {
+		p := &platforms[i]
+		if p.Architecture != runtime.GOARCH {
+			continue
+		}
+		if archMatch == nil {
+			archMatch = p
+		}
+		if p.Variant == "" && noVariantMatch == nil {
+			noVariantMatch = p
+		}
+	}
+	if noVariantMatch != nil {
+		return *noVariantMatch, nil
+	} else if archMatch != nil {
+		return *archMatch, nil
+	}
+	return platforms[0], nil
 }
 
 // platformKey builds the ListDigests map key: "os/arch", extended with "/variant"
