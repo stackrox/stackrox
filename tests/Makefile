@@ -5,6 +5,10 @@ TESTFLAGS=-race -p 1 -timeout 30m
 
 TOPLEVEL=$(CURDIR)/..
 
+ifneq ($(filter -race,$(TESTFLAGS)),)
+test-common compatibility-tests vm-scanning-tests: private export CGO_ENABLED = 1
+endif
+
 .PHONY: all
 all: test
 	@echo "+ $@"

@@ -18,7 +18,7 @@ ifeq ($(findstring :, $(GOPATH)), $(colon))
 GOPATH := $(firstword $(subst :, ,$(GOPATH)))
 endif
 
-export CGO_ENABLED ?= 1
+export CGO_ENABLED = 0
 export DEFAULT_GOOS GOARCH GOTAGS GO111MODULE GOBIN
 
 # Update the arch to arm64 but only for Macs running on Apple Silicon (M1)
