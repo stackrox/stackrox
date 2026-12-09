@@ -70,7 +70,7 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: sensor-monitoring-tls
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ ._rox._namespace }}
   labels:
     {{- include "srox.labels" (list . "networkpolicy" "sensor-monitoring-tls") | nindent 4 }}
   annotations:
@@ -86,19 +86,20 @@ spec:
   policyTypes:
     - Ingress
 {{- end }}
-{{- if ._rox._consolePluginEnabled }}
+{{- if and ._rox.sensor.centralProxy.enabled (or ._rox._consolePluginEnabled ._rox.monitoring.openshift.custom.enabled) }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: sensor-proxy
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ ._rox._namespace }}
   labels:
     {{- include "srox.labels" (list . "networkpolicy" "sensor-proxy") | nindent 4 }}
   annotations:
     {{- include "srox.annotations" (list . "networkpolicy" "sensor-proxy") | nindent 4 }}
 spec:
   ingress:
+    {{- if ._rox._consolePluginEnabled }}
     - from:
         - namespaceSelector:
             matchLabels:
@@ -109,6 +110,19 @@ spec:
       ports:
         - port: 9444
           protocol: TCP
+    {{- end }}
+    {{- if ._rox.monitoring.openshift.custom.enabled }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - port: 9444
+          protocol: TCP
+    {{- end }}
   podSelector:
     matchLabels:
       app: sensor
