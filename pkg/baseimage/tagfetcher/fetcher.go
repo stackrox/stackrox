@@ -203,10 +203,10 @@ func getPrimaryPlatform(platforms []PlatformTagMetadata) (PlatformTagMetadata, e
 	// host's architecture, the one with no variant is preferred as the generic,
 	// most-compatible build; otherwise the first matching platform is used.
 	if platforms == nil {
-		return PlatformTagMetadata{}, fmt.Errorf("cannot get primary platform from nil platforms slice")
+		return PlatformTagMetadata{}, errors.New("cannot get primary platform from nil platforms slice")
 	}
 	if len(platforms) == 0 {
-		return PlatformTagMetadata{}, fmt.Errorf("cannot get primary platform from empty platforms slice")
+		return PlatformTagMetadata{}, errors.New("cannot get primary platform from empty platforms slice")
 	}
 
 	var archMatch, noVariantMatch *PlatformTagMetadata
