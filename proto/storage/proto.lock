@@ -1422,6 +1422,21 @@
                 "name": "history",
                 "type": "BaseImageHistoryEntry",
                 "is_repeated": true
+              },
+              {
+                "id": 12,
+                "name": "os",
+                "type": "string"
+              },
+              {
+                "id": 13,
+                "name": "architecture",
+                "type": "string"
+              },
+              {
+                "id": 14,
+                "name": "variant",
+                "type": "string"
               }
             ]
           },
@@ -1598,6 +1613,48 @@
             ]
           },
           {
+            "name": "BaseImagePlatform",
+            "fields": [
+              {
+                "id": 1,
+                "name": "os",
+                "type": "string"
+              },
+              {
+                "id": 2,
+                "name": "architecture",
+                "type": "string"
+              },
+              {
+                "id": 3,
+                "name": "variant",
+                "type": "string"
+              },
+              {
+                "id": 4,
+                "name": "manifest_digest",
+                "type": "string"
+              },
+              {
+                "id": 5,
+                "name": "layer_digests",
+                "type": "string",
+                "is_repeated": true
+              },
+              {
+                "id": 6,
+                "name": "history",
+                "type": "BaseImageHistoryEntry",
+                "is_repeated": true
+              },
+              {
+                "id": 7,
+                "name": "created",
+                "type": "google.protobuf.Timestamp"
+              }
+            ]
+          },
+          {
             "name": "BaseImageTag",
             "fields": [
               {
@@ -1646,6 +1703,12 @@
                 "id": 10,
                 "name": "metadata_version",
                 "type": "uint32"
+              },
+              {
+                "id": 11,
+                "name": "platforms",
+                "type": "BaseImagePlatform",
+                "is_repeated": true
               }
             ],
             "maps": [
@@ -8880,6 +8943,21 @@
                 "name": "max_history_index",
                 "type": "int32",
                 "oneof_parent": "set_max_history_index"
+              },
+              {
+                "id": 7,
+                "name": "os",
+                "type": "string"
+              },
+              {
+                "id": 8,
+                "name": "architecture",
+                "type": "string"
+              },
+              {
+                "id": 9,
+                "name": "variant",
+                "type": "string"
               }
             ]
           }
