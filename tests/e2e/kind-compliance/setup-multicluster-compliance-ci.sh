@@ -197,6 +197,11 @@ cluster_ready() {
         | jq -r '.profiles[]?.name' 2>/dev/null)"
       if [[ "$status" == "HEALTHY" ]] && echo "$profiles" | grep -qx "$REAL_PROFILE_NAME"; then
         log "  cluster '$name' ($cid): CO HEALTHY, profiles synced"
+        # Stage the resolved id so the Go test targets exactly the clusters
+        # this run stood up (it reads this dir via MC_CLUSTER_IDS_DIR; one
+        # file per cluster, overwritten on re-verify).
+        mkdir -p "$STATE_DIR/cluster-ids"
+        printf '%s\n' "$cid" >"$STATE_DIR/cluster-ids/$name"
         return 0
       fi
     fi
