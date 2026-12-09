@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,6 +61,35 @@ func TestJobExecutionTypeString(t *testing.T) {
 
 	for jobExecutionType, expected := range testCases {
 		assert.Equal(t, expected, jobExecutionType.String())
+	}
+}
+
+func TestParseBuildID(t *testing.T) {
+	testCases := map[string]struct {
+		yaml     string
+		expected string
+	}{
+		"build ID label": {
+			yaml: "metadata:\n" +
+				"  labels:\n" +
+				"    prow.k8s.io/build-id: \"2130253101100175360\"\n" +
+				"    prow.k8s.io/job: some-job\n",
+			expected: "2130253101100175360",
+		},
+		"job not started yet": {
+			yaml: "metadata:\n" +
+				"  labels:\n" +
+				"    prow.k8s.io/job: some-job\n",
+			expected: "",
+		},
+	}
+
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			buildID, err := parseBuildID(strings.NewReader(tc.yaml))
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, buildID)
+		})
 	}
 }
 

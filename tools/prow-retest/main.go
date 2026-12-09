@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // The app.ci cluster of the OpenShift CI infrastructure and its Gangway
@@ -26,7 +28,8 @@ const (
 	appCIServerHost = "ci.l2s4.p1.openshiftapps.com"
 	appCIServer     = "https://api." + appCIServerHost + ":6443"
 	prowUrl         = "https://gangway-ci.apps." + appCIServerHost + "/v1/executions"
-	jobUrlTemplate  = "https://prow.ci.openshift.org/job-history/gs/test-platform-results-public/logs"
+	deckUrl         = "https://prow.ci.openshift.org"
+	resultsBucket   = "test-platform-results-public"
 )
 
 // CreateJobExecutionRequest mirrors the message of the same name in
@@ -129,9 +132,62 @@ func main() {
 	}
 
 	requestBody := buildRequestBody(jobName, jobExecutionType, refs)
-	postRequest(requestBody, token)
-	historyURL := fmt.Sprintf("%s/%s", jobUrlTemplate, jobName)
-	log.Printf("Successfully retriggered job: %s\n", historyURL)
+	executionID := postRequest(requestBody, token)
+
+	buildID, err := fetchBuildID(executionID)
+	if err != nil {
+		log.Printf("Failed to fetch build ID: %v", err)
+	} else if buildID == "" {
+		log.Printf("Job has not started yet, no build ID assigned")
+	}
+	successURL := jobHistoryUrl(jobName)
+	if buildID != "" {
+		successURL = jobViewUrl(jobName, buildID)
+	}
+	log.Printf("Successfully retriggered job: %s", successURL)
+}
+
+// fetchBuildID reads the prow.k8s.io/build-id label of the execution's ProwJob
+// from the deck. The label is assigned when the job starts, which can lag
+// behind the gangway response for queued jobs; by design, the tool does not
+// wait for it.
+func fetchBuildID(executionID string) (string, error) {
+	url := prowJobUrl(executionID)
+	resp, err := http.Get(url)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch %s: %w", url, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("failed to fetch %s: %s", url, resp.Status)
+	}
+	return parseBuildID(resp.Body)
+}
+
+// parseBuildID decodes the ProwJob YAML that the deck serves for a single
+// execution.
+func parseBuildID(r io.Reader) (string, error) {
+	var pj struct {
+		Metadata struct {
+			Labels map[string]string `yaml:"labels"`
+		} `yaml:"metadata"`
+	}
+	if err := yaml.NewDecoder(r).Decode(&pj); err != nil {
+		return "", fmt.Errorf("failed to decode ProwJob: %w", err)
+	}
+	return pj.Metadata.Labels["prow.k8s.io/build-id"], nil
+}
+
+func prowJobUrl(executionID string) string {
+	return fmt.Sprintf("%s/prowjob?prowjob=%s", deckUrl, executionID)
+}
+
+func jobViewUrl(jobName, buildID string) string {
+	return fmt.Sprintf("%s/view/gs/%s/logs/%s/%s", deckUrl, resultsBucket, jobName, buildID)
+}
+
+func jobHistoryUrl(jobName string) string {
+	return fmt.Sprintf("%s/job-history/gs/%s/logs/%s", deckUrl, resultsBucket, jobName)
 }
 
 // jobFromURL derives the job name, execution type and refs to re-run a job
@@ -270,7 +326,9 @@ func buildRequestBody(jobName string, jobExecutionType JobExecutionType, refs *R
 	return data
 }
 
-func postRequest(requestBody []byte, token string) (int, string) {
+// postRequest triggers the job execution and returns its ID (the ProwJob name),
+// which the Prow deck accepts for lookups.
+func postRequest(requestBody []byte, token string) string {
 	req, err := http.NewRequest("POST", prowUrl, bytes.NewBuffer(requestBody))
 	if err != nil {
 		log.Fatalf("Failed to create request: %v", err)
@@ -287,12 +345,17 @@ func postRequest(requestBody []byte, token string) (int, string) {
 	if err != nil {
 		log.Printf("Failed to read response body: %v", err)
 	}
-	bodyString := string(body)
 
 	if resp.StatusCode != http.StatusOK {
-		log.Fatalf("Failed to post request: %v. Response body: %s", resp.Status, bodyString)
+		log.Fatalf("Failed to post request: %v. Response body: %s", resp.Status, string(body))
 	}
-	return resp.StatusCode, bodyString
+	var execution struct {
+		Id string `json:"id"`
+	}
+	if err := json.Unmarshal(body, &execution); err != nil {
+		log.Fatalf("Failed to parse response: %v", err)
+	}
+	return execution.Id
 }
 
 func ocRun(kubeconfigArgs []string, args ...string) error {
