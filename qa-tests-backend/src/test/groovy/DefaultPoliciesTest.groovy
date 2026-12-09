@@ -97,6 +97,8 @@ class DefaultPoliciesTest extends BaseSpecification {
             .setName(STRUTS)
             .setImagePrefetcherAffinity()
             .setImage(STRUTS_IMAGE)
+            .setEnv(["JAVA_TOOL_OPTIONS": "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC -Xss256k"])
+            .addLimits("memory", "128Mi")
             .addLabel("app", "test")
             .addPort(80)
 
