@@ -296,6 +296,10 @@ test-e2e: build install validate-crs kuttl ensure-rox-main-image-exists ## Run e
 	KUTTL=$(KUTTL) PATH="$(PROJECT_DIR)/hack:$${PATH}" $(KUTTL) test $(KUTTL_TEST_RUN_ARGS)
 
 .PHONY: test-e2e-deployed
+# The single GKE worker can host one Central test installation at a time.
+ifeq ($(KUBERNETES_PROVIDER),gke)
+test-e2e-deployed: KUTTL_TEST_RUN_ARGS += --parallel 1
+endif
 test-e2e-deployed: validate-crs kuttl ## Run e2e tests with manager deployed on cluster.
 	mkdir -p $(PROJECT_DIR)/build/kuttl-test-artifacts
 	KUTTL=$(KUTTL) PATH="$(PROJECT_DIR)/hack:$${PATH}" SKIP_MANAGER_START=1 $(KUTTL) test $(KUTTL_TEST_RUN_ARGS)
