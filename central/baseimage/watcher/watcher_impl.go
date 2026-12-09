@@ -500,6 +500,7 @@ func (w *watcherImpl) promoteTags(
 	// Build base images from cached tags: one BaseImage per platform, each carrying
 	// that platform's layers so matching works for any workload architecture.
 	imgs := make(map[*storage.BaseImage][]string, len(tags))
+	seenIDs := make(map[string]struct{}, len(tags))
 	for _, tag := range tags {
 		platforms := tag.GetPlatforms()
 		if len(platforms) == 0 {
@@ -516,6 +517,19 @@ func (w *watcherImpl) promoteTags(
 					repo.GetRepositoryPath(), tag.GetTag(), err))
 				continue
 			}
+			if _, dup := seenIDs[id]; dup {
+				// Two platform descriptors for the same tag produced the same ID (e.g. a
+				// malformed manifest list with a duplicate os/architecture/variant entry).
+				// A duplicate ID in the replacement batch would violate the base_images
+				// primary key and fail the whole repository's promotion, so keep the first
+				// descriptor and drop this one.
+				//
+				// TODO: Is there a better way to bubble this kind of error up to administrators than just logging it?
+				log.Warnf("Skipping duplicate platform descriptor: repository=%q tag=%q os=%q architecture=%q variant=%q",
+					repo.GetRepositoryPath(), tag.GetTag(), p.GetOs(), p.GetArchitecture(), p.GetVariant())
+				continue
+			}
+			seenIDs[id] = struct{}{}
 			bi := &storage.BaseImage{
 				Id:                    id,
 				BaseImageRepositoryId: tag.GetBaseImageRepositoryId(),
