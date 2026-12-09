@@ -2,6 +2,10 @@ package teams
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -11,10 +15,122 @@ import (
 	"github.com/stackrox/rox/pkg/notifiers"
 	notifierMocks "github.com/stackrox/rox/pkg/notifiers/mocks"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
 const testWebhookEnv = "TEAMS_WEBHOOK"
+
+func TestTeamsWorkflowsPayload(t *testing.T) {
+	alert := &storage.Alert{
+		Id: "alert-id",
+		Policy: &storage.Policy{
+			Name:        "Example policy",
+			Severity:    storage.Severity_HIGH_SEVERITY,
+			Description: "Policy description",
+		},
+		Violations: []*storage.Alert_Violation{{Message: "Example violation"}},
+		Entity: &storage.Alert_Deployment_{Deployment: &storage.Alert_Deployment{
+			Name: "example-deployment", ClusterName: "example-cluster",
+		}},
+	}
+	const yaml = "kind: NetworkPolicy\nmetadata:\n  name: example\n"
+	tests := map[string]struct {
+		send func(context.Context, *teams) error
+		path string
+		want []string
+	}{
+		"test notification": {
+			send: func(ctx context.Context, notifier *teams) error {
+				if err := notifier.Test(ctx); err != nil {
+					return err
+				}
+				return nil
+			},
+			path: "/default",
+			want: []string{`"type":"TextBlock"`, "This is a test message"},
+		},
+		"policy alert": {
+			send: func(ctx context.Context, notifier *teams) error {
+				return notifier.AlertNotify(ctx, alert)
+			},
+			path: "/annotation",
+			want: []string{
+				"Deployment example-deployment (in cluster example-cluster) violates 'Example policy' Policy",
+				"Alert Details", "Policy Details", "Violation Details", "Deployment Details",
+				`"type":"FactSet"`, `"title":"Severity","value":"High"`,
+				"https://central.example/main/violations/alert-id", "Policy description", "Example violation",
+			},
+		},
+		"network policy YAML": {
+			send: func(ctx context.Context, notifier *teams) error {
+				return notifier.NetworkPolicyYAMLNotify(ctx, yaml, "test-cluster")
+			},
+			path: "/default",
+			want: []string{`"fontType":"monospace"`, `"text":"kind: NetworkPolicy\nmetadata:\n  name: example\n"`, "test-cluster"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			requests := make(chan []byte, 1)
+			webhook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, http.MethodPost, r.Method)
+				assert.Equal(t, test.path, r.URL.Path)
+				assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
+				payload, err := io.ReadAll(r.Body)
+				assert.NoError(t, err)
+				select {
+				case requests <- payload:
+				default:
+					t.Error("Unexpected duplicate webhook request")
+				}
+				w.WriteHeader(http.StatusAccepted)
+			}))
+			t.Cleanup(webhook.Close)
+			metadataGetter := notifierMocks.NewMockMetadataGetter(gomock.NewController(t))
+			if test.path == "/annotation" {
+				metadataGetter.EXPECT().GetAnnotationValue(gomock.Any(), alert, "teams", webhook.URL+"/default").Return(webhook.URL + "/annotation")
+			}
+			notifier, err := NewTeams(&storage.Notifier{
+				UiEndpoint: "https://central.example", LabelKey: "teams", LabelDefault: webhook.URL + "/default",
+			}, metadataGetter)
+			require.NoError(t, err)
+			require.NoError(t, test.send(t.Context(), notifier))
+
+			var payload []byte
+			select {
+			case payload = <-requests:
+			default:
+				t.Fatal("Expected a webhook request")
+			}
+			var message struct {
+				Type        string `json:"type"`
+				Attachments []struct {
+					ContentType string          `json:"contentType"`
+					ContentURL  json.RawMessage `json:"contentUrl"`
+					Content     struct {
+						Schema  string          `json:"$schema"`
+						Type    string          `json:"type"`
+						Version string          `json:"version"`
+						Body    json.RawMessage `json:"body"`
+					} `json:"content"`
+				} `json:"attachments"`
+			}
+			require.NoError(t, json.Unmarshal(payload, &message))
+			assert.Equal(t, "message", message.Type)
+			require.Len(t, message.Attachments, 1)
+			attachment := message.Attachments[0]
+			assert.Equal(t, "application/vnd.microsoft.card.adaptive", attachment.ContentType)
+			assert.Equal(t, "null", string(attachment.ContentURL))
+			assert.Equal(t, "http://adaptivecards.io/schemas/adaptive-card.json", attachment.Content.Schema)
+			assert.Equal(t, "AdaptiveCard", attachment.Content.Type)
+			assert.Equal(t, "1.4", attachment.Content.Version)
+			for _, want := range test.want {
+				assert.Contains(t, string(attachment.Content.Body), want)
+			}
+		})
+	}
+}
 
 func skip(t *testing.T) string {
 	webhook := os.Getenv(testWebhookEnv)
