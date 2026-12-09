@@ -1,4 +1,4 @@
-//go:build compliance
+//go:build compliance_multicluster
 
 package tests
 
