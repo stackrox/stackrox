@@ -21,7 +21,7 @@ import useRestMutation from 'hooks/useRestMutation';
 import useRestQuery from 'hooks/useRestQuery';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
-import ConfirmationModal from 'Components/PatternFly/ConfirmationModal/ConfirmationModal';
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import PageTitle from 'Components/PageTitle';
 import BaseImagesModal from './BaseImagesModal';
 import BaseImagesTable from './BaseImagesTable';
