@@ -85,7 +85,8 @@ class BaseSpecification extends Specification {
     public static boolean scannerV4Enabled = false
     public static boolean flattenImageDataEnabled = false
 
-    protected static Deployment newStrutsDeployment(String name, String image = "quay.io/rhacs-eng/qa-multi-arch:struts-app") {
+    protected static Deployment newStrutsDeployment(
+            String name, String image = "quay.io/rhacs-eng/qa-multi-arch:struts-app") {
         return new Deployment()
                 .setName(name)
                 .setImage(image)
