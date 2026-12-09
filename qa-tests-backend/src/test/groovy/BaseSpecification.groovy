@@ -50,6 +50,8 @@ class BaseSpecification extends Specification {
 
     static final Logger LOG = LoggerFactory.getLogger("test." + BaseSpecification.getSimpleName())
 
+    static final String STRUTS_JAVA_OPTIONS = "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC" +
+            (Env.REMOTE_CLUSTER_ARCH == "ppc64le" ? "" : " -Xss256k")
     static final String TEST_IMAGE = "quay.io/rhacs-eng/qa-multi-arch:nginx-2.0.3@$TEST_IMAGE_SHA"
     static final String TEST_IMAGE_NAME_WITH_SHA = TEST_IMAGE
     static final String TEST_IMAGE_SHA = "sha256:ebecc1ad41054eaef19ef9c84e0d95551dfbdebbf0875fd407aee697e4be3860"

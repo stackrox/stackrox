@@ -89,7 +89,7 @@ class PolicyConfigurationTest extends BaseSpecification {
                     .setName(STRUTS)
                     .setImagePrefetcherAffinity()
                     .setImage("quay.io/rhacs-eng/qa-multi-arch:struts-app")
-                    .setEnv(["JAVA_TOOL_OPTIONS": "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC -Xss256k"])
+                    .setEnv(["JAVA_TOOL_OPTIONS": STRUTS_JAVA_OPTIONS])
                     .addLimits("memory", "128Mi")
                     .addLabel("app", "test"),
             new Deployment()
