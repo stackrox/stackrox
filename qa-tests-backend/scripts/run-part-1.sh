@@ -92,6 +92,14 @@ securedCluster:
   resourceProfile: ci
 EOF
 
+        if [[ "${KUBERNETES_PROVIDER:-}" == "gke" ]]; then
+            patch_yaml "$config_file" '
+                .central.resourceProfile = "tiny" |
+                .securedCluster.resourceProfile = "tiny" |
+                .central.spec.scannerV4.db.resources.requests.memory = "4Gi" |
+                .central.spec.scannerV4.db.resources.limits.memory = "4Gi"'
+        fi
+
         deploy_stackrox_with_roxie_compat "$config_file"
         setup_client_TLS_certs "$ROOT/$DEPLOY_DIR/client_TLS_certs"
         # Note: The traditional deployment path still references PodSecurityPolicies,
