@@ -2,11 +2,11 @@ name: Create kind-ocp clusters
 description: >
   Creates N OCP-like kind clusters with kind-ocp (github.com/guzalv/kind-ocp,
   release binary, SHA-256-verified), verifies them, and starts
-  cloud-provider-kind so Service type=LoadBalancer gets a real IP on the
-  shared kind Docker network -- reachable from the runner AND from every
-  other cluster's pods. Consumers deploy StackRox Central behind a
-  LoadBalancer service and Sensors on the other clusters against that
-  endpoint (see tests/e2e/kind-compliance/).
+  cloud-provider-kind (release tarball, SHA-256-verified) so Service
+  type=LoadBalancer gets a real IP on the shared kind Docker network --
+  reachable from the runner AND from every other cluster's pods. Consumers
+  deploy StackRox Central behind a LoadBalancer service and Sensors on the
+  other clusters against that endpoint (see tests/e2e/kind-compliance/).
 
   Emits KUBECONFIG (colon-joined per-cluster kubeconfig paths), the context
   list, and the raw clusters JSON as outputs and as GITHUB_ENV entries, so
@@ -31,6 +31,9 @@ inputs:
   cloud-provider-kind-version:
     description: cloud-provider-kind release to install
     default: v0.11.1
+  cloud-provider-kind-sha256:
+    description: SHA-256 of the cloud-provider-kind_<ver>_linux_amd64.tar.gz release archive
+    default: 5454ba985c65ee3ab560192b8e4db799417ee646ffd7222e23fb79515926cc6c
   config:
     description: >
       Path to a kind-ocp config file, resolved against the GitHub workspace
@@ -98,6 +101,7 @@ runs:
       shell: bash
       env:
         CPK_VERSION: ${{ inputs.cloud-provider-kind-version }}
+        CPK_SHA256: ${{ inputs.cloud-provider-kind-sha256 }}
         COUNT: ${{ inputs.count }}
         PREFIX: ${{ inputs.prefix }}
         STATE_ROOT: ${{ inputs.state-root }}
@@ -105,8 +109,10 @@ runs:
         set -euo pipefail
         ver="${CPK_VERSION#v}"
         curl -fsSL --retry 5 --retry-all-errors \
-          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${CPK_VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz" \
-          | sudo tar -xz -C /usr/local/bin cloud-provider-kind
+          -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
+          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${CPK_VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
+        echo "${CPK_SHA256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
+        sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
         # Detached (setsid) so it survives across steps for the job's
         # lifetime: it watches Docker for kind clusters and provisions an
         # envoy LB container per LoadBalancer service.
@@ -151,3 +157,13 @@ runs:
           echo "contexts=${contexts//'%'/%25}"
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_OUTPUT"
+
+        # Run-owned inventory for teardown and diagnostics steps: the exact
+        # clusters this run created, the prefix and the state root they live
+        # under. Same job => same $RUNNER_TEMP, so the delete action and
+        # workflow diagnostics read it when present and fall back to
+        # prefix-based behavior when absent.
+        jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
+          --argjson clusters "$clusters" \
+          '{prefix: $prefix, stateRoot: $state_root, clusters: $clusters}' \
+          >"$RUNNER_TEMP/kind-ocp-inventory.json"
