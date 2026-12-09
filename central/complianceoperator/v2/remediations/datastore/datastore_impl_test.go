@@ -37,7 +37,6 @@ type complianceRemediationDataStoreTestSuite struct {
 
 func (s *complianceRemediationDataStoreTestSuite) SetupSuite() {
 	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	s.T().Setenv(features.ComplianceRemediationV2.EnvVar(), "true")
 	if !features.ComplianceEnhancements.Enabled() {
 		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
 		s.T().SkipNow()
