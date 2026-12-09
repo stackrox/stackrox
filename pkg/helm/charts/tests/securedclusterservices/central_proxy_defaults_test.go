@@ -28,6 +28,17 @@ func TestCentralProxyDefaults(t *testing.T) {
 					map[string]any{
 						"permissionSetName": accesscontrol.ConsoleProxy,
 						"httpRequestScopes": centralproxy.ConsoleDataHTTPScopes,
+						"k8sRequirements": []map[string]any{
+							{"resource": "pods", "group": "", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "replicationcontrollers", "group": "", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "daemonsets", "group": "apps", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "deployments", "group": "apps", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "replicasets", "group": "apps", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "statefulsets", "group": "apps", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "cronjobs", "group": "batch", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "jobs", "group": "batch", "verbs": []string{"get", "list"}, "scope": "namespace"},
+							{"resource": "deploymentconfigs", "group": "apps.openshift.io", "verbs": []string{"get", "list"}, "scope": "namespace"},
+						},
 					},
 					map[string]any{
 						"httpRequestScopes": centralproxy.ConsoleAuthOnlyHTTPScopes,
