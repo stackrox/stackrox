@@ -84,7 +84,7 @@ func (s *MatcherIntegrationSuite) TestCrossArchitectureMatching() {
 	s.Require().NoError(s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{
 		amd: amdLayers,
 		arm: armLayers,
-	}))
+	}, nil))
 
 	// An arm64 workload (the arm base layers plus its own app layer) matches the
 	// arm64 base image only.
