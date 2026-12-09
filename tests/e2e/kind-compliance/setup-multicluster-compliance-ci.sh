@@ -132,9 +132,12 @@ EOF
     # actual CSV it ships (seen in practice: status.currentCSV pointed at a CSV
     # that was never created because the bundle's embedded CSV uses a newer
     # name than the catalog's own channel/package metadata). Fall back to
-    # whatever compliance-operator CSV object OLM actually installed.
+    # whatever compliance-operator CSV object OLM actually installed. The
+    # lookup must stay retryable: with set -e + pipefail, a transient kubectl
+    # failure here would abort setup before the deadline below.
     if [[ -z "$csv" ]] || ! kubectl -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
-      csv="$(kubectl -n "$CO_NS" get csv -o name 2>/dev/null | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1)"
+      csv="$(kubectl -n "$CO_NS" get csv -o name 2>/dev/null \
+        | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1 || true)"
     fi
     [[ -n "$csv" ]] && break
     (( $(date +%s) >= deadline )) && die "Subscription/compliance-operator-sub did not resolve an installable CSV"
