@@ -1144,6 +1144,16 @@ spec:
           The default is: AutoSense.
         displayName: Scanner V4 component
         path: scannerV4.scannerComponent
+      - description: |-
+          Enables the Sensor Central API proxy for configured clients.
+          Clients also need ingress access to the sensor-proxy Service and an entry in the
+          sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+          On non-OpenShift clusters, you must create the sensor-proxy-tls Secret with a
+          serving certificate (tls.crt) and key (tls.key) before enabling the proxy; on
+          OpenShift, the service CA provides the serving certificate.
+          When unset, the proxy is enabled on OpenShift clusters and disabled on non-OpenShift clusters.
+        displayName: Enabled
+        path: sensor.centralProxy.enabled
       - description: Settings for the virtual machine scraper running in Sensor.
         displayName: Scraper
         path: virtualMachines.scraper
@@ -1230,6 +1240,11 @@ spec:
           The default is: 3.
         displayName: Default Replicas
         path: scannerV4.indexer.scaling.replicas
+      - description: Settings for the Sensor Central API proxy.
+        displayName: Sensor Central API Proxy
+        path: sensor.centralProxy
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:advanced
       - description: |-
           Maximum response size in KB from a virtual machine agent.
           Responses larger than this are rejected and that virtual machine is skipped until the next poll.

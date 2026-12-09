@@ -76,6 +76,12 @@ func RegisterSetting(envVar string, opts ...SettingOption) Setting {
 	return s
 }
 
+// SettingByName returns the registered setting for the given environment variable, if any.
+func SettingByName(name string) (Setting, bool) {
+	s, ok := Settings[name]
+	return s, ok
+}
+
 func unregisterSetting(envVar string) {
 	delete(Settings, envVar)
 }

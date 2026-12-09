@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/pkg/errors"
+	"github.com/stackrox/rox/pkg/env"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stretchr/testify/assert"
@@ -18,6 +19,30 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8sTesting "k8s.io/client-go/testing"
 )
+
+func TestK8sAuthorizerPlatformResources(t *testing.T) {
+	for name, openshift := range map[string]string{"Kubernetes": "false", "OpenShift": "true"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(env.OpenshiftAPI.EnvVar(), openshift)
+			client := fake.NewClientset()
+			client.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+				sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+				return true, &authv1.SubjectAccessReview{
+					Status: authv1.SubjectAccessReviewStatus{Allowed: sar.Spec.ResourceAttributes.Group != "apps.openshift.io"},
+				}, nil
+			})
+			request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
+			request.Header.Set(stackroxNamespaceHeader, "payments")
+			err := newK8sAuthorizer(client).authorize(t.Context(),
+				&authenticationv1.UserInfo{Username: "inventory"}, request)
+			if openshift == "true" {
+				require.ErrorContains(t, err, "deploymentconfigs.apps.openshift.io")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
 
 func TestK8sAuthorizer_MissingToken(t *testing.T) {
 	fakeClient := fake.NewClientset()
@@ -418,6 +443,55 @@ func TestK8sAuthorizer_CachingBehavior_Denied(t *testing.T) {
 	// Both SAR and TokenReview calls should NOT increase (all cached)
 	assert.Equal(t, firstSARCallCount, sarCallCount, "Second authorization should use cached SAR denial results")
 	assert.Equal(t, firstTokenReviewCallCount, tokenReviewCallCount, "TokenReview should use cached results")
+}
+
+// TestK8sAuthorizer_CacheKeyIncludesUsername verifies that two users with identical
+// groups and empty UIDs, as Kubernetes permits, never share a cached authorization
+// decision: each username's RoleBindings must be evaluated by its own SAR.
+func TestK8sAuthorizer_CacheKeyIncludesUsername(t *testing.T) {
+	fakeClient := fake.NewClientset()
+
+	// Two tokens authenticate as different usernames that share groups and lack a UID.
+	users := map[string]authenticationv1.UserInfo{
+		"alice-token": {Username: "alice", Groups: []string{"devs"}},
+		"bob-token":   {Username: "bob", Groups: []string{"devs"}},
+	}
+	fakeClient.PrependReactor("create", "tokenreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		review := action.(k8sTesting.CreateAction).GetObject().(*authenticationv1.TokenReview)
+		return true, &authenticationv1.TokenReview{
+			Status: authenticationv1.TokenReviewStatus{Authenticated: true, User: users[review.Spec.Token]},
+		}, nil
+	})
+
+	// The SAR decision depends on the requesting username, as RoleBindings do.
+	sarCalls := 0
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sarCalls++
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: sar.Spec.User == "alice"},
+		}, nil
+	})
+
+	authorizer := newK8sAuthorizer(fakeClient)
+
+	authorizeAs := func(token string) error {
+		req := httptest.NewRequest(http.MethodGet, "/test", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
+		userInfo, err := authorizer.authenticate(context.Background(), req)
+		require.NoError(t, err)
+		return authorizer.authorize(context.Background(), userInfo, req)
+	}
+
+	// Alice is allowed and cached under her identity; bob must not reuse her decision.
+	require.NoError(t, authorizeAs("alice-token"))
+	require.Error(t, authorizeAs("bob-token"), "bob must not inherit alice's cached authorization")
+
+	firstRound := sarCalls
+	require.NoError(t, authorizeAs("alice-token"))
+	require.Error(t, authorizeAs("bob-token"))
+	assert.Equal(t, firstRound, sarCalls, "repeated checks must hit the per-user cache")
 }
 
 func TestK8sAuthorizer_TokenReviewCaching(t *testing.T) {

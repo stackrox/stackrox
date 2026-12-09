@@ -73,6 +73,7 @@ type Sensor struct {
 	webhookServer   pkgGRPC.API
 	profilingServer *http.Server
 	proxyServer     *http.Server
+	proxyHandler    *centralproxy.Handler
 
 	pubSub           *internalmessage.MessageSubscriber
 	pubSubDispatcher common.PubSubDispatcher
@@ -247,15 +248,23 @@ func (s *Sensor) Start() {
 		}
 	}
 
-	// Enable proxy endpoint for forwarding requests to Central on OpenShift.
-	// The proxy is served on a dedicated HTTPS server with a service CA signed certificate.
-	if features.OCPConsoleIntegration.Enabled() && env.OpenshiftAPI.BooleanSetting() {
+	// The chart and the operator resolve sensor.centralProxy.enabled, which
+	// defaults to true on OpenShift, where the service CA issues the serving
+	// certificate, and to false on non-OpenShift clusters, where the
+	// sensor-proxy-tls Secret is created manually, and always pass
+	// ROX_CENTRAL_PROXY_ENABLED to Sensor. A Sensor image newer than its
+	// deployment render therefore finds no env var and keeps the proxy off
+	// until the deployment catches up; the supported operator installation
+	// rolls the deployment and image in a single upgrade, and a Helm chart
+	// pins the image it renders, so this cannot occur in practice.
+	if env.CentralProxyEnabled.BooleanSetting() {
 		handler, err := centralproxy.NewProxyHandler(s.centralEndpoint, centralCertificates, s.clusterID)
 		if err != nil {
 			utils.Should(errors.Wrap(err, "creating central proxy handler"))
 		} else {
 			handler.SetCentralGRPCClient(s.centralConnection)
 			s.AddNotifiable(handler)
+			s.proxyHandler = handler
 			s.proxyServer, err = centralproxy.StartProxyServer(handler)
 			if err != nil {
 				utils.Should(errors.Wrap(err, "starting proxy server"))
@@ -409,6 +418,12 @@ func (s *Sensor) Stop() {
 		if err := s.proxyServer.Close(); err != nil && err != http.ErrServerClosed {
 			log.Errorf("Error closing proxy server: %v", err)
 		}
+	}
+	// Stop the handler after its server so that no in-flight request meets a torn-down policy.
+	// The handler is stopped even when the proxy server failed to start, as the
+	// client policy watches run independently of the listener.
+	if s.proxyHandler != nil {
+		s.proxyHandler.Stop()
 	}
 
 	if s.server != nil && !s.server.Stop() {
