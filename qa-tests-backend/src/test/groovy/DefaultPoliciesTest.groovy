@@ -121,6 +121,7 @@ class DefaultPoliciesTest extends BaseSpecification {
             .setName(TRIGGER_MOST)
             .setImagePrefetcherAffinity()
             .setImage("quay.io/rhacs-eng/qa-multi-arch:trigger-policy-violations-most-v1")
+            .addLimits("memory", "100Mi")
             .addLabel("app", "test"),
         new Deployment()
             .setName(GCR_NGINX)
