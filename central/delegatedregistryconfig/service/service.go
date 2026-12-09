@@ -25,6 +25,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 var (
@@ -131,6 +132,14 @@ func (s *serviceImpl) UpdateConfig(ctx context.Context, config *v1.DelegatedRegi
 		return nil, errox.InvalidArgs.CausedBy(err.Error())
 	}
 
+	// Only request reprocessing when the config actually changed; identical re-upserts
+	// must not sweep every deployment again.
+	previous, exists, err := s.dataStore.GetConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("retrieving previous config %w", err)
+	}
+	configChanged := !exists || !proto.Equal(previous, convert.PublicAPIToStorage(config))
+
 	// persist the config
 	if err := s.dataStore.UpsertConfig(ctx, convert.PublicAPIToStorage(config)); err != nil {
 		return nil, fmt.Errorf("upserting config %w", err)
@@ -143,11 +152,27 @@ func (s *serviceImpl) UpdateConfig(ctx context.Context, config *v1.DelegatedRegi
 		},
 	}
 
+	// An effective config change determines image locality (Sensor's registry store derives
+	// IsClusterLocal from it), so also request one deployment reprocessing per cluster.
+	// Otherwise, deployments that do not change would keep publishing stale IsClusterLocal
+	// metadata until an unrelated event re-resolves them. A missed message is repaired on
+	// sensor reconnect, which re-syncs the config and re-resolves all deployments.
+	reprocessMsg := &central.MsgToSensor{
+		Msg: &central.MsgToSensor_ReprocessDeployments{
+			ReprocessDeployments: &central.ReprocessDeployments{},
+		},
+	}
+
 	log.Infof("Delegated registry config updated: %q", config)
 	for clusterID := range clusterIDs {
 		log.Debugf("Sending updated delegated registry config to cluster %q", clusterID)
 		if err := s.connManager.SendMessage(clusterID, msg); err != nil {
 			log.Errorf("Failed to send updated delegated registry config to cluster %q: %v", clusterID, err)
+		}
+		if configChanged {
+			if err := s.connManager.SendMessage(clusterID, reprocessMsg); err != nil {
+				log.Errorf("Failed to send deployment reprocess request to cluster %q: %v", clusterID, err)
+			}
 		}
 	}
 

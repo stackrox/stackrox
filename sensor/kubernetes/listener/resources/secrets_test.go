@@ -622,15 +622,12 @@ func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
 
 // Test_secretDispatcher_rotation_updates_registry_store ensures that a credential-only
 // rotation, which no longer triggers deployment reprocessing, still refreshes the
-// registry store used for image scanning and still forwards the secret event.
+// registry store used for image scanning and still forwards the secret event. Both the
+// default named-secret lookup mode and the legacy by-host mode are exercised.
 func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
-	testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, false)
 	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
 	// Pin delegated scanning so registry lookups do not depend on the ambient environment.
 	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
-
-	regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
-	s := newSecretDispatcher(clusterID, regStore)
 
 	imgName := &storage.ImageName{
 		Registry: "example.com",
@@ -639,26 +636,128 @@ func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
 		FullName: "example.com/test-ns/nginx:1.18.0",
 	}
 
-	first := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
-	got := s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE)
-	require.NotNil(t, got)
+	for _, byName := range []bool{true, false} {
+		t.Run(fmt.Sprintf("byName=%t", byName), func(t *testing.T) {
+			testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, byName)
 
-	regs, err := regStore.GetPullSecretRegistries(imgName, "test-ns", nil)
-	require.NoError(t, err)
-	require.Len(t, regs, 1)
-	assert.Equal(t, "password", regs[0].Config(context.Background()).Password)
+			regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
+			s := newSecretDispatcher(clusterID, regStore)
+
+			// In by-name mode the registry is looked up through the secret's name.
+			var pullSecretNames []string
+			if byName {
+				pullSecretNames = []string{"pull-secret"}
+			}
+
+			first := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
+			got := s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE)
+			require.NotNil(t, got)
+
+			regs, err := regStore.GetPullSecretRegistries(imgName, "test-ns", pullSecretNames)
+			require.NoError(t, err)
+			require.Len(t, regs, 1)
+			assert.Equal(t, "password", regs[0].Config(context.Background()).Password)
+
+			rotated := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user2", "new-password")))
+			got = s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
+			require.NotNil(t, got)
+			assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess all deployments")
+
+			var forwarded *central.SensorEvent
+			for _, e := range got.ForwardMessages {
+				if e.GetSecret() != nil {
+					forwarded = e
+				}
+			}
+			require.NotNil(t, forwarded, "rotation must still forward the secret event")
+			assert.Equal(t, central.ResourceAction_UPDATE_RESOURCE, forwarded.GetAction())
+			assert.Equal(t, "pull-secret", forwarded.GetSecret().GetName())
+
+			regs, err = regStore.GetPullSecretRegistries(imgName, "test-ns", pullSecretNames)
+			require.NoError(t, err)
+			require.Len(t, regs, 1)
+			assert.Equal(t, "new-password", regs[0].Config(context.Background()).Password,
+				"rotated credentials must be picked up by the registry store")
+		})
+	}
+}
+
+// Test_secretDispatcher_locality_invariants asserts the registry-store inputs that the
+// resolver uses to compute a deployment's IsClusterLocal (Store.IsLocal, see
+// eventpipeline/resolver/resolver_impl.go): a credential rotation must not change image
+// locality, while an effective host change and a delegated registry config change must.
+// Note: removing a registry from a secret does not remove the cluster-local host from
+// the store; that reconciliation gap is pre-existing and tracked separately.
+func Test_secretDispatcher_locality_invariants(t *testing.T) {
+	testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, true)
+	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
+	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
+
+	regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
+	s := newSecretDispatcher(clusterID, regStore)
+
+	exampleImg := &storage.ImageName{
+		Registry: "example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "example.com/test-ns/nginx:1.18.0",
+	}
+
+	first := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
+	require.NotNil(t, s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE))
+	assert.True(t, regStore.IsLocal(exampleImg),
+		"a registry of an SA-bound secret must be cluster-local in by-name mode")
+
+	// In by-name mode ANY service-account-bound secret contributes cluster-local hosts;
+	// the legacy by-host mode only does so for the `default` service account.
+	builderBound := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("builder.example.com", "user1", "password")))
+	builderBound.Annotations["kubernetes.io/service-account.name"] = "builder"
+	require.NotNil(t, s.processDockerConfigEvent(builderBound, nil, central.ResourceAction_CREATE_RESOURCE))
+	builderImg := &storage.ImageName{
+		Registry: "builder.example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "builder.example.com/test-ns/nginx:1.18.0",
+	}
+	assert.True(t, regStore.IsLocal(builderImg),
+		"a non-default SA-bound secret must also be cluster-local in by-name mode")
 
 	rotated := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user2", "new-password")))
-	got = s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
+	got := s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
 	require.NotNil(t, got)
-	assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess all deployments")
-	assert.NotEmpty(t, got.ForwardMessages, "rotation must still forward the secret event")
+	assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess deployments")
+	assert.True(t, regStore.IsLocal(exampleImg), "credential rotation must not change locality")
 
-	regs, err = regStore.GetPullSecretRegistries(imgName, "test-ns", nil)
-	require.NoError(t, err)
-	require.Len(t, regs, 1)
-	assert.Equal(t, "new-password", regs[0].Config(context.Background()).Password,
-		"rotated credentials must be picked up by the registry store")
+	// An effective host change (registry key set change) triggers reprocessing and makes
+	// the new registry's images cluster-local.
+	withOtherHost := dockerConfigSecretWithAuths(dockerConfigMap(
+		registryAuth("example.com", "user1", "password"),
+		registryAuth("other.example.com", "user1", "password")))
+	got = s.processDockerConfigEvent(withOtherHost, rotated, central.ResourceAction_UPDATE_RESOURCE)
+	require.NotNil(t, got)
+	assert.NotEmpty(t, got.DeploymentReferences, "host set change must reprocess deployments")
+	otherImg := &storage.ImageName{
+		Registry: "other.example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "other.example.com/test-ns/nginx:1.18.0",
+	}
+	assert.True(t, regStore.IsLocal(otherImg), "effective host change must reach locality")
+
+	// A delegated registry config change also changes locality; Central now requests a
+	// coalesced deployment reprocessing on such changes so published metadata converges.
+	quayImg := &storage.ImageName{
+		Registry: "quay.io",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "quay.io/test-ns/nginx:1.18.0",
+	}
+	assert.False(t, regStore.IsLocal(quayImg))
+	regStore.SetDelegatedRegistryConfig(&central.DelegatedRegistryConfig{
+		EnabledFor: central.DelegatedRegistryConfig_SPECIFIC,
+		Registries: []*central.DelegatedRegistryConfig_DelegatedRegistry{{Path: "quay.io"}},
+	})
+	assert.True(t, regStore.IsLocal(quayImg), "delegated registry config change must reach locality")
 }
 
 // Test_secretDispatcher_cross_type_recreate_cleans_up_integrations ensures that when a

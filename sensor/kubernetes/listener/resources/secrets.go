@@ -455,8 +455,10 @@ func isDockerConfigSecretType(secret *v1.Secret) bool {
 }
 
 // serviceAccountAnnotation returns the name of the service account that the given
-// secret belongs to, if any. Docker config entries of a secret that belongs to the
-// default service account are treated as cluster-local registry hosts by the registry store.
+// secret belongs to, if any. Docker config entries of an SA-bound secret are treated as
+// cluster-local registry hosts by the registry store in the default by-name lookup mode
+// (any bound service account); the legacy by-host mode only does so for the `default`
+// service account.
 func serviceAccountAnnotation(secret *v1.Secret) string {
 	for _, annotation := range ocpSAAnnotations {
 		if name, ok := secret.GetAnnotations()[annotation]; ok {

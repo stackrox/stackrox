@@ -112,10 +112,11 @@ func (w *WorkloadManager) getSecrets(workload SecretWorkload, ids []string) []ru
 
 // manageSecrets periodically triggers waves of docker config secret updates.
 // This simulates informer re-lists where all secrets are re-synced.
-// Each wave updates ALL docker config secrets, and each update triggers
-// ResolveAllDeployments() in the secret dispatcher — the amplification bomb.
-// Early waves (before deployments sync) resolve to 0 deployments and are
-// harmless; once deployments are in the store the amplification kicks in.
+// Each wave updates ALL docker config secrets with an annotation-only change; since the
+// ROX-40034 fix such no-op updates no longer trigger ResolveAllDeployments() in the
+// secret dispatcher, so this workload stresses watch decoding and secret ingestion, not
+// the deployment fan-out. To exercise the fan-out path, change the registry key set of
+// the secret's docker config data instead.
 func (w *WorkloadManager) manageSecrets(ctx context.Context, workload SecretWorkload) {
 	defer w.wg.Done()
 	log.Infof("Secret workload: starting update waves every %s for %d docker config secrets",
@@ -138,7 +139,7 @@ func (w *WorkloadManager) manageSecrets(ctx context.Context, workload SecretWork
 
 // updateAllDockerConfigSecrets touches every docker config secret in the fake
 // client, triggering a SYNC-like wave through the secret informer. Each update
-// causes the secret dispatcher to call ResolveAllDeployments().
+// is an annotation-only no-op for the secret dispatcher (see manageSecrets).
 func (w *WorkloadManager) updateAllDockerConfigSecrets(ctx context.Context, wave int) {
 	updated := 0
 	for _, ns := range w.dockerSecretNamespaces {
