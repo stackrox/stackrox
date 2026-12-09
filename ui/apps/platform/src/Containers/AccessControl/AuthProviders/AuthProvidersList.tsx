@@ -3,10 +3,9 @@ import type { ReactElement } from 'react';
 import pluralize from 'pluralize';
 import { useDispatch, useSelector } from 'react-redux';
 import { createStructuredSelector } from 'reselect';
-import { Button } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import usePermissions from 'hooks/usePermissions';
 import { selectors } from 'reducers';
 import { actions as authActions } from 'reducers/auth';
@@ -125,23 +124,16 @@ function AuthProvidersList({ authProviders }: AuthProvidersListProps): ReactElem
                     })}
                 </Tbody>
             </Table>
-            <Modal
-                variant="small"
+            <ConfirmationModal
                 title="Permanently delete auth provider?"
+                confirmText="Delete"
                 isOpen={!!authProviderToDelete}
-                onClose={clearPendingDelete}
-                actions={[
-                    <Button key="confirm" variant="danger" onClick={confirmDelete}>
-                        Delete
-                    </Button>,
-                    <Button key="cancel" variant="link" onClick={clearPendingDelete}>
-                        Cancel
-                    </Button>,
-                ]}
+                onConfirm={confirmDelete}
+                onCancel={clearPendingDelete}
             >
                 If you delete <span>{authProviderToDelete}</span>, no user of this auth provider
                 will be able to use it to log in anymore.
-            </Modal>
+            </ConfirmationModal>
         </>
     );
 }
