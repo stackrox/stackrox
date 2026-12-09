@@ -2,6 +2,7 @@ package pgutils
 
 import (
 	"context"
+	"crypto/fips140"
 	"fmt"
 	"net"
 	"reflect"
@@ -127,7 +128,14 @@ func CreateTableFromModel(ctx context.Context, db *gorm.DB, createStmt *postgres
 	// For partitioned tables the necessary DDL will be contained in PartitionCreate.
 	if !createStmt.Partition {
 		err := Retry(ctx, func() error {
-			return db.WithContext(ctx).AutoMigrate(createStmt.GormModel)
+			// ALLOW-NOTE(fips140=only): gorm's NamingStrategy derives FK and
+			// constraint names with SHA-1. These are deterministic schema
+			// identifiers, not a security mechanism.
+			var migrateErr error
+			fips140.WithoutEnforcement(func() {
+				migrateErr = db.WithContext(ctx).AutoMigrate(createStmt.GormModel)
+			})
+			return migrateErr
 		})
 		err = errors.Wrapf(err, "Error creating table for %q: %v", reflect.TypeOf(createStmt.GormModel), err)
 		utils.Must(err)
