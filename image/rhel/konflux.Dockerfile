@@ -1,7 +1,7 @@
 ARG PG_VERSION=16
 
 
-FROM registry.redhat.io/openshift/golang-builder:golang-builder-v1.26-rhel9@sha256:78bd08b0aa5520dec6f388f5d17c5da6e44ee9b8f826aebc8f3264738e9532e2 AS go-builder
+FROM registry.redhat.io/openshift/golang-builder:golang-builder-v1.27-rhel9@sha256:cf1f5bd25641b96ebf8c2cd8fc3fb4d8cdcc82265f013d46fb1f294ecfb41e99 AS go-builder
 
 RUN dnf -y install --allowerasing jq pigz
 
