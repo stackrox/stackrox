@@ -50,6 +50,8 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .addLabel ("app", "test" ),
             new Deployment()
                 .setName (ELASTICDEPLOYMENT)
+                .addLimits("memory", "256Mi")
+                .setEnv(["ES_JAVA_OPTS": "-Xms32m -Xmx32m -XX:TieredStopAtLevel=1"])
                 .setImagePrefetcherAffinity()
                 .setImage ("quay.io/rhacs-eng/qa-multi-arch:elasticsearch-"+
                            "cdeb134689bb0318a773e03741f4414b3d1d0ee443b827d5954f957775db57eb")
