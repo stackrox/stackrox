@@ -8,7 +8,7 @@ option cc_enable_arenas = true;
 option go_package = "./storage;storage";
 option java_package = "io.stackrox.proto.storage";
 
-// Next available tag: 13
+// Next available tag: 14
 message ProcessIndicator {
   // A unique UUID for the Indicator message
   string id = 1; // @gotags: search:"Process ID,hidden"  sql:"pk,type(uuid)"
@@ -33,6 +33,12 @@ message ProcessIndicator {
   google.protobuf.Timestamp container_start_time = 9; // @gotags: search:"Process Container Start Time"
 
   string image_id = 12;
+
+  message UserInfo {
+    string username = 1;
+    string uid = 2;
+  }
+  UserInfo user_info = 13;
 }
 
 // This is the unique key we store process indicators under in Bolt.

@@ -13745,11 +13745,33 @@
                 "id": 12,
                 "name": "image_id",
                 "type": "string"
+              },
+              {
+                "id": 13,
+                "name": "user_info",
+                "type": "UserInfo"
               }
             ],
             "reserved_ids": [
               10,
               5
+            ],
+            "messages": [
+              {
+                "name": "UserInfo",
+                "fields": [
+                  {
+                    "id": 1,
+                    "name": "username",
+                    "type": "string"
+                  },
+                  {
+                    "id": 2,
+                    "name": "uid",
+                    "type": "string"
+                  }
+                ]
+              }
             ]
           },
           {

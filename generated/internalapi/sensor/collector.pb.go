@@ -225,6 +225,51 @@ func (x *CollectorConfig) GetNetworking() *CollectorConfig_Networking {
 	return nil
 }
 
+// Kubernetes information collected at the node (by fact/collector/etc.).
+type K8SInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Uid           string                 `protobuf:"bytes,1,opt,name=uid,proto3" json:"uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *K8SInfo) Reset() {
+	*x = K8SInfo{}
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *K8SInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*K8SInfo) ProtoMessage() {}
+
+func (x *K8SInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use K8SInfo.ProtoReflect.Descriptor instead.
+func (*K8SInfo) Descriptor() ([]byte, []int) {
+	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *K8SInfo) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
 type ProcessSignal struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A unique UUID for identifying the message
@@ -259,13 +304,15 @@ type ProcessSignal struct {
 	Username string `protobuf:"bytes,13,opt,name=username,proto3" json:"username,omitempty"`
 	// whether the process is running on the root mount namespace
 	InRootMountNs bool `protobuf:"varint,14,opt,name=in_root_mount_ns,json=inRootMountNs,proto3" json:"in_root_mount_ns,omitempty"`
+	// K8s specific information extracted at the node
+	K8SInfo       *K8SInfo `protobuf:"bytes,15,opt,name=k8s_info,json=k8sInfo,proto3" json:"k8s_info,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProcessSignal) Reset() {
 	*x = ProcessSignal{}
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[2]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -277,7 +324,7 @@ func (x *ProcessSignal) String() string {
 func (*ProcessSignal) ProtoMessage() {}
 
 func (x *ProcessSignal) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[2]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -290,7 +337,7 @@ func (x *ProcessSignal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessSignal.ProtoReflect.Descriptor instead.
 func (*ProcessSignal) Descriptor() ([]byte, []int) {
-	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{2}
+	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ProcessSignal) GetId() string {
@@ -391,6 +438,13 @@ func (x *ProcessSignal) GetInRootMountNs() bool {
 	return false
 }
 
+func (x *ProcessSignal) GetK8SInfo() *K8SInfo {
+	if x != nil {
+		return x.K8SInfo
+	}
+	return nil
+}
+
 type CollectorConfig_ExternalIPs struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Enabled       ExternalIpsEnabled     `protobuf:"varint,1,opt,name=enabled,proto3,enum=sensor.ExternalIpsEnabled" json:"enabled,omitempty"`
@@ -401,7 +455,7 @@ type CollectorConfig_ExternalIPs struct {
 
 func (x *CollectorConfig_ExternalIPs) Reset() {
 	*x = CollectorConfig_ExternalIPs{}
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[3]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -413,7 +467,7 @@ func (x *CollectorConfig_ExternalIPs) String() string {
 func (*CollectorConfig_ExternalIPs) ProtoMessage() {}
 
 func (x *CollectorConfig_ExternalIPs) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[3]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -453,7 +507,7 @@ type CollectorConfig_Networking struct {
 
 func (x *CollectorConfig_Networking) Reset() {
 	*x = CollectorConfig_Networking{}
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[4]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -465,7 +519,7 @@ func (x *CollectorConfig_Networking) String() string {
 func (*CollectorConfig_Networking) ProtoMessage() {}
 
 func (x *CollectorConfig_Networking) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[4]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -505,7 +559,7 @@ type ProcessSignal_LineageInfo struct {
 
 func (x *ProcessSignal_LineageInfo) Reset() {
 	*x = ProcessSignal_LineageInfo{}
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +571,7 @@ func (x *ProcessSignal_LineageInfo) String() string {
 func (*ProcessSignal_LineageInfo) ProtoMessage() {}
 
 func (x *ProcessSignal_LineageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,7 +584,7 @@ func (x *ProcessSignal_LineageInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessSignal_LineageInfo.ProtoReflect.Descriptor instead.
 func (*ProcessSignal_LineageInfo) Descriptor() ([]byte, []int) {
-	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{2, 0}
+	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{3, 0}
 }
 
 func (x *ProcessSignal_LineageInfo) GetParentUid() uint32 {
@@ -566,7 +620,9 @@ const file_internalapi_sensor_collector_proto_rawDesc = "" +
 	"\n" +
 	"Networking\x12F\n" +
 	"\fexternal_ips\x18\x01 \x01(\v2#.sensor.CollectorConfig.ExternalIPsR\vexternalIps\x12;\n" +
-	"\x1amax_connections_per_minute\x18\x02 \x01(\x03R\x17maxConnectionsPerMinute\"\xaa\x04\n" +
+	"\x1amax_connections_per_minute\x18\x02 \x01(\x03R\x17maxConnectionsPerMinute\"\x1b\n" +
+	"\aK8sInfo\x12\x10\n" +
+	"\x03uid\x18\x01 \x01(\tR\x03uid\"\xd6\x04\n" +
 	"\rProcessSignal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fcontainer_id\x18\x02 \x01(\tR\vcontainerId\x12?\n" +
@@ -582,7 +638,8 @@ const file_internalapi_sensor_collector_proto_rawDesc = "" +
 	"\flineage_info\x18\v \x03(\v2!.sensor.ProcessSignal.LineageInfoR\vlineageInfo\x12\x1b\n" +
 	"\tlogin_uid\x18\f \x01(\rR\bloginUid\x12\x1a\n" +
 	"\busername\x18\r \x01(\tR\busername\x12'\n" +
-	"\x10in_root_mount_ns\x18\x0e \x01(\bR\rinRootMountNs\x1a_\n" +
+	"\x10in_root_mount_ns\x18\x0e \x01(\bR\rinRootMountNs\x12*\n" +
+	"\bk8s_info\x18\x0f \x01(\v2\x0f.sensor.K8sInfoR\ak8sInfo\x1a_\n" +
 	"\vLineageInfo\x12\x1d\n" +
 	"\n" +
 	"parent_uid\x18\x01 \x01(\rR\tparentUid\x121\n" +
@@ -610,30 +667,32 @@ func file_internalapi_sensor_collector_proto_rawDescGZIP() []byte {
 }
 
 var file_internalapi_sensor_collector_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_internalapi_sensor_collector_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_internalapi_sensor_collector_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_internalapi_sensor_collector_proto_goTypes = []any{
 	(ExternalIpsEnabled)(0),             // 0: sensor.ExternalIpsEnabled
 	(ExternalIpsDirection)(0),           // 1: sensor.ExternalIpsDirection
 	(*CollectorRegisterRequest)(nil),    // 2: sensor.CollectorRegisterRequest
 	(*CollectorConfig)(nil),             // 3: sensor.CollectorConfig
-	(*ProcessSignal)(nil),               // 4: sensor.ProcessSignal
-	(*CollectorConfig_ExternalIPs)(nil), // 5: sensor.CollectorConfig.ExternalIPs
-	(*CollectorConfig_Networking)(nil),  // 6: sensor.CollectorConfig.Networking
-	(*ProcessSignal_LineageInfo)(nil),   // 7: sensor.ProcessSignal.LineageInfo
-	(*timestamppb.Timestamp)(nil),       // 8: google.protobuf.Timestamp
+	(*K8SInfo)(nil),                     // 4: sensor.K8sInfo
+	(*ProcessSignal)(nil),               // 5: sensor.ProcessSignal
+	(*CollectorConfig_ExternalIPs)(nil), // 6: sensor.CollectorConfig.ExternalIPs
+	(*CollectorConfig_Networking)(nil),  // 7: sensor.CollectorConfig.Networking
+	(*ProcessSignal_LineageInfo)(nil),   // 8: sensor.ProcessSignal.LineageInfo
+	(*timestamppb.Timestamp)(nil),       // 9: google.protobuf.Timestamp
 }
 var file_internalapi_sensor_collector_proto_depIdxs = []int32{
-	6, // 0: sensor.CollectorConfig.networking:type_name -> sensor.CollectorConfig.Networking
-	8, // 1: sensor.ProcessSignal.creation_time:type_name -> google.protobuf.Timestamp
-	7, // 2: sensor.ProcessSignal.lineage_info:type_name -> sensor.ProcessSignal.LineageInfo
-	0, // 3: sensor.CollectorConfig.ExternalIPs.enabled:type_name -> sensor.ExternalIpsEnabled
-	1, // 4: sensor.CollectorConfig.ExternalIPs.direction:type_name -> sensor.ExternalIpsDirection
-	5, // 5: sensor.CollectorConfig.Networking.external_ips:type_name -> sensor.CollectorConfig.ExternalIPs
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	7, // 0: sensor.CollectorConfig.networking:type_name -> sensor.CollectorConfig.Networking
+	9, // 1: sensor.ProcessSignal.creation_time:type_name -> google.protobuf.Timestamp
+	8, // 2: sensor.ProcessSignal.lineage_info:type_name -> sensor.ProcessSignal.LineageInfo
+	4, // 3: sensor.ProcessSignal.k8s_info:type_name -> sensor.K8sInfo
+	0, // 4: sensor.CollectorConfig.ExternalIPs.enabled:type_name -> sensor.ExternalIpsEnabled
+	1, // 5: sensor.CollectorConfig.ExternalIPs.direction:type_name -> sensor.ExternalIpsDirection
+	6, // 6: sensor.CollectorConfig.Networking.external_ips:type_name -> sensor.CollectorConfig.ExternalIPs
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_internalapi_sensor_collector_proto_init() }
@@ -647,7 +706,7 @@ func file_internalapi_sensor_collector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internalapi_sensor_collector_proto_rawDesc), len(file_internalapi_sensor_collector_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

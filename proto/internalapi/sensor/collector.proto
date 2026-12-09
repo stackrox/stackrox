@@ -48,6 +48,11 @@ message CollectorConfig {
   Networking networking = 1;
 }
 
+// Kubernetes information collected at the node (by fact/collector/etc.).
+message K8sInfo {
+  string uid = 1;
+}
+
 message ProcessSignal {
   // A unique UUID for identifying the message
   // We have this here instead of at the top level
@@ -99,4 +104,7 @@ message ProcessSignal {
 
   // whether the process is running on the root mount namespace
   bool in_root_mount_ns = 14;
+
+  // K8s specific information extracted at the node
+  K8sInfo k8s_info = 15;
 }
