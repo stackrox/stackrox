@@ -300,7 +300,9 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 					continue
 				}
 				found = true
-				require.Equalf(c, complianceoperatorv1.PhaseDone, cs.GetSuiteStatus().GetPhase(),
+				// Central's v2 API reports the phase as a plain string; cast the
+				// typed CO constant or testify's Equal fails on the type alone.
+				require.Equalf(c, string(complianceoperatorv1.PhaseDone), cs.GetSuiteStatus().GetPhase(),
 					"cluster %q (%s) has not finished running the scan", sc.name, sc.id)
 			}
 			require.Truef(c, found, "scan config status missing cluster %q (%s)", sc.name, sc.id)
