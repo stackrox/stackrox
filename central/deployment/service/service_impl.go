@@ -345,8 +345,9 @@ func (s *serviceImpl) GetDeploymentRiskAISummary(ctx context.Context, request *v
 		Query: aiSummaryPrompt,
 		Attachments: []olsClient.QueryAttachment{
 			{
-				Filename: "deployment_risk_data.json",
-				Content:  contextJSON,
+				AttachmentType: olsClient.AttachmentTypeConfiguration,
+				ContentType:    olsClient.AttachmentContentTypeJSON,
+				Content:        contextJSON,
 			},
 		},
 	}

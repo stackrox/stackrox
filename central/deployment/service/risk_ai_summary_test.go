@@ -142,9 +142,11 @@ func TestGetDeploymentRiskAISummary_Success(t *testing.T) {
 
 	// Verify prompt is in the query and context is in attachments.
 	assert.Contains(t, olsMock.captured.Query, aiSummaryPrompt)
-	assert.Len(t, olsMock.captured.Attachments, 1)
-	assert.Equal(t, "deployment_risk_data.json", olsMock.captured.Attachments[0].Filename)
-	assert.Contains(t, olsMock.captured.Attachments[0].Content, "nginx-frontend")
+	require.Len(t, olsMock.captured.Attachments, 1)
+	attachment := olsMock.captured.Attachments[0]
+	assert.Equal(t, olsClient.AttachmentTypeConfiguration, attachment.AttachmentType)
+	assert.Equal(t, olsClient.AttachmentContentTypeJSON, attachment.ContentType)
+	assert.Contains(t, attachment.Content, "nginx-frontend")
 }
 
 func TestGetDeploymentRiskAISummary_SensitiveFieldsStripped(t *testing.T) {

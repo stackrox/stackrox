@@ -16,8 +16,8 @@ violations, CVE count, image age, component count) in the UI.
 Do NOT restate any of that. Start with the insight.
 
 DEPLOYMENT AND RISK DATA:
-Analyze the attached deployment_risk_data.json file containing
-the deployment configuration and risk analysis results.
+Analyze the attached JSON configuration. It contains the deployment
+configuration and risk analysis results.
 
 Use these exact section labels with no additional text:
 
