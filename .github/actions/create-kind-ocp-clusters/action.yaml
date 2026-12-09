@@ -24,10 +24,10 @@ inputs:
     default: full
   kind-ocp-version:
     description: kind-ocp release to install
-    default: v0.3.0
+    default: v0.4.0
   kind-ocp-sha256:
     description: SHA-256 of the kind-ocp-linux-amd64 release binary
-    default: 9d63f3ce611b0a4a5d6cd3763abcb78ec02de5d0f260fe90814d3cd58f88b469
+    default: 228dd7193f1256388073ebea7ef2f443ddd8fc3ea39dbc73a179e56d9906ad00
   cloud-provider-kind-version:
     description: cloud-provider-kind release to install
     default: v0.11.1
