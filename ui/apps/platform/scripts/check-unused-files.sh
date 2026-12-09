@@ -8,7 +8,7 @@ set -euo pipefail
 export LC_ALL=C
 
 cd "$(dirname "$0")/.."
-baseline=unused-files-baseline.txt
+baseline="unused-files-baseline.txt"
 unused="$(mktemp)"
 trap 'rm -f "$unused"' EXIT
 
