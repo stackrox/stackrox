@@ -13,7 +13,7 @@
         "cypress/mocha.config.js",
         // Replaces @openshift-console/dynamic-plugin-sdk in component tests, see vite.config.js.
         "cypress/mocks/openshift-console-sdk.ts",
-        "scripts/*.js",
+        "scripts/*.{js,mjs,cjs,ts}",
         // OpenShift console plugin: keep in sync with exposedModules in webpack.ocp-plugin.config.js.
         "src/ConsolePlugin/PluginProvider.tsx",
         "src/ConsolePlugin/AdministrationNamespaceSecurityTab/AdministrationNamespaceSecurityTab.tsx",
