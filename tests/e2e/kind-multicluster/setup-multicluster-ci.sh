@@ -41,7 +41,10 @@
 #   setup-multicluster-ci.sh verify    # re-run verification only
 #
 # KEY ENV (all have defaults; override in CI):
-#   MC_CLUSTER_CONTEXTS="kind-a kind-b"  contexts (first = Central cluster)
+#   MC_CLUSTER_CONTEXTS="kind-a kind-b"  contexts (first = Central cluster);
+#                                       entries must be distinct live clusters
+#                                       (duplicates and contexts aliasing one
+#                                       cluster are rejected at stage/verify)
 #                                       (default: kind-<prefix>-<1..N>)
 #   MC_CLUSTER_PREFIX=mc-ci             kind-ocp cluster name prefix
 #   MC_CLUSTER_COUNT=2                  number of secured clusters (>=1)
@@ -163,6 +166,44 @@ stage_kubeconfigs() {
 cluster_names() { local ctx; for ctx in $MC_CLUSTER_CONTEXTS; do echo "${ctx#kind-}"; done; }
 # shellcheck disable=SC2086  # deliberate word-splitting of the context list
 central_name() { set -- $MC_CLUSTER_CONTEXTS; echo "${1#kind-}"; }
+
+# One live cluster must never count as two. A repeated MC_CLUSTER_CONTEXTS
+# entry would stage the same cluster twice and verify as N ready rows for one
+# real cluster, so reject repeats before anything is staged.
+require_unique_contexts() {
+  local -A seen=()
+  local ctx
+  for ctx in $MC_CLUSTER_CONTEXTS; do
+    if [[ -n "${seen[$ctx]:-}" ]]; then
+      die "duplicate context '$ctx' in MC_CLUSTER_CONTEXTS (each entry must be a distinct cluster)"
+    fi
+    seen[$ctx]=1
+  done
+}
+
+# Live identity of a staged cluster: the kube-system namespace UID, minted
+# once per cluster at bootstrap and never reused. Two staged kubeconfigs
+# answering with the same UID are one live cluster counted twice (e.g. two
+# context names aliasing the same cluster), which no name-based check can
+# catch.
+cluster_uid() {
+  local name="$1"
+  [[ -f "$WORK/kc/$name" ]] \
+    || die "no staged kubeconfig for '$name' ($WORK/kc/$name); run 'stage' first"
+  kubectl --kubeconfig "$WORK/kc/$name" get ns kube-system \
+    -o jsonpath='{.metadata.uid}' 2>/dev/null || true
+}
+
+# Append one cluster's verification row (context -> live identity -> Central
+# cluster id) to the readiness artifact.
+# $1 name, $2 ready (true/false), $3 kube-system UID, $4 Central cluster id,
+# $5 reason when not ready (empty otherwise).
+add_cluster_row() {
+  jq --arg n "$1" --argjson r "$2" --arg u "$3" --arg c "$4" --arg e "${5:-}" \
+    '.clusters += [{name:$n, ready:$r, kubeSystemUid:$u, centralId:$c, error:(if $e=="" then null else $e end)}]' \
+    "$STATE_DIR/proof.json" >"$STATE_DIR/proof.json.tmp"
+  mv "$STATE_DIR/proof.json.tmp" "$STATE_DIR/proof.json"
+}
 
 # ---------------------------------------------------------------------------
 # StackRox deploy: roxie owns it (operator + CRs + readiness + credentials)
@@ -323,6 +364,7 @@ cluster_ready() {
 stage() {
   require_tools
   derive_contexts
+  require_unique_contexts
   resolve_kubeconfig
   stage_kubeconfigs
   (( MC_CLUSTER_COUNT >= 1 )) || die "MC_CLUSTER_COUNT must be >= 1"
@@ -351,20 +393,44 @@ up() {
 
 verify() {
   [[ -s "$STATE_DIR/api-endpoint" ]] || die "no api-endpoint state; run 'up' first"
+  require_unique_contexts
   API_ENDPOINT="$(cat "$STATE_DIR/api-endpoint")"
   ROX_ADMIN_PASSWORD="$(cat "$STATE_DIR/admin-password")"
-  local rc=0 name names
-  names="$(cluster_names)"
-  [[ -n "$names" ]] || die "no clusters to verify (empty MC_CLUSTER_CONTEXTS / MC_CLUSTER_COUNT)"
+  local rc=0 ctx name uid cid
+  local -A uid_owner=() cid_owner=()
+  [[ -n "$(cluster_names)" ]] || die "no clusters to verify (empty MC_CLUSTER_CONTEXTS / MC_CLUSTER_COUNT)"
   echo '{"clusters":[]}' >"$STATE_DIR/proof.json"
-  for name in $names; do
-    if cluster_ready "$name"; then
-      jq --arg n "$name" '.clusters += [{"name":$n,"ready":true}]' "$STATE_DIR/proof.json" >"$STATE_DIR/proof.json.tmp"
-    else
+  for ctx in $MC_CLUSTER_CONTEXTS; do
+    name="${ctx#kind-}"
+    uid="$(cluster_uid "$name")"
+    [[ -n "$uid" ]] \
+      || die "could not read the kube-system namespace UID of '$name' (staged kubeconfig broken?)"
+    if [[ -n "${uid_owner[$uid]:-}" ]]; then
+      warn "clusters '${uid_owner[$uid]}' and '$name' are the same live cluster (kube-system UID $uid)"
+      add_cluster_row "$name" false "$uid" "" \
+        "same live cluster as '${uid_owner[$uid]}' (kube-system UID $uid)"
       rc=1
-      jq --arg n "$name" '.clusters += [{"name":$n,"ready":false}]' "$STATE_DIR/proof.json" >"$STATE_DIR/proof.json.tmp"
+      continue
     fi
-    mv "$STATE_DIR/proof.json.tmp" "$STATE_DIR/proof.json"
+    uid_owner[$uid]="$name"
+    if cluster_ready "$name"; then
+      cid="$(cluster_id_for "$name" 2>/dev/null || true)"
+      if [[ -z "$cid" ]]; then
+        add_cluster_row "$name" false "$uid" "" "was registered but its Central cluster id is gone"
+        rc=1
+      elif [[ -n "${cid_owner[$cid]:-}" ]]; then
+        warn "clusters '${cid_owner[$cid]}' and '$name' share Central cluster id $cid"
+        add_cluster_row "$name" false "$uid" "$cid" \
+          "same Central cluster id as '${cid_owner[$cid]}' ($cid)"
+        rc=1
+      else
+        cid_owner[$cid]="$name"
+        add_cluster_row "$name" true "$uid" "$cid"
+      fi
+    else
+      add_cluster_row "$name" false "$uid" ""
+      rc=1
+    fi
   done
   log "proof written: $STATE_DIR/proof.json"; cat "$STATE_DIR/proof.json"
   if (( rc != 0 )); then
