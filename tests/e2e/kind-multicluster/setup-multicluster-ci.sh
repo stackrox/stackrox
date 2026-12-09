@@ -88,7 +88,14 @@ WORK="${WORK:-${TMPDIR:-/tmp}/kind-mc-ci/${MC_CLUSTER_PREFIX}}"
 TIMEOUT_RESULTS="${TIMEOUT_RESULTS:-600}"
 ROX_NS="stackrox"
 
-STATE_DIR="$WORK/state"; mkdir -p "$STATE_DIR" "$WORK/kc"
+# Kubeconfigs, roxie's envrc and the Central admin password under WORK are
+# cluster credentials: private umask for everything this script (and the
+# roxie children it runs) writes, and 0700 on the dirs because mkdir -p
+# keeps the mode of dirs that already exist from a pre-umask run.
+umask 077
+STATE_DIR="$WORK/state"
+mkdir -p "$STATE_DIR" "$WORK/kc"
+chmod 0700 "$STATE_DIR" "$WORK/kc"
 
 # Logs go to stderr so functions whose stdout is captured via $(...) are not
 # corrupted by log lines.
@@ -276,7 +283,9 @@ deploy_spoke_roxie() {
 central_api() {
   # $1 = METHOD, $2 = path, $3 = optional json body
   local method="$1" path="$2" body="${3:-}"
-  local -a curlargs=(-sk -u "admin:${ROX_ADMIN_PASSWORD}" -X "$method" "https://${API_ENDPOINT}${path}")
+  # Timeouts return control to cluster_ready's deadline check when Central
+  # stalls; 30s total is well below TIMEOUT_RESULTS (default 600s).
+  local -a curlargs=(-sk --connect-timeout 10 --max-time 30 -u "admin:${ROX_ADMIN_PASSWORD}" -X "$method" "https://${API_ENDPOINT}${path}")
   [[ -n "$body" ]] && curlargs+=(-H 'Content-Type: application/json' -d "$body")
   curl "${curlargs[@]}"
 }
