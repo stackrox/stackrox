@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -153,7 +154,7 @@ func main() {
 // wait for it.
 func fetchBuildID(executionID string) (string, error) {
 	url := prowJobUrl(executionID)
-	resp, err := http.Get(url)
+	resp, err := httpClient.Get(url)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch %s: %w", url, err)
 	}
@@ -233,9 +234,13 @@ func parseJobURL(rawURL string) (string, string, string, error) {
 	return m[1], m[2], m[3], nil
 }
 
+// httpClient bounds every HTTP request, so a stalled response cannot hang the
+// CLI — in particular after the job has already been submitted.
+var httpClient = &http.Client{Timeout: 10 * time.Second}
+
 func fetchProwJob(bucket, jobName, buildID string) (*ProwJob, error) {
 	artifactURL := fmt.Sprintf("https://storage.googleapis.com/%s/logs/%s/%s/prowjob.json", bucket, jobName, buildID)
-	resp, err := http.Get(artifactURL)
+	resp, err := httpClient.Get(artifactURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch %s: %w", artifactURL, err)
 	}
@@ -335,7 +340,7 @@ func postRequest(requestBody []byte, token string) string {
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Fatalf("Failed to post request: %v", err)
 	}
