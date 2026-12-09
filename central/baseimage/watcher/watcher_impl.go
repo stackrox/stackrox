@@ -501,7 +501,15 @@ func (w *watcherImpl) promoteTags(
 	// that platform's layers so matching works for any workload architecture.
 	imgs := make(map[*storage.BaseImage][]string, len(tags))
 	for _, tag := range tags {
-		for _, p := range tag.GetPlatforms() {
+		platforms := tag.GetPlatforms()
+		if len(platforms) == 0 {
+			// This tag hasn't been successfully refetched since promotion became per-platform. Replacing
+			// now would delete its existing base images with nothing to replace them, so skip this pass
+			// and retry when the tag has platform metadata.
+			return fmt.Errorf("repository=%q tag=%q has no platform metadata yet, skipping base image promotion",
+				repo.GetRepositoryPath(), tag.GetTag())
+		}
+		for _, p := range platforms {
 			id, err := platformImageUUID(tag.GetId(), p.GetOs(), p.GetArchitecture(), p.GetVariant())
 			if err != nil {
 				utils.Should(fmt.Errorf("generating base image ID: repository=%q tag=%q: %w",
