@@ -28,6 +28,10 @@ this serving certificate.
 The chart and operator pass the resolved proxy enablement value as
 `ROX_CENTRAL_PROXY_ENABLED`.
 
+The secured-cluster monitoring setting installs the OpenShift monitoring
+objects (ServiceMonitor and network policy) but does not configure proxy
+clients. Additional clients need their own ingress and client setup.
+
 ## Two watched policy documents
 
 Sensor watches two ConfigMaps in its namespace, each containing a versioned
@@ -207,14 +211,16 @@ prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
 Missing, deleted, empty, or malformed CA data denies that client's requests.
 Temporary watch failures retain the last observed snapshot. A CA ConfigMap the
-Sensor service account cannot watch never blocks startup; only the clients it
-verifies are denied. Policy and CA
+Sensor service account cannot watch, such as the metrics CA on clusters without
+the monitoring RBAC, never blocks startup; only the clients it verifies are
+denied. Policy and CA
 authorization uses watch snapshots without per-request ConfigMap API reads;
 bearer TokenReview and SubjectAccessReview retain their existing caching.
 
 ## Request authorization and HTTP scopes
 
-The explicit HTTP maps define local route checks. The installation's console client
+The explicit HTTP maps define local route checks. The seeded Prometheus metrics
+grant permits only exact `GET /metrics`. The installation's console client
 permits the routes and methods shown above: the data and permissions routes
 through the console grant and the remaining routes through an
 authentication-only grant.
