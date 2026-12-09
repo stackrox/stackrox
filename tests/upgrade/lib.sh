@@ -403,13 +403,14 @@ deploy_scaled_workload() {
 
     ./scale/launch_workload.sh scale-test
 
-    # The historical scale script requests 5 CPUs per component. Leave room for
-    # both scanners by reducing Central and Central DB's CPU reservations.
+    # The historical scale script reserves more CPU than the single upgrade worker can schedule.
+    kubectl -n stackrox patch deploy/sensor --type=strategic -p \
+        '{"spec":{"template":{"spec":{"containers":[{"name":"sensor","resources":{"requests":{"cpu":"1500m"}}}]}}}}'
     kubectl -n stackrox patch deploy/central --type=strategic -p \
-        '{"spec":{"template":{"spec":{"containers":[{"name":"central","resources":{"requests":{"cpu":"2"}}}]}}}}'
+        '{"spec":{"template":{"spec":{"containers":[{"name":"central","resources":{"requests":{"cpu":"750m"}}}]}}}}'
     # Init-container requests also count toward the pod's CPU reservation.
     kubectl -n stackrox patch deploy/central-db --type=strategic -p \
-        '{"spec":{"template":{"spec":{"containers":[{"name":"central-db","resources":{"requests":{"cpu":"2"}}}],"initContainers":[{"name":"init-db","resources":{"requests":{"cpu":"2"}}}]}}}}'
+        '{"spec":{"template":{"spec":{"containers":[{"name":"central-db","resources":{"requests":{"cpu":"750m"}}}],"initContainers":[{"name":"init-db","resources":{"requests":{"cpu":"750m"}}}]}}}}'
     wait_for_api
 
     info "Sleep for a bit to let the scale build"
