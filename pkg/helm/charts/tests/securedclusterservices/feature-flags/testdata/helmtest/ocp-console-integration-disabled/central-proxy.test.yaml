@@ -18,7 +18,7 @@ tests:
       assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] |
       assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
 - name: "Central proxy can be explicitly enabled on OpenShift without console integration"
   set:
     env.openshift: 4
@@ -35,7 +35,7 @@ tests:
       assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] |
       assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
 - name: "Central proxy can be explicitly disabled on OpenShift without console integration"
   set:
     env.openshift: 4
@@ -52,11 +52,11 @@ tests:
       assertThat(length == 0)
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] |
       assertThat(length == 0)
-- name: "Native Kubernetes proxy is disabled by default without console integration"
+- name: "Non-OpenShift proxy is disabled by default without console integration"
   set:
     env.openshift: false
   expect: *disabled
-- name: "Native Kubernetes proxy can be opted in without console integration"
+- name: "Non-OpenShift proxy can be opted in without console integration"
   set:
     env.openshift: false
     sensor.centralProxy.enabled: true
@@ -66,4 +66,4 @@ tests:
     [.deployments.sensor.spec.template.spec.containers[0].env[] | select(.name == "ROX_CENTRAL_PROXY_ENABLED")] | assertThat(. == [{"name": "ROX_CENTRAL_PROXY_ENABLED", "value": "true"}])
     [.deployments.sensor.spec.template.spec.containers[0].ports[] | select(.name == "proxy-https")] | assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)

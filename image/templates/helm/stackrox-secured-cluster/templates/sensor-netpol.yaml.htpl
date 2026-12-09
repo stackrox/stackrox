@@ -86,7 +86,7 @@ spec:
   policyTypes:
     - Ingress
 {{- end }}
-{{- if ._rox.sensor.centralProxy.enabled }}
+{{- if ._rox._consolePluginEnabled }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -98,7 +98,6 @@ metadata:
   annotations:
     {{- include "srox.annotations" (list . "networkpolicy" "sensor-proxy") | nindent 4 }}
 spec:
-  {{- if and (eq ._rox.env.openshift 4) [< default false .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION >] }}
   ingress:
     - from:
         - namespaceSelector:
@@ -110,9 +109,6 @@ spec:
       ports:
         - port: 9444
           protocol: TCP
-  {{- else }}
-  ingress: []
-  {{- end }}
   podSelector:
     matchLabels:
       app: sensor

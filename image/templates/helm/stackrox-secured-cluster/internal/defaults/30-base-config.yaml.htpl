@@ -32,6 +32,10 @@ imagePullSecrets:
 
 sensor:
   endpoint: "sensor.{{ required "unknown namespace" ._rox._namespace }}.svc:443"
+  centralProxy:
+    # On OpenShift the service CA provisions the serving certificate, so the proxy is
+    # enabled there by default; on other clusters it requires a manually provided Secret.
+    enabled: {{ eq ._rox.env.openshift 4 }}
   affinity:
     nodeAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
