@@ -126,6 +126,10 @@ jobs:
       - name: Run multi-cluster compliance Go tests
         env:
           ROX_USERNAME: admin
+          # The staged cluster ids (one file per cluster, written by the
+          # setup script's readiness gate) pin the test to exactly the
+          # clusters this run stood up.
+          MC_CLUSTER_IDS_DIR: ${{ env.WORK }}/state/cluster-ids
         run: |
           set -euo pipefail
           API_ENDPOINT="$(cat "$WORK/state/api-endpoint")" \

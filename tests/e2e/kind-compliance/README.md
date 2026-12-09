@@ -14,15 +14,25 @@ readiness gate.
 
 ## What the included test proves
 `tests/compliance_operator_v2_multicluster_test.go`
-(`TestComplianceV2MultiClusterScanFanout`, build tag `compliance`, run via
-`make -C tests compliance-v2-multicluster-tests`) exercises a scenario that is
+(`TestComplianceV2MultiClusterScanFanout`, build tag `compliance_multicluster`
+on top of `compliance`, run via `make -C tests
+compliance-v2-multicluster-tests`) exercises a scenario that is
 **impossible to test today** without this framework: it creates ONE
 `ComplianceScanConfiguration` targeting every secured cluster and verifies
 that (1) Central tracks a distinct, HEALTHY CO integration per cluster, (2)
-the scan configuration fans out its status to all of them, and (3) real
+the scan configuration fans out its status to all of them and each cluster's
+ComplianceSuite actually runs to completion (phase `DONE`), and (3) real
 per-cluster PASS/FAIL results round-trip and are attributed to the correct
-cluster. No single-cluster/kind test, and no Prow job, can cover cross-cluster
-fan-out, because there is no second cluster to fan out to.
+cluster. The test targets exactly the staged cluster ids (written by this
+suite's readiness gate to `$WORK/state/cluster-ids/`, read via
+`MC_CLUSTER_IDS_DIR`), not whatever integrations Central happens to list. No
+single-cluster/kind test, and no Prow job, can cover cross-cluster fan-out,
+because there is no second cluster to fan out to.
+
+Known gap: both clusters run the same profile on near-identical clusters, so
+the test cannot distinguish a result set that Central copied or swapped
+between cluster ids from a correctly attributed one; closing that needs
+per-cluster distinguishable expectations (see known limitations below).
 
 ## Layout
 - `setup-multicluster-compliance-ci.sh` — idempotent, non-interactive
@@ -74,6 +84,7 @@ tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 export API_ENDPOINT="$(cat /tmp/kind-co-ci/co-ci/state/api-endpoint)"
 export ROX_USERNAME=admin
 export ROX_ADMIN_PASSWORD="$(cat /tmp/kind-co-ci/co-ci/state/admin-password)"
+export MC_CLUSTER_IDS_DIR="/tmp/kind-co-ci/co-ci/state/cluster-ids"
 make -C tests compliance-v2-multicluster-tests
 
 # 4. Tear down:
@@ -99,6 +110,13 @@ via `workflow_dispatch`, supplying a `tag`.
 - Node (`rhcos4-*`) scans and MachineConfig remediation are out of scope; kind
   nodes are not RHCOS. `ocp4-*` platform scans produce real results thanks to
   kind-ocp's platform objects.
+- Attribution granularity: the Go test proves per-cluster PASS/FAIL and a
+  per-cluster `DONE` suite phase, but both clusters run the same profile on
+  near-identical clusters, so swapped or copied result sets would still pass.
+  Closing that needs per-cluster distinguishable expectations — e.g. a
+  cluster-specific fixture that flips a known check, or cross-checking
+  Central's per-cluster results against each cluster's own
+  `ComplianceCheckResults` dumped by the harness.
 - The CO catalog image is the upstream community catalog pinned by digest in
   the workflow; mirror it into a StackRox-controlled registry before relying
   on this as a hard gate.
