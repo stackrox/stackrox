@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"crypto/fips140"
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
@@ -44,7 +45,14 @@ func generateAdditionalCA(t *testing.T) mtls.CA {
 		Hosts:      []string{"localhost"},
 	}
 
-	caCert, _, caKey, err := initca.New(&req)
+	// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+	// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+	// not a security-sensitive digest.
+	var caCert, caKey []byte
+	var err error
+	fips140.WithoutEnforcement(func() {
+		caCert, _, caKey, err = initca.New(&req)
+	})
 	require.NoError(t, err)
 	ca, err := mtls.LoadCAForSigning(caCert, caKey)
 	require.NoError(t, err)
