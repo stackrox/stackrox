@@ -87,6 +87,17 @@ EOF
     assert_output --partial "same Central cluster id as 'a'"
 }
 
+@test "verify fails when a cluster never registers in Central" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    stub_kubectl "uid-a" "uid-b"
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    cluster_ready() { return 1; }
+    run verify
+    assert_failure
+    run jq -c '[.clusters[] | [.name, .ready, .centralId]]' "${STATE_DIR}/proof.json"
+    assert_output '[["a",false,""],["b",false,""]]'
+}
+
 @test "verify passes and records live and Central identities per cluster" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
