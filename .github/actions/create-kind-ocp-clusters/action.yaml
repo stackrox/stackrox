@@ -41,6 +41,20 @@ inputs:
     description: kind-ocp state root (empty = kind-ocp's default; create and delete must agree)
     default: ''
 
+outputs:
+  clusters:
+    description: Raw cluster inventory JSON (name, kubeconfig, context per cluster)
+    value: ${{ steps.inventory.outputs.clusters }}
+  kubeconfig:
+    description: Colon-joined per-cluster kubeconfig paths (same value as the KUBECONFIG env entry)
+    value: ${{ steps.inventory.outputs.kubeconfig }}
+  contexts:
+    description: Space-separated kubectl context list (same value as the contexts env entry)
+    value: ${{ steps.inventory.outputs.contexts }}
+  prefix:
+    description: kind-ocp cluster name prefix
+    value: ${{ steps.inventory.outputs.prefix }}
+
 runs:
   using: composite
   steps:
@@ -129,6 +143,11 @@ runs:
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_ENV"
         {
+          # Step outputs are only readable inside this action (consumed by
+          # the top-level `outputs:` mapping); env entries stay for the
+          # follow-up shell steps.
           echo "clusters=${clusters//'%'/%25}"
+          echo "kubeconfig=${kubeconfig//'%'/%25}"
+          echo "contexts=${contexts//'%'/%25}"
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_OUTPUT"
