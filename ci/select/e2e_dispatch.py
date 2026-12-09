@@ -101,7 +101,7 @@ def main():
         print()
         width = max(len(name) for name in jobs)
         for name in sorted(jobs):
-            print(f'{name:<{width}}  {"✓" if jobs[name] else ""}')
+            print(f'{name:<{width}}  {"✓" if jobs[name] else "∅"}')
 
 
 if __name__ == '__main__':
