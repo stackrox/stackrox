@@ -2,10 +2,12 @@ package centralproxy
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pkg/errors"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
@@ -14,8 +16,11 @@ import (
 	"github.com/stretchr/testify/require"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authv1 "k8s.io/api/authorization/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	typedauthv1 "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	k8sTesting "k8s.io/client-go/testing"
 )
 
@@ -869,4 +874,123 @@ func TestAuthzCacheKeyStringDistinguishesIdentityFields(t *testing.T) {
 	plusInGroups := authzCacheKey{username: "alice", userGroups: "+devs", namespace: "payments"}
 	require.NotEqual(t, plusInName.String(), plusInGroups.String(),
 		"distinct identities must not share a singleflight key")
+}
+
+// blockingSARClient blocks every SubjectAccessReview until released, tracking
+// how many run concurrently. Overriding the typed interface is required because
+// the fake clientset runs its reactors under a lock, which would serialize the
+// checks and let a blocking reactor deadlock.
+type blockingSARClient struct {
+	kubernetes.Interface
+
+	inflight    atomic.Int32
+	maxInflight atomic.Int32
+	totalCalls  atomic.Int32
+	release     chan struct{}
+}
+
+func (c *blockingSARClient) AuthorizationV1() typedauthv1.AuthorizationV1Interface {
+	return &blockingSARAuth{AuthorizationV1Interface: c.Interface.AuthorizationV1(), client: c}
+}
+
+type blockingSARAuth struct {
+	typedauthv1.AuthorizationV1Interface
+	client *blockingSARClient
+}
+
+func (a *blockingSARAuth) SubjectAccessReviews() typedauthv1.SubjectAccessReviewInterface {
+	return &blockingSARs{SubjectAccessReviewInterface: a.AuthorizationV1Interface.SubjectAccessReviews(), client: a.client}
+}
+
+type blockingSARs struct {
+	typedauthv1.SubjectAccessReviewInterface
+	client *blockingSARClient
+}
+
+func (s *blockingSARs) Create(context.Context, *authv1.SubjectAccessReview, metav1.CreateOptions) (*authv1.SubjectAccessReview, error) {
+	c := s.client
+	c.totalCalls.Add(1)
+	current := c.inflight.Add(1)
+	for {
+		observed := c.maxInflight.Load()
+		if current <= observed || c.maxInflight.CompareAndSwap(observed, current) {
+			break
+		}
+	}
+	<-c.release
+	c.inflight.Add(-1)
+	return &authv1.SubjectAccessReview{
+		Status: authv1.SubjectAccessReviewStatus{Allowed: true},
+	}, nil
+}
+
+// manyRequirements builds a requirement set with count checks, exceeding the
+// concurrency limit of checkAllPermissions.
+func manyRequirements(count int) []clientPolicyK8sRequirement {
+	requirements := make([]clientPolicyK8sRequirement, 0, count)
+	for i := range count {
+		requirements = append(requirements, clientPolicyK8sRequirement{
+			Resource: fmt.Sprintf("resource%d", i), Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+		})
+	}
+	return requirements
+}
+
+// TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews verifies that
+// checkAllPermissions keeps at most maxConcurrentAuthzChecks reviews in flight
+// while still running every check.
+func TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews(t *testing.T) {
+	client := &blockingSARClient{Interface: fake.NewClientset(), release: make(chan struct{})}
+	authorizer := newK8sAuthorizer(client)
+
+	request := httptest.NewRequest(http.MethodGet, "/test", nil)
+	request.Header.Set(stackroxNamespaceHeader, "test-namespace")
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- authorizer.authorize(context.Background(), &authenticationv1.UserInfo{Username: "test-user"},
+			request, manyRequirements(2*maxConcurrentAuthzChecks))
+	}()
+
+	// Blocked reviews accumulate up to the limit while the scheduler holds back
+	// the rest.
+	require.Eventually(t, func() bool {
+		return client.inflight.Load() == maxConcurrentAuthzChecks
+	}, 10*time.Second, 10*time.Millisecond, "the checks must reach the concurrency limit")
+	require.Never(t, func() bool {
+		return client.inflight.Load() > maxConcurrentAuthzChecks
+	}, 100*time.Millisecond, time.Millisecond, "the concurrency limit must hold")
+
+	close(client.release)
+	require.NoError(t, <-errCh)
+	assert.EqualValues(t, 2*maxConcurrentAuthzChecks, client.totalCalls.Load(), "every check must still run")
+	assert.EqualValues(t, maxConcurrentAuthzChecks, client.maxInflight.Load())
+}
+
+// TestK8sAuthorizer_DenialShortCircuitsRemainingChecks verifies that a denial
+// stops scheduling the remaining checks and remains the reported error, instead
+// of being replaced by the context cancellation of the skipped checks.
+func TestK8sAuthorizer_DenialShortCircuitsRemainingChecks(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	sarCalls := &atomic.Int32{}
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sarCalls.Add(1)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: false},
+		}, nil
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/test", nil)
+	request.Header.Set(stackroxNamespaceHeader, "test-namespace")
+
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "denied-user"}, request, manyRequirements(2*maxConcurrentAuthzChecks))
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, pkghttputil.StatusFromError(err))
+	assert.Contains(t, err.Error(), `user "denied-user" lacks GET permission for resource`)
+	// Scheduling stops once a denial is recorded, and errgroup cancels the group
+	// context before freeing a scheduler slot, so the in-flight batch bounds the
+	// total number of SubjectAccessReviews.
+	assert.LessOrEqual(t, int(sarCalls.Load()), maxConcurrentAuthzChecks)
 }
