@@ -88,6 +88,9 @@ roxie_config_from_environment_compat() {
     info "Configuring Konflux images..."
     handle_konflux_images "$config_file"
 
+    info "Configuring midstream images..."
+    handle_midstream_images "$config_file"
+
     info "Configuring TRUSTED_CA_FILE..."
     handle_trusted_ca_file "$config_file"
 
@@ -271,6 +274,32 @@ handle_konflux_images() {
         info "USE_KONFLUX_IMAGES=true: deploying with Konflux-built images"
         patch_yaml "$config_file" ".roxie.konfluxImages = true"
     fi
+}
+
+# Midstream jobs (power/s390x) test released midstream images instead of the locally built
+# ones. Midstream release images are Konflux-built "release-*" images, so this switches roxie
+# to Konflux image naming and pins the version to the released operator version from
+# operator/midstream/iib.json, overriding the MAIN_IMAGE_TAG-derived default. The Konflux
+# naming is required on ppc64le/s390x: the plain (non-Konflux) images of a release are not
+# published for those architectures.
+handle_midstream_images() {
+    local config_file="$1"
+
+    if [[ "${USE_MIDSTREAM_IMAGES:-false}" != "true" ]]; then
+        return
+    fi
+
+    info "USE_MIDSTREAM_IMAGES=true: deploying released midstream (Konflux-built) images"
+
+    local midstream_version
+    midstream_version="$(jq -r '.operator.version // empty' "${TEST_ROOT}/operator/midstream/iib.json")"
+    if [[ -z "$midstream_version" ]]; then
+        die "Could not read operator.version from ${TEST_ROOT}/operator/midstream/iib.json"
+    fi
+    info "  midstream operator version: ${midstream_version}"
+
+    patch_yaml "$config_file" ".roxie.konfluxImages = true"
+    patch_yaml "$config_file" ".roxie.version = \"${midstream_version}\""
 }
 
 handle_pod_security_policies() {

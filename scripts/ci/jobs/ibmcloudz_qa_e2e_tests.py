@@ -9,7 +9,6 @@ from base_qa_e2e_test import make_qa_e2e_test_runner_custom
 from clusters import AutomationFlavorsCluster
 
 # set required test parameters
-os.environ["DEPLOY_STACKROX_VIA_OPERATOR"] = "true"
 os.environ["LOAD_BALANCER"] = "route"
 os.environ["ORCHESTRATOR_FLAVOR"] = "openshift"
 os.environ["KUBERNETES_PROVIDER"] = "ocp"
