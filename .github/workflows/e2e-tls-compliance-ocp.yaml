@@ -1,12 +1,16 @@
-name: e2e-tls-compliance-ocp-konflux
+name: e2e-tls-compliance-ocp
 
 on:
   workflow_call:
     inputs:
       tag:
-        description: Konflux image tag to test.
+        description: Image tag to test.
         type: string
         required: true
+      use-konflux-images:
+        description: Use Konflux images instead of upstream images.
+        type: boolean
+        default: true
       should-run:
         description: true if should really run the job.
         type: boolean
@@ -14,20 +18,26 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Konflux image tag to test.
+        description: Image tag to test.
         type: string
         required: true
+      use-konflux-images:
+        description: Use Konflux images instead of upstream images.
+        type: boolean
+        default: true
 
 concurrency:
-  group: e2e-tls-compliance-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: e2e-tls-compliance-${{ inputs.use-konflux-images && 'konflux' || 'upstream' }}-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 env:
   MAIN_IMAGE_TAG: ${{ inputs.tag }}
+  USE_KONFLUX_IMAGES: ${{ inputs.use-konflux-images }}
+  CI_JOB_NAME: ${{ inputs.use-konflux-images && 'ocp-tls-compliance-e2e-tests' || 'ocp-tls-compliance-e2e-tests-upstream' }}
   ARTIFACT_DIR: ./junit-reports/
   ORCHESTRATOR_FLAVOR: openshift
   LOAD_BALANCER: lb
-  CLUSTER_NAME_PREFIX: "e2e-tls-compl"
+  CLUSTER_NAME_PREFIX: ${{ inputs.use-konflux-images && 'e2e-tls-compl' || 'e2e-tls-compl-up' }}
   CLUSTER_NAME_PREFIX_MAX: "20"
   TLS_SCANNER_REF: "df6f8d462cd22d4a515946602936a4ac117e4c74"
   TLS_SCANNER_DIR: ${{ github.workspace }}/tls-scanner
