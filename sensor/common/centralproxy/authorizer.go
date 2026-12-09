@@ -276,10 +276,18 @@ func (a *k8sAuthorizer) checkAllPermissions(ctx context.Context, userInfo *authe
 
 	for _, requirement := range requirements {
 		for _, verb := range requirement.Verbs {
-			// A check already failed; stop scheduling and keep its error rather
-			// than reporting the context cancellation.
+			// A check already failed or the sweep deadline expired; stop
+			// scheduling and keep the original error rather than reporting the
+			// context cancellation.
 			if groupCtx.Err() != nil {
-				return authzResult{err: g.Wait()}
+				err := g.Wait()
+				if err == nil {
+					// Every started check can succeed before the deadline ends
+					// the sweep with checks still unscheduled; an incomplete
+					// sweep must not authorize.
+					err = groupCtx.Err()
+				}
+				return authzResult{err: err}
 			}
 			g.Go(func() error {
 				// A slot may free only after cancellation, in which case the
