@@ -2,8 +2,8 @@
 
 ## Listener and serving TLS
 
-Sensor serves `/proxy/central/` on Kubernetes and OpenShift.
-OpenShift supplies its service-CA serving certificate. On native Kubernetes,
+Sensor serves `/proxy/central/` on OpenShift and other Kubernetes distributions.
+OpenShift supplies its service-CA serving certificate. On non-OpenShift clusters,
 create a `kubernetes.io/tls` Secret named `sensor-proxy-tls` in Sensor's namespace
 before enabling the proxy. Its `tls.crt` and `tls.key` must serve
 `sensor-proxy.<namespace>.svc` (or the DNS name used by clients), and clients
@@ -14,8 +14,8 @@ kubectl -n stackrox create secret tls sensor-proxy-tls --cert=server.crt --key=s
 ```
 
 The proxy is enabled by default on OpenShift, where the service CA issues the
-serving certificate, and disabled by default on native Kubernetes. On native
-Kubernetes, create the Secret above and enable
+serving certificate, and disabled by default on non-OpenShift clusters. On such
+clusters, create the Secret above and enable
 `sensor.centralProxy.enabled=true` in Helm or `spec.sensor.centralProxy.enabled:
 true` in the SecuredCluster resource. Setting either to `false` disables the
 proxy, and with it the OpenShift console plugin, whose backend the proxy

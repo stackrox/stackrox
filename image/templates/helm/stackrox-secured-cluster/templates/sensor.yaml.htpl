@@ -424,10 +424,10 @@ metadata:
   labels:
     {{- include "srox.labels" (list . "service" "sensor-proxy") | nindent 4 }}
   annotations:
-    {{- $annotations := dict -}}
-    {{- if eq ._rox.env.openshift 4 -}}
-    {{- $_ := set $annotations "service.beta.openshift.io/serving-cert-secret-name" "sensor-proxy-tls" -}}
-    {{- end -}}
+    {{- $annotations := dict }}
+    {{- if eq ._rox.env.openshift 4 }}
+    {{- $_ := set $annotations "service.beta.openshift.io/serving-cert-secret-name" "sensor-proxy-tls" }}
+    {{- end }}
     {{- include "srox.annotations" (list . "service" "sensor-proxy" $annotations) | nindent 4 }}
 spec:
   ports:

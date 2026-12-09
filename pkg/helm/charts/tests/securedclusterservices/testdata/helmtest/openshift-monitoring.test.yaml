@@ -6,7 +6,7 @@ server:
   - openshift-4.12
   - com.coreos
 tests:
-- name: "Central proxy opt-in works on native Kubernetes"
+- name: "Central proxy opt-in works on non-OpenShift clusters"
   set:
     env.openshift: false
     sensor.centralProxy.enabled: true
@@ -17,9 +17,9 @@ tests:
     [.deployments.sensor.spec.template.spec.containers[0].ports[] | select(.name == "proxy-https")] | assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
     [.deployments.sensor.spec.template.spec.containers[0].volumeMounts[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
-    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(. == [])
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
     .rolebindings["rhacs-sensor-auth-reader-stackrox"] | assertThat(. == null)
-- name: "Central proxy stays disabled by default on native Kubernetes"
+- name: "Central proxy stays disabled by default on non-OpenShift clusters"
   set:
     env.openshift: false
   expect: |

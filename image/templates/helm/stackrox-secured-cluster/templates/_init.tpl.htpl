@@ -118,11 +118,6 @@
   {{ include "srox.warn" (list . "'monitoring.openshift.enabled' is set to true, but the chart is not being deployed in an OpenShift 4 cluster. Proceeding with 'monitoring.openshift.enabled=false'.") }}
   {{ $_ := set $._rox "monitoring" (dict "openshift" (dict "enabled" false)) }}
 {{ end }}
-{{/* Default `sensor.centralProxy.enabled = true` on OpenShift 4, `false` otherwise. */}}
-{{ if kindIs "invalid" $._rox.sensor.centralProxy.enabled }}
-{{ $_ := set $._rox.sensor.centralProxy "enabled" (eq $._rox.env.openshift 4) }}
-{{ end }}
-
 [<- if .AutoSensePodSecurityPolicies >]
 {{/* Detect enablePodSecurityPolicies */}}
 {{ include "srox.autoSensePodSecurityPolicies" (list $) }}
@@ -139,6 +134,29 @@
 
 {{ include "srox.applyDefaults" $ }}
 {{ include "srox.ensureCentralEndpointContainsPort" $ }}
+
+{{/*
+   Console plugin (OpenShift console integration) enablement.
+   The plugin's backend is served by the Sensor Central API proxy, so it is only
+   deployed when that proxy is enabled. It requires OpenShift 4.19+ (Kubernetes 1.32+);
+   for the mapping between OpenShift and Kubernetes versions, see
+   https://access.redhat.com/solutions/4870701
+   Computed once here so the console plugin resource and its network policy follow
+   the exact same conditions. The chart-level feature flag is baked in when the chart
+   is instantiated, while `consolePlugin.enabled` is set by the operator at runtime
+   (only if the ConsolePlugin API is available).
+*/}}
+[<- if .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION >]
+{{ $kubeVersion := semver $.Capabilities.KubeVersion.Version }}
+{{ $_ := set $._rox "_consolePluginEnabled" (and
+  (eq $._rox.env.installMethod "operator")
+  $._rox.consolePlugin.enabled
+  $._rox.sensor.centralProxy.enabled
+  (eq $._rox.env.openshift 4)
+  (ge (int $kubeVersion.Minor) 32)) }}
+[<- else >]
+{{ $_ := set $._rox "_consolePluginEnabled" false }}
+[<- end >]
 
 {{ include "srox.getStorageClasses" (list $) }}
 {{ include "srox.getPVCs" (list $) }}

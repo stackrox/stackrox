@@ -45,7 +45,7 @@ func TestClientPolicyBootstrap(t *testing.T) {
 		"OpenShift enabled":  {openshift: "true", enabled: "true", wantSeed: true},
 		"boolean aliases":    {openshift: "1", enabled: "1", wantSeed: true},
 		"OpenShift disabled": {openshift: "true", enabled: "false"},
-		"native Kubernetes":  {openshift: "false", enabled: "true"},
+		"non-OpenShift":      {openshift: "false", enabled: "true"},
 		"both disabled":      {openshift: "false", enabled: "false"},
 	} {
 		t.Run(name, func(t *testing.T) {

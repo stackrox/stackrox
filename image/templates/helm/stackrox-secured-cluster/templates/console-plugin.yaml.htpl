@@ -2,14 +2,12 @@
 {{- include "srox.init" . -}}
 
 {{- /*
-  ConsolePlugin is only deployed on OpenShift 4.19+ (Kubernetes 1.32+).
-  For the mapping between OpenShift and Kubernetes versions, see:
-  https://access.redhat.com/solutions/4870701
-  The plugin's backend is served by the Sensor Central API proxy, so the
-  plugin is only deployed when that proxy is enabled.
+  The plugin's backend is served by the Sensor Central API proxy.
+  All enablement conditions (operator install method, runtime consolePlugin value,
+  proxy enablement, OpenShift/Kubernetes version) are computed once in
+  _init.tpl.htpl as `._rox._consolePluginEnabled`; see there for details.
 */ -}}
-{{- $kubeVersion := semver $.Capabilities.KubeVersion.Version -}}
-{{- if and (eq ._rox.env.installMethod "operator") ._rox.consolePlugin.enabled ._rox.sensor.centralProxy.enabled (ge (int $kubeVersion.Minor) 32) -}}
+{{- if ._rox._consolePluginEnabled -}}
 apiVersion: console.openshift.io/v1
 kind: ConsolePlugin
 metadata:

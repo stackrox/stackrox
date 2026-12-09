@@ -250,8 +250,8 @@ func (s *Sensor) Start() {
 
 	// The chart and the operator resolve sensor.centralProxy.enabled, which
 	// defaults to true on OpenShift, where the service CA issues the serving
-	// certificate, and to false on native Kubernetes, where the
-	// sensor-proxy-tls Secret is provisioned manually, and always pass
+	// certificate, and to false on non-OpenShift clusters, where the
+	// sensor-proxy-tls Secret is created manually, and always pass
 	// ROX_CENTRAL_PROXY_ENABLED to Sensor. A Sensor image newer than its
 	// deployment render therefore finds no env var and keeps the proxy off
 	// until the deployment catches up; the supported operator installation

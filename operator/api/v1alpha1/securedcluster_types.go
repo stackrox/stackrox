@@ -152,16 +152,19 @@ type SensorComponentSpec struct {
 	DeploymentSpec `json:",inline"`
 
 	// Settings for the Sensor Central API proxy.
-	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,displayName="Central API Proxy",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,displayName="Sensor Central API Proxy",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	CentralProxy *CentralProxySpec `json:"centralProxy,omitempty"`
 }
 
 // CentralProxySpec defines settings for the Sensor Central API proxy.
 type CentralProxySpec struct {
-	// Enables the proxy for configured clients on Kubernetes and OpenShift.
-	// Clients also need ingress access and an entry in the Sensor namespace's proxy client policy ConfigMap.
-	// On Kubernetes, provision the sensor-proxy-tls Secret with a serving certificate and key.
-	// When unset, the proxy is enabled on OpenShift and disabled on Kubernetes.
+	// Enables the Sensor Central API proxy for configured clients.
+	// Clients also need ingress access to the sensor-proxy Service and an entry in the
+	// sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+	// On non-OpenShift clusters, you must create the sensor-proxy-tls Secret with a
+	// serving certificate (tls.crt) and key (tls.key) before enabling the proxy; on
+	// OpenShift, the service CA provides the serving certificate.
+	// When unset, the proxy is enabled on OpenShift clusters and disabled on non-OpenShift clusters.
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1
 	Enabled *bool `json:"enabled,omitempty"`
 }
