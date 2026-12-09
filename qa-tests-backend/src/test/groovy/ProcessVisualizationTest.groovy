@@ -62,6 +62,7 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .setName (MONGODEPLOYMENT)
                 .setImagePrefetcherAffinity()
                 .setImage ("quay.io/rhacs-eng/qa-multi-arch:mongodb")
+                .addLimits("memory", "64Mi")
                 .addLabel ("app", "test" ),
             new Deployment()
                 .setName (ROX4751DEPLOYMENT)

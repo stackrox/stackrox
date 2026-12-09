@@ -96,6 +96,7 @@ class PolicyConfigurationTest extends BaseSpecification {
                     .setName(DNS)
                     .setImagePrefetcherAffinity()
                     .setImage("quay.io/rhacs-eng/qa-multi-arch:apache-dns")
+                    .addLimits("memory", "64Mi")
                     .addLabel("app", "test"),
             new Deployment()
                     .setName(DEPLOYMENTNGINX_LB)
