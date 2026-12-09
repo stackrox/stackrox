@@ -1,6 +1,6 @@
 module github.com/stackrox/rox/operator/tools/crd-schema-checker
 
-go 1.26.10
+go 1.27.4
 
 require github.com/openshift/crd-schema-checker v0.0.0-20260520082819-a406d1014444
 
