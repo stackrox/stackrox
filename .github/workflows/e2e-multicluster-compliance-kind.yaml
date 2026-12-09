@@ -113,7 +113,7 @@ jobs:
           # dependency, so overlap them: warm GOCACHE here in the background
           # and let the later `make -C tests compliance-v2-multicluster-tests`
           # step reuse it, instead of paying the compile cost twice in series.
-          go test -c -tags "test,compliance" -o /tmp/mc.test ./tests/ &
+          go test -c -tags "test,compliance,compliance_multicluster" -o /tmp/mc.test ./tests/ &
           compile_pid=$!
           tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
           wait "$compile_pid"

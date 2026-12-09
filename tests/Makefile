@@ -34,10 +34,17 @@ compliance-v2-tests:
 	@GOTAGS=$(GOTAGS),test,compliance ../scripts/go-test.sh -timeout 45m -cover -v -run TestComplianceV2 2>&1 | tee test.log
 	@$(MAKE) report JUNIT_OUT=compliance-v2-tests-results
 
+# The multi-cluster suite carries its own compliance_multicluster build tag so
+# the legacy single-cluster target above (plain `compliance` tags plus the
+# unanchored `-run TestComplianceV2`) can never select it: that target runs on
+# Prow jobs with a single cluster, where this test's >=2-cluster precondition
+# can never hold. The -run pattern is anchored so only the fan-out test runs
+# even though the compliance helpers compile in under these tags too.
 .PHONY: compliance-v2-multicluster-tests
 compliance-v2-multicluster-tests:
-	@GOTAGS=$(GOTAGS),test,compliance ../scripts/go-test.sh -timeout 45m -cover -v -run TestComplianceV2MultiCluster 2>&1 | tee test.log
-	@$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -timeout 45m -cover -v -run "^TestComplianceV2MultiClusterScanFanout$$" . 2>&1 | tee test.log'; rc=$$?; \
+	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results; \
+	exit $$rc
 
 .PHONY: vm-scanning-tests
 vm-scanning-tests:
