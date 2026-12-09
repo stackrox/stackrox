@@ -25,14 +25,19 @@ ComplianceSuite actually runs to completion (phase `DONE`), and (3) real
 per-cluster PASS/FAIL results round-trip and are attributed to the correct
 cluster. The test targets exactly the staged cluster ids (written by this
 suite's readiness gate to `$WORK/state/cluster-ids/`, read via
-`MC_CLUSTER_IDS_DIR`), not whatever integrations Central happens to list. No
+`MC_CLUSTER_IDS_DIR`), not whatever integrations Central happens to list,
+and it verifies attribution with an independent channel: for each staged
+cluster it reads the cluster's OWN `ComplianceSuite` and
+`ComplianceCheckResult` objects directly (via the per-cluster kubeconfigs
+the framework stages under `$WORK/kc/`, read via `MC_KUBECONFIG_DIR`) and
+requires Central's per-cluster rows for the scan configuration to match
+that cluster's UID→status map exactly — same check UIDs (the
+`ComplianceCheckResult` object UIDs sensor forwards as the result id), same
+statuses, no duplicates, no rows for unstaged clusters. Since the check
+UIDs are per-cluster Kubernetes object identities, a result set swapped or
+copied between cluster ids cannot match. No
 single-cluster/kind test, and no Prow job, can cover cross-cluster fan-out,
 because there is no second cluster to fan out to.
-
-Known gap: both clusters run the same profile on near-identical clusters, so
-the test cannot distinguish a result set that Central copied or swapped
-between cluster ids from a correctly attributed one; closing that needs
-per-cluster distinguishable expectations (see known limitations below).
 
 ## Layout
 - `setup-multicluster-compliance-ci.sh` — idempotent, non-interactive
@@ -89,6 +94,7 @@ export API_ENDPOINT="$(cat /tmp/kind-co-ci/co-ci/state/api-endpoint)"
 export ROX_USERNAME=admin
 export ROX_ADMIN_PASSWORD="$(cat /tmp/kind-co-ci/co-ci/state/admin-password)"
 export MC_CLUSTER_IDS_DIR="/tmp/kind-co-ci/co-ci/state/cluster-ids"
+export MC_KUBECONFIG_DIR="/tmp/kind-co-ci/co-ci/kc"
 make -C tests compliance-v2-multicluster-tests
 
 # 4. Tear down:
@@ -114,13 +120,11 @@ via `workflow_dispatch`, supplying a `tag`.
 - Node (`rhcos4-*`) scans and MachineConfig remediation are out of scope; kind
   nodes are not RHCOS. `ocp4-*` platform scans produce real results thanks to
   kind-ocp's platform objects.
-- Attribution granularity: the Go test proves per-cluster PASS/FAIL and a
-  per-cluster `DONE` suite phase, but both clusters run the same profile on
-  near-identical clusters, so swapped or copied result sets would still pass.
-  Closing that needs per-cluster distinguishable expectations — e.g. a
-  cluster-specific fixture that flips a known check, or cross-checking
-  Central's per-cluster results against each cluster's own
-  `ComplianceCheckResults` dumped by the harness.
+- Attribution limits: the UID-keyed cross-check catches swapped, copied and
+  misattributed result sets, but a scheduled rerun firing while the test
+  polls can cause a transient mismatch (absorbed by the retry window), and
+  identical payloads copied onto the correct destination UIDs are
+  undetectable by any comparison against the source clusters.
 - The CO catalog image is the upstream community catalog pinned by digest in
   the workflow (the digest pins the catalog, not the mutable-tag images its
   CSV references); mirror the catalog and those images into a
