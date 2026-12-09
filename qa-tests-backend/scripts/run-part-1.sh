@@ -92,6 +92,21 @@ securedCluster:
   resourceProfile: ci
 EOF
 
+        # FIPS 140-only canary: run the Central Services pods (central,
+        # scanner, scanner-db) with strict crypto enforcement so any use of
+        # non-approved algorithms panics and names the offending call site.
+        # Opt-in via FIPS140_ONLY_CENTRAL=true.
+        if [[ "${FIPS140_ONLY_CENTRAL:-false}" == "true" ]]; then
+            merge_yaml "$config_file" <<EOF
+central:
+  spec:
+    customize:
+      envVars:
+      - name: GODEBUG
+        value: fips140=only
+EOF
+        fi
+
         deploy_stackrox_with_roxie_compat "$config_file"
         setup_client_TLS_certs "$ROOT/$DEPLOY_DIR/client_TLS_certs"
         # Note: The traditional deployment path still references PodSecurityPolicies,
