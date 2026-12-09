@@ -38,7 +38,7 @@ kubectl -n "${namespace}" patch deploy/sensor -p '{"spec":{"template":{"spec":{"
 
 if [[ -n "$CI" ]]; then
   >&2 echo "Patch deployments for CI scale tests run"
-  kubectl -n "${namespace}" patch deploy/sensor -p '{"spec":{"template":{"spec":{"containers":[{"name":"sensor","resources":{"requests":{"memory":"10Gi","cpu":"3"},"limits":{"memory":"10Gi"}}}]}}}}'
+  kubectl -n "${namespace}" patch deploy/sensor -p '{"spec":{"template":{"spec":{"containers":[{"name":"sensor","resources":{"requests":{"memory":"16Gi","cpu":"3"},"limits":{"memory":"16Gi"}}}]}}}}'
   kubectl -n "${namespace}" patch deploy/central -p '{"spec":{"template":{"spec":{"containers":[{"name":"central","resources":{"requests":{"memory":"2Gi","cpu":"1"},"limits":{"memory":"2Gi"}}}]}}}}'
   kubectl -n "${namespace}" patch deploy/central-db -p '{"spec":{"template":{"spec":{"containers":[{"name":"central-db","resources":{"requests":{"memory":"4Gi","cpu":"1"},"limits":{"memory":"4Gi"}}}]}}}}'
 else
