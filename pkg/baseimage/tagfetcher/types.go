@@ -16,7 +16,12 @@ import (
 //
 // Version history:
 //   - 1: added BaseImageTag.history.
-const CurrentMetadataVersion uint32 = 1
+//   - 2: moved layer_digests/history to per-platform Platforms entries; the
+//     tag-level fields are no longer populated. Bumping ensures a rollback to a
+//     pre-Platforms release sees these rows as stale (version mismatch) and
+//     refetches them through its own code path, repopulating the tag-level
+//     fields it reads directly.
+const CurrentMetadataVersion uint32 = 2
 
 // KnownTag is the cached state for a single tag, used to decide whether a
 // fetch result is redundant.

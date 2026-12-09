@@ -315,6 +315,40 @@ func TestTagFetcher_RefetchesStaleVersion(t *testing.T) {
 	}
 }
 
+// TestTagFetcher_RefetchesVersion1RowsAfterPlatformsMigration pins version 1
+// (the version actually stamped on rows by every release shipped before
+// per-platform promotion) as stale under the current version. This is also
+// what makes rolling back to that release safe: that release's own version
+// check only treats a row as fresh when its stamped version matches what that
+// release considers current. If CurrentMetadataVersion were not bumped when
+// per-platform promotion stopped populating the tag-level layer_digests/history
+// fields, a row written by this code would still read as version 1 and the
+// rolled-back release would never refetch it to repopulate those fields.
+func TestTagFetcher_RefetchesVersion1RowsAfterPlatformsMigration(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	reg := mocks.NewMockRegistry(ctrl)
+	name := testImageName("registry.example.com", "repo/image")
+
+	createdTime := time.Date(2024, 3, 15, 10, 30, 0, 0, time.UTC)
+
+	reg.EXPECT().MetadataForAllPlatforms(gomock.Any()).DoAndReturn(func(_ *storage.Image) (*types.AllPlatformsMetadata, error) {
+		return singlePlatform("sha256:same", &createdTime), nil
+	})
+
+	knownTags := map[string]KnownTag{
+		"v1.0.0": {ManifestDigest: "sha256:same", MetadataVersion: 1},
+	}
+
+	fetcher := NewTagFetcher(reg, name, testLimiter(), knownTags)
+	collected := collectResults(fetcher.Fetch(context.Background(), []string{"v1.0.0"}))
+
+	require.Len(t, collected, 1)
+	assert.NoError(t, collected[0].Error)
+	assert.Equal(t, CurrentMetadataVersion, collected[0].MetadataVersion)
+}
+
 // TestTagFetcher_SkipsCurrentEntry verifies that a current entry with a
 // matching digest is not emitted.
 func TestTagFetcher_SkipsCurrentEntry(t *testing.T) {
