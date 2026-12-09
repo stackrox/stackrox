@@ -3,6 +3,7 @@ package vuln
 import (
 	"archive/zip"
 	"context"
+	"crypto/fips140"
 	"errors"
 	"fmt"
 	"io"
@@ -372,7 +373,12 @@ func (u *Updater) Update(ctx context.Context) error {
 		updated bool
 		err     error
 	)
-	updated, err = u.runMultiBundleUpdate(ctx)
+	// ALLOW-NOTE(fips140=only): claircore's matcher store fingerprints
+	// vulnerability records with MD5 (md5Vuln) for change detection in the
+	// vuln DB, not as a security mechanism.
+	fips140.WithoutEnforcement(func() {
+		updated, err = u.runMultiBundleUpdate(ctx)
+	})
 
 	// Only bother running the GC when it's not disabled
 	// and when the vulnerabilities have been updated.
