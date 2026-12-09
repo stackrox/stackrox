@@ -4,10 +4,17 @@ description: >
   installs the pinned kind-ocp release itself, so it works under
   `if: always()` even when create failed during its own setup. Idempotent.
 
+  Prefers the run-owned inventory the create action wrote to
+  $RUNNER_TEMP/kind-ocp-inventory.json (exact prefix/state-root as created);
+  falls back to the prefix/state-root inputs when absent (e.g. create died
+  before writing it).
+
 inputs:
   prefix:
-    description: kind-ocp cluster name prefix used at create time
-    required: true
+    description: >
+      kind-ocp cluster name prefix used at create time (fallback only; the
+      run inventory overrides it when present)
+    default: ''
   state-root:
     description: kind-ocp state root used at create time
     default: ''
@@ -40,6 +47,21 @@ runs:
         STATE_ROOT: ${{ inputs.state-root }}
       run: |
         set -euo pipefail
+        # Run-owned inventory from the create action beats the inputs: it
+        # records the exact prefix/state-root this run created, so teardown
+        # cannot miss or over-delete because of a stale input.
+        inv="$RUNNER_TEMP/kind-ocp-inventory.json"
+        if [[ -s "$inv" ]]; then
+          PREFIX="$(jq -r '.prefix' "$inv")"
+          STATE_ROOT="$(jq -r '.stateRoot // ""' "$inv")"
+          echo "teardown from run inventory $inv (prefix=$PREFIX state-root=${STATE_ROOT:-<default>})"
+        else
+          echo "no run inventory at $inv; falling back to inputs (prefix=$PREFIX)"
+        fi
+        if [[ -z "$PREFIX" ]]; then
+          echo "no cluster prefix known (no run inventory and no prefix input)" >&2
+          exit 1
+        fi
         args=(--config '' --prefix "$PREFIX")
         if [[ -n "$STATE_ROOT" ]]; then
           args+=(--state-root "$STATE_ROOT")

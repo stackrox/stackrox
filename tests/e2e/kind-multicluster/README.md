@@ -104,4 +104,13 @@ sources it and composes the stages around its own setup:
    cluster. `write_central_config` and `write_spoke_config` are overridable
    the same way — a suite that needs scanners overrides them.
 7. `verify` — waits on `cluster_ready` for every cluster and writes
-   `$STATE_DIR/proof.json`.
+   `$STATE_DIR/proof.json`. Each row records the context's cluster name, its
+   live identity (the kube-system namespace UID), and its Central cluster id;
+   verify fails if any two clusters share a live identity or a Central id, so
+   one real cluster can never count as two.
+
+## Future work
+- The suite-facing surface (three stages plus the overridable functions
+  above) is deliberately wide for its only consumer, the compliance suite.
+  When a second suite arrives, revisit whether narrower per-suite hooks are
+  needed instead of each suite composing the stages directly.
