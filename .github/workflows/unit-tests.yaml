@@ -97,17 +97,20 @@ jobs:
 
     - name: Go Integration Unit Tests
       env:
-        GODEBUG: fips140=${{ matrix.fips }}
+        # fips140=only must not leak into child processes (envtest
+        # etcd/kube-apiserver) that are not built for it, so the
+        # integration steps stay on fips140=on.
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make integration-unit-tests
 
     - name: Go Operator Integration Tests
       env:
-        GODEBUG: fips140=${{ matrix.fips }}
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-integration
 
     - name: Go Operator Helm Tests
       env:
-        GODEBUG: fips140=${{ matrix.fips }}
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-helm
 
     - name: Generate junit report
