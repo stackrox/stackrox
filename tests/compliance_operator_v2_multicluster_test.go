@@ -34,9 +34,9 @@ func hasProfile(profiles []*v2.ComplianceProfile, name string) bool {
 // multi-cluster kind harness in tests/e2e/kind-compliance
 // (setup-multicluster-compliance-ci.sh), which stands up Central plus N
 // secured clusters, each running a real Compliance Operator at full
-// OpenShift fidelity (real ocp4/rhcos4 ProfileBundles + the OpenShift-API
-// shim, so ocp4-cis checks produce real PASS/FAIL instead of
-// NOT-APPLICABLE).
+// OpenShift fidelity (real ocp4/rhcos4 ProfileBundles + kind-ocp's real
+// OpenShift API surface and platform objects, so ocp4-cis checks produce
+// real PASS/FAIL instead of NOT-APPLICABLE).
 //
 // It proves, end to end, that:
 //  1. Central tracks a distinct, HEALTHY Compliance Operator integration for
@@ -127,8 +127,9 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	// 3. Each target cluster should produce real results (at least one PASS
 	// and one FAIL from the real ocp4-cis OVAL evaluation, not
 	// NOT-APPLICABLE), attributed to that cluster in Central. ocp4-cis
-	// platform checks are real OVAL evaluations against the OpenShift-API
-	// shim objects, so give it a generous window.
+	// platform checks are real OVAL evaluations against kind-ocp's real
+	// OpenShift API surface and platform objects, so give it a generous
+	// window.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		results, err := resultsSvc.GetComplianceScanResults(ctx, &v2.RawQuery{Query: ""})
 		require.NoError(c, err)
@@ -145,8 +146,8 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 		for i, cid := range clusterIDs {
 			require.Containsf(c, byCluster, cid, "no results yet for cluster %q (%s)", clusterNames[i], cid)
-			assert.Truef(c, byCluster[cid][v2.ComplianceCheckStatus_PASS], "cluster %q missing a real PASS result (ocp4-cis would be all N/A without the OpenShift-API shim)", clusterNames[i])
-			assert.Truef(c, byCluster[cid][v2.ComplianceCheckStatus_FAIL], "cluster %q missing a real FAIL result (ocp4-cis would be all N/A without the OpenShift-API shim)", clusterNames[i])
+			assert.Truef(c, byCluster[cid][v2.ComplianceCheckStatus_PASS], "cluster %q missing a real PASS result (ocp4-cis would be all N/A without kind-ocp's OpenShift platform objects)", clusterNames[i])
+			assert.Truef(c, byCluster[cid][v2.ComplianceCheckStatus_FAIL], "cluster %q missing a real FAIL result (ocp4-cis would be all N/A without kind-ocp's OpenShift platform objects)", clusterNames[i])
 		}
 	}, 15*time.Minute, 30*time.Second)
 }

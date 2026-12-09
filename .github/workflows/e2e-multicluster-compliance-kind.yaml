@@ -14,10 +14,11 @@
 # tests/e2e/kind-compliance/ and
 # tests/compliance_operator_v2_multicluster_test.go.
 #
-# This is a reusable multi-cluster e2e FRAMEWORK: Prow only ever runs a single
-# OpenShift cluster, so multi-cluster scenarios have had nowhere to run as an
-# automated test. Compliance is the first user; other suites that need more
-# than one real cluster can adopt this same harness.
+# This workflow is the compliance suite's driver on the multi-cluster kind-ocp
+# framework (tests/e2e/kind-multicluster/, PR #24611): Prow only ever runs a
+# single OpenShift cluster, so multi-cluster scenarios have had nowhere to run
+# as an automated test. Suite authors that need more than one real cluster
+# should build on that framework, not on this job.
 #
 # Dispatched by .github/workflows/e2e-dispatch.yaml (opt-in via the
 # e2e-multicluster-compliance-kind PR label), or directly via workflow_dispatch.
