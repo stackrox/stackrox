@@ -74,6 +74,19 @@ run_byodb_test() {
     local roxie_config
     roxie_config="$(mktemp)"
 
+    cat > "$roxie_config" <<'EOF'
+central:
+  spec:
+    central:
+      resources:
+        requests:
+          cpu: 500m
+    centralWorker:
+      resources:
+        requests:
+          cpu: 10m
+EOF
+
     # Run the QA BAT Tests.  Part 1 only as Part 2 deals more with sensor
     run_part_1 "$roxie_config"
     rm -f "$roxie_config"
