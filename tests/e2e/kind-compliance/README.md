@@ -57,9 +57,13 @@ Subscription's `config.env` `PLATFORM`/`RELATED_IMAGE_PROFILE` overrides (a
 known mismatch between the catalog's declared channel head and the CSV it
 actually ships), so neither the operator PLATFORM mode nor the ProfileBundle
 content image can be overridden per-run. Both come from whatever the pinned
-`CO_CATALOG_IMAGE` digest bundles. That digest is the only way to change
-either value intentionally — bump it, don't try to override it via the
-Subscription.
+`CO_CATALOG_IMAGE` digest bundles. That digest pins the catalog, but the CSV
+inside it references the operator and content images by mutable tags, so an
+unchanged digest can still resolve to newer images over time. Mirroring the
+catalog and the images it references into a StackRox-controlled registry (see
+Known limitations below) is the follow-up that closes that gap; until then,
+bump the digest to change either value intentionally — don't try to override
+it via the Subscription.
 
 ## Run it locally
 ```bash
@@ -118,8 +122,9 @@ via `workflow_dispatch`, supplying a `tag`.
   Central's per-cluster results against each cluster's own
   `ComplianceCheckResults` dumped by the harness.
 - The CO catalog image is the upstream community catalog pinned by digest in
-  the workflow; mirror it into a StackRox-controlled registry before relying
-  on this as a hard gate.
+  the workflow (the digest pins the catalog, not the mutable-tag images its
+  CSV references); mirror the catalog and those images into a
+  StackRox-controlled registry before relying on this as a hard gate.
 - kind-ocp is currently a personal repository (`guzalv/kind-ocp`); the release
   binary is SHA-256-verified by the composite action, but moving it under an
   org-controlled repository is a precondition for treating this as more than
