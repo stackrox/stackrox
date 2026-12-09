@@ -109,6 +109,8 @@ jobs:
           infra-args: ${{ inputs.infra-args }}
           infra-lifespan: ${{ inputs.infra-lifespan }}
           cluster-wait-timeout-minutes: ${{ inputs.cluster-wait-timeout-minutes }}
+          gke-machine-type: e2-standard-16
+          gke-num-nodes: "1"
           extra-env-vars: ${{ inputs.extra-env-vars }}
           artifact-dir: ${{ env.ARTIFACT_DIR }}
           install-roxctl: true
@@ -250,9 +252,6 @@ jobs:
         if: always()
         uses: ./.github/actions/e2e-test-end
         with:
-          cluster-provisioning-method: ${{ inputs.cluster-provisioning-method }}
-          cluster-name: ${{ env.CLUSTER_NAME }}
-          artifact-dir: ${{ env.ARTIFACT_DIR }}
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
