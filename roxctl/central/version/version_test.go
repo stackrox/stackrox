@@ -38,6 +38,9 @@ type centralVersionTestSuite struct {
 	suite.Suite
 }
 
+var _ suite.TearDownTestSuite = (*centralVersionTestSuite)(nil)
+var _ suite.SetupTestSuite = (*centralVersionTestSuite)(nil)
+
 func (c *centralVersionTestSuite) SetupTest() {
 	testutils.SetMainVersion(c.T(), "5.0.0-testing")
 }
@@ -127,6 +130,22 @@ func (m *mockMetadataServer) GetMetadata(_ context.Context, _ *v1.Empty) (*v1.Me
 	return &v1.Metadata{Version: m.centralVersion}, nil
 }
 
+func (c *centralVersionTestSuite) setupCommand(centralVersion string) *testSetup {
+	server := &mockMetadataServer{centralVersion: centralVersion}
+	conn, interceptorOut := c.createMockServiceAndClient(c.T(), server)
+	env, out, _ := mocks.NewEnvWithConn(conn, c.T())
+	cmd := &centralVersionCommand{
+		env:          env,
+		timeout:      5 * time.Second,
+		retryTimeout: 5 * time.Second,
+	}
+	return &testSetup{
+		cmd:            cmd,
+		out:            out,
+		interceptorOut: interceptorOut,
+	}
+}
+
 func (c *centralVersionTestSuite) createMockServiceAndClient(t *testing.T, server *mockMetadataServer) (*grpc.ClientConn, *bytes.Buffer) {
 	buffer := 1024 * 1024
 	listener := bufconn.Listen(buffer)
@@ -150,28 +169,13 @@ func (c *centralVersionTestSuite) createMockServiceAndClient(t *testing.T, serve
 
 	t.Cleanup(func() {
 		srv.Stop()
-		// conn is already closed by centralVersionCommand.fetchAndCheck via
-		// defer conn.Close() so the Close call below is expected to return "already closed" errors.
+		// conn may be already closed by the client,
+		// e.g. via defer conn.Close() and will return "already closed" error here,
+		// so ignoring the error from Close call below.
 		utils.IgnoreError(conn.Close)
 		require.NoError(t, listener.Close())
 	})
 	return conn, &interceptorOutput
-}
-
-func (c *centralVersionTestSuite) setupCommand(centralVersion string) *testSetup {
-	server := &mockMetadataServer{centralVersion: centralVersion}
-	conn, interceptorOut := c.createMockServiceAndClient(c.T(), server)
-	env, out, _ := mocks.NewEnvWithConn(conn, c.T())
-	cmd := &centralVersionCommand{
-		env:          env,
-		timeout:      5 * time.Second,
-		retryTimeout: 5 * time.Second,
-	}
-	return &testSetup{
-		cmd:            cmd,
-		out:            out,
-		interceptorOut: interceptorOut,
-	}
 }
 
 func injectVersionHeader(t *testing.T, centralVersion string) grpc.UnaryServerInterceptor {
