@@ -220,7 +220,7 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepository() {
 		img1: {"sha256:layer1a", "sha256:layer1b"},
 		img2: {"sha256:layer2a"},
 	}
-	err := s.datastore.ReplaceByRepository(s.ctx, repoID, initialImages)
+	err := s.datastore.ReplaceByRepository(s.ctx, repoID, initialImages, nil)
 	s.Require().NoError(err)
 
 	// Verify initial images exist.
@@ -240,7 +240,7 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepository() {
 		img1: {"sha256:layer1a", "sha256:layer1b"}, // Kept
 		img3: {"sha256:layer3a"},                   // Added
 	}
-	err = s.datastore.ReplaceByRepository(s.ctx, repoID, replacementImages)
+	err = s.datastore.ReplaceByRepository(s.ctx, repoID, replacementImages, nil)
 	s.Require().NoError(err)
 
 	// Verify replacement result.
@@ -283,7 +283,7 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryEmpty() {
 	}
 	err := s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{
 		img: {"sha256:layer"},
-	})
+	}, nil)
 	s.Require().NoError(err)
 
 	// Verify image exists.
@@ -292,13 +292,52 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryEmpty() {
 	s.Len(images, 1)
 
 	// Replace with empty set - should delete all.
-	err = s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{})
+	err = s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{}, nil)
 	s.Require().NoError(err)
 
 	// Verify all images deleted.
 	images, err = s.datastore.ListByRepository(s.ctx, repoID)
 	s.Require().NoError(err)
 	s.Empty(images)
+}
+
+// TestReplaceByRepositoryPreservesTag verifies that an image whose tag is in
+// preserveTags is left untouched even though it's absent from the replacement
+// map, while an image for a different, non-preserved tag is still deleted.
+func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryPreservesTag() {
+	repoID := uuid.NewV4().String()
+	s.createRepository(repoID, "registry.redhat.io/ubi8/ubi", "8.*")
+
+	preserved := &storage.BaseImage{
+		Id:                    uuid.NewV4().String(),
+		BaseImageRepositoryId: repoID,
+		ManifestDigest:        "sha256:preserved",
+		Repository:            "registry.redhat.io/ubi8/ubi",
+		Tag:                   "8.9",
+	}
+	notPreserved := &storage.BaseImage{
+		Id:                    uuid.NewV4().String(),
+		BaseImageRepositoryId: repoID,
+		ManifestDigest:        "sha256:not-preserved",
+		Repository:            "registry.redhat.io/ubi8/ubi",
+		Tag:                   "8.8",
+	}
+	err := s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{
+		preserved:    {"sha256:preserved-layer"},
+		notPreserved: {"sha256:not-preserved-layer"},
+	}, nil)
+	s.Require().NoError(err)
+
+	// Replace with neither image present, but preserve the "8.9" tag.
+	err = s.datastore.ReplaceByRepository(s.ctx, repoID, map[*storage.BaseImage][]string{}, map[string]struct{}{
+		"8.9": {},
+	})
+	s.Require().NoError(err)
+
+	images, err := s.datastore.ListByRepository(s.ctx, repoID)
+	s.Require().NoError(err)
+	s.Require().Len(images, 1, "the preserved tag's image should remain; the other should be deleted")
+	s.Equal(preserved.GetId(), images[0].GetId())
 }
 
 func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryIsolation() {
@@ -317,7 +356,7 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryIsolation() {
 	}
 	err := s.datastore.ReplaceByRepository(s.ctx, repoA, map[*storage.BaseImage][]string{
 		imgA: {"sha256:layerA"},
-	})
+	}, nil)
 	s.Require().NoError(err)
 
 	// Create images in repo B.
@@ -330,11 +369,11 @@ func (s *BaseImageDataStoreTestSuite) TestReplaceByRepositoryIsolation() {
 	}
 	err = s.datastore.ReplaceByRepository(s.ctx, repoB, map[*storage.BaseImage][]string{
 		imgB: {"sha256:layerB"},
-	})
+	}, nil)
 	s.Require().NoError(err)
 
 	// Replace repo A with empty - should not affect repo B.
-	err = s.datastore.ReplaceByRepository(s.ctx, repoA, map[*storage.BaseImage][]string{})
+	err = s.datastore.ReplaceByRepository(s.ctx, repoA, map[*storage.BaseImage][]string{}, nil)
 	s.Require().NoError(err)
 
 	// Verify repo A is empty.

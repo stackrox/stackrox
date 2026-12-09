@@ -161,6 +161,7 @@ func (ds *datastoreImpl) ReplaceByRepository(
 	ctx context.Context,
 	repositoryID string,
 	images map[*storage.BaseImage][]string,
+	preserveTags map[string]struct{},
 ) error {
 	// Get current base images for this repository (outside transaction, this is not
 	// safe for concurrent calls).
@@ -175,12 +176,16 @@ func (ds *datastoreImpl) ReplaceByRepository(
 		newIDs[img.GetId()] = struct{}{}
 	}
 
-	// Find IDs to delete (in current but not in new).
+	// Find IDs to delete (in current but not in new, and not a preserved tag).
 	var toDelete []string
 	for _, img := range currentImages {
-		if _, keep := newIDs[img.GetId()]; !keep {
-			toDelete = append(toDelete, img.GetId())
+		if _, keep := newIDs[img.GetId()]; keep {
+			continue
 		}
+		if _, preserve := preserveTags[img.GetTag()]; preserve {
+			continue
+		}
+		toDelete = append(toDelete, img.GetId())
 	}
 
 	// Prepare images for upsert.

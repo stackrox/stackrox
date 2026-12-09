@@ -35,7 +35,10 @@ type DataStore interface {
 	DeleteMany(ctx context.Context, ids []string) error
 
 	// ReplaceByRepository atomically replaces all base images for a repository.
-	// Images in the provided map are upserted; existing images not in the map are deleted.
+	// Images in the provided map are upserted. Existing images are deleted unless they
+	// are absent from the map AND their tag is in preserveTags: preserveTags lets a
+	// caller that skipped a tag this pass (e.g. its metadata wasn't refetched) leave
+	// that tag's previously promoted images untouched instead of deleting them.
 	// This operation is transactional - either all changes succeed or none do.
-	ReplaceByRepository(ctx context.Context, repositoryID string, images map[*storage.BaseImage][]string) error
+	ReplaceByRepository(ctx context.Context, repositoryID string, images map[*storage.BaseImage][]string, preserveTags map[string]struct{}) error
 }
