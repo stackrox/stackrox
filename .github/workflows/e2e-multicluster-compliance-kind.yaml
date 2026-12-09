@@ -130,6 +130,9 @@ jobs:
           # setup script's readiness gate) pin the test to exactly the
           # clusters this run stood up.
           MC_CLUSTER_IDS_DIR: ${{ env.WORK }}/state/cluster-ids
+          # One self-contained kubeconfig per staged cluster, for the test's
+          # direct per-cluster Compliance Operator reads.
+          MC_KUBECONFIG_DIR: ${{ env.WORK }}/kc
         run: |
           set -euo pipefail
           API_ENDPOINT="$(cat "$WORK/state/api-endpoint")" \
