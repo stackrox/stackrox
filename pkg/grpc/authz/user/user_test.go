@@ -7,13 +7,14 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
+	authProviderMocks "github.com/stackrox/rox/pkg/auth/authproviders/mocks"
 	"github.com/stackrox/rox/pkg/auth/permissions"
+	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/auth/permissions/utils"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
-	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stretchr/testify/assert"
@@ -156,38 +157,226 @@ func Test_permissionChecker_Authorized(t *testing.T) {
 func Test_permissionChecker_EnrichContext(t *testing.T) {
 	type ctxKey struct{}
 
+	writeAccessibleResource := permissions.ResourceMetadata{
+		Resource: permissions.Resource("writeaccessible"),
+	}
+	readAccessibleResource := permissions.ResourceMetadata{
+		Resource: permissions.Resource("readaccessible"),
+	}
+
+	writePerms := utils.FromResourcesWithAccess(permissions.Modify(writeAccessibleResource))
+	readPerms := utils.FromResourcesWithAccess(permissions.View(readAccessibleResource))
+
+	roleWithWriteAccess := roletest.NewResolvedRoleWithDenyAll("Writer", writePerms)
+	roleWithReadAccess := roletest.NewResolvedRoleWithDenyAll("Reader", readPerms)
+	roleWithNoPermissions := roletest.NewResolvedRoleWithDenyAll("NoPerms", nil)
+
+	// makeCtxWithRoleMapper returns a context with an identity whose role mapper
+	// resolves the given roles, or fails with the given error. It also verifies
+	// that the role mapper is invoked with an elevated context.
+	makeCtxWithRoleMapper := func(it *testing.T, resolvedRoles []permissions.ResolvedRole, mapperErr error) context.Context {
+		ctrl := gomock.NewController(it)
+		userDescriptor := &permissions.UserDescriptor{UserID: "user-id"}
+		roleMapper := permissionsMocks.NewMockRoleMapper(ctrl)
+		roleMapper.EXPECT().FromUserDescriptor(gomock.Any(), userDescriptor).DoAndReturn(
+			func(mapperCtx context.Context, _ *permissions.UserDescriptor) ([]permissions.ResolvedRole, error) {
+				// The role mapper must be invoked with elevated permissions, so it
+				// can fetch role assignments regardless of the caller's own scopes.
+				assert.True(it, sac.GlobalAccessScopeChecker(mapperCtx).IsAllowed())
+				return resolvedRoles, mapperErr
+			}).AnyTimes()
+		provider := authProviderMocks.NewMockProvider(ctrl)
+		provider.EXPECT().RoleMapper().Return(roleMapper).AnyTimes()
+		id := mocks.NewMockIdentity(ctrl)
+		id.EXPECT().ExternalAuthProvider().Return(provider).AnyTimes()
+		id.EXPECT().UserDescriptor().Return(userDescriptor).AnyTimes()
+		// The identity context deliberately has no access, so that the elevation
+		// asserted above is meaningful.
+		idCtx := sac.WithNoAccess(authn.ContextWithIdentity(context.WithValue(it.Context(), ctxKey{}, "v"), id, it))
+		assert.False(it, sac.GlobalAccessScopeChecker(idCtx).IsAllowed())
+		return idCtx
+	}
+
 	tests := map[string]struct {
-		ctx        context.Context
-		methodName string
+		setupCtx            func(it *testing.T) context.Context
+		requiredPermissions []permissions.ResourceWithAccess
+		methodName          string
+		wantRoles           []permissions.ResolvedRole
 	}{
 		"background context": {
-			ctx:        context.Background(),
+			setupCtx:   func(it *testing.T) context.Context { return it.Context() },
 			methodName: "/some.Service/Method",
 		},
-		"context with value": {
-			ctx:        context.WithValue(context.Background(), ctxKey{}, "v"),
+		"context with value but no identity": {
+			setupCtx: func(it *testing.T) context.Context {
+				return context.WithValue(it.Context(), ctxKey{}, "v")
+			},
 			methodName: "/some.Service/Method",
 		},
 		"empty method name": {
-			ctx:        context.Background(),
+			setupCtx:   func(it *testing.T) context.Context { return it.Context() },
 			methodName: "",
+		},
+		"role mapper returns an error": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, nil, errors.New("role mapping failed"))
+			},
+			methodName: "/some.Service/Method",
+		},
+		"resolved roles all satisfy the required permission": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithWriteAccess}, nil)
+			},
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{roleWithWriteAccess},
+		},
+		"resolved roles partially satisfy the required permissions": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithReadAccess, roleWithWriteAccess, roleWithNoPermissions}, nil)
+			},
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{roleWithWriteAccess},
+		},
+		"resolved roles satisfy one of the required permissions": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithReadAccess}, nil)
+			},
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+				permissions.View(readAccessibleResource),
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{roleWithReadAccess},
+		},
+		"resolved roles satisfy none of the required permissions": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithReadAccess, roleWithNoPermissions}, nil)
+			},
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{},
+		},
+		"role without permissions never matches": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithNoPermissions}, nil)
+			},
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.View(writeAccessibleResource),
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{},
+		},
+		// No required permissions corresponds to the Authenticated authorizer,
+		// which must keep every resolved role.
+		"no required permissions keeps all resolved roles": {
+			setupCtx: func(it *testing.T) context.Context {
+				return makeCtxWithRoleMapper(it, []permissions.ResolvedRole{roleWithReadAccess, roleWithNoPermissions}, nil)
+			},
+			methodName: "/some.Service/Method",
+			wantRoles:  []permissions.ResolvedRole{roleWithReadAccess, roleWithNoPermissions},
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(it *testing.T) {
-			for name, a := range map[string]authz.Authorizer{
-				"With":          With(),
-				"Authenticated": Authenticated(),
-			} {
-				it.Run(name, func(iit *testing.T) {
-					enriched := a.EnrichContext(tt.ctx, tt.methodName)
-					// The permission checker must not alter the context in any way.
-					assert.Equal(iit, tt.ctx, enriched)
-					if v := tt.ctx.Value(ctxKey{}); v != nil {
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					ctx := tt.setupCtx(iit)
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					p := With(tt.requiredPermissions...)
+					enriched := p.EnrichContext(ctx, tt.methodName)
+					// The identity and any pre-existing context values must be preserved.
+					assert.Equal(iit, authn.IdentityFromContextOrNil(ctx), authn.IdentityFromContextOrNil(enriched))
+					if v := ctx.Value(ctxKey{}); v != nil {
 						assert.Equal(iit, v, enriched.Value(ctxKey{}))
 					}
+					wantRoles := tt.wantRoles
+					if !acmAccessControlDelegationEnabled {
+						// With the feature disabled, the context is returned unchanged.
+						assert.Equal(iit, ctx, enriched)
+						wantRoles = nil
+					}
+					assert.Equal(iit, wantRoles, permissions.ResolvedRolesFromContext(enriched))
 				})
 			}
+		})
+	}
+}
+
+func Test_permissionChecker_matchesAnyPermission(t *testing.T) {
+	writeAccessibleResource := permissions.ResourceMetadata{
+		Resource: permissions.Resource("writeaccessible"),
+	}
+	readAccessibleResource := permissions.ResourceMetadata{
+		Resource: permissions.Resource("readaccessible"),
+	}
+	forbiddenResource := permissions.ResourceMetadata{
+		Resource: permissions.Resource("forbidden"),
+	}
+
+	perms := utils.FromResourcesWithAccess(
+		permissions.Modify(writeAccessibleResource),
+		permissions.View(readAccessibleResource),
+	)
+
+	tests := map[string]struct {
+		requiredPermissions []permissions.ResourceWithAccess
+		rolePerms           map[string]storage.Access
+		want                bool
+	}{
+		"no required permissions matches any role": {
+			rolePerms: perms,
+			want:      true,
+		},
+		"no required permissions matches a role without permissions": {
+			rolePerms: nil,
+			want:      true,
+		},
+		"role satisfying all required permissions": {
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+				permissions.View(readAccessibleResource),
+			},
+			rolePerms: perms,
+			want:      true,
+		},
+		"role satisfying one of the required permissions": {
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.Modify(writeAccessibleResource),
+				permissions.View(forbiddenResource),
+			},
+			rolePerms: perms,
+			want:      true,
+		},
+		"role satisfying none of the required permissions": {
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.View(forbiddenResource),
+				permissions.Modify(forbiddenResource),
+			},
+			rolePerms: perms,
+			want:      false,
+		},
+		"role without permissions never matches": {
+			requiredPermissions: []permissions.ResourceWithAccess{
+				permissions.View(writeAccessibleResource),
+			},
+			rolePerms: nil,
+			want:      false,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(it *testing.T) {
+			p := &permissionChecker{requiredPermissions: tt.requiredPermissions}
+			assert.Equal(it, tt.want, p.matchesAnyPermission(tt.rolePerms))
 		})
 	}
 }
