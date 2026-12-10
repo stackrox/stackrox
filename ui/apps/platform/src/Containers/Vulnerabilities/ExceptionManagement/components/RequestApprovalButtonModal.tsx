@@ -106,7 +106,6 @@ function RequestApprovalButtonModal({ exception, onSuccess }: RequestApprovalBut
                 </ModalBody>
                 <ModalFooter>
                     <Button
-                        key="approve"
                         variant="primary"
                         isLoading={formik.isSubmitting}
                         isDisabled={isSubmitDisabled}
@@ -114,7 +113,7 @@ function RequestApprovalButtonModal({ exception, onSuccess }: RequestApprovalBut
                     >
                         Approve
                     </Button>
-                    <Button key="cancel" variant="link" onClick={onClose}>
+                    <Button variant="link" onClick={onClose}>
                         Cancel
                     </Button>
                 </ModalFooter>

@@ -142,7 +142,7 @@ function CompletedExceptionRequestModal({
                 </Flex>
             </ModalBody>
             <ModalFooter>
-                <Button key="confirm" variant="primary" onClick={onClose}>
+                <Button variant="primary" onClick={onClose}>
                     Close
                 </Button>
             </ModalFooter>

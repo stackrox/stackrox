@@ -114,7 +114,6 @@ function RequestDenialButtonModal({ exception, onSuccess }: RequestDenialButtonM
                 </ModalBody>
                 <ModalFooter>
                     <Button
-                        key="approve"
                         variant="danger"
                         isLoading={formik.isSubmitting}
                         isDisabled={isSubmitDisabled}
@@ -122,7 +121,7 @@ function RequestDenialButtonModal({ exception, onSuccess }: RequestDenialButtonM
                     >
                         Deny
                     </Button>
-                    <Button key="cancel" variant="link" onClick={onClose}>
+                    <Button variant="link" onClick={onClose}>
                         Cancel
                     </Button>
                 </ModalFooter>
