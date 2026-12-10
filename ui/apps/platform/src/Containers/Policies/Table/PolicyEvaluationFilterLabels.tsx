@@ -30,10 +30,10 @@ function PolicyEvaluationFilterLabels({
     if (isFeatureFlagEnabled('ROX_IMAGE_LAYER_FILTER')) {
         switch (evaluationFilter.skipImageLayers) {
             case 'SKIP_BASE':
-                labels.push({ text: 'App layers only', color: 'orange' });
+                labels.push({ text: 'Skips base layers', color: 'orange' });
                 break;
             case 'SKIP_APP':
-                labels.push({ text: 'Base layers only', color: 'orange' });
+                labels.push({ text: 'Skips app layers', color: 'orange' });
                 break;
             default:
                 break;

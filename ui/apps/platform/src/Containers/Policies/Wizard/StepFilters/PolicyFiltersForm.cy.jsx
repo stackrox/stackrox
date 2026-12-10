@@ -60,8 +60,8 @@ describe(Cypress.spec.relative, () => {
         });
     });
 
-    describe('image layer radio interactions', () => {
-        it('should disable radio buttons when no image criteria exist', () => {
+    describe('image layer checkbox interactions', () => {
+        it('should disable checkboxes when no image criteria exist', () => {
             const policy = {
                 ...baseClientPolicy,
                 lifecycleStages: ['BUILD', 'DEPLOY'],
@@ -69,9 +69,8 @@ describe(Cypress.spec.relative, () => {
 
             mountWithFormik(policy, true);
 
-            cy.get('#image-layer-all').should('be.disabled');
-            cy.get('#image-layer-app').should('be.disabled');
-            cy.get('#image-layer-base').should('be.disabled');
+            cy.get('#skip-base-layers').should('be.disabled');
+            cy.get('#skip-app-layers').should('be.disabled');
         });
     });
 });
