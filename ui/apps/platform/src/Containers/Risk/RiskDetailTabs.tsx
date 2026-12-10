@@ -73,16 +73,10 @@ function RiskDetailTabs({ deployment, risk }: RiskDetailTabsProps) {
                         </Alert>
                     ))}
                 {activeTabKey === deploymentDetailsTab && (
-                    <div className="flex flex-1 flex-col relative">
-                        <div className="absolute w-full">
-                            <DeploymentDetails deployment={deployment} />
-                        </div>
-                    </div>
+                    <DeploymentDetails deployment={deployment} />
                 )}
                 {activeTabKey === processDiscoveryTab && hasReadAccessForDeploymentExtension && (
-                    <div className="flex flex-1 flex-col h-full relative">
-                        <ProcessDiscovery deploymentId={deployment.id} />
-                    </div>
+                    <ProcessDiscovery deploymentId={deployment.id} />
                 )}
             </PageSection>
         </>
