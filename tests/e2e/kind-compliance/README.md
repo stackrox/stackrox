@@ -123,9 +123,10 @@ via `workflow_dispatch`, supplying a `tag`.
   kind-ocp's platform objects.
 - Attribution limits: the UID-keyed cross-check catches swapped, copied and
   misattributed result sets, but a scheduled rerun firing while the test
-  polls can cause a transient mismatch (absorbed by the retry window), and
-  identical payloads copied onto the correct destination UIDs are
-  undetectable by any comparison against the source clusters.
+  polls can cause a transient mismatch (the poll re-reads both sides each
+  attempt, so it heals once the rerun settles), and identical payloads
+  copied onto the correct destination UIDs are undetectable by any
+  comparison against the source clusters.
 - The CO catalog image is the upstream community catalog pinned by digest in
   the workflow (the digest pins the catalog, not the mutable-tag images its
   CSV references); mirror the catalog and those images into a
