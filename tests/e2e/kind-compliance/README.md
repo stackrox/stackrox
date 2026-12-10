@@ -112,10 +112,14 @@ GitHub Actions: it creates the kind-ocp clusters (composite action, with
 cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
 (already waited for by the shared dispatcher), then the Go test, and uploads
 diagnostics. It is a reusable workflow dispatched by
-`.github/workflows/e2e-dispatch.yaml` — it only runs on a PR when the PR
-carries the `e2e-multicluster-compliance-kind` label (opt-in, like the other
-heavier e2e jobs), or always on push/tag builds. It can also be run directly
-via `workflow_dispatch`, supplying a `tag`.
+`.github/workflows/e2e-dispatch.yaml`, and it is pilot-only: branch/tag
+pushes never select it (the dispatcher marks the job `pr_only`), and on PRs
+it runs only when the PR carries the `e2e-multicluster-compliance-kind`
+label. Adding the label alone does NOT start a run — the dispatcher fires
+only on PR events (opened/reopened/synchronize/ready_for_review) — so
+after labeling, trigger a run by pushing to the PR branch or via a manual
+`workflow_dispatch` on the branch (both that entry point and this workflow
+take a `tag`).
 
 ## Known limitations / hardening TODO
 - Node (`rhcos4-*`) scans and MachineConfig remediation are out of scope; kind
