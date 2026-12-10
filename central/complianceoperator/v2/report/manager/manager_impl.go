@@ -785,11 +785,7 @@ func (m *managerImpl) getReportDataAfterSuitesSettle(scanConfig *storage.Complia
 				scanConfig.GetScanConfigName(), timeout)
 			return reportData
 		}
-		select {
-		case <-m.automaticReportingCtx.Done():
-			return reportData
-		case <-time.After(pollInterval):
-		}
+		time.Sleep(pollInterval)
 	}
 }
 
