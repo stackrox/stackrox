@@ -23,10 +23,11 @@ that (1) Central tracks a distinct, HEALTHY CO integration per cluster, (2)
 the scan configuration fans out its status to all of them and each cluster's
 ComplianceSuite actually runs to completion (phase `DONE`), and (3) real
 per-cluster PASS/FAIL results round-trip and are attributed to the correct
-cluster. The test targets exactly the staged cluster ids (written by this
-suite's readiness gate to `$WORK/state/cluster-ids/`, read via
-`MC_CLUSTER_IDS_DIR`), not whatever integrations Central happens to list,
-and it verifies attribution with an independent channel: for each staged
+cluster. The test consumes the framework's single verified inventory,
+`proof.json` (one row per cluster: name, ready flag, Central cluster id;
+passed in via `MC_PROOF_FILE`), so it targets exactly the clusters whose
+verification succeeded -- never a stale or unaudited cluster set -- and it
+verifies attribution with an independent channel: for each staged
 cluster it reads the cluster's OWN `ComplianceSuite` and
 `ComplianceCheckResult` objects directly (via the per-cluster kubeconfigs
 the framework stages under `$WORK/kc/`, read via `MC_KUBECONFIG_DIR`) and
@@ -93,7 +94,7 @@ tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 export API_ENDPOINT="$(cat /tmp/kind-co-ci/co-ci/state/api-endpoint)"
 export ROX_USERNAME=admin
 export ROX_ADMIN_PASSWORD="$(cat /tmp/kind-co-ci/co-ci/state/admin-password)"
-export MC_CLUSTER_IDS_DIR="/tmp/kind-co-ci/co-ci/state/cluster-ids"
+export MC_PROOF_FILE="/tmp/kind-co-ci/co-ci/state/proof.json"
 export MC_KUBECONFIG_DIR="/tmp/kind-co-ci/co-ci/kc"
 make -C tests compliance-v2-multicluster-tests
 

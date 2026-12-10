@@ -4,10 +4,10 @@ package tests
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -33,37 +33,60 @@ func hasProfile(profiles []*v2.ComplianceProfile, name string) bool {
 	return false
 }
 
-// stagedCluster is one secured cluster staged by the harness: the cluster
-// name kind-ocp created, plus the id Central assigned it, captured by
-// setup-multicluster-compliance-ci.sh when the cluster passed its readiness
-// gate (one file per cluster under $MC_CLUSTER_IDS_DIR).
+// stagedCluster is one secured cluster this harness run verified ready.
 type stagedCluster struct {
 	name string
 	id   string
 }
 
-// stagedClusters returns exactly the clusters this harness run stood up.
-// Reading the staged ids -- instead of targeting whatever integrations
-// Central happens to list -- pins the test to the harness's cluster set, so
-// a stale or missing cluster registration fails loudly instead of silently
-// substituting some other cluster.
+// proofRow is one cluster row of the framework's readiness artifact,
+// proof.json: the framework's verify() rewrites it from scratch every run
+// with one row per staged cluster (name, live-cluster kube-system UID, the
+// Central cluster id the readiness gate resolved, and the ready flag), and
+// returns nonzero unless every row is ready.
+type proofRow struct {
+	Name      string `json:"name"`
+	Ready     bool   `json:"ready"`
+	CentralID string `json:"centralId"`
+}
+
+type proofFile struct {
+	Clusters []proofRow `json:"clusters"`
+}
+
+// stagedClusters returns exactly the clusters this harness run verified
+// ready, from the framework's proof.json passed in via MC_PROOF_FILE -- the
+// single verified inventory. Reading it (instead of per-cluster id side
+// files, or discovering "whatever integrations Central happens to list")
+// pins the test to the cluster set verification actually succeeded for, and
+// the proof rows cannot go stale across re-verifies because verify()
+// rewrites the file per run.
 func stagedClusters(t *testing.T) []stagedCluster {
 	t.Helper()
-	dir := os.Getenv("MC_CLUSTER_IDS_DIR")
-	require.NotEmpty(t, dir,
-		"MC_CLUSTER_IDS_DIR must point at the cluster-ids state dir written by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
-	entries, err := os.ReadDir(dir)
-	require.NoErrorf(t, err, "reading staged cluster ids in %s (did the harness 'up' step run?)", dir)
-	clusters := make([]stagedCluster, 0, len(entries))
-	for _, e := range entries {
-		content, err := os.ReadFile(filepath.Join(dir, e.Name()))
-		require.NoError(t, err)
-		id := strings.TrimSpace(string(content))
-		require.NotEmptyf(t, id, "staged cluster %q has an empty id", e.Name())
-		clusters = append(clusters, stagedCluster{name: e.Name(), id: id})
+	path := os.Getenv("MC_PROOF_FILE")
+	require.NotEmpty(t, path,
+		"MC_PROOF_FILE must point at the proof.json written by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh 'up'")
+	content, err := os.ReadFile(path)
+	require.NoErrorf(t, err, "reading %s (did the harness 'up' step run?)", path)
+	var proof proofFile
+	require.NoErrorf(t, json.Unmarshal(content, &proof), "parsing %s", path)
+	clusters := make([]stagedCluster, 0, len(proof.Clusters))
+	seenIDs := make(map[string]bool, len(proof.Clusters))
+	seenNames := make(map[string]bool, len(proof.Clusters))
+	for _, row := range proof.Clusters {
+		if !row.Ready {
+			continue
+		}
+		require.NotEmptyf(t, row.Name, "ready proof row without a cluster name in %s", path)
+		require.NotEmptyf(t, row.CentralID, "ready proof row for cluster %q without a Central id in %s", row.Name, path)
+		require.Falsef(t, seenIDs[row.CentralID], "two proof rows share Central cluster id %s in %s", row.CentralID, path)
+		require.Falsef(t, seenNames[row.Name], "two proof rows share cluster name %q in %s", row.Name, path)
+		seenIDs[row.CentralID] = true
+		seenNames[row.Name] = true
+		clusters = append(clusters, stagedCluster{name: row.Name, id: row.CentralID})
 	}
 	require.GreaterOrEqualf(t, len(clusters), 2,
-		"multi-cluster scan fan-out needs >=2 staged clusters, found %d in %s", len(clusters), dir)
+		"multi-cluster scan fan-out needs >=2 ready clusters in %s, found %d", path, len(clusters))
 	return clusters
 }
 
