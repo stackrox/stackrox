@@ -43,12 +43,13 @@ type stagedCluster struct {
 // proofRow is one cluster row of the framework's readiness artifact,
 // proof.json: the framework's verify() rewrites it from scratch every run
 // with one row per staged cluster (name, live-cluster kube-system UID, the
-// Central cluster id the readiness gate resolved, and the ready flag), and
-// returns nonzero unless every row is ready.
+// Central cluster id the readiness gate resolved, the ready flag, and a
+// reason when not ready), and returns nonzero unless every row is ready.
 type proofRow struct {
 	Name      string `json:"name"`
 	Ready     bool   `json:"ready"`
 	CentralID string `json:"centralId"`
+	Error     string `json:"error"`
 }
 
 type proofFile struct {
@@ -57,11 +58,11 @@ type proofFile struct {
 
 // stagedClusters returns exactly the clusters this harness run verified
 // ready, from the framework's proof.json passed in via MC_PROOF_FILE -- the
-// single verified inventory. Reading it (instead of per-cluster id side
-// files, or discovering "whatever integrations Central happens to list")
-// pins the test to the cluster set verification actually succeeded for, and
-// the proof rows cannot go stale across re-verifies because verify()
-// rewrites the file per run.
+// single verified inventory. Every row must be ready: a not-ready row fails
+// the test (with the row's reason) instead of being filtered out, so a
+// 3-cluster run can never silently narrow to a passing 2-cluster subset.
+// Reading proof.json (rewritten by verify() per run) also means the staged
+// set cannot go stale across re-verifies.
 func stagedClusters(t *testing.T) []stagedCluster {
 	t.Helper()
 	path := os.Getenv("MC_PROOF_FILE")
@@ -71,23 +72,30 @@ func stagedClusters(t *testing.T) []stagedCluster {
 	require.NoErrorf(t, err, "reading %s (did the harness 'up' step run?)", path)
 	var proof proofFile
 	require.NoErrorf(t, json.Unmarshal(content, &proof), "parsing %s", path)
+	require.NotEmptyf(t, proof.Clusters, "%s has no cluster rows", path)
+	for _, row := range proof.Clusters {
+		reason := row.Error
+		if reason == "" {
+			reason = "no reason recorded"
+		}
+		require.Truef(t, row.Ready,
+			"cluster %q was not verified ready by the harness: %s -- refusing to test a partial cluster set",
+			row.Name, reason)
+	}
+	require.GreaterOrEqualf(t, len(proof.Clusters), 2,
+		"multi-cluster scan fan-out needs >=2 clusters in %s, found %d", path, len(proof.Clusters))
 	clusters := make([]stagedCluster, 0, len(proof.Clusters))
 	seenIDs := make(map[string]bool, len(proof.Clusters))
 	seenNames := make(map[string]bool, len(proof.Clusters))
 	for _, row := range proof.Clusters {
-		if !row.Ready {
-			continue
-		}
-		require.NotEmptyf(t, row.Name, "ready proof row without a cluster name in %s", path)
-		require.NotEmptyf(t, row.CentralID, "ready proof row for cluster %q without a Central id in %s", row.Name, path)
+		require.NotEmptyf(t, row.Name, "proof row without a cluster name in %s", path)
+		require.NotEmptyf(t, row.CentralID, "proof row for cluster %q without a Central id in %s", row.Name, path)
 		require.Falsef(t, seenIDs[row.CentralID], "two proof rows share Central cluster id %s in %s", row.CentralID, path)
 		require.Falsef(t, seenNames[row.Name], "two proof rows share cluster name %q in %s", row.Name, path)
 		seenIDs[row.CentralID] = true
 		seenNames[row.Name] = true
 		clusters = append(clusters, stagedCluster{name: row.Name, id: row.CentralID})
 	}
-	require.GreaterOrEqualf(t, len(clusters), 2,
-		"multi-cluster scan fan-out needs >=2 ready clusters in %s, found %d", path, len(clusters))
 	return clusters
 }
 
