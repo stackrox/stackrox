@@ -73,7 +73,72 @@ type clientPolicyAccess struct {
 	HTTPScopes        tokens.HTTPRequestScopes `json:"httpRequestScopes"`
 	// K8sRequirements holds the Kubernetes permissions the authenticated user
 	// must hold for this grant's routes, verified with SubjectAccessReview.
+	// Every bearer permission-set grant declares either these or the explicit
+	// "any" form below; absence alone is not a valid declaration.
 	K8sRequirements []clientPolicyK8sRequirement `json:"k8sRequirements,omitempty"`
+	// k8sRequirementsAny holds the explicit "any" declaration, written as the
+	// JSON string "any": a grant reviewed without Kubernetes checks. Runtime
+	// behavior equals an absent declaration; only the shape differs.
+	k8sRequirementsAny bool
+}
+
+// clientPolicyAccessJSON mirrors clientPolicyAccess on the wire, routing
+// k8sRequirements through RawMessage so the requirements array and the
+// explicit "any" string both round-trip.
+type clientPolicyAccessJSON struct {
+	PermissionSetID   string                   `json:"permissionSetId,omitempty"`
+	PermissionSetName string                   `json:"permissionSetName,omitempty"`
+	HTTPScopes        tokens.HTTPRequestScopes `json:"httpRequestScopes"`
+	K8sRequirements   json.RawMessage          `json:"k8sRequirements,omitempty"`
+}
+
+// UnmarshalJSON accepts k8sRequirements as a requirements array, as the string
+// "any", or as absent. Every other shape, unknown field, or trailing data is
+// an error, mirroring the strictness of the document-level decoding.
+func (a *clientPolicyAccess) UnmarshalJSON(data []byte) error {
+	var raw clientPolicyAccessJSON
+	if err := decodeStrictJSON(data, &raw); err != nil {
+		return err
+	}
+	*a = clientPolicyAccess{
+		PermissionSetID:   raw.PermissionSetID,
+		PermissionSetName: raw.PermissionSetName,
+		HTTPScopes:        raw.HTTPScopes,
+	}
+	switch string(raw.K8sRequirements) {
+	case "", "null":
+		return nil
+	case `"any"`:
+		a.k8sRequirementsAny = true
+		return nil
+	}
+	var requirements []clientPolicyK8sRequirement
+	if err := decodeStrictJSON(raw.K8sRequirements, &requirements); err != nil {
+		return fmt.Errorf("invalid kubernetes requirements: %w", err)
+	}
+	a.K8sRequirements = requirements
+	return nil
+}
+
+func (a clientPolicyAccess) MarshalJSON() ([]byte, error) {
+	raw := clientPolicyAccessJSON{
+		PermissionSetID:   a.PermissionSetID,
+		PermissionSetName: a.PermissionSetName,
+		HTTPScopes:        a.HTTPScopes,
+	}
+	switch {
+	case len(a.K8sRequirements) > 0:
+		data, err := json.Marshal(a.K8sRequirements)
+		if err != nil {
+			return nil, fmt.Errorf("encoding kubernetes requirements: %w", err)
+		}
+		raw.K8sRequirements = data
+	case a.k8sRequirementsAny:
+		// A struct carrying both declarations cannot express the mix on the
+		// wire; the requirements take precedence and "any" is dropped.
+		raw.K8sRequirements = json.RawMessage(`"any"`)
+	}
+	return json.Marshal(raw)
 }
 
 const (
@@ -518,7 +583,7 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 				}
 				selectors[key] = struct{}{}
 			}
-			if len(grant.K8sRequirements) > 0 && entry.AuthType != clientAuthKubernetesBearer {
+			if (grant.k8sRequirementsAny || len(grant.K8sRequirements) > 0) && entry.AuthType != clientAuthKubernetesBearer {
 				return nil, fmt.Errorf("kubernetes requirements require bearer authentication at entry %d", i)
 			}
 			for k := range grant.K8sRequirements {
@@ -543,13 +608,13 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 				slices.Sort(requirement.Verbs)
 				requirement.Verbs = slices.Compact(requirement.Verbs)
 			}
-			if entry.AuthType == clientAuthKubernetesBearer && entry.Subject == "*" && (name != "" || id != "") {
-				// The bearer wildcard matches every authenticated user, so its
-				// data grants must keep a Kubernetes mirror. A wildcard
-				// certificate client entrusts its referenced CA instead.
-				if len(grant.K8sRequirements) == 0 {
-					return nil, errors.New("wildcard bearer permission-set grants must declare kubernetes requirements")
-				}
+			if entry.AuthType == clientAuthKubernetesBearer && (name != "" || id != "") &&
+				len(grant.K8sRequirements) == 0 && !grant.k8sRequirementsAny {
+				// A bearer permission-set grant names its Kubernetes trust
+				// explicitly: requirements the user must hold, or "any" for a
+				// grant reviewed without Kubernetes checks. Certificate grants
+				// entrust the entry's CA reference instead.
+				return nil, fmt.Errorf("bearer permission-set grants must declare kubernetes requirements or \"any\" at entry %d grant %d", i, j)
 			}
 			groups = append(groups, grant.HTTPScopes)
 		}
