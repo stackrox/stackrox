@@ -204,6 +204,19 @@ func (p *eventPipeline) processReprocessDeployments(reprocessMsg *central.Reproc
 	return nil
 }
 
+// ReprocessAllDeployments enqueues one coalesced re-resolution of every deployment in the
+// store. Deployments whose derived fields changed (e.g. IsClusterLocal after a delegated
+// registry config change) are re-emitted to Central; unchanged ones are dropped by the
+// resolver's dedup queue. Unlike ReprocessDeployments messages from Central, this does
+// not force detection: it is a metadata refresh, and the dependency hash decides what is
+// re-emitted.
+func (p *eventPipeline) ReprocessAllDeployments() {
+	msg := component.NewEventWithTopicAndLane(pubsubDispatcher.FromCentralResolverEventTopic, pubsubDispatcher.FromCentralResolverEventLane)
+	msg.AddDeploymentReference(resolver.ResolveAllDeployments())
+	msg.Context = p.getCurrentContext()
+	p.sendEvent(msg)
+}
+
 func (p *eventPipeline) processUpdatedImage(image *storage.Image) error {
 	log.Debugf("UpdatedImage message received from central: image name: %s, number of components: %d", image.GetName().GetFullName(), image.GetComponents())
 	if err := p.detector.ProcessUpdatedImage(image); err != nil {

@@ -42,23 +42,34 @@ type clusterIDPeeker interface {
 
 type delegatedRegistryImpl struct {
 	registryStore *registry.Store
-	stopSig       concurrency.Signal
-	localScan     *scan.LocalScan
-	imageSvc      v1.ImageServiceClient
-	clusterID     clusterIDPeeker
+	// deploymentReprocessor, if not nil, is invoked after an effective delegated registry
+	// config change so that Sensor re-resolves all deployments and publishes updated
+	// IsClusterLocal metadata. Without it, only deployments that change for other reasons
+	// would pick up the new config.
+	deploymentReprocessor func()
+
+	stopSig   concurrency.Signal
+	localScan *scan.LocalScan
+	imageSvc  v1.ImageServiceClient
+	clusterID clusterIDPeeker
 }
 
 func (d *delegatedRegistryImpl) Name() string {
 	return "delegatedregistry.delegatedRegistryImpl"
 }
 
-// NewHandler returns a new instance of Handler.
-func NewHandler(clusterID clusterIDPeeker, registryStore *registry.Store, localScan *scan.LocalScan) Handler {
+// NewHandler returns a new instance of Handler. The deploymentReprocessor callback, if
+// not nil, is invoked after an effective delegated registry config change so that
+// deployment metadata derived from the config (IsClusterLocal) is refreshed. It must
+// trigger the re-resolution only after the config has been applied, so that the resolver
+// observes the new config.
+func NewHandler(clusterID clusterIDPeeker, registryStore *registry.Store, localScan *scan.LocalScan, deploymentReprocessor func()) Handler {
 	return &delegatedRegistryImpl{
-		registryStore: registryStore,
-		stopSig:       concurrency.NewSignal(),
-		localScan:     localScan,
-		clusterID:     clusterID,
+		registryStore:         registryStore,
+		deploymentReprocessor: deploymentReprocessor,
+		stopSig:               concurrency.NewSignal(),
+		localScan:             localScan,
+		clusterID:             clusterID,
 	}
 }
 
@@ -113,9 +124,16 @@ func (d *delegatedRegistryImpl) processUpdatedDelegatedRegistryConfig(config *ce
 	case <-d.stopSig.Done():
 		return errors.New("could not process updated delegated registry config, stop requested")
 	default:
-		d.registryStore.SetDelegatedRegistryConfig(config)
+		configChanged := d.registryStore.SetDelegatedRegistryConfig(config)
 		detectormetrics.UpdateScannerConfigurationInfo(config)
 		log.Infof("Upserted delegated registry config: %q", config)
+		if configChanged && d.deploymentReprocessor != nil {
+			// The store swap above completed before this callback runs, so the resolver
+			// observes the new config whenever it processes the requested pass. The
+			// publish may block while the resolver's queue is saturated, which only
+			// delays this component's remaining messages until the backlog drains.
+			d.deploymentReprocessor()
+		}
 	}
 	return nil
 }

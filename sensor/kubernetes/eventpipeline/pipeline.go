@@ -21,6 +21,16 @@ import (
 	"github.com/stackrox/rox/sensor/kubernetes/listener/resources"
 )
 
+// Pipeline is the event pipeline as a sensor component, plus a way to request a full
+// deployment re-resolution (see ReprocessAllDeployments).
+type Pipeline interface {
+	common.SensorComponent
+
+	// ReprocessAllDeployments enqueues one coalesced re-resolution of every deployment
+	// in the store; deployments whose derived fields changed are re-emitted to Central.
+	ReprocessAllDeployments()
+}
+
 // New instantiates the eventPipeline component. Sensors pipeline is responsible for the entire lifecycle of a Kubernetes
 // event. From receiving it from the listeners, converting it to storage.Deployment, finding related resources to be
 // reprocessed, and sending events directly to Central or to the detector for processing.
@@ -46,7 +56,7 @@ func New(clusterID clusterIDWaiter,
 	queueSize int,
 	pubSub *internalmessage.MessageSubscriber,
 	pubSubDispatcher component.PubSubDispatcher,
-) (common.SensorComponent, error) {
+) (Pipeline, error) {
 	if features.SensorInternalPubSub.Enabled() && pubSubDispatcher == nil {
 		return nil, errors.Errorf("unable to initialize the event pipeline. %q is enabled but the PubSubDispatcher is `nil`", features.SensorInternalPubSub.EnvVar())
 	}
