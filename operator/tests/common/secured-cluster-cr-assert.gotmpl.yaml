@@ -24,6 +24,11 @@ resourceRefs:
   name: stackrox-secured-cluster-services
   namespace: {{ $sc_namespace }}
   ref: sc_cr
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  namespace: {{ $sc_namespace }}
+  ref: sensor_deployment
 assertAll:
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.status=='True')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.message.contains('installed'))"
@@ -32,6 +37,14 @@ assertAll:
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Irreconcilable').exists(c, c.status=='False')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='ProxyConfigFailed').exists(c, c.status=='False')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='ReleaseFailed').exists(c, c.status=='False')"
+# Assert that the sensor Deployment gets the ROX_SCANNER_V4 env var propagated
+# when Scanner V4 is enabled. (The Central-side env var is asserted in the
+# central-misc test case.) Kuttl cannot match a single element of the env array
+# with plain YAML assertions, so this is expressed as a CEL expression.
+- celExpr: >-
+    sensor_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'sensor')
+      .exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_SCANNER_V4' && e.value == 'true'))
 - celExpr: |
     sc_cr.status.productVersion.startsWith('4.9.') ||
     sc_cr.status.conditions.filter(c, c.type=='Paused').exists(c, c.status=='False')
