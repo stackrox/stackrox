@@ -39,9 +39,11 @@ Sensor watches two ConfigMaps in its namespace, each containing a versioned
 | `sensor-central-proxy-defaults` | Installation (Helm/operator) | Installation-rendered clients, including the console client when OpenShift and console integration are enabled. |
 
 The effective policy combines custom entries followed by defaults entries.
-An absent document is valid and contributes no clients. An invalid present
-document, duplicate identity (`authType`, `subject`) anywhere in the union, or
-more than 64 clients in total invalidates the entire effective policy.
+Entries match in that order and the first matching entry applies, so custom
+entries take precedence over installation defaults. An absent document is valid
+and contributes no clients. An invalid present document, duplicate identity
+(`authType`, `subject`) within one document, or more than 64 clients in total
+invalidates the entire effective policy.
 Invalid policy prevents proxy initialization at startup; invalid updates deny
 all proxy requests once observed.
 
@@ -193,17 +195,23 @@ grant whose tokens carry no resource permissions; authentication-only grants
 must specify `httpRequestScopes`. Grants selecting a set may specify
 `httpRequestScopes`. Names are portable but must
 track permission-set renames; IDs bind to a specific set. Unknown or duplicate
-JSON fields, duplicate client identities, malformed selectors/CA references,
+JSON fields, duplicate client identities within one document, malformed
+selectors, malformed subject patterns, malformed CA references,
 unsupported versions, and more than 64 clients reject the entire policy.
 Each client may have at most 32 grants and 32 HTTP paths and methods in total.
 Duplicate selectors are invalid; Central also rejects aliases that resolve
 multiple grants to the same permission set.
 
-Bearer subjects are exact TokenReview usernames or `*`. Wildcard entries may
-use any otherwise-valid grant; exact entries override the wildcard regardless
-of document or entry order. Certificate
-subjects are exact common names and require `caRef`. A presented certificate
-prevents bearer fallback. Each request verifies the certificate against **only
+Subjects are glob patterns ([`pkg/glob`](../../../pkg/glob/pattern.go)); a
+metacharacter-free subject matches literally and `*` matches every subject.
+Bearer entries match the TokenReview username, certificate entries the
+certificate common name, which must additionally chain to the entry's CA
+reference. Because the first matching entry applies, a broad entry such as `*`
+shadows every later entry that shares subjects with it, including entries of
+the defaults document: a custom `*` entry does not conflict with the
+installation-rendered console entry, it replaces its grants, console routes
+included, unless it reproduces them. A presented
+certificate prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
 Missing, deleted, empty, or malformed CA data denies that client's requests.
 Temporary watch failures retain the last observed snapshot. A CA ConfigMap the

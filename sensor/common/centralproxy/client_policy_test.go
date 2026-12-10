@@ -90,9 +90,11 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	require.Len(t, grant.PermissionSets, 1)
 	assert.Empty(t, grant.AllowedPermissionSets, "metadata routes are served by the authentication-only grant")
 
-	doc.Clients = append(doc.Clients, clientPolicyEntry{
+	// First-match ordering applies, so the specific entry must precede the
+	// wildcard entry it is meant to shadow.
+	doc.Clients = append([]clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Alice Reader"}},
-	})
+	}}, doc.Clients...)
 	updateClientPolicy(t, client, doc)
 	waitForClientPolicy(t, policy, doc)
 	grant, err = policy.Authorize(t.Context(), request, user)
@@ -174,20 +176,20 @@ func TestClientPolicyPreservesExistingConfig(t *testing.T) {
 
 func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 	for name, change := range map[string]func(*clientPolicyDocument){
-		"auth-only without scopes": func(p *clientPolicyDocument) { p.Clients[0].Access[0].PermissionSetName = "" },
-		"both selectors":           func(p *clientPolicyDocument) { p.Clients[1].Access[0].PermissionSetName = accesscontrol.ConsoleProxy },
-		"invalid ID":               func(p *clientPolicyDocument) { p.Clients[1].Access[0].PermissionSetID = "invalid" },
-		"whitespace name":          func(p *clientPolicyDocument) { p.Clients[0].Access[0].PermissionSetName = " Reader " },
-		"unsupported version":      func(p *clientPolicyDocument) { p.Version++ },
-		"duplicate identity":       func(p *clientPolicyDocument) { p.Clients = append(p.Clients, p.Clients[0]) },
-		"unknown auth":             func(p *clientPolicyDocument) { p.Clients[0].AuthType = "other" },
-		"missing CA":               func(p *clientPolicyDocument) { p.Clients[0].CARef = nil },
-		"null CA":                  func(p *clientPolicyDocument) { p.Clients[0].CARef = json.RawMessage(`null`) },
-		"incomplete CA":            func(p *clientPolicyDocument) { p.Clients[0].CARef = json.RawMessage(`{"namespace":"ns"}`) },
-		"bearer CA":                func(p *clientPolicyDocument) { p.Clients[1].CARef = p.Clients[0].CARef },
-		"empty subject":            func(p *clientPolicyDocument) { p.Clients[0].Subject = "" },
-		"subject whitespace":       func(p *clientPolicyDocument) { p.Clients[0].Subject = " alice " },
-		"wildcard certificate":     func(p *clientPolicyDocument) { p.Clients[0].Subject = "*" },
+		"auth-only without scopes":  func(p *clientPolicyDocument) { p.Clients[0].Access[0].PermissionSetName = "" },
+		"both selectors":            func(p *clientPolicyDocument) { p.Clients[1].Access[0].PermissionSetName = accesscontrol.ConsoleProxy },
+		"invalid ID":                func(p *clientPolicyDocument) { p.Clients[1].Access[0].PermissionSetID = "invalid" },
+		"whitespace name":           func(p *clientPolicyDocument) { p.Clients[0].Access[0].PermissionSetName = " Reader " },
+		"unsupported version":       func(p *clientPolicyDocument) { p.Version++ },
+		"duplicate identity":        func(p *clientPolicyDocument) { p.Clients = append(p.Clients, p.Clients[0]) },
+		"unknown auth":              func(p *clientPolicyDocument) { p.Clients[0].AuthType = "other" },
+		"missing CA":                func(p *clientPolicyDocument) { p.Clients[0].CARef = nil },
+		"null CA":                   func(p *clientPolicyDocument) { p.Clients[0].CARef = json.RawMessage(`null`) },
+		"incomplete CA":             func(p *clientPolicyDocument) { p.Clients[0].CARef = json.RawMessage(`{"namespace":"ns"}`) },
+		"bearer CA":                 func(p *clientPolicyDocument) { p.Clients[1].CARef = p.Clients[0].CARef },
+		"empty subject":             func(p *clientPolicyDocument) { p.Clients[0].Subject = "" },
+		"subject whitespace":        func(p *clientPolicyDocument) { p.Clients[0].Subject = " alice " },
+		"malformed subject pattern": func(p *clientPolicyDocument) { p.Clients[0].Subject = "[" },
 		"too many clients": func(p *clientPolicyDocument) {
 			p.Clients = nil
 			for i := range maxClientPolicyEntries + 1 {
@@ -301,26 +303,31 @@ func TestClientPolicyRejectsEquivalentPermissionSetIDs(t *testing.T) {
 	}
 }
 
-func TestClientPolicyExactBearerOverridesWildcard(t *testing.T) {
-	for name, exactFirst := range map[string]bool{"exact first": true, "wildcard first": false} {
+func TestClientPolicyFirstMatchingEntryApplies(t *testing.T) {
+	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
+	exact := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}}
+	wildcard := consoleClientPolicyFixture().Clients[0]
+	for name, clients := range map[string][]clientPolicyEntry{
+		"exact before wildcard": {exact, wildcard},
+		"wildcard before exact": {wildcard, exact},
+	} {
 		t.Run(name, func(t *testing.T) {
-			exact := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}}
-			wildcard := consoleClientPolicyFixture().Clients[0]
-			doc := clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{wildcard, exact}}
-			if exactFirst {
-				doc.Clients = []clientPolicyEntry{exact, wildcard}
-			}
-			policy := newStaticClientPolicy(t, doc)
+			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: clients})
 			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
 			req.Header.Set("Authorization", "Bearer reviewed")
 			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"})
-			require.NoError(t, err)
-			assert.Equal(t, exact.Access[0].PermissionSetName, grant.PermissionSets[0].GetName())
+			if clients[0].Subject == "alice" {
+				require.NoError(t, err)
+				assert.Equal(t, "Custom Reader", grant.PermissionSets[0].GetName())
+			} else {
+				require.Error(t, err, "the earlier wildcard entry must shadow the later exact entry")
+			}
 			req.Method = http.MethodGet
 			req.URL.Path = "/v1/metadata"
 			grant, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "bob"})
 			require.NoError(t, err)
 			assert.Empty(t, grant.AllowedPermissionSets, "metadata routes are served by the authentication-only grant")
+			assert.Equal(t, consoleID, grant.PermissionSets[0].GetId(), "unmatched subjects keep falling through to later entries")
 			_, err = policy.Authorize(t.Context(), req, nil)
 			require.Error(t, err)
 			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{})
@@ -328,6 +335,65 @@ func TestClientPolicyExactBearerOverridesWildcard(t *testing.T) {
 			req.Header.Del("Authorization")
 			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"})
 			require.Error(t, err)
+		})
+	}
+}
+
+func TestClientPolicyGlobSubjects(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pattern   string
+		username  string
+		wantMatch bool
+	}{
+		"partial glob matches":           {pattern: "system:serviceaccount:ci:*", username: "system:serviceaccount:ci:bot", wantMatch: true},
+		"partial glob rejects outsiders": {pattern: "system:serviceaccount:ci:*", username: "kube:admin"},
+		"metacharacter-free is literal":  {pattern: "system:serviceaccount:ci:bot", username: "system:serviceaccount:ci:other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
+				AuthType: clientAuthKubernetesBearer, Subject: tc.pattern,
+				Access: []clientPolicyAccess{{PermissionSetName: "CI Reader"}},
+			}}})
+			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+			req.Header.Set("Authorization", "Bearer reviewed")
+			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: tc.username})
+			if tc.wantMatch {
+				require.NoError(t, err)
+				assert.Equal(t, "CI Reader", grant.PermissionSets[0].GetName())
+			} else {
+				require.Error(t, err)
+			}
+		})
+	}
+}
+
+func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
+	ca, key := testProxyCA(t)
+	for name, tc := range map[string]struct {
+		pattern   string
+		cn        string
+		wantMatch bool
+	}{
+		"globbed common name":               {pattern: "custom-*", cn: "custom-client", wantMatch: true},
+		"wildcard trusts the referenced CA": {pattern: "*", cn: "any-client", wantMatch: true},
+		"unmatched common name":             {pattern: "custom-*", cn: "console-client"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
+				AuthType: clientAuthMTLS, Subject: tc.pattern, CARef: testClientCARef(t),
+				Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}},
+			}}}, clientCAConfigMap(ca))
+			cert := signedTestCertificate(t, ca, key, tc.cn, x509.ExtKeyUsageClientAuth)
+			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+			req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
+			grant, err := policy.Authorize(t.Context(), req, nil)
+			if tc.wantMatch {
+				require.NoError(t, err)
+				assert.Equal(t, "Custom Reader", grant.PermissionSets[0].GetName())
+				assert.Equal(t, tc.cn, grant.Subject, "the resolved common name, not the pattern, identifies the client")
+			} else {
+				require.Error(t, err)
+			}
 		})
 	}
 }

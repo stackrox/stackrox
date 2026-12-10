@@ -92,8 +92,10 @@ func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool) {
 	p.publishPolicy()
 }
 
-// publishPolicy combines both documents while watchMu is held. A present but
-// invalid document invalidates the union; an absent document contributes no clients.
+// publishPolicy combines both documents while watchMu is held, custom entries
+// before installation defaults so that custom entries shadow them at match
+// time. A present but invalid document invalidates the union; an absent
+// document contributes no clients.
 func (p *ClientPolicy) publishPolicy() {
 	document := &clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{}}
 	for _, name := range []string{ClientPolicyConfigMapName, ClientPolicyDefaultsConfigMapName} {
