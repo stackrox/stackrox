@@ -25,10 +25,9 @@ type PipelineTestSuite struct {
 }
 
 func (s *PipelineTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceRemediationV2.EnvVar(), "true")
 	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceRemediationV2.Enabled() {
-		s.T().Skip("Skip tests when ComplianceRemediationV2 disabled")
+	if !features.ComplianceEnhancements.Enabled() {
+		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
 		s.T().SkipNow()
 	}
 }

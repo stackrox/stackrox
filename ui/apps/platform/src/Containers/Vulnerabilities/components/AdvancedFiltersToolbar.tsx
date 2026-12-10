@@ -32,7 +32,6 @@ type AdvancedFiltersToolbarProps = {
     searchFilter: SearchFilter;
     onFilterChange: (searchFilter: SearchFilter, payload?: OnSearchPayload) => void;
     cveStatusFilterField?: 'Fixable' | 'Cluster CVE Fixable';
-    className?: string;
     defaultFilters?: DefaultFilters;
     includeCveSeverityFilters?: boolean;
     includeCveStatusFilters?: boolean;
@@ -46,7 +45,6 @@ function AdvancedFiltersToolbar({
     searchFilter,
     onFilterChange,
     cveStatusFilterField = 'Fixable',
-    className = '',
     defaultFilters = emptyDefaultFilters,
     includeCveSeverityFilters = true,
     includeCveStatusFilters = true,
@@ -79,7 +77,7 @@ function AdvancedFiltersToolbar({
     }
 
     return (
-        <Toolbar className={`advanced-filters-toolbar ${className}`}>
+        <Toolbar>
             <ToolbarContent>
                 <CompoundSearchFilter
                     config={searchFilterConfig}

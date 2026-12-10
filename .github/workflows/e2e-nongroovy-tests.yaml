@@ -198,13 +198,13 @@ jobs:
       env:
         ROX_USERNAME: admin
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
         post = PostClusterTest(
             check_stackrox_logs=False,
         )
-        post.run(['/tmp/e2e-test-logs', '${{ env.ARTIFACT_DIR }}'])
+        post.run(['/tmp/e2e-test-logs', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()

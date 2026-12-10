@@ -11,7 +11,6 @@ import (
 	sacEnricher "github.com/stackrox/rox/central/sac"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	identityMocks "github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
@@ -24,7 +23,6 @@ import (
 )
 
 func TestReportScopeSurvivesRequestCancellation(t *testing.T) {
-	t.Setenv(features.ComplianceReporting.EnvVar(), "true")
 	db := pgtest.ForT(t)
 	previousDB := globaldb.GetPostgres()
 	globaldb.SetPostgresTest(t, db)
