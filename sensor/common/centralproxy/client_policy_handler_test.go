@@ -96,8 +96,8 @@ func TestMultiGrantClientsRequestOnlyAllowedGrants(t *testing.T) {
 	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: "test-user",
 		Access: []clientPolicyAccess{
-			{PermissionSetName: "Deployment Reader", HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
-			{PermissionSetName: "Image Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+			{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
+			{PermissionSetName: "Image Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 		},
 	}}})
 	fixture, client := policyHandlerFixture(t, newAllowingAuthorizer(t), policy)
@@ -290,17 +290,17 @@ func TestK8sRequirementsTierProxyRequests(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, response.Code)
 		assert.False(t, fixture.proxyCalled, "denied requests must not reach Central")
 	})
-	t.Run("grants without requirements perform no review", func(t *testing.T) {
-		withoutRequirements := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
+	t.Run(`grants declared "any" perform no review`, func(t *testing.T) {
+		declaredAny := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 			AuthType: clientAuthKubernetesBearer, Subject: "test-user",
-			Access: []clientPolicyAccess{{PermissionSetName: "Narrow Reader",
+			Access: []clientPolicyAccess{{PermissionSetName: "Narrow Reader", k8sRequirementsAny: true,
 				HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}}}},
 		}}}
-		policy := newStaticClientPolicy(t, withoutRequirements)
+		policy := newStaticClientPolicy(t, declaredAny)
 		authorizer := newSelectiveAuthorizer(t, func(sar *authv1.SubjectAccessReview) bool { return false })
 		fixture, client := policyHandlerFixture(t, authorizer, policy)
 		response := fixture.serveHTTP(t, http.MethodGet, "/v1/deployments", headers)
-		assert.Equal(t, http.StatusOK, response.Code, "operator-configured grants without requirements trust the subject")
+		assert.Equal(t, http.StatusOK, response.Code, `operator-configured grants declared "any" trust the subject`)
 		require.NotNil(t, client.lastRequest)
 		assert.Equal(t, "Narrow Reader", client.lastRequest.GetPermissionSets()[0].GetName())
 	})
