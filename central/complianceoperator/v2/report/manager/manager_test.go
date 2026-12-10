@@ -228,7 +228,7 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
 			},
 		}
-		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot, impl.getReportDataAfterSuitesSettle(scanConfig))
 		m.Require().NoError(err)
 		m.Assert().Equal(storage.ComplianceOperatorReportStatus_PREPARING, snapshot.GetReportStatus().GetRunState())
 
@@ -273,7 +273,7 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
 			},
 		}
-		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot, impl.getReportDataAfterSuitesSettle(scanConfig))
 		m.Require().NoError(err)
 		m.Assert().Equal(storage.ComplianceOperatorReportStatus_PREPARING, snapshot.GetReportStatus().GetRunState())
 		m.Assert().NotEmpty(snapshot.GetReportStatus().GetErrorMsg())
@@ -319,7 +319,7 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
 			},
 		}
-		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot, impl.getReportDataAfterSuitesSettle(scanConfig))
 		m.Require().NoError(err)
 		m.Assert().Same(storedReportData, snapshot.GetReportData())
 
@@ -355,11 +355,80 @@ func (m *ManagerTestSuite) TestGenerateReportFromWatcherResults() {
 				ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
 			},
 		}
-		err := impl.generateSingleReportFromWatcherResults(result, snapshot)
+		err := impl.generateSingleReportFromWatcherResults(result, snapshot, impl.getReportDataAfterSuitesSettle(scanConfig))
 		m.Require().Error(err)
 		m.Assert().Equal(storage.ComplianceOperatorReportStatus_FAILURE, snapshot.GetReportStatus().GetRunState())
 		m.Assert().NotEmpty(snapshot.GetReportStatus().GetErrorMsg())
 		m.Assert().NotNil(snapshot.GetReportStatus().GetCompletedAt())
+	})
+}
+
+func (m *ManagerTestSuite) TestGenerateReportsFromWatcherResults() {
+	m.T().Setenv(env.ReportExecutionMaxConcurrency.EnvVar(), "1")
+	scanConfig := getTestScanConfig()
+
+	m.Run("suite refresh runs once per run and is shared by its reports", func() {
+		// Two reports (scheduled and on-demand) for the same run must read the
+		// cluster/suite status exactly once during the settle wait.
+		m.scanConfigDataStore.EXPECT().GetScanConfigClusterStatus(gomock.Any(), gomock.Eq(scanConfig.GetId())).
+			Times(1).Return(getTestClusterStatusFromScanConfig(scanConfig), nil)
+		m.suiteDataStore.EXPECT().GetSuites(gomock.Any(), gomock.Any()).Times(1).Return(nil, nil)
+		m.bindingsDataStore.EXPECT().GetScanSettingBindings(gomock.Any(), gomock.Any()).
+			Times(len(scanConfig.GetClusters())).Return(nil, nil)
+		m.complianceIntegrationDataStore.EXPECT().
+			GetComplianceIntegrationByCluster(gomock.Any(), gomock.Any()).AnyTimes().Return(nil, nil)
+		m.scanDataStore.EXPECT().SearchScans(gomock.Any(), gomock.Any()).
+			AnyTimes().Return(getScans(len(scanConfig.GetProfiles())), nil)
+		// One upsert per snapshot to persist the shared refreshed report data.
+		m.snapshotDataStore.EXPECT().UpsertSnapshot(gomock.Any(), gomock.Any()).Times(2).Return(nil)
+		done := make(chan struct{}, 2)
+		m.reportGen.EXPECT().ProcessReportRequest(gomock.Any()).Times(2).
+			DoAndReturn(func(_ any) error {
+				done <- struct{}{}
+				return nil
+			})
+
+		mgr := New(m.scanConfigDataStore, m.scanDataStore, m.profileDataStore, m.snapshotDataStore, m.complianceIntegrationDataStore, m.suiteDataStore, m.bindingsDataStore, m.checkResultDataStore, m.reportGen)
+		impl := mgr.(*managerImpl)
+		result := &watcher.ScanConfigWatcherResults{
+			WatcherID:  scanConfig.GetId(),
+			ScanConfig: scanConfig,
+			ScanResults: map[string]*watcher.ScanWatcherResults{
+				"cluster-1:scan-1": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-1", ClusterId: "cluster-1"}},
+				"cluster-2:scan-2": {Scan: &storage.ComplianceOperatorScanV2{Id: "scan-2", ClusterId: "cluster-2"}},
+			},
+			ReportSnapshot: []*storage.ComplianceOperatorReportSnapshotV2{
+				{
+					ReportId: "report-scheduled",
+					ReportStatus: &storage.ComplianceOperatorReportStatus{
+						ReportRequestType:        storage.ComplianceOperatorReportStatus_SCHEDULED,
+						ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
+					},
+				},
+				{
+					ReportId: "report-on-demand",
+					ReportStatus: &storage.ComplianceOperatorReportStatus{
+						ReportRequestType:        storage.ComplianceOperatorReportStatus_ON_DEMAND,
+						ReportNotificationMethod: storage.ComplianceOperatorReportStatus_EMAIL,
+					},
+				},
+			},
+		}
+
+		impl.generateReportsFromWatcherResults(result)
+
+		// Both reports freeze the exact same refreshed report data, not two
+		// independent settle waits.
+		m.Require().NotNil(result.ReportSnapshot[0].GetReportData())
+		m.Assert().Same(result.ReportSnapshot[0].GetReportData(), result.ReportSnapshot[1].GetReportData())
+
+		for range 2 {
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				m.FailNow("timeout waiting for ProcessReportRequest")
+			}
+		}
 	})
 }
 

@@ -630,9 +630,19 @@ func (m *managerImpl) handleReadyScanConfig() {
 	}
 }
 
+// generateReportsFromWatcherResults prepares and queues a run's reports. The suite settle
+// wait is intentionally not held under the report concurrency semaphore: it is
+// short-lived (bounded by the suite settle timeout), mostly sleeping, and I/O-trivial,
+// so fencing it with the generation budget would only occupy generation slots with
+// sleeping goroutines during completion bursts.
 func (m *managerImpl) generateReportsFromWatcherResults(result *watcher.ScanConfigWatcherResults) {
+	// Wait for the compliance suites to settle once per completed run and share the
+	// refreshed data across every report of the run (e.g. a scheduled and an on-demand
+	// report): all snapshots freeze identical suite statuses, and a second report no
+	// longer spends another full settle window polling the same suites.
+	reportData := m.getReportDataAfterSuitesSettle(result.ScanConfig)
 	for _, snapshot := range result.ReportSnapshot {
-		if err := m.generateSingleReportFromWatcherResults(result, snapshot); err != nil {
+		if err := m.generateSingleReportFromWatcherResults(result, snapshot, reportData); err != nil {
 			// if there is an error we need to free the on-demand request from runningReportConfigs
 			// if there are no error the map will be cleared in the success path
 			if snapshot.GetReportStatus().GetReportRequestType() == storage.ComplianceOperatorReportStatus_ON_DEMAND {
@@ -645,18 +655,19 @@ func (m *managerImpl) generateReportsFromWatcherResults(result *watcher.ScanConf
 	}
 }
 
-func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.ScanConfigWatcherResults, snapshot *storage.ComplianceOperatorReportSnapshotV2) error {
+// generateSingleReportFromWatcherResults prepares and queues a single report snapshot of a
+// completed run. The reportData parameter is the suite-refreshed data shared by every
+// report of the run (see generateReportsFromWatcherResults); a nil value keeps the report
+// data persisted when the snapshot was created rather than overwriting it with an empty
+// one, e.g. when the refresh failed.
+func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.ScanConfigWatcherResults, snapshot *storage.ComplianceOperatorReportSnapshotV2, reportData *storage.ComplianceOperatorReportData) error {
 	failedClusters, err := watcher.ValidateScanConfigResults(m.automaticReportingCtx, result, m.integrationDataStore)
 	snapshot.GetReportStatus().RunState = storage.ComplianceOperatorReportStatus_PREPARING
 	if err != nil {
 		snapshot.GetReportStatus().ErrorMsg = err.Error()
 	}
 	log.Infof("Snapshot for ScanConfig %s: %+v -- %+v", result.ScanConfig.GetScanConfigName(), snapshot.GetReportStatus(), snapshot.GetFailedClusters())
-	// Update ReportData. Suite statuses are typically still mid-run when the last check
-	// result arrives, so wait briefly for them to settle before freezing them in the
-	// snapshot. A failed refresh keeps the report data persisted when the snapshot was
-	// created rather than overwriting it with an empty one.
-	if reportData := m.getReportDataAfterSuitesSettle(result.ScanConfig); reportData != nil {
+	if reportData != nil {
 		snapshot.ReportData = reportData
 		// Persist the refreshed report data: the generator re-loads the snapshot from the
 		// store by ID, so without this upsert the stored snapshot would keep the suite
