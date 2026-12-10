@@ -202,6 +202,9 @@ func Test_permissionChecker_EnrichContext(t *testing.T) {
 		requiredPermissions []permissions.ResourceWithAccess
 		methodName          string
 		wantRoles           []permissions.ResolvedRole
+		// wantUnchanged indicates that the context is expected to be returned
+		// unaltered even when the feature is enabled (abort paths).
+		wantUnchanged bool
 	}{
 		"background context": {
 			setupCtx:   func(it *testing.T) context.Context { return it.Context() },
@@ -221,7 +224,30 @@ func Test_permissionChecker_EnrichContext(t *testing.T) {
 			setupCtx: func(it *testing.T) context.Context {
 				return makeCtxWithRoleMapper(it, nil, errors.New("role mapping failed"))
 			},
-			methodName: "/some.Service/Method",
+			methodName:    "/some.Service/Method",
+			wantUnchanged: true,
+		},
+		"identity has no external auth provider": {
+			setupCtx: func(it *testing.T) context.Context {
+				ctrl := gomock.NewController(it)
+				id := mocks.NewMockIdentity(ctrl)
+				id.EXPECT().ExternalAuthProvider().Return(nil).AnyTimes()
+				return sac.WithNoAccess(authn.ContextWithIdentity(context.WithValue(it.Context(), ctxKey{}, "v"), id, it))
+			},
+			methodName:    "/some.Service/Method",
+			wantUnchanged: true,
+		},
+		"auth provider has no role mapper": {
+			setupCtx: func(it *testing.T) context.Context {
+				ctrl := gomock.NewController(it)
+				provider := authProviderMocks.NewMockProvider(ctrl)
+				provider.EXPECT().RoleMapper().Return(nil).AnyTimes()
+				id := mocks.NewMockIdentity(ctrl)
+				id.EXPECT().ExternalAuthProvider().Return(provider).AnyTimes()
+				return sac.WithNoAccess(authn.ContextWithIdentity(context.WithValue(it.Context(), ctxKey{}, "v"), id, it))
+			},
+			methodName:    "/some.Service/Method",
+			wantUnchanged: true,
 		},
 		"resolved roles all satisfy the required permission": {
 			setupCtx: func(it *testing.T) context.Context {
@@ -300,8 +326,9 @@ func Test_permissionChecker_EnrichContext(t *testing.T) {
 						assert.Equal(iit, v, enriched.Value(ctxKey{}))
 					}
 					wantRoles := tt.wantRoles
-					if !acmAccessControlDelegationEnabled {
-						// With the feature disabled, the context is returned unchanged.
+					if tt.wantUnchanged || !acmAccessControlDelegationEnabled {
+						// Abort paths return the context unchanged, and with the
+						// feature disabled the context is always returned unchanged.
 						assert.Equal(iit, ctx, enriched)
 						wantRoles = nil
 					}
