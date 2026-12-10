@@ -172,9 +172,11 @@ func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName st
 // page cap (central's maxPaginationLimit) and failing explicitly on
 // truncation rather than silently comparing a partial set. Offset paging
 // assumes a stable server-side order, so every page is requested ordered by
-// check UID -- a unique column and a registered search field of the
-// check-results store, which makes the order deterministic even at volumes
-// beyond the page cap.
+// search.DocID ("_id"): the SQL pagination builder maps _id straight to the
+// table's primary key (pkg/search/postgres/pagination.go) -- the check
+// result's Id column, i.e. the result UID -- which makes the order
+// deterministic even at volumes beyond the page cap, without depending on
+// any field-label spelling.
 func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
 	const pageLimit = 1000
@@ -186,7 +188,7 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 			Query: &v2.RawQuery{Pagination: &v2.Pagination{
 				Limit:      pageLimit,
 				Offset:     offset,
-				SortOption: &v2.SortOption{Field: string(search.ComplianceOperatorCheckUID)},
+				SortOption: &v2.SortOption{Field: search.DocID.String()},
 			}},
 		})
 		if err != nil {
