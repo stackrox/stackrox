@@ -16,25 +16,20 @@ import (
 // ValidateScanConfigResults returns a map with the clusters that failed to be scanned.
 // The same *ScanConfigWatcherResults is shared by every snapshot subscribed to a run
 // (e.g. a scheduled and an on-demand report) and is validated once per snapshot, so
-// this function must not mutate it: it operates on a copy of the scan keys it owns.
+// this function must not mutate it.
 func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherResults, integrationDataStore complianceIntegrationDS.DataStore) (map[string]*report.FailedCluster, error) {
 	failedClusters := make(map[string]*report.FailedCluster)
 	errList := errorhelpers.NewErrorList("failed clusters")
 	clustersWithResults := set.NewStringSet()
 	clustersNotApplicable := set.NewStringSet()
-	scanResults := make(map[string]*ScanWatcherResults, len(results.ScanResults))
-	for key, scanResult := range results.ScanResults {
-		scanResults[key] = scanResult
-	}
-	expectedScans := results.ExpectedScans.Clone()
-	for key, scanResult := range scanResults {
+	for _, scanResult := range results.ScanResults {
 		if IsScanNotApplicable(scanResult.Scan) {
-			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
-			delete(scanResults, key)
 			// A completed not-applicable scan is a legitimate terminal outcome, not a
-			// missing result: drop it from the expected set so the partial-coverage check
-			// below does not flag a cluster with mixed successful/not-applicable scans.
-			expectedScans.Remove(key)
+			// missing result. It is counted as received rather than removed from the
+			// expected set, so a cluster with a not-applicable scan alongside one that
+			// never reported is still flagged as partially covered below instead of
+			// falling through to the all-not-applicable fallback.
+			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
 			continue
 		}
 		clustersWithResults.Add(scanResult.Scan.GetClusterId())
@@ -54,12 +49,15 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 	// A cluster with some but not all of the expected scan results must not be reported as
 	// successful: partial coverage produces a misleading report (e.g. one of three node scans
 	// received). Scan keys are clusterID:scanID, and cluster IDs never contain a colon.
+	// Not-applicable results count as received here (see the loop above), so this check runs
+	// before the all-not-applicable fallback below and flags a cluster whose not-applicable
+	// scan hides one that never reported.
 	receivedPerCluster := make(map[string]int)
-	for key := range scanResults {
+	for key := range results.ScanResults {
 		receivedPerCluster[clusterIDFromScanKey(key)]++
 	}
 	expectedPerCluster := make(map[string]int)
-	for key := range expectedScans {
+	for key := range results.ExpectedScans {
 		expectedPerCluster[clusterIDFromScanKey(key)]++
 	}
 	for clusterID, received := range receivedPerCluster {
@@ -81,6 +79,12 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 	if len(results.ScanConfig.GetClusters()) > len(clustersWithResults) {
 		for _, cluster := range results.ScanConfig.GetClusters() {
 			if clustersWithResults.Contains(cluster.GetClusterId()) {
+				continue
+			}
+			if _, alreadyFailed := failedClusters[cluster.GetClusterId()]; alreadyFailed {
+				// The coverage check above flagged this cluster as partially covered (e.g.
+				// a not-applicable scan alongside one that never reported); keep the more
+				// precise reason instead of overwriting it with the blanket fallback.
 				continue
 			}
 			if clustersNotApplicable.Contains(cluster.GetClusterId()) {

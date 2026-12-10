@@ -211,7 +211,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			expectFn:               withExpectCall(nil),
 			expectedFailedClusters: make(map[string]*report.FailedCluster),
 		},
-		"not-applicable scan that never reported still counts as missing": {
+		"missing scan is not masked by a not-applicable scan": {
 			results: func() *ScanConfigWatcherResults {
 				r := getScanConfigResults(1, 0, 0, 1, nil)
 				r.ScanResults["cluster-0:not-applicable-scan"] = &ScanWatcherResults{
@@ -221,10 +221,40 @@ func TestValidateScanConfigResults(t *testing.T) {
 						Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
 					},
 				}
-				// The third expected scan never reported; the not-applicable one must
-				// not mask it.
+				// The third expected scan never reported; the not-applicable result
+				// counts as received, so the cluster is partially covered, not
+				// fully not-applicable.
 				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:not-applicable-scan", "cluster-0:never-reported-scan")
 				return r
+			}(),
+			expectFn: withExpectCall(nil),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId: "cluster-0",
+					Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, 2, 3)},
+				},
+			},
+			expectedError: true,
+		},
+		"only not-applicable cluster with a missing scan is not reported as all-not-applicable": {
+			results: func() *ScanConfigWatcherResults {
+				return &ScanConfigWatcherResults{
+					ScanResults: map[string]*ScanWatcherResults{
+						"cluster-0:not-applicable-scan": {
+							Scan: &storage.ComplianceOperatorScanV2{
+								ClusterId: "cluster-0",
+								ScanName:  "not-applicable-scan",
+								Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+							},
+						},
+					},
+					ExpectedScans: set.NewStringSet("cluster-0:not-applicable-scan", "cluster-0:never-reported-scan"),
+					ScanConfig: &storage.ComplianceOperatorScanConfigurationV2{
+						Clusters: []*storage.ComplianceOperatorScanConfigurationV2_Cluster{
+							{ClusterId: "cluster-0"},
+						},
+					},
+				}
 			}(),
 			expectFn: withExpectCall(nil),
 			expectedFailedClusters: map[string]*report.FailedCluster{
