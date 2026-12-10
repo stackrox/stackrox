@@ -126,11 +126,11 @@ take a `tag`).
   nodes are not RHCOS. `ocp4-*` platform scans produce real results thanks to
   kind-ocp's platform objects.
 - Attribution limits: the UID-keyed cross-check catches swapped, copied and
-  misattributed result sets, but a scheduled rerun firing while the test
-  polls can cause a transient mismatch (the poll re-reads both sides each
-  attempt, so it heals once the rerun settles), and identical payloads
-  copied onto the correct destination UIDs are undetectable by any
-  comparison against the source clusters.
+  misattributed result sets; the scan configuration carries no schedule, so
+  CO creates no rerun controller and no rerun can occur mid-poll (the poll
+  still re-reads both sides every attempt), and identical payloads copied
+  onto the correct destination UIDs are undetectable by any comparison
+  against the source clusters.
 - The CO catalog image is the upstream community catalog pinned by digest in
   the workflow (the digest pins the catalog, not the mutable-tag images its
   CSV references); mirror the catalog and those images into a
