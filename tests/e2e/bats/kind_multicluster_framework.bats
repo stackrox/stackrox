@@ -1,12 +1,9 @@
 #!/usr/bin/env bats
 
 # Tests for the identity-binding logic of the multi-cluster e2e framework
-# (tests/e2e/kind-multicluster/setup-multicluster-ci.sh): duplicate context
-# rejection, and verify() failing when one live cluster would count as two --
-# including via Central records whose reported systemNamespaceId does not
-# match the staged cluster's live UID. The framework is sourced with a
-# stubbed kubectl and an overridden Central API seam, so no real cluster or
-# Central is needed.
+# (tests/e2e/kind-multicluster/setup-multicluster-ci.sh), sourced with a
+# stubbed kubectl and Central API: duplicate-context rejection, and verify()
+# failing when one live cluster would count as two.
 #
 # This test suite can be run using:
 #
@@ -18,8 +15,7 @@ load "../../../scripts/test_helpers.bats"
 FRAMEWORK="${BATS_TEST_DIRNAME}/../kind-multicluster/setup-multicluster-ci.sh"
 
 setup() {
-    # Sourcing applies set -euo pipefail and the MC_* defaults; WORK must be
-    # set before so the state lands in the per-test tmpdir.
+    # WORK must be set before sourcing: sourcing applies the MC_* defaults.
     WORK="${BATS_TEST_TMPDIR}/work"
     export WORK
     # shellcheck source=../kind-multicluster/setup-multicluster-ci.sh
@@ -30,10 +26,9 @@ setup() {
     echo "test-password" >"${STATE_DIR}/admin-password"
 }
 
-# Put a kubectl stub first on PATH that answers kube-system UID queries with
-# a fixed UID per staged kubeconfig ($1 = uid of cluster a, $2 = uid of b);
-# "FAIL" makes the lookup for that cluster exit 1, to exercise the
-# cluster_uid retry path.
+# kubectl stub answering kube-system UID queries with a fixed UID per staged
+# kubeconfig ($1 = uid of cluster a, $2 = uid of b); "FAIL" makes that
+# cluster's lookup exit 1, to exercise the cluster_uid retry path.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
@@ -54,10 +49,9 @@ EOF
     export PATH
 }
 
-# Override central_record_state -- the only Central API seam verify touches
-# -- with a canned "<id><TAB><systemNamespaceId>" record per cluster
-# ($1 = cluster a's record, $2 = cluster b's, written with $'...\t...';
-# empty = no record with that name).
+# Override central_record_state (the only Central API seam verify touches)
+# with a canned "<id><TAB><systemNamespaceId>" record per cluster
+# ($1 = cluster a's record, $2 = cluster b's; empty = no record).
 stub_central() {
     central_state_a="${1}"
     central_state_b="${2}"
@@ -126,8 +120,7 @@ stub_central() {
     stub_central $'cid-a\tuid-a' ""
     run verify
     assert_failure
-    # The failed lookup on the second cluster must not abort verification:
-    # both rows are present, the failing one not-ready with the reason.
+    # The failed lookup must not abort verification: both rows are present.
     run jq -c '[.clusters[] | [.name, .ready, .kubeSystemUid]]' "${STATE_DIR}/proof.json"
     assert_output '[["a",true,"uid-a"],["b",false,""]]'
     run jq -r '.clusters[1].error' "${STATE_DIR}/proof.json"
@@ -138,15 +131,13 @@ stub_central() {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     TIMEOUT_RESULTS="0"
     stub_kubectl "uid-a" "uid-b"
-    # A name-only join cannot catch this: distinct records with distinct
-    # ids, but each bound to the OTHER cluster's live UID.
+    # Distinct records with distinct ids, each bound to the OTHER cluster's
+    # live UID: a name-only join cannot catch this.
     stub_central $'cid-a\tuid-b' $'cid-b\tuid-a'
     run verify
     assert_failure
     run jq -c '[.clusters[] | [.name, .ready, .centralId]]' "${STATE_DIR}/proof.json"
     assert_output '[["a",false,""],["b",false,""]]'
-    # Each failing row must carry BOTH the observed live UID and the
-    # Central-reported one.
     run jq -r '.clusters[0].error' "${STATE_DIR}/proof.json"
     assert_output --partial "reports systemNamespaceId 'uid-b'"
     assert_output --partial "live kube-system UID is 'uid-a'"
@@ -158,11 +149,10 @@ stub_central() {
 @test "verify tolerates the record's UID appearing only after sensor connect" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
-    # Cluster b's record exists at once, but its systemNamespaceId is
-    # populated only after Sensor's first successful connect. The record
-    # state lives in a file because the stub runs inside a command
-    # substitution: each poll is a fresh subshell, so shell variables set
-    # in one poll do not survive to the next.
+    # Cluster b's record exists at once but its systemNamespaceId appears
+    # only after Sensor's first connect. The state lives in a file because
+    # the stub runs in a command substitution: each poll is a fresh subshell,
+    # so variables set in one poll do not survive to the next.
     b_state_file="${BATS_TEST_TMPDIR}/b_record_state"
     printf '%s' $'cid-b\t' >"${b_state_file}"
     # shellcheck disable=SC2317  # invoked indirectly by verify()

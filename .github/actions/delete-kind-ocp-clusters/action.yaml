@@ -1,13 +1,11 @@
 name: Delete kind-ocp clusters
 description: >
-  Tears down the kind-ocp clusters and all their state. Self-sufficient: it
-  installs the pinned kind-ocp release itself, so it works under
-  `if: always()` even when create failed during its own setup. Idempotent.
-
-  Prefers the run-owned inventory the create action wrote to
-  $RUNNER_TEMP/kind-ocp-inventory.json (exact prefix/state-root as created);
-  falls back to the prefix/state-root inputs when absent (e.g. create died
-  before writing it).
+  Tears down the kind-ocp clusters and all their state. Installs the pinned
+  kind-ocp release itself, so it works under `if: always()` even when create
+  failed during its own setup. Idempotent. Prefers the run inventory the
+  create action wrote to $RUNNER_TEMP/kind-ocp-inventory.json (exact
+  prefix/state-root as created); falls back to the prefix/state-root inputs
+  when absent.
 
 inputs:
   prefix:
@@ -47,9 +45,9 @@ runs:
         STATE_ROOT: ${{ inputs.state-root }}
       run: |
         set -euo pipefail
-        # Run-owned inventory from the create action beats the inputs: it
-        # records the exact prefix/state-root this run created, so teardown
-        # cannot miss or over-delete because of a stale input.
+        # The run inventory beats the inputs: it records the exact
+        # prefix/state-root created, so a stale input cannot make teardown
+        # miss or over-delete.
         inv="$RUNNER_TEMP/kind-ocp-inventory.json"
         if [[ -s "$inv" ]]; then
           PREFIX="$(jq -r '.prefix' "$inv")"
