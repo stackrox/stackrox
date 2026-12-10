@@ -13,24 +13,22 @@ spec:
         memory: 300Mi
         cpu: 90m
       limits:
-        memory: 4Gi
-        cpu: 1
+        memory: 300Mi
     db:
       resources:
         requests:
           memory: 400Mi
           cpu: 80m
         limits:
-          memory: 4Gi
-          cpu: 1
+          memory: 400Mi
     telemetry:
       enabled: false
   centralWorker:
     enabled: true
     resources:
       requests:
-        cpu: 10m
         memory: 128Mi
+        cpu: 10m
       limits:
         memory: 128Mi
   scannerV4:
@@ -41,11 +39,10 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: 80m
           memory: 300Mi
+          cpu: 80m
         limits:
-          cpu: "1000m"
-          memory: "2Gi"
+          memory: 300Mi
     matcher:
       scaling:
         autoScaling: Disabled
@@ -53,16 +50,14 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: 80m
           memory: 300Mi
+          cpu: 80m
         limits:
-          cpu: "1000m"
-          memory: "5500Mi"
+          memory: 300Mi
     db:
       resources:
         requests:
+          memory: "2Gi"
           cpu: 80m
-          memory: 400Mi
         limits:
-          cpu: "1000m"
-          memory: 4Gi
+          memory: 2500Mi

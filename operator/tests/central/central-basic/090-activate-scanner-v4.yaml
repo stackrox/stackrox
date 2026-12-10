@@ -12,11 +12,10 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: 80m
           memory: 300Mi
+          cpu: 80m
         limits:
-          cpu: "1000m"
-          memory: "2Gi"
+          memory: 300Mi
     matcher:
       scaling:
         autoScaling: Disabled
@@ -24,16 +23,14 @@ spec:
         replicas: 1
       resources:
         requests:
-          cpu: 80m
           memory: 300Mi
+          cpu: 80m
         limits:
-          cpu: "1000m"
-          memory: "5500Mi"
+          memory: 300Mi
     db:
       resources:
         requests:
+          memory: "2Gi"
           cpu: 80m
-          memory: 400Mi
         limits:
-          cpu: "1000m"
-          memory: 4Gi
+          memory: 2500Mi
