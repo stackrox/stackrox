@@ -20,8 +20,11 @@
 # as an automated test. Suite authors that need more than one real cluster
 # should build on that framework, not on this job.
 #
-# Dispatched by .github/workflows/e2e-dispatch.yaml (opt-in via the
-# e2e-multicluster-compliance-kind PR label), or directly via workflow_dispatch.
+# Dispatched by .github/workflows/e2e-dispatch.yaml when the PR carries the
+# e2e-multicluster-compliance-kind label. Branch/tag pushes never select it
+# (the dispatcher marks the job pr_only), and the label alone does not fire
+# the dispatcher: trigger with a push to the PR branch or a manual
+# workflow_dispatch.
 name: e2e-multicluster-compliance-kind
 
 on:
@@ -146,7 +149,15 @@ jobs:
           mkdir -p /tmp/diag
           cp -f "$WORK/state/proof.json" /tmp/diag/ 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
-          for ctx in $MC_CONTEXTS; do
+          # Prefer the run-owned inventory the create action writes (the
+          # exact clusters this run created); fall back to the env-derived
+          # context list when it is absent (e.g. an early create-step
+          # failure before the inventory was written).
+          contexts="$MC_CONTEXTS"
+          if [[ -f "${RUNNER_TEMP:-}/kind-ocp-inventory.json" ]]; then
+            contexts="$(jq -r '.clusters[].context' "${RUNNER_TEMP:-}/kind-ocp-inventory.json")"
+          fi
+          for ctx in $contexts; do
             ns_out="/tmp/diag/${ctx//\//_}"
             mkdir -p "$ns_out"
             kubectl --context "$ctx" get pods -A -o wide > "$ns_out/pods.txt" 2>&1 || true
