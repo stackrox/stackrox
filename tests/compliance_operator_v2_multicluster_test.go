@@ -13,6 +13,7 @@ import (
 
 	complianceoperatorv1 "github.com/ComplianceAsCode/compliance-operator/pkg/apis/compliance/v1alpha1"
 	v2 "github.com/stackrox/rox/generated/api/v2"
+	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/testutils/centralgrpc"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stackrox/rox/tests/compliancemc"
@@ -119,27 +120,27 @@ func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctr
 	return newDynamicClientForConfig(t, restCfg)
 }
 
-// requireClusterSuiteDone waits for the cluster's OWN ComplianceSuite for
-// the scan configuration to reach phase DONE, reading the object directly
-// -- the on-cluster counterpart of the Central-side PhaseDone assertion.
-func requireClusterSuiteDone(t *testing.T, client ctrlClient.Client, scanName string) {
-	t.Logf("waiting for ComplianceSuite %s to reach DONE phase on the cluster", scanName)
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
-		defer cancel()
-		var suite complianceoperatorv1.ComplianceSuite
-		err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &suite)
-		require.NoErrorf(c, err, "getting ComplianceSuite %s in namespace %s", scanName, coNamespaceV2)
-		require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
-			"ComplianceSuite %s not DONE on the cluster (current phase is %q)", scanName, suite.Status.Phase)
-	}, waitForDoneTimeout, waitForDoneInterval)
+// requireClusterSuiteDoneCheck asserts that the cluster's OWN ComplianceSuite
+// for the scan configuration has already reached phase DONE, reading the
+// object directly -- the on-cluster counterpart of the Central-side PhaseDone
+// assertion. It runs inside the results comparison's retry loop, so a suite
+// still RUNNING (or mid-rerun) just fails the attempt and retries.
+func requireClusterSuiteDoneCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc stagedCluster) {
+	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
+	defer cancel()
+	var suite complianceoperatorv1.ComplianceSuite
+	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &suite)
+	require.NoErrorf(c, err, "getting ComplianceSuite %s on cluster %q (%s)", scanName, sc.name, sc.id)
+	require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
+		"ComplianceSuite %s not DONE on cluster %q (%s) (current phase is %q)", scanName, sc.name, sc.id, suite.Status.Phase)
 }
 
 // checkResultsByUID lists the cluster's own ComplianceCheckResults for the
 // suite, keyed by object UID -- the id sensor forwards as the result id and
 // Central exposes as check_uid. This is the per-cluster truth the Central
 // rows are compared against.
-func checkResultsByUID(t *testing.T, client ctrlClient.Client, scanName string) map[string]complianceoperatorv1.ComplianceCheckStatus {
+func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName string,
+	sc stagedCluster) map[string]complianceoperatorv1.ComplianceCheckStatus {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var list complianceoperatorv1.ComplianceCheckResultList
@@ -147,10 +148,10 @@ func checkResultsByUID(t *testing.T, client ctrlClient.Client, scanName string) 
 		ctrlClient.InNamespace(coNamespaceV2),
 		ctrlClient.MatchingLabels{complianceoperatorv1.SuiteLabel: scanName},
 	)
-	require.NoErrorf(t, err, "listing ComplianceCheckResults labeled %s=%s in namespace %s",
-		complianceoperatorv1.SuiteLabel, scanName, coNamespaceV2)
-	require.NotEmptyf(t, list.Items, "cluster has no ComplianceCheckResults labeled %s=%s in namespace %s",
-		complianceoperatorv1.SuiteLabel, scanName, coNamespaceV2)
+	require.NoErrorf(c, err, "listing ComplianceCheckResults labeled %s=%s on cluster %q (%s)",
+		complianceoperatorv1.SuiteLabel, scanName, sc.name, sc.id)
+	require.NotEmptyf(c, list.Items, "cluster %q (%s) has no ComplianceCheckResults labeled %s=%s",
+		sc.name, sc.id, complianceoperatorv1.SuiteLabel, scanName)
 	results := make(map[string]complianceoperatorv1.ComplianceCheckStatus, len(list.Items))
 	for _, item := range list.Items {
 		results[string(item.GetUID())] = item.Status
@@ -161,9 +162,11 @@ func checkResultsByUID(t *testing.T, client ctrlClient.Client, scanName string) 
 // centralRowsForScanConfig fetches ALL of Central's check-result rows for
 // the scan configuration, paging through the results endpoint's 1000-row
 // page cap (central's maxPaginationLimit) and failing explicitly on
-// truncation rather than silently comparing a partial set. New rows landing
-// between pages can shift offsets; that surfaces as a duplicate or missing
-// UID in the caller's comparison and is absorbed by its retry window.
+// truncation rather than silently comparing a partial set. Offset paging
+// assumes a stable server-side order, so every page is requested ordered by
+// check UID -- a unique column and a registered search field of the
+// check-results store, which makes the order deterministic even at volumes
+// beyond the page cap.
 func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
 	const pageLimit = 1000
@@ -172,7 +175,11 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	for offset := int32(0); ; offset += pageLimit {
 		resp, err := svc.GetComplianceScanConfigurationResults(ctx, &v2.ComplianceScanResultsRequest{
 			ScanConfigName: scanName,
-			Query:          &v2.RawQuery{Pagination: &v2.Pagination{Limit: pageLimit, Offset: offset}},
+			Query: &v2.RawQuery{Pagination: &v2.Pagination{
+				Limit:      pageLimit,
+				Offset:     offset,
+				SortOption: &v2.SortOption{Field: string(search.ComplianceOperatorCheckUID)},
+			}},
 		})
 		if err != nil {
 			require.NoErrorf(c, err, "fetching compliance scan results for config %s (offset %d)", scanName, offset)
@@ -226,9 +233,10 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 //     cannot pass.
 //
 // NOTE on attribution limits: if the suite's schedule fires a rerun while
-// the test polls, a transient mismatch is possible (the retry window
-// absorbs it), and result payloads copied onto the correct destination
-// UIDs are undetectable by any comparison against the source clusters.
+// the test polls, the comparison re-reads both sides on every retry and
+// heals once the rerun settles; result payloads copied onto the correct
+// destination UIDs are undetectable by any comparison against the source
+// clusters.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
@@ -332,44 +340,45 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 	}, 5*time.Minute, 30*time.Second)
 
-	// 2c. Independent-channel attribution data: read each staged cluster's
-	// OWN Compliance Operator objects directly, through its staged
-	// kubeconfig: its ComplianceSuite for this configuration reached DONE,
-	// and its ComplianceCheckResults for that suite (keyed by object UID)
-	// form that cluster's expected result set. Because the check UIDs are
-	// per-cluster Kubernetes object identities, two clusters running the
-	// same profile produce distinct UID sets -- the property that makes a
-	// swapped or copied result set detectable in step 3.
-	kubeconfigDir := os.Getenv("MC_KUBECONFIG_DIR")
-	require.NotEmpty(t, kubeconfigDir,
-		"MC_KUBECONFIG_DIR must point at the per-cluster kubeconfig dir staged by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
-	expectedByCluster := make(map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, len(staged))
-	uidOwner := make(map[string]string, len(staged)) // check uid -> cluster id that produced it
-	for _, sc := range staged {
-		clusterClient := dynamicClientForStagedCluster(t, kubeconfigDir, sc.name)
-		requireClusterSuiteDone(t, clusterClient, scanName)
-		results := checkResultsByUID(t, clusterClient, scanName)
-		for uid := range results {
-			other, dup := uidOwner[uid]
-			require.Falsef(t, dup,
-				"check result uid %s exists on staged clusters %s and %s; attribution cannot be verified when clusters share check UIDs",
-				uid, other, sc.id)
-			uidOwner[uid] = sc.id
-		}
-		expectedByCluster[sc.id] = results
-		t.Logf("cluster %q (%s): %d live ComplianceCheckResults for suite %s", sc.name, sc.id, len(results), scanName)
-	}
-
 	// 3. Each staged cluster should produce real results (at least one PASS
 	// and one FAIL from the real ocp4-cis OVAL evaluation, not
 	// NOT-APPLICABLE), attributed to that cluster in Central, and Central's
 	// per-cluster rows for this scan configuration must match the cluster's
 	// own Compliance Operator results exactly: same check UIDs, same
-	// statuses, no duplicates, no rows for unstaged clusters. ocp4-cis
+	// statuses, no duplicates, no rows for unstaged clusters. Check UIDs are
+	// per-cluster Kubernetes object identities, so a result set swapped or
+	// copied between cluster ids cannot match. Every attempt re-reads BOTH
+	// sides fresh -- the clusters' own ComplianceCheckResult objects and
+	// Central's rows -- because a scheduled suite rerun during the poll can
+	// replace the cluster-side objects, and a once-captured snapshot
+	// compared against a catching-up Central could keep failing after the
+	// rerun, while fresh snapshots heal on the next attempt. ocp4-cis
 	// platform checks are real OVAL evaluations against kind-ocp's real
 	// OpenShift API surface and platform objects, and Central needs time to
 	// ingest them, so give it a generous window.
+	kubeconfigDir := os.Getenv("MC_KUBECONFIG_DIR")
+	require.NotEmpty(t, kubeconfigDir,
+		"MC_KUBECONFIG_DIR must point at the per-cluster kubeconfig dir staged by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
+	clusterClients := make(map[string]ctrlClient.Client, len(staged))
+	for _, sc := range staged {
+		clusterClients[sc.id] = dynamicClientForStagedCluster(t, kubeconfigDir, sc.name)
+	}
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		expectedByCluster := make(map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, len(staged))
+		uidOwner := make(map[string]string, len(staged)) // check uid -> cluster id that produced it
+		for _, sc := range staged {
+			client := clusterClients[sc.id]
+			requireClusterSuiteDoneCheck(c, client, scanName, sc)
+			results := checkResultsByUID(c, client, scanName, sc)
+			for uid := range results {
+				other, dup := uidOwner[uid]
+				require.Falsef(c, dup,
+					"check result uid %s exists on staged clusters %s and %s; attribution cannot be verified when clusters share check UIDs",
+					uid, other, sc.id)
+				uidOwner[uid] = sc.id
+			}
+			expectedByCluster[sc.id] = results
+		}
 		rows := centralRowsForScanConfig(ctx, c, resultsSvc, scanName)
 		byCluster := make(map[string]map[v2.ComplianceCheckStatus]bool)
 		centralRows := make([]compliancemc.CentralRow, 0, len(rows))
