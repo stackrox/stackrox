@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -282,13 +281,9 @@ func (s *debugServiceTestSuite) TestGetLogs() {
 	s.Require().NoError(err)
 	all, err := io.ReadAll(open)
 	s.Require().NoError(err)
-	_, err = json.Marshal(json.RawMessage(logs[0].Log))
-	s.Require().Error(err)
-	encodedError, err := json.Marshal(err.Error())
-	s.Require().NoError(err)
 	s.Assert().JSONEq(`[
 	  {
-		"encodingError":`+string(encodedError)+`,
+		"encodingError":"json: error calling MarshalJSON for type *jsontext.Value: invalid character 'o' in literal null (expecting 'u')",
 		"raw":"not a json"
 	  },
 	  {
