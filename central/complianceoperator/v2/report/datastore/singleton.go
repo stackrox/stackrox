@@ -39,10 +39,11 @@ func initialize() {
 	store := postgres.New(globaldb.GetPostgres())
 	dataStore = New(store)
 
-	// Purge any orphan report snapshots (reports that were not completed)
-	// This can only happen if central is restarted while reports are still running.
-	// Sensor will send the Scan and CheckResult resources again and Central will
-	// regenerate the Reports, so there isn't any data loss by doing this.
+	// With decoupled reporting only the elected scheduler can identify interrupted
+	// work; starting a follower must not purge the running leader's snapshots.
+	if features.ComplianceDecoupledReports.Enabled() && features.ComplianceReporting.Enabled() {
+		return
+	}
 	if err := DeleteOrphanedReportSnapshots(complianceOperatorSnapshotAdministrationCtx, dataStore); err != nil {
 		log.Errorf("DeleteOrphanedReportSnapshots failed: %v", err)
 	}
