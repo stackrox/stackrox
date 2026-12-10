@@ -1,7 +1,7 @@
 # Minimal Scanner CI bundle
 
-The generator filters a production dev archive using the Scanner image fixtures,
-backend QA identifiers, and the package selectors in `qa-packages.json`. It reads a
+The generator filters a production dev archive using the vulnerability IDs
+and package selectors in `qa-packages.json`. It reads a
 local ZIP and writes the result atomically. Before publication, the fixture test
 checks required findings and enrichment and imports the candidate into PostgreSQL.
 
@@ -54,7 +54,7 @@ sequenceDiagram
     participant Test as Scanner matcher test / PostgreSQL
     participant Art as Actions artifact storage
     participant Pub as GCS / CI bundles
-    participant E2E as GKE QA or Jenkins
+    participant E2E as Central in labeled PR jobs
     CI->>Source: 1. Download production ZIP at a pinned generation
     CI->>Gen: 2. Read local ZIP and fixture selectors
     Gen->>Gen: 3. Select advisories and enrichment
@@ -72,7 +72,7 @@ sequenceDiagram
         end
         Pub-->>CI: Download published ZIP and verify digest
     end
-    E2E->>Pub: 7. Fetch the preview SHA pinned in the trial config
+    E2E->>Pub: 7. Fetch ci-minimal/dev/vulnerabilities.zip
 ```
 
 ### Inside the Go generator
@@ -110,7 +110,7 @@ CI reads the production dev generation and downloads that revision as a local ZI
 <details>
 <summary>2. Load selection rules</summary>
 
-`run()` calls `loadSelection()` to read Scanner fixture identifiers, backend QA identifiers, and package selectors. [main.go](generate/main.go) · [selection.go](generate/selection.go) · [qa-packages.json](qa-packages.json)
+`run()` calls `loadSelection()` to read vulnerabilityIDs and package selectors from qa-packages.json. [main.go](generate/main.go) · [selection.go](generate/selection.go) · [qa-packages.json](qa-packages.json)
 
 </details>
 
@@ -143,21 +143,11 @@ CI reads the production dev generation and downloads that revision as a local ZI
 </details>
 
 <details>
-<summary>7. Consume the pinned preview</summary>
+<summary>7. Consume the rolling bundle</summary>
 
-`config_part_1()` supplies the URL to the GKE QA deployment. Jenkins pins its own URL. Both can use a previously published SHA while a new candidate is built. [GKE QA](../../../qa-tests-backend/scripts/run-part-1.sh) · [Jenkins trial workflow](https://github.com/stackrox/jenkins-plugin/blob/0de4e30d7fa75906213f8c3a5352a68abcf0a879/.github/workflows/tests.yaml)
+Apply `ci-scanner-minimal-bundle` manually and rerun the PR deployment. Central fetches the rolling dev ZIP under `v4/vulnerability-bundles/ci-minimal/dev/vulnerabilities.zip` and serves Matcher. Release-built Matchers request the stream in `scanner/VULNERABILITY_VERSION`. The publisher verifies a copy at both paths. Publish these objects before the first labeled run. For new fixture or QA expectations, add their IDs to `vulnerabilityIDs` in `qa-packages.json`.
 
 </details>
-
-## Trial and rollout
-
-The merge guard blocks the temporary preview URL in the GKE QA deployment script.
-
-1. Merge the generator, publisher, and merge guard in the publication PR.
-   Verify the publisher has validated and successfully written the rolling
-   `ci-minimal` bundle.
-2. Merge the deployment change in a separate adoption PR that consumes the
-   rolling URL. Run the affected CI deployment tests against that URL.
 
 ### Publishing credentials
 

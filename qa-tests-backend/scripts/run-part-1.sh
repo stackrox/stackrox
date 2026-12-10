@@ -92,11 +92,6 @@ securedCluster:
   resourceProfile: ci
 EOF
 
-        if [[ "${CI_JOB_NAME:-}" == gke-qa-e2e-tests && "${GITHUB_REF:-}" == refs/pull/23544/* ]]; then
-            set_custom_env "$config_file" central SCANNER_V4_MATCHER_VULNERABILITIES_URL \
-                "https://definitions.stackrox.io/v4/vulnerability-bundles/ci-preview-pr-23544-cfcc4ba31ab69297ad10d05844f1086aeff6c29b/vulnerabilities.zip"
-        fi
-
         deploy_stackrox_with_roxie_compat "$config_file"
         setup_client_TLS_certs "$ROOT/$DEPLOY_DIR/client_TLS_certs"
         # Note: The traditional deployment path still references PodSecurityPolicies,

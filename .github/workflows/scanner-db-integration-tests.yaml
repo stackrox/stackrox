@@ -69,7 +69,6 @@ jobs:
        contains(needs.detect-changes.outputs.files, '^pkg/scannerv4/') ||
        contains(needs.detect-changes.outputs.files, '^generated/internalapi/scanner/') ||
        contains(needs.detect-changes.outputs.files, '^proto/internalapi/scanner/') ||
-       contains(needs.detect-changes.outputs.files, '^qa-tests-backend/src/test/groovy/') ||
        contains(needs.detect-changes.outputs.files, '^.github/workflows/scanner-db-integration-tests.yaml$') ||
        contains(needs.detect-changes.outputs.files, '^.github/workflows/scripts/scanner-ci-bundle-publication.sh$') ||
        contains(needs.detect-changes.outputs.files, '^go.mod$') ||

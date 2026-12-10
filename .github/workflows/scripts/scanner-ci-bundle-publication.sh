@@ -6,7 +6,7 @@ prefix=v4/vulnerability-bundles
 origin="https://storage.googleapis.com/$bucket/$prefix"
 public="https://$bucket/$prefix"
 archive=vulnerabilities.zip
-stable=ci-minimal
+stable_streams=(ci-minimal/dev "ci-minimal/$(cat scanner/VULNERABILITY_VERSION)")
 probe="ci-run=${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 workdir=$(mktemp -d)
 trap 'rm -rf "$workdir"' EXIT
@@ -21,8 +21,12 @@ main() {
 }
 
 prepare() {
-    read_stable
-    echo "CI_MINIMAL_PREVIOUS_MEMBER_REVISION=$stable_revision" >> "$GITHUB_ENV"
+    local stable previous=0
+    for stable in "${stable_streams[@]}"; do
+        read_stable "$stable"
+        if (( stable_revision > previous )); then previous=$stable_revision; fi
+    done
+    echo "CI_MINIMAL_PREVIOUS_MEMBER_REVISION=$previous" >> "$GITHUB_ENV"
 }
 
 record() {
@@ -59,7 +63,10 @@ publish() {
     if [[ "$kind" == preview ]]; then
         publish_preview "$candidate" "$digest" "$revision" "$generation"
     elif [[ "$kind" == stable ]]; then
-        publish_stable "$candidate" "$digest" "$revision" "$generation"
+        local stable
+        for stable in "${stable_streams[@]}"; do
+            publish_stable "$candidate" "$digest" "$revision" "$generation" "$stable"
+        done
     else
         echo "Unexpected publication kind $kind" >&2
         exit 1
@@ -85,10 +92,10 @@ publish_preview() {
 }
 
 publish_stable() {
-    local candidate="$1" digest="$2" revision="$3" generation="$4" member_revision
+    local candidate="$1" digest="$2" revision="$3" generation="$4" stable="$5" member_revision
     [[ "$SOURCE_COMMIT" == "$(master_head)" ]] || { echo "Master advanced; leaving the current bundle in place."; return; }
     [[ "$(git rev-parse HEAD)" == "$SOURCE_COMMIT" && "$(filter_revision HEAD)" == "$revision" ]]
-    read_stable
+    read_stable "$stable"
     if [[ "$stable_production_generation" =~ ^[1-9][0-9]*$ ]] &&
         (( stable_production_generation > generation )); then
         echo "The stable bundle already uses a newer dev generation."
@@ -111,6 +118,7 @@ publish_stable() {
 }
 
 read_stable() {
+    local stable="$1"
     local status
     stable_generation=0
     stable_revision=0
@@ -185,8 +193,7 @@ master_head() {
 filter_revision() {
     git ls-tree "$1" -- go.mod go.sum pkg/utils scanner/updater/jsonblob \
         scanner/updater/ci/generate scanner/updater/ci/generate-ci-minimal-bundle.sh \
-        scanner/updater/ci/qa-packages.json scanner/e2etests/testdata/image_tests.json \
-        qa-tests-backend/src/test/groovy |
+        scanner/updater/ci/qa-packages.json scanner/e2etests/testdata/image_tests.json scanner/VULNERABILITY_VERSION |
         sha256sum | cut -d' ' -f1
 }
 
