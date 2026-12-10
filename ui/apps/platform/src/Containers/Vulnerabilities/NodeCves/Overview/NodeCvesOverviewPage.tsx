@@ -162,11 +162,7 @@ function NodeCvesOverviewPage() {
     );
 
     const entityToggleGroup = (
-        <EntityTypeToggleGroup
-            entityTabs={['CVE', 'Node']}
-            entityCounts={entityCounts}
-            onChange={onEntityTabChange}
-        />
+        <EntityTypeToggleGroup entityTabs={['CVE', 'Node']} onChange={onEntityTabChange} />
     );
 
     return (
