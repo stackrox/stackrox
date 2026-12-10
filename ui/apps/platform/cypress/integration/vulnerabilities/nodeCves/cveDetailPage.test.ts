@@ -215,14 +215,14 @@ describe('Node CVEs - CVE Detail Page', () => {
             // filtering by Node name should only display rows with a matching name
             filterHelpers.addAutocompleteFilter('Node', 'Name', 'cypress-node-1');
             waitAndYieldRequestBodyVariables().then(
-                expectRequestedQuery(`Node:r/cypress-node-1+CVE:r/^${mockCveName}$`)
+                expectRequestedQuery(`Node:r/cypress-node-1+CVE:"${mockCveName}"`)
             );
             filterHelpers.clearFilters();
             waitForRequests();
 
             applyLocalSeverityFilters('Low');
             waitAndYieldRequestBodyVariables().then(
-                expectRequestedQuery(`Severity:LOW_VULNERABILITY_SEVERITY+CVE:r/^${mockCveName}$`)
+                expectRequestedQuery(`Severity:LOW_VULNERABILITY_SEVERITY+CVE:"${mockCveName}"`)
             );
             cy.get(vulnSelectors.summaryCard('Nodes by severity')).contains('Critical hidden');
             cy.get(vulnSelectors.summaryCard('Nodes by severity')).contains('Important hidden');
