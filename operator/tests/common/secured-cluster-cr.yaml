@@ -3,6 +3,14 @@ kind: SecuredCluster
 metadata:
   name: stackrox-secured-cluster-services
 spec:
+  overlays:
+  - apiVersion: apps/v1
+    kind: Deployment
+    name: sensor
+    optional: true
+    patches:
+    - path: spec.template.spec.initContainers[name:crs].resources.requests
+      value: '{"cpu":"80m","memory":"150Mi"}'
   clusterName: testing-cluster
   imagePullSecrets:
   - name: e2e-test-pull-secret
@@ -10,25 +18,25 @@ spec:
     resources:
       requests:
         memory: 100Mi
-        cpu: 100m
+        cpu: 10m
   sensor:
     resources:
       requests:
-        memory: 100Mi
-        cpu: 100m
+        memory: 300Mi
+        cpu: 80m
   perNode:
     collector:
       resources:
         requests:
           memory: 100Mi
-          cpu: 100m
+          cpu: 10m
     compliance:
       resources:
         requests:
           memory: 100Mi
-          cpu: 100m
+          cpu: 10m
     nodeInventory:
       resources:
         requests:
           memory: 100Mi
-          cpu: 100m
+          cpu: 10m

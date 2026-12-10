@@ -12,16 +12,16 @@ spec:
       name: admin-pass
     resources:
       requests:
-        memory: 1Gi
-        cpu: 100m
+        memory: 300Mi
+        cpu: 90m
       limits:
         memory: 4Gi
         cpu: 1
     db:
       resources:
         requests:
-          memory: 1Gi
-          cpu: 100m
+          memory: 400Mi
+          cpu: 80m
         limits:
           memory: 4Gi
           cpu: 1
@@ -45,7 +45,7 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "1500Mi"
+          memory: 300Mi
         limits:
           cpu: "1000m"
           memory: "2Gi"
@@ -57,7 +57,7 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "1Gi"
+          memory: 300Mi
         limits:
           cpu: "1000m"
           memory: "5500Mi"
@@ -65,10 +65,10 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "2Gi"
+          memory: 400Mi
         limits:
           cpu: "1000m"
-          memory: "2500Mi"
+          memory: 4Gi
 ---
 apiVersion: v1
 kind: Secret

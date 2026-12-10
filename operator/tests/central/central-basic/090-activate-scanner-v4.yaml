@@ -13,7 +13,7 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "1500Mi"
+          memory: 300Mi
         limits:
           cpu: "1000m"
           memory: "2Gi"
@@ -25,7 +25,7 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "1Gi"
+          memory: 300Mi
         limits:
           cpu: "1000m"
           memory: "5500Mi"
@@ -33,7 +33,7 @@ spec:
       resources:
         requests:
           cpu: 80m
-          memory: "2Gi"
+          memory: 400Mi
         limits:
           cpu: "1000m"
-          memory: "2500Mi"
+          memory: 4Gi
