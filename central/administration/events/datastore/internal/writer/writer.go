@@ -31,7 +31,8 @@ type Writer interface {
 // New returns a new writer instance.
 func New(store store.Store) Writer {
 	return &writerImpl{
-		buffer: make(map[string]*storage.AdministrationEvent),
-		store:  store,
+		flushSlot: make(chan struct{}, 1),
+		buffer:    make(map[string]*storage.AdministrationEvent),
+		store:     store,
 	}
 }
