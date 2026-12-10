@@ -224,10 +224,10 @@ func paginate[T any](pv *v1.QueryPagination, slice []T, err error) ([]T, error) 
 // V1RawQueryAsResolverQuery parse v1.RawQuery into inputtypes.RawQuery and inputtypes.Pagination queries used by graphQL resolvers.
 func V1RawQueryAsResolverQuery(rQ *v1.RawQuery) (RawQuery, PaginatedQuery) {
 	if rQ.GetPagination() == nil {
-		return RawQuery{new(rQ.GetQuery()), nil}, PaginatedQuery{Query: new(rQ.GetQuery())}
+		return RawQuery{Query: new(rQ.GetQuery())}, PaginatedQuery{Query: new(rQ.GetQuery())}
 	}
 
-	return RawQuery{new(rQ.GetQuery()), nil}, PaginatedQuery{
+	return RawQuery{Query: new(rQ.GetQuery())}, PaginatedQuery{
 		Query: new(rQ.GetQuery()),
 		Pagination: &inputtypes.Pagination{
 			Limit:  new(rQ.GetPagination().GetLimit()),
@@ -252,12 +252,10 @@ func logErrorOnQueryContainingField(query *v1.Query, label search.FieldLabel, re
 
 // FilterFieldFromRawQuery removes the given field from RawQuery
 func FilterFieldFromRawQuery(rq RawQuery, label search.FieldLabel) RawQuery {
-	return RawQuery{
-		Query: new(search.FilterFields(rq.String(), func(field string) bool {
-			return label.String() != field
-		})),
-		ScopeQuery: rq.ScopeQuery,
-	}
+	rq.Query = new(search.FilterFields(rq.String(), func(field string) bool {
+		return label.String() != field
+	}))
+	return rq
 }
 
 // processWithAuditLog runs handler and logs to the audit log pipeline (assuming there is a notifier setup for audit logging).

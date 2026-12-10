@@ -39,10 +39,10 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
 }
 
 export const entityTypeCountsQuery = gql`
-    query getEntityTypeCounts($query: String) {
-        imageCount(query: $query)
-        deploymentCount(query: $query)
-        imageCVECount(query: $query)
+    query getEntityTypeCounts($inactiveImages: Boolean, $query: String) {
+        imageCount(query: $query, inactiveImages: $inactiveImages)
+        deploymentCount(query: $query, inactiveImages: $inactiveImages)
+        imageCVECount(query: $query, inactiveImages: $inactiveImages)
     }
 `;
 
@@ -97,7 +97,7 @@ function VulnerabilitiesOverview({
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
 
-    const { baseSearchFilter, overviewEntityTabs } = useWorkloadCveViewContext();
+    const { rawQueryBaseFilter, overviewEntityTabs, inactiveImages } = useWorkloadCveViewContext();
 
     const isFiltered = getHasSearchApplied(querySearchFilter);
 
@@ -110,6 +110,7 @@ function VulnerabilitiesOverview({
     }>(entityTypeCountsQuery, {
         variables: {
             query: workloadCvesScopedQueryString,
+            inactiveImages,
         },
     });
 
@@ -125,7 +126,7 @@ function VulnerabilitiesOverview({
             searchFilter={searchFilter}
             additionalContextFilter={{
                 'Image CVE Count': isViewingWithCves ? '>0' : '0',
-                ...baseSearchFilter,
+                ...rawQueryBaseFilter,
             }}
             defaultFilters={defaultFilters}
             onFilterChange={(newFilter, searchPayload) => {

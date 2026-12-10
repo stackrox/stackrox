@@ -129,8 +129,8 @@ func init() {
 		}),
 		schema.AddQuery("image(id: ID!): Image"),
 		schema.AddQuery("fullImage(id: ID!): Image"),
-		schema.AddQuery("images(query: String, pagination: Pagination): [Image!]!"),
-		schema.AddQuery("imageCount(query: String): Int!"),
+		schema.AddQuery("images(query: String, inactiveImages: Boolean, pagination: Pagination): [Image!]!"),
+		schema.AddQuery("imageCount(query: String, inactiveImages: Boolean): Int!"),
 		schema.AddEnumType("ImageWatchStatus", imageWatchStatuses),
 	)
 }

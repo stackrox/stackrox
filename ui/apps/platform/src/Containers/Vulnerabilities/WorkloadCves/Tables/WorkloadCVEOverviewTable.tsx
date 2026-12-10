@@ -113,11 +113,12 @@ export const defaultColumns = {
 
 export const cveListQuery = gql`
     query getImageCVEList(
+        $inactiveImages: Boolean
         $query: String
         $pagination: Pagination
         $statusesForExceptionCount: [String!]
     ) {
-        imageCVEs(query: $query, pagination: $pagination) {
+        imageCVEs(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             cve
             affectedImageCountBySeverity {
                 critical {

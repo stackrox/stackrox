@@ -60,10 +60,10 @@ import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 
 const summaryQuery = gql`
     ${resourceCountByCveSeverityAndStatusFragment}
-    query getDeploymentSummaryData($id: ID!, $query: String!) {
+    query getDeploymentSummaryData($inactiveImages: Boolean, $id: ID!, $query: String!) {
         deployment(id: $id) {
             id
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity(query: $query, inactiveImages: $inactiveImages) {
                 ...ResourceCountsByCVESeverityAndStatus
             }
         }
@@ -74,13 +74,14 @@ export const deploymentVulnerabilitiesQuery = gql`
     ${imageMetadataContextFragment}
     ${deploymentWithVulnerabilitiesFragment}
     query getCvesForDeployment(
+        $inactiveImages: Boolean
         $id: ID!
         $query: String!
         $pagination: Pagination!
         $statusesForExceptionCount: [String!]
     ) {
         deployment(id: $id) {
-            imageVulnerabilityCount(query: $query)
+            imageVulnerabilityCount(query: $query, inactiveImages: $inactiveImages)
             ...DeploymentWithVulnerabilities
         }
     }
@@ -112,7 +113,7 @@ function DeploymentPageVulnerabilities({
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
 
-    const { baseSearchFilter } = useWorkloadCveViewContext();
+    const { rawQueryBaseFilter, baseSearchFilter, inactiveImages } = useWorkloadCveViewContext();
 
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 
@@ -142,13 +143,14 @@ function DeploymentPageVulnerabilities({
                 imageCVECountBySeverity: ResourceCountByCveSeverityAndStatus;
             } | null;
         },
-        { id: string; query: string; statusesForExceptionCount: string[] }
+        { id: string; query: string; inactiveImages?: boolean; statusesForExceptionCount: string[] }
     >(summaryQuery, {
         fetchPolicy: 'no-cache',
         nextFetchPolicy: 'no-cache',
         variables: {
             id: deploymentId,
             query,
+            inactiveImages,
             statusesForExceptionCount: getStatusesForExceptionCount(vulnerabilityState),
         },
     });
@@ -166,6 +168,7 @@ function DeploymentPageVulnerabilities({
         {
             id: string;
             query: string;
+            inactiveImages?: boolean;
             pagination: PaginationParam;
             statusesForExceptionCount: string[];
         }
@@ -175,6 +178,7 @@ function DeploymentPageVulnerabilities({
         variables: {
             id: deploymentId,
             query,
+            inactiveImages,
             pagination: getPaginationParams({ page, perPage, sortOption }),
             statusesForExceptionCount: getStatusesForExceptionCount(vulnerabilityState),
         },
@@ -263,7 +267,7 @@ function DeploymentPageVulnerabilities({
                     }}
                     additionalContextFilter={{
                         'Deployment ID': deploymentId,
-                        ...baseSearchFilter,
+                        ...rawQueryBaseFilter,
                     }}
                 >
                     {additionalToolbarItems}

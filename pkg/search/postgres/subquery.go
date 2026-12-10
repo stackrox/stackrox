@@ -74,7 +74,8 @@ func compileSubQuery(ctx context.Context, sub *v1.MatchFieldSubQuery, fields map
 func hasUnsupportedSubQueryPredicates(q *v1.Query, fields map[string]searchFieldMetadata) bool {
 	var unsupported bool
 	checkField := func(name string) {
-		unsupported = unsupported || fields[name].baseField == nil
+		_, found := fields[name]
+		unsupported = unsupported || !found
 	}
 	search.ApplyFnToAllBaseQueries(q, func(base *v1.BaseQuery) {
 		switch predicate := base.GetQuery().(type) {

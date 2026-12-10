@@ -57,8 +57,12 @@ type Namespace = {
 };
 
 const namespacesQuery = gql`
-    query getNamespaceViewNamespaces($query: String, $pagination: Pagination) {
-        namespaces(query: $query, pagination: $pagination) {
+    query getNamespaceViewNamespaces(
+        $inactiveImages: Boolean
+        $query: String
+        $pagination: Pagination
+    ) {
+        namespaces(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             metadata {
                 id
                 name
@@ -74,7 +78,7 @@ const namespacesQuery = gql`
                 }
                 priority
             }
-            deploymentCount(query: $query)
+            deploymentCount(query: $query, inactiveImages: $inactiveImages)
         }
     }
 `;
@@ -96,7 +100,7 @@ const pollInterval = 30000;
 function NamespaceViewPage() {
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
-    const { pageTitle, baseSearchFilter, urlBuilder } = useWorkloadCveViewContext();
+    const { pageTitle, baseSearchFilter, inactiveImages, urlBuilder } = useWorkloadCveViewContext();
     const { searchFilter, setSearchFilter } = useURLSearch();
     const querySearchFilter = parseQuerySearchFilter({
         ...baseSearchFilter,
@@ -117,6 +121,7 @@ function NamespaceViewPage() {
         error,
     } = useQuery<{ namespaces: Namespace[] }>(namespacesQuery, {
         variables: {
+            inactiveImages,
             query: getRegexScopedQueryString(querySearchFilter),
             pagination: getPaginationParams({ page, perPage, sortOption }),
         },

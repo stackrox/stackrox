@@ -24,6 +24,7 @@ export type WorkloadCveView = {
         exceptionDetails?: (cve: string) => string;
     };
     baseSearchFilter: QuerySearchFilter;
+    inactiveImages?: boolean;
     pageTitle: string;
     overviewEntityTabs: NonEmptyArray<WorkloadEntityTab>;
     pageTitleDescription?: string;

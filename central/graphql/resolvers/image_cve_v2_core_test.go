@@ -151,10 +151,7 @@ func (s *ImageCVEV2CoreResolverTestSuite) TestImageCVECountWithQuery() {
 }
 
 func (s *ImageCVEV2CoreResolverTestSuite) TestGetImageCVEMalformed() {
-	_, err := s.resolver.ImageCVE(s.ctx, struct {
-		Cve                *string
-		SubfieldScopeQuery *string
-	}{})
+	_, err := s.resolver.ImageCVE(s.ctx, imageCVEArgs{})
 	s.Error(err)
 }
 
@@ -167,10 +164,7 @@ func (s *ImageCVEV2CoreResolverTestSuite) TestGetImageCVENonEmpty() {
 
 	s.imageCVEView.EXPECT().Get(s.ctx, expectedQ, views.ReadOptions{}).Return(expected, nil)
 	response, err := s.resolver.ImageCVE(
-		s.ctx, struct {
-			Cve                *string
-			SubfieldScopeQuery *string
-		}{
+		s.ctx, imageCVEArgs{
 			Cve: new("cve-xyz"),
 		},
 	)
@@ -187,10 +181,7 @@ func (s *ImageCVEV2CoreResolverTestSuite) TestGetImageCVENonEmpty() {
 	}
 
 	s.imageCVEView.EXPECT().Get(s.ctx, expectedQ, views.ReadOptions{}).Return(expected, nil)
-	response, err = s.resolver.ImageCVE(s.ctx, struct {
-		Cve                *string
-		SubfieldScopeQuery *string
-	}{
+	response, err = s.resolver.ImageCVE(s.ctx, imageCVEArgs{
 		Cve:                new("cve-xyz"),
 		SubfieldScopeQuery: new("Fixable:true"),
 	},
@@ -208,10 +199,7 @@ func (s *ImageCVEV2CoreResolverTestSuite) TestGetImageCVENonEmpty() {
 	}
 
 	s.imageCVEView.EXPECT().Get(s.ctx, expectedQ, views.ReadOptions{}).Return(expected, nil)
-	response, err = s.resolver.ImageCVE(s.ctx, struct {
-		Cve                *string
-		SubfieldScopeQuery *string
-	}{
+	response, err = s.resolver.ImageCVE(s.ctx, imageCVEArgs{
 		Cve:                new("cve-xyz"),
 		SubfieldScopeQuery: new("Namespace:n1"),
 	},

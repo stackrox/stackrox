@@ -110,7 +110,7 @@ function ImagePage({
     deploymentResourceColumnOverrides,
 }: ImagePageProps) {
     const navigate = useNavigate();
-    const { urlBuilder, pageTitle, baseSearchFilter, viewContext } = useWorkloadCveViewContext();
+    const { urlBuilder, pageTitle, rawQueryBaseFilter, viewContext } = useWorkloadCveViewContext();
     const { imageId } = useParams() as { imageId: string };
 
     const { data, error } = useQuery<{ image: ImageData }, { id: string }>(imageV2DetailsQuery, {
@@ -141,7 +141,7 @@ function ImagePage({
 
     // Create a scoped search filter that includes the image SHA filter plus any applied search filters.
     const imageScopedSearchFilterForReport = {
-        ...baseSearchFilter,
+        ...rawQueryBaseFilter,
         'Image ID': [imageId],
         ...querySearchFilter,
         'Vulnerability State': [vulnerabilityState],
