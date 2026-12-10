@@ -16,7 +16,10 @@ os.environ["KUBERNETES_PROVIDER"] = "gke"
 ClusterTestRunner(
     cluster=GKECluster("operator-e2e-test", num_nodes=1, machine_type="e2-standard-8"),
     pre_test=PreSystemTests(),
-    test=OperatorE2eTest(operator_cluster_type="gke"),
+    test=OperatorE2eTest(
+        operator_cluster_type="gke",
+        sc_ns=os.environ.get("OPERATOR_E2E_SC_NS", "same"),
+    ),
     post_test=PostClusterTest(collect_central_artifacts=False),
     final_post=FinalPost(),
 ).run()

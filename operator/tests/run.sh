@@ -21,8 +21,15 @@ get_olm_deploy_target() {
 
 test_operator_e2e() {
     operator_cluster_type="$1"
+    # SecuredCluster namespace mode: "same" (SC deployed in the kuttl-generated
+    # test namespace together with Central) or "separate" (SC deployed in the
+    # hardcoded "kuttl-sc" namespace). See TROUBLESHOOTING_E2E_TESTS.md.
+    sc_ns_mode="${2:-${OPERATOR_E2E_SC_NS:-same}}"
+    if [[ "${sc_ns_mode}" != "same" && "${sc_ns_mode}" != "separate" ]]; then
+        die "invalid SecuredCluster namespace mode '${sc_ns_mode}' (must be 'same' or 'separate')"
+    fi
 
-    info "Starting operator e2e tests"
+    info "Starting operator e2e tests (SecuredCluster namespace mode: ${sc_ns_mode})"
 
     require_environment "KUBECONFIG"
 
@@ -70,7 +77,7 @@ _EO_KUTTL_HELP_
     junit_wrap test-upgrade \
                "Test operator upgrade from previously released version to the current one." \
                "${kuttl_help}" \
-               "env" "OPERATOR_CLUSTER_TYPE=${operator_cluster_type}" TEST_NAMESPACE="rhacs-operator-system" \
+               "env" "OPERATOR_CLUSTER_TYPE=${operator_cluster_type}" TEST_NAMESPACE="rhacs-operator-system" TEST_E2E_SC_NS="${sc_ns_mode}" \
                "make" "-C" "operator" "test-upgrade" || FAILED=1
     store_test_results "operator/build/kuttl-test-artifacts-upgrade" "kuttl-test-artifacts-upgrade"
     if junit_contains_failure "$(stored_test_results "kuttl-test-artifacts-upgrade")"; then
@@ -83,7 +90,7 @@ _EO_KUTTL_HELP_
     junit_wrap test-e2e \
                "Run operator E2E tests." \
                "${kuttl_help}" \
-               "make" "-C" "operator" "test-e2e-deployed" TEST_NAMESPACE="rhacs-operator-system" || FAILED=1
+               "make" "-C" "operator" "test-e2e-deployed" TEST_NAMESPACE="rhacs-operator-system" TEST_E2E_SC_NS="${sc_ns_mode}" || FAILED=1
     # TODO(ROX-11901): determine the test namespace above based on branding, to make it possible to e2e-test the community build
     store_test_results "operator/build/kuttl-test-artifacts" "kuttl-test-artifacts"
     if junit_contains_failure "$(stored_test_results "kuttl-test-artifacts")"; then

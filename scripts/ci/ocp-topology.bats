@@ -37,7 +37,7 @@ check_topology() {
 
 @test "selected functional presubmits use SNO while postsubmits stay multi-node" {
     for version in 4-22 5-0 next-candidate dev-preview; do
-        for suite in operator-e2e-tests nongroovy-e2e-tests scanner-v4-install-tests qa-e2e-tests ui-e2e-tests; do
+        for suite in operator-e2e-tests operator-e2e-tests-1ns operator-e2e-tests-2ns nongroovy-e2e-tests scanner-v4-install-tests qa-e2e-tests ui-e2e-tests; do
             check_topology "pull-ci-stackrox-stackrox-master-ocp-$version-$suite" 0 e2-standard-8 true
             check_topology "branch-ci-stackrox-stackrox-master-ocp-$version-merge-$suite" 2 e2-standard-8 false
         done
@@ -47,7 +47,7 @@ check_topology() {
 @test "other versions and specialized suites retain existing topology" {
     check_topology branch-ci-stackrox-stackrox-master-ocp-4-22-qa-e2e-tests 2 e2-standard-8 false
     for version in 4-12 4-14 4-18 4-21 5-1; do
-        for suite in operator-e2e-tests nongroovy-e2e-tests scanner-v4-install-tests qa-e2e-tests ui-e2e-tests; do
+        for suite in operator-e2e-tests operator-e2e-tests-1ns operator-e2e-tests-2ns nongroovy-e2e-tests scanner-v4-install-tests qa-e2e-tests ui-e2e-tests; do
             check_topology "pull-ci-stackrox-stackrox-master-ocp-$version-$suite" 2 e2-standard-8 false
         done
     done
