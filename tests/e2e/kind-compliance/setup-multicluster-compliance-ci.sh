@@ -25,8 +25,11 @@
 #                                       admin password, proof.json)
 #   CO_CATALOG_IMAGE=...@sha256:...     CO catalog pin. The operator (CSV) and
 #                                       content (ProfileBundle) images both
-#                                       come from this catalog's CSV, so the
-#                                       digest is the single determinism knob.
+#                                       come from this catalog's CSV, so this
+#                                       digest is the deliberate pin -- it
+#                                       pins the catalog, not the mutable-tag
+#                                       images the CSV references (see the
+#                                       suite README's known limitations).
 #   REAL_PROFILE_NAME=ocp4-cis          a real profile to gate readiness on,
 #                                       once it has synced to Central
 #   TIMEOUT_ROLLOUT=900                 seconds (CO install + rollout waits)
