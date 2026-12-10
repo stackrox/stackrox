@@ -240,11 +240,12 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 //     results -- so a result set swapped or copied between cluster ids
 //     cannot pass.
 //
-// NOTE on attribution limits: if the suite's schedule fires a rerun while
-// the test polls, the comparison re-reads both sides on every retry and
-// heals once the rerun settles; result payloads copied onto the correct
-// destination UIDs are undetectable by any comparison against the source
-// clusters.
+// NOTE on attribution limits: the scan configuration carries no schedule,
+// so CO creates no rerun controller and the initial scan runs exactly once
+// (empty schedule -> suitererunner.go's handleRerunnerDelete); the poll
+// still re-reads both sides every attempt as defense in depth. Result
+// payloads copied onto the correct destination UIDs are undetectable by any
+// comparison against the source clusters.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
@@ -291,16 +292,22 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	}
 	t.Logf("targeting %d staged clusters with profile %q: %v", len(staged), realProfile, staged)
 
-	// 2. One scan configuration targeting every staged cluster.
+	// 2. One scan configuration targeting every staged cluster. No schedule:
+	// recurrence is not under test, and an unscheduled configuration runs its
+	// initial scan exactly once -- CO creates no rerun cron for an empty
+	// schedule (suitererunner.go routes empty schedules to
+	// handleRerunnerDelete), so no rerun can replace the cluster-side
+	// ComplianceCheckResult objects mid-poll. (Do not set OneTimeScan=true:
+	// the create path hardcodes the stored field to false --
+	// central/complianceoperator/v2/scanconfigurations/service/convert.go.)
 	scanName := fmt.Sprintf("mc-fanout-%s", uuid.NewV4().String())
 	req := &v2.ComplianceScanConfiguration{
 		ScanName: scanName,
 		Clusters: clusterIDs,
 		ScanConfig: &v2.BaseComplianceScanConfigurationSettings{
-			OneTimeScan:  false,
-			Profiles:     []string{realProfile},
-			Description:  "multi-cluster ocp4-cis scan fan-out",
-			ScanSchedule: initialSchedule,
+			OneTimeScan: false,
+			Profiles:    []string{realProfile},
+			Description: "multi-cluster ocp4-cis scan fan-out",
 		},
 	}
 	created, err := scanCfgSvc.CreateComplianceScanConfiguration(ctx, req)
@@ -357,13 +364,12 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	// per-cluster Kubernetes object identities, so a result set swapped or
 	// copied between cluster ids cannot match. Every attempt re-reads BOTH
 	// sides fresh -- the clusters' own ComplianceCheckResult objects and
-	// Central's rows -- because a scheduled suite rerun during the poll can
-	// replace the cluster-side objects, and a once-captured snapshot
-	// compared against a catching-up Central could keep failing after the
-	// rerun, while fresh snapshots heal on the next attempt. ocp4-cis
-	// platform checks are real OVAL evaluations against kind-ocp's real
-	// OpenShift API surface and platform objects, and Central needs time to
-	// ingest them, so give it a generous window.
+	// Central's rows -- as defense in depth (the unscheduled configuration
+	// cannot rerun, but a fresh pair of snapshots is also the cheapest way
+	// to ride out any transient inconsistency while Central ingests).
+	// ocp4-cis platform checks are real OVAL evaluations against kind-ocp's
+	// real OpenShift API surface and platform objects, and Central needs
+	// time to ingest them, so give it a generous window.
 	kubeconfigDir := os.Getenv("MC_KUBECONFIG_DIR")
 	require.NotEmpty(t, kubeconfigDir,
 		"MC_KUBECONFIG_DIR must point at the per-cluster kubeconfig dir staged by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
