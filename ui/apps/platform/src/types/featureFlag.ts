@@ -2,6 +2,7 @@
 // However, add strings in alphabetical order to minimize merge conflicts when multiple people add or delete strings.
 export /* prettier-ignore */ type FeatureFlagEnvVar =
     | 'ROX_COMPLIANCE_SURFACE_STALE_DATA'
+    | 'ROX_FLATTEN_IMAGE_DATA'
     | 'ROX_IMAGE_LAYER_FILTER'
     | 'ROX_LIGHTSPEED_RISK_SUMMARY'
     | 'ROX_NODE_INDEX_ENABLED'
