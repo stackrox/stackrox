@@ -97,17 +97,22 @@ sources it and composes the stages around its own setup:
    `KUBECONFIG="$WORK/kc/$name"` pointing at exactly one cluster.
 5. `deploy` — Central on the first cluster, SecuredCluster on every cluster
    (roxie owns it all).
-6. Optionally override functions after sourcing. `cluster_ready`: the
-   default gate is "cluster is registered in Central (has a cluster id)"; a
-   suite can redefine it to add suite-specific readiness (an integration
-   going HEALTHY, a profile syncing, ...). `verify` calls it once per
-   cluster. `write_central_config` and `write_spoke_config` are overridable
-   the same way — a suite that needs scanners overrides them.
+6. Optionally override functions after sourcing. `cluster_ready <name>
+   <centralId>`: verify calls it once per cluster with the Central record id
+   already validated against the cluster's live kube-system UID, and the
+   default gate is a no-op (registration and identity binding are already
+   proven); a suite can redefine it to add suite-specific readiness (an
+   integration going HEALTHY, a profile syncing, ...) and gets the
+   validated id as `$2`. `write_central_config` and `write_spoke_config`
+   are overridable the same way — a suite that needs scanners overrides
+   them.
 7. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json`. Each row records the context's cluster name, its
-   live identity (the kube-system namespace UID), and its Central cluster id;
-   verify fails if any two clusters share a live identity or a Central id, so
-   one real cluster can never count as two.
+   live identity (the kube-system namespace UID), and its Central cluster
+   id; verify requires each Central record's reported systemNamespaceId to
+   equal the staged cluster's live UID, and fails if any two clusters share
+   a live identity or a Central id, so one real cluster can never count as
+   two.
 
 ## Future work
 - The suite-facing surface (three stages plus the overridable functions

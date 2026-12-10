@@ -330,12 +330,13 @@ deploy_spoke_roxie() {
 }
 
 # ---------------------------------------------------------------------------
-# Verification: the secured clusters are registered in Central
+# Verification: the secured clusters are registered in Central, and each
+# Central record is bound to its cluster's live identity
 # ---------------------------------------------------------------------------
 central_api() {
   # $1 = METHOD, $2 = path, $3 = optional json body
   local method="$1" path="$2" body="${3:-}"
-  # Timeouts return control to cluster_ready's deadline check when Central
+  # Timeouts return control to the callers' deadline checks when Central
   # stalls; 30s total is well below TIMEOUT_RESULTS (default 600s).
   local -a curlargs=(-sk --connect-timeout 10 --max-time 30 -u "admin:${ROX_ADMIN_PASSWORD}" -X "$method" "https://${API_ENDPOINT}${path}")
   [[ -n "$body" ]] && curlargs+=(-H 'Content-Type: application/json' -d "$body")
@@ -348,23 +349,54 @@ cluster_id_for() {
     --arg n "$name" '.clusters[] | select(.name==$n) | .id' | head -1
 }
 
-# Readiness gate for one secured cluster: it is registered in Central, i.e.
-# Central has assigned it a cluster id. A suite may override this function
-# after sourcing to add suite-specific readiness (an integration going
-# HEALTHY, a profile syncing, ...); verify() calls it once per cluster.
-cluster_ready() {
-  local name="$1" deadline cid
-  log "waiting for cluster '$name' to be registered in Central"
-  deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
+# "<id><TAB><systemNamespaceId>" of the Central record named $1, empty when
+# no such record exists. One read; mostRecentSensorId.systemNamespaceId is
+# what Sensor reports as its cluster's kube-system namespace UID on the most
+# recent successful connection (sensor .../deployment_identification.go),
+# stored on the record by central's connection manager -- the only observable
+# join between a Central record and a live cluster identity.
+central_record_state() {
+  central_api GET /v1/clusters | jq -r --arg n "$1" \
+    '.clusters[] | select(.name==$n) | [(.id // ""), (.mostRecentSensorId.systemNamespaceId // "")] | @tsv' \
+    | head -1
+}
+
+# Resolve the Central record bound to a staged cluster's live identity:
+# $1 = name, $2 = epoch deadline, $3 = the staged cluster's live kube-system
+# UID. Polls until the record named $1 reports a systemNamespaceId equal to
+# $3 (the field appears once the sensor has successfully connected), then
+# echoes THAT record's cluster id -- the name and the id come from the same
+# read, so no second lookup can race. Returns 1 on deadline expiry without
+# echoing (the record does not exist, or is bound to a different cluster).
+validated_cluster_id() {
+  local name="$1" deadline="$2" uid="$3" rec cid nsid
+  log "waiting for a Central record for '$name' bound to live UID $uid"
   while :; do
-    cid="$(cluster_id_for "$name" 2>/dev/null || true)"
-    if [[ -n "$cid" ]]; then
-      log "  cluster '$name' registered in Central ($cid)"
-      return 0
+    rec="$(central_record_state "$name" 2>/dev/null || true)"
+    if [[ -n "$rec" ]]; then
+      cid="${rec%%$'\t'*}"
+      nsid="${rec##*$'\t'}"
+      if [[ -n "$cid" && "$nsid" == "$uid" ]]; then
+        log "  Central record for '$name' is bound to $uid ($cid)"
+        echo "$cid"
+        return 0
+      fi
     fi
-    (( $(date +%s) >= deadline )) && { warn "cluster '$name' not registered in Central (cid=none)"; return 1; }
+    (( $(date +%s) >= deadline )) && return 1
     sleep 10
   done
+}
+
+# Readiness gate hook, called by verify as `cluster_ready <name> <centralId>`
+# once the UID-validated Central record is resolved. The default is a no-op:
+# by the time it runs, the cluster is registered in Central AND its record is
+# bound to the cluster's live kube-system UID (validated_cluster_id), which
+# is strictly stronger than the old "has a cluster id" gate. A suite may
+# override this after sourcing to add suite-specific readiness (an
+# integration going HEALTHY, a profile syncing, ...); $2 is the validated
+# Central record id, so suites do not need their own name->id lookup.
+cluster_ready() {
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -407,7 +439,7 @@ verify() {
   require_unique_contexts
   API_ENDPOINT="$(cat "$STATE_DIR/api-endpoint")"
   ROX_ADMIN_PASSWORD="$(cat "$STATE_DIR/admin-password")"
-  local rc=0 ctx name uid cid
+  local rc=0 ctx name uid cid rec_state rec_id rec_nsid reason
   local -A uid_owner=() cid_owner=()
   [[ -n "$(cluster_names)" ]] || die "no clusters to verify (empty MC_CLUSTER_CONTEXTS / MC_CLUSTER_COUNT)"
   echo '{"clusters":[]}' >"$STATE_DIR/proof.json"
@@ -428,24 +460,41 @@ verify() {
       continue
     fi
     uid_owner[$uid]="$name"
-    if cluster_ready "$name"; then
-      cid="$(cluster_id_for "$name" 2>/dev/null || true)"
-      if [[ -z "$cid" ]]; then
-        add_cluster_row "$name" false "$uid" "" "was registered but its Central cluster id is gone"
-        rc=1
-      elif [[ -n "${cid_owner[$cid]:-}" ]]; then
-        warn "clusters '${cid_owner[$cid]}' and '$name' share Central cluster id $cid"
-        add_cluster_row "$name" false "$uid" "$cid" \
-          "same Central cluster id as '${cid_owner[$cid]}' ($cid)"
-        rc=1
+    # Bind the Central record to the observed live identity: the record's
+    # reported systemNamespaceId must equal the staged cluster's live UID,
+    # and the cluster id comes from that same validated record.
+    if ! cid="$(validated_cluster_id "$name" "$(( $(date +%s) + TIMEOUT_RESULTS ))" "$uid")"; then
+      reason=""
+      rec_state="$(central_record_state "$name" 2>/dev/null || true)"
+      if [[ -n "$rec_state" ]]; then
+        rec_id="${rec_state%%$'\t'*}"
+        rec_nsid="${rec_state##*$'\t'}"
+        reason="Central record for '$name' (id=${rec_id:-none}) reports systemNamespaceId \
+'${rec_nsid:-<empty>}' while the staged cluster's live kube-system UID is '$uid'"
       else
-        cid_owner[$cid]="$name"
-        add_cluster_row "$name" true "$uid" "$cid"
+        reason="no Central record named '$name' appeared before the timeout (live kube-system UID '$uid')"
       fi
-    else
-      add_cluster_row "$name" false "$uid" ""
+      warn "$reason"
+      add_cluster_row "$name" false "$uid" "" "$reason"
       rc=1
+      continue
     fi
+    if ! cluster_ready "$name" "$cid"; then
+      warn "readiness gate (cluster_ready) failed for '$name'"
+      add_cluster_row "$name" false "$uid" "$cid" \
+        "readiness gate (cluster_ready) failed for '$name'"
+      rc=1
+      continue
+    fi
+    if [[ -n "${cid_owner[$cid]:-}" ]]; then
+      warn "clusters '${cid_owner[$cid]}' and '$name' share Central cluster id $cid"
+      add_cluster_row "$name" false "$uid" "$cid" \
+        "same Central cluster id as '${cid_owner[$cid]}' ($cid)"
+      rc=1
+      continue
+    fi
+    cid_owner[$cid]="$name"
+    add_cluster_row "$name" true "$uid" "$cid"
   done
   log "proof written: $STATE_DIR/proof.json"; cat "$STATE_DIR/proof.json"
   if (( rc != 0 )); then
