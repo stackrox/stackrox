@@ -326,6 +326,11 @@ func (s *ImageResolversTestSuite) TestDeployments() {
 					expectedCreated, err := protocompat.ConvertTimestampToGraphqlTimeOrError(expectedTimestamp)
 					assert.NoError(t, err)
 					assert.Equal(t, expectedCreated, actualCreated)
+
+					// Test platform fields (taken from the first base image info, like imageSha/created)
+					assert.Equal(t, baseImageInfos[0].GetOs(), actualBaseImage.Os(testCtx))
+					assert.Equal(t, baseImageInfos[0].GetArchitecture(), actualBaseImage.Architecture(testCtx))
+					assert.Equal(t, baseImageInfos[0].GetVariant(), actualBaseImage.Variant(testCtx))
 				}
 
 				// Test image -> deployments -> images

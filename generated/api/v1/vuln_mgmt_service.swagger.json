@@ -376,6 +376,16 @@
         "maxHistoryIndex": {
           "type": "integer",
           "format": "int32"
+        },
+        "os": {
+          "type": "string",
+          "description": "Platform of the matched base image. variant distinguishes platforms\nsharing an os/architecture (e.g. arm v6/v7/v8), so os/architecture alone\nis not unique. See storage.BaseImage for the source of these fields."
+        },
+        "architecture": {
+          "type": "string"
+        },
+        "variant": {
+          "type": "string"
         }
       }
     },

@@ -10,6 +10,9 @@ export type BaseImage = {
     imageSha: string;
     names: string[];
     created?: string;
+    os: string;
+    architecture: string;
+    variant: string;
 };
 
 export type ImageDetails = {
@@ -61,6 +64,9 @@ export const imageV2DetailsFragment = gql`
             imageSha
             names
             created
+            os
+            architecture
+            variant
         }
     }
 `;

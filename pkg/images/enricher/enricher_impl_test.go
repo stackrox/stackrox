@@ -1806,6 +1806,60 @@ func TestToBaseImageInfos(t *testing.T) {
 			},
 			expected: nil, // skipped due to error
 		},
+		"propagates os/architecture/variant per base image": {
+			metadata: &storage.ImageMetadata{
+				V1: &storage.V1Metadata{
+					Layers: []*storage.ImageLayer{
+						{Empty: false},
+					},
+				},
+				V2: &storage.V2Metadata{},
+			},
+			baseImages: []*storage.BaseImage{
+				{
+					Id:             "base-amd64",
+					Repository:     "alpine",
+					Tag:            "multiarch",
+					ManifestDigest: "sha256:amd64",
+					Os:             "linux",
+					Architecture:   "amd64",
+					Layers: []*storage.BaseImageLayer{
+						{LayerDigest: "layer-1", Index: 0},
+					},
+				},
+				{
+					Id:             "base-armv7",
+					Repository:     "alpine",
+					Tag:            "multiarch",
+					ManifestDigest: "sha256:armv7",
+					Os:             "linux",
+					Architecture:   "arm",
+					Variant:        "v7",
+					Layers: []*storage.BaseImageLayer{
+						{LayerDigest: "layer-1", Index: 0},
+					},
+				},
+			},
+			expected: []*storage.BaseImageInfo{
+				{
+					BaseImageId:       "base-amd64",
+					BaseImageFullName: "alpine:multiarch",
+					BaseImageDigest:   "sha256:amd64",
+					MaxLayerIndex:     0,
+					Os:                "linux",
+					Architecture:      "amd64",
+				},
+				{
+					BaseImageId:       "base-armv7",
+					BaseImageFullName: "alpine:multiarch",
+					BaseImageDigest:   "sha256:armv7",
+					MaxLayerIndex:     0,
+					Os:                "linux",
+					Architecture:      "arm",
+					Variant:           "v7",
+				},
+			},
+		},
 		"empty base images returns nil": {
 			metadata:   &storage.ImageMetadata{},
 			baseImages: nil,
@@ -1954,7 +2008,11 @@ func TestToBaseImageInfos(t *testing.T) {
 				for i, exp := range c.expected {
 					assert.Equal(t, exp.GetBaseImageId(), result[i].GetBaseImageId())
 					assert.Equal(t, exp.GetBaseImageFullName(), result[i].GetBaseImageFullName())
+					assert.Equal(t, exp.GetBaseImageDigest(), result[i].GetBaseImageDigest())
 					assert.Equal(t, exp.GetMaxLayerIndex(), result[i].GetMaxLayerIndex())
+					assert.Equal(t, exp.GetOs(), result[i].GetOs())
+					assert.Equal(t, exp.GetArchitecture(), result[i].GetArchitecture())
+					assert.Equal(t, exp.GetVariant(), result[i].GetVariant())
 					if exp.GetSetMaxHistoryIndex() == nil {
 						assert.Nil(t, result[i].GetSetMaxHistoryIndex())
 					} else {
