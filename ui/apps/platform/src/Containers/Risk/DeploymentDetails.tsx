@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Stack } from '@patternfly/react-core';
+import { Alert, Flex } from '@patternfly/react-core';
 
 import { fetchDeployment } from 'services/DeploymentsService';
 import type { Deployment } from 'types/deployment.proto';
@@ -25,7 +25,7 @@ function DeploymentDetails({ deployment }: DeploymentDetailsProps) {
     const resolvedDeployment = relatedDeployment || deployment;
 
     return (
-        <Stack hasGutter>
+        <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
             {!relatedDeployment && (
                 <Alert
                     variant="warning"
@@ -36,7 +36,7 @@ function DeploymentDetails({ deployment }: DeploymentDetailsProps) {
             )}
             <DeploymentOverview deployment={resolvedDeployment} />
             <ContainerConfigurations deployment={resolvedDeployment} />
-        </Stack>
+        </Flex>
     );
 }
 
