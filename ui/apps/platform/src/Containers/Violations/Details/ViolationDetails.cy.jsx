@@ -32,7 +32,7 @@ describe(Cypress.spec.relative, () => {
             );
 
             cy.findByText('Policy filters').should('exist');
-            cy.findByText('Application layers only').should('exist');
+            cy.findByText('Skip base layers').should('exist');
             cy.findByText('Image layers').should('exist');
         });
 
@@ -49,7 +49,7 @@ describe(Cypress.spec.relative, () => {
             );
 
             cy.findByText('Policy filters').should('exist');
-            cy.findByText('Base layers only').should('exist');
+            cy.findByText('Skip application layers').should('exist');
             cy.findByText('Image layers').should('exist');
         });
 
@@ -66,7 +66,7 @@ describe(Cypress.spec.relative, () => {
             );
 
             cy.findByText('Policy filters').should('not.exist');
-            cy.findByText('Application layers only').should('not.exist');
+            cy.findByText('Skip base layers').should('not.exist');
             cy.findByText('Violation events').should('exist');
         });
 
@@ -127,7 +127,7 @@ describe(Cypress.spec.relative, () => {
 
             cy.findByText('Policy filters').should('exist');
             cy.findByText('Skip init containers').should('exist');
-            cy.findByText('Application layers only').should('exist');
+            cy.findByText('Skip base layers').should('exist');
         });
     });
 

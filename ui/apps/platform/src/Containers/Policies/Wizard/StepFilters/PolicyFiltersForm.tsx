@@ -8,7 +8,6 @@ import {
     FlexItem,
     Form,
     FormGroup,
-    Radio,
     Stack,
     Title,
 } from '@patternfly/react-core';
@@ -89,8 +88,18 @@ function PolicyFiltersForm() {
         );
     }
 
-    function handleImageLayerChange(layer: SkipImageLayers) {
-        setFieldValue('evaluationFilter.skipImageLayers', layer);
+    function handleSkipBaseChange() {
+        setFieldValue(
+            'evaluationFilter.skipImageLayers',
+            skipImageLayers === 'SKIP_BASE' ? 'SKIP_NONE' : 'SKIP_BASE'
+        );
+    }
+
+    function handleSkipAppChange() {
+        setFieldValue(
+            'evaluationFilter.skipImageLayers',
+            skipImageLayers === 'SKIP_APP' ? 'SKIP_NONE' : 'SKIP_APP'
+        );
     }
 
     return (
@@ -104,70 +113,6 @@ function PolicyFiltersForm() {
                 </Stack>
             </FlexItem>
             <Divider component="div" />
-
-            {showImageLayerFilters && (
-                <>
-                    <FlexItem className="pf-v6-u-p-lg">
-                        <Stack hasGutter>
-                            <Title headingLevel="h3">Image layers</Title>
-                            <Content component="p">
-                                Select which image layers this policy evaluates for components,
-                                CVEs, and Dockerfile instructions.
-                            </Content>
-                            {imageLayerFilterDisabled && (
-                                <Alert
-                                    isInline
-                                    variant="info"
-                                    title="Image layer filtering requires at least one criterion from Image Contents or Image Scanning."
-                                    component="p"
-                                />
-                            )}
-                            <Form>
-                                <FormGroup fieldId="image-layer-filter" role="radiogroup">
-                                    <Stack hasGutter>
-                                        <Radio
-                                            label="All layers"
-                                            id="image-layer-all"
-                                            name="imageLayerFilter"
-                                            isChecked={skipImageLayers === 'SKIP_NONE'}
-                                            isDisabled={imageLayerFilterDisabled}
-                                            onChange={() => handleImageLayerChange('SKIP_NONE')}
-                                        />
-                                        <Radio
-                                            label="Application layers only"
-                                            id="image-layer-app"
-                                            name="imageLayerFilter"
-                                            isChecked={skipImageLayers === 'SKIP_BASE'}
-                                            isDisabled={imageLayerFilterDisabled}
-                                            onChange={() => handleImageLayerChange('SKIP_BASE')}
-                                        />
-                                        <Radio
-                                            label="Base layers only"
-                                            id="image-layer-base"
-                                            name="imageLayerFilter"
-                                            isChecked={skipImageLayers === 'SKIP_APP'}
-                                            isDisabled={imageLayerFilterDisabled}
-                                            onChange={() => handleImageLayerChange('SKIP_APP')}
-                                        />
-                                        <Alert
-                                            isInline
-                                            isPlain
-                                            variant="info"
-                                            title={
-                                                imageLayerFilterDisabled
-                                                    ? 'Add criteria from Image Contents or Image Scanning in the Rules step to enable image layer filtering.'
-                                                    : imageLayerDescriptions[skipImageLayers]
-                                            }
-                                            component="p"
-                                        />
-                                    </Stack>
-                                </FormGroup>
-                            </Form>
-                        </Stack>
-                    </FlexItem>
-                    <Divider component="div" />
-                </>
-            )}
 
             <FlexItem className="pf-v6-u-p-lg">
                 <Stack hasGutter>
@@ -207,6 +152,58 @@ function PolicyFiltersForm() {
                     </Form>
                 </Stack>
             </FlexItem>
+
+            {showImageLayerFilters && (
+                <>
+                    <Divider component="div" />
+                    <FlexItem className="pf-v6-u-p-lg">
+                        <Stack hasGutter>
+                            <Title headingLevel="h3">Image layers</Title>
+                            <Content component="p">
+                                Select which image layers to skip when evaluating this policy for
+                                components, CVEs, and Dockerfile instructions.
+                            </Content>
+                            {imageLayerFilterDisabled && (
+                                <Alert
+                                    isInline
+                                    variant="info"
+                                    title="Image layer filtering requires at least one criterion from Image Contents or Image Scanning."
+                                    component="p"
+                                />
+                            )}
+                            <Form>
+                                <FormGroup fieldId="image-layer-filter" role="group">
+                                    <Stack hasGutter>
+                                        <Checkbox
+                                            label="Skip base layers"
+                                            id="skip-base-layers"
+                                            isChecked={skipImageLayers === 'SKIP_BASE'}
+                                            isDisabled={imageLayerFilterDisabled}
+                                            onChange={handleSkipBaseChange}
+                                        />
+                                        <Checkbox
+                                            label="Skip application layers"
+                                            id="skip-app-layers"
+                                            isChecked={skipImageLayers === 'SKIP_APP'}
+                                            isDisabled={imageLayerFilterDisabled}
+                                            onChange={handleSkipAppChange}
+                                        />
+                                        {!imageLayerFilterDisabled && (
+                                            <Alert
+                                                isInline
+                                                isPlain
+                                                variant="info"
+                                                title={imageLayerDescriptions[skipImageLayers]}
+                                                component="p"
+                                            />
+                                        )}
+                                    </Stack>
+                                </FormGroup>
+                            </Form>
+                        </Stack>
+                    </FlexItem>
+                </>
+            )}
         </Flex>
     );
 }

@@ -30,9 +30,9 @@ function getContainerTypeLabel(
 function getImageLayerLabel(evaluationFilter: EvaluationFilter | null): string | null {
     switch (evaluationFilter?.skipImageLayers) {
         case 'SKIP_BASE':
-            return 'Application layers only';
+            return 'Skip base layers';
         case 'SKIP_APP':
-            return 'Base layers only';
+            return 'Skip application layers';
         default:
             return null;
     }

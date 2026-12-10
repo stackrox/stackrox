@@ -10,7 +10,7 @@ const createFeatureFlagsContextValue = (featureFlagEnabled) => ({
 
 describe(Cypress.spec.relative, () => {
     describe('image layer filtering', () => {
-        it('should render "App layers only" chip when SKIP_BASE and ROX_IMAGE_LAYER_FILTER is ON', () => {
+        it('should render "Skips base layers" chip when SKIP_BASE and ROX_IMAGE_LAYER_FILTER is ON', () => {
             const evaluationFilter = {
                 skipImageLayers: 'SKIP_BASE',
                 skipContainerTypes: [],
@@ -22,10 +22,10 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('App layers only').should('exist');
+            cy.findByText('Skips base layers').should('exist');
         });
 
-        it('should render "Base layers only" chip when SKIP_APP and ROX_IMAGE_LAYER_FILTER is ON', () => {
+        it('should render "Skips app layers" chip when SKIP_APP and ROX_IMAGE_LAYER_FILTER is ON', () => {
             const evaluationFilter = {
                 skipImageLayers: 'SKIP_APP',
                 skipContainerTypes: [],
@@ -37,7 +37,7 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('Base layers only').should('exist');
+            cy.findByText('Skips app layers').should('exist');
         });
 
         it('should not render image layer chips when ROX_IMAGE_LAYER_FILTER is OFF', () => {
@@ -52,7 +52,7 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('App layers only').should('not.exist');
+            cy.findByText('Skips base layers').should('not.exist');
         });
 
         it('should not render image layer chips when skipImageLayers is SKIP_NONE', () => {
@@ -67,8 +67,8 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('App layers only').should('not.exist');
-            cy.findByText('Base layers only').should('not.exist');
+            cy.findByText('Skips base layers').should('not.exist');
+            cy.findByText('Skips app layers').should('not.exist');
         });
     });
 
@@ -118,7 +118,7 @@ describe(Cypress.spec.relative, () => {
             );
 
             cy.findByText('Skips init').should('exist');
-            cy.findByText('App layers only').should('exist');
+            cy.findByText('Skips base layers').should('exist');
         });
 
         it('should return null when evaluationFilter is null', () => {
@@ -128,8 +128,8 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('App layers only').should('not.exist');
-            cy.findByText('Base layers only').should('not.exist');
+            cy.findByText('Skips base layers').should('not.exist');
+            cy.findByText('Skips app layers').should('not.exist');
             cy.findByText('Skips init').should('not.exist');
         });
 
@@ -145,8 +145,8 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             );
 
-            cy.findByText('App layers only').should('not.exist');
-            cy.findByText('Base layers only').should('not.exist');
+            cy.findByText('Skips base layers').should('not.exist');
+            cy.findByText('Skips app layers').should('not.exist');
             cy.findByText('Skips init').should('not.exist');
         });
     });
