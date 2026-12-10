@@ -45,7 +45,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			expectFn:               withExpectCall(nil),
 			expectedFailedClusters: make(map[string]*report.FailedCluster),
 		},
-		"not-applicable scans are removed from results": {
+		"not-applicable scans stay in the shared results": {
 			results: func() *ScanConfigWatcherResults {
 				r := getScanConfigResults(1, 0, 0, 1, nil)
 				r.ScanResults["cluster-0:not-applicable-scan"] = &ScanWatcherResults{
@@ -63,7 +63,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			expectFn:                 withExpectCall(nil),
 			expectedFailedClusters:   make(map[string]*report.FailedCluster),
 			checkScanResultsCount:    true,
-			expectedScanResultsCount: 1,
+			expectedScanResultsCount: 2,
 		},
 		"cluster with only not-applicable scans is flagged": {
 			results: func() *ScanConfigWatcherResults {
@@ -93,7 +93,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			},
 			expectedError:            true,
 			checkScanResultsCount:    true,
-			expectedScanResultsCount: 0,
+			expectedScanResultsCount: 1,
 		},
 		"two failed clusters": {
 			results: getScanConfigResults(2, 2, 0, 1, nil),
@@ -288,6 +288,51 @@ func TestValidateScanConfigResults(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The same *ScanConfigWatcherResults is shared by every snapshot subscribed to a run
+// and validated once per snapshot (e.g. a scheduled and an on-demand report). This is a
+// regression test against the validator dropping not-applicable scans from the shared
+// results: the first validation used to report SCAN_NOT_APPLICABLE for the cluster
+// while the second, finding the deleted entries, misdiagnosed a healthy compliance
+// operator integration as an internal error.
+func TestValidateScanConfigResultsIsRepeatable(t *testing.T) {
+	ctx := t.Context()
+	coIntegrationDS := getMockedIntegration(t)
+	results := &ScanConfigWatcherResults{
+		ScanResults: map[string]*ScanWatcherResults{
+			"cluster-0:not-applicable-scan": {
+				Scan: &storage.ComplianceOperatorScanV2{
+					ClusterId: "cluster-0",
+					ScanName:  "not-applicable-scan",
+					Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+				},
+			},
+		},
+		ExpectedScans: set.NewStringSet("cluster-0:not-applicable-scan"),
+		ScanConfig: &storage.ComplianceOperatorScanConfigurationV2{
+			Clusters: []*storage.ComplianceOperatorScanConfigurationV2_Cluster{
+				{ClusterId: "cluster-0"},
+			},
+		},
+	}
+	// No mock DS calls are expected: with the mutating implementation, the second
+	// validation took the cluster-health fallback and failed on this unfulfilled
+	// expectation before even returning the wrong reason.
+	first, firstErr := ValidateScanConfigResults(ctx, results, coIntegrationDS)
+	second, secondErr := ValidateScanConfigResults(ctx, results, coIntegrationDS)
+
+	require.Len(t, first, 1)
+	require.Len(t, second, 1)
+	assert.Equal(t, []string{report.SCAN_NOT_APPLICABLE}, first["cluster-0"].Reasons)
+	assert.Equal(t, []string{report.SCAN_NOT_APPLICABLE}, second["cluster-0"].Reasons)
+	assert.Error(t, firstErr)
+	assert.Equal(t, firstErr.Error(), secondErr.Error())
+
+	// The shared input must be left exactly as the second validation received it.
+	require.Len(t, results.ScanResults, 1)
+	assert.Contains(t, results.ScanResults, "cluster-0:not-applicable-scan")
+	assert.True(t, results.ExpectedScans.Contains("cluster-0:not-applicable-scan"))
 }
 
 func TestValidateScanResults(t *testing.T) {

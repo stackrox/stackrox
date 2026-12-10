@@ -14,19 +14,27 @@ import (
 )
 
 // ValidateScanConfigResults returns a map with the clusters that failed to be scanned.
+// The same *ScanConfigWatcherResults is shared by every snapshot subscribed to a run
+// (e.g. a scheduled and an on-demand report) and is validated once per snapshot, so
+// this function must not mutate it: it operates on a copy of the scan keys it owns.
 func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherResults, integrationDataStore complianceIntegrationDS.DataStore) (map[string]*report.FailedCluster, error) {
 	failedClusters := make(map[string]*report.FailedCluster)
 	errList := errorhelpers.NewErrorList("failed clusters")
 	clustersWithResults := set.NewStringSet()
 	clustersNotApplicable := set.NewStringSet()
+	scanResults := make(map[string]*ScanWatcherResults, len(results.ScanResults))
 	for key, scanResult := range results.ScanResults {
+		scanResults[key] = scanResult
+	}
+	expectedScans := results.ExpectedScans.Clone()
+	for key, scanResult := range scanResults {
 		if IsScanNotApplicable(scanResult.Scan) {
 			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
-			delete(results.ScanResults, key)
+			delete(scanResults, key)
 			// A completed not-applicable scan is a legitimate terminal outcome, not a
 			// missing result: drop it from the expected set so the partial-coverage check
 			// below does not flag a cluster with mixed successful/not-applicable scans.
-			results.ExpectedScans.Remove(key)
+			expectedScans.Remove(key)
 			continue
 		}
 		clustersWithResults.Add(scanResult.Scan.GetClusterId())
@@ -47,11 +55,11 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 	// successful: partial coverage produces a misleading report (e.g. one of three node scans
 	// received). Scan keys are clusterID:scanID, and cluster IDs never contain a colon.
 	receivedPerCluster := make(map[string]int)
-	for key := range results.ScanResults {
+	for key := range scanResults {
 		receivedPerCluster[clusterIDFromScanKey(key)]++
 	}
 	expectedPerCluster := make(map[string]int)
-	for key := range results.ExpectedScans {
+	for key := range expectedScans {
 		expectedPerCluster[clusterIDFromScanKey(key)]++
 	}
 	for clusterID, received := range receivedPerCluster {
