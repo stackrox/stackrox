@@ -231,8 +231,10 @@ identities are valid and form capability tiers.
 
 Subjects are glob patterns ([`pkg/glob`](../../../pkg/glob/pattern.go)): a
 metacharacter-free subject matches literally, and `*` matches every subject.
-Bearer entries match the TokenReview username, and every `*` permission-set
-grant must declare nonempty `k8sRequirements`. Certificate entries match the
+Every bearer permission-set grant declares its Kubernetes trust explicitly, as
+`k8sRequirements`, or as the string `"any"` for a grant reviewed without
+Kubernetes checks; an omitted declaration is invalid, and `"any"` cannot
+combine with a requirements array. Certificate entries match the
 certificate common name, which must additionally chain to the entry's CA
 reference, and reject `k8sRequirements`, which have no user to review.
 
@@ -268,10 +270,12 @@ Administrators can configure different maps for any permission set.
 
 Bearer requests with any allowed permission-set grant require the
 `ACS-AUTH-NAMESPACE-SCOPE` header. The union of `k8sRequirements` from the
-grants admitting the request must pass SubjectAccessReview. Namespace-scoped
+grants admitting the request must pass SubjectAccessReview; grants declared
+`"any"` contribute no checks. Namespace-scoped
 requirements are reviewed in the header's namespace, or cluster-wide when the
 header is `*`; cluster-scoped requirements, such as nodes, are always reviewed
-cluster-wide. Grants without requirements perform no review, so an
+cluster-wide. Grants without requirements, including grants declared `"any"`,
+perform no review, so an
 administrator-configured exact subject can be trusted without corresponding
 Kubernetes permissions.
 Requests matched only by authentication-only grants may omit the header:

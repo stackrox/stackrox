@@ -32,7 +32,7 @@ func defaultsPolicyConfigMap(t testing.TB, doc clientPolicyDocument) *corev1.Con
 func bearerPolicyFixture(subject string) clientPolicyDocument {
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: subject,
-		Access: []clientPolicyAccess{{PermissionSetName: subject + " Reader"}},
+		Access: []clientPolicyAccess{{PermissionSetName: subject + " Reader", k8sRequirementsAny: true}},
 	}}}
 }
 
