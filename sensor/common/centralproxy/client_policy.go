@@ -401,11 +401,13 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 }
 
 // clientPolicyCandidates returns the entries that may serve the identity, in
-// evaluation order: entries whose subject equals the observed subject in
-// document order, then, only when no exact entry exists, entries whose subject
-// pattern matches in document order. Exact entries shadow patterned entries so
-// a subject-specific entry can restrict a client below a broad entry instead
-// of falling back to it.
+// evaluation order: entries whose subject equals the observed subject and
+// matches it as a glob, in document order, then, only when no exact entry
+// exists, entries whose subject pattern matches in document order. Exact
+// entries shadow patterned entries so a subject-specific entry can restrict a
+// client below a broad entry instead of falling back to it. Requiring the glob
+// match keeps a subject with unescaped metacharacters a pattern: a client
+// presenting that literal text is not an exact match.
 func clientPolicyCandidates(document *clientPolicyDocument, authType, subject string) []*clientPolicyEntry {
 	var exact, patterned []*clientPolicyEntry
 	for i := range document.Clients {
@@ -414,7 +416,7 @@ func clientPolicyCandidates(document *clientPolicyDocument, authType, subject st
 			continue
 		}
 		switch {
-		case entry.Subject == subject:
+		case entry.Subject == subject && subjectMatches(entry.Subject, subject):
 			exact = append(exact, entry)
 		case subjectMatches(entry.Subject, subject):
 			patterned = append(patterned, entry)
