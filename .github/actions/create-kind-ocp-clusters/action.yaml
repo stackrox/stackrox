@@ -93,6 +93,13 @@ runs:
         if [[ -n "$STATE_ROOT" ]]; then
           args+=(--state-root "$STATE_ROOT")
         fi
+        # Cleanup metadata BEFORE creation starts: a failure after kind-ocp
+        # create has made clusters leaves clusters behind with no inventory,
+        # and delete's prefix input defaults to empty. The inventory step
+        # replaces this with the full cluster list on success.
+        jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
+          '{prefix: $prefix, stateRoot: $state_root, clusters: []}' \
+          >"$RUNNER_TEMP/kind-ocp-inventory.json"
         "$RUNNER_TEMP/kind-ocp" create "${args[@]}"
         "$RUNNER_TEMP/kind-ocp" verify "${args[@]}"
 
@@ -158,11 +165,12 @@ runs:
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_OUTPUT"
 
-        # Run-owned inventory for teardown and diagnostics steps: the exact
-        # clusters this run created, the prefix and the state root they live
-        # under. Same job => same $RUNNER_TEMP, so the delete action and
-        # workflow diagnostics read it when present and fall back to
-        # prefix-based behavior when absent.
+        # Full run-owned inventory (replaces the cleanup metadata the create
+        # step wrote before creating the clusters): the exact clusters this
+        # run created, the prefix and the state root they live under. Same
+        # job => same $RUNNER_TEMP, so the delete action and workflow
+        # diagnostics read it when present and fall back to prefix-based
+        # behavior when absent.
         jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
           --argjson clusters "$clusters" \
           '{prefix: $prefix, stateRoot: $state_root, clusters: $clusters}' \
