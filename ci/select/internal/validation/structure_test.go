@@ -11,6 +11,9 @@ import (
 func TestCheckStructure(t *testing.T) {
 	good := rules.Mapping{
 		Jobs: []string{"go", "postgres", "lint"},
+		RunAll: &rules.RunAll{Triggers: []*rules.Trigger{
+			{Name: "force-all", Labels: []string{"ci-run-all-tests"}},
+		}},
 		Rules: []*rules.Rule{
 			{Name: "go-unit", Jobs: []string{"go"}, SkipIfOnlyChanged: []string{`^ui/`}},
 			{Name: "db", Jobs: []string{"postgres"}, RunIfChanged: []string{`^central/`}},
@@ -62,6 +65,33 @@ func TestCheckStructure(t *testing.T) {
 		"inventory job undecided": {
 			mutate: func(m *rules.Mapping) { m.Jobs = append(m.Jobs, "orphan") },
 			want:   `job "orphan" is in the inventory but no rule decides it`,
+		},
+		"trigger with empty name": {
+			mutate: func(m *rules.Mapping) {
+				m.RunAll = &rules.RunAll{Triggers: []*rules.Trigger{{Labels: []string{"x"}}}}
+			},
+			want: "has an empty name",
+		},
+		"duplicate trigger name": {
+			mutate: func(m *rules.Mapping) {
+				m.RunAll = &rules.RunAll{Triggers: []*rules.Trigger{
+					{Name: "t", Labels: []string{"x"}},
+					{Name: "t", IfChanged: []string{`^go\.mod$`}},
+				}}
+			},
+			want: `duplicate trigger name "t"`,
+		},
+		"trigger with neither labels nor if_changed": {
+			mutate: func(m *rules.Mapping) {
+				m.RunAll = &rules.RunAll{Triggers: []*rules.Trigger{{Name: "t"}}}
+			},
+			want: `trigger "t" declares neither labels nor if_changed`,
+		},
+		"trigger with an empty label": {
+			mutate: func(m *rules.Mapping) {
+				m.RunAll = &rules.RunAll{Triggers: []*rules.Trigger{{Name: "t", Labels: []string{""}}}}
+			},
+			want: `trigger "t" lists an empty label`,
 		},
 	}
 

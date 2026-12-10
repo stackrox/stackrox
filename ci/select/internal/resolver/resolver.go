@@ -20,8 +20,22 @@ type ruleOutcome struct {
 	action    string
 }
 
-// Resolve decides run or skip for every job in the mapping from the changed files.
-func Resolve(files []string, m rules.Mapping) ruleengine.Decision {
+// Resolve decides run or skip for every job in the mapping from the plan input.
+func Resolve(in ruleengine.PlanInput, m rules.Mapping) ruleengine.Decision {
+	if reason, ok := matchRunAll(in, m); ok {
+		actions := make(map[string]string, len(m.Jobs))
+		for _, job := range m.Jobs {
+			actions[job] = "run"
+		}
+		return ruleengine.Decision{
+			Actions:      actions,
+			RunAll:       true,
+			RunAllReason: reason,
+			Log:          renderRunAllTrace(in, reason),
+		}
+	}
+
+	files := in.Changed
 	actions := make(map[string]string, len(m.Jobs))
 	outcomes := make([]ruleOutcome, 0, len(m.Rules))
 	for _, r := range m.Rules {
@@ -32,6 +46,19 @@ func Resolve(files []string, m rules.Mapping) ruleengine.Decision {
 		}
 	}
 	return ruleengine.Decision{Actions: actions, Log: renderTrace(files, outcomes)}
+}
+
+// matchRunAll reports the first trigger that fires, if any.
+func matchRunAll(in ruleengine.PlanInput, m rules.Mapping) (string, bool) {
+	if m.RunAll == nil {
+		return "", false
+	}
+	for _, t := range m.RunAll.Triggers {
+		if fired, reason := t.Match(in.Labels, in.Changed); fired {
+			return fmt.Sprintf("trigger %q fired: %s", t.Name, reason), true
+		}
+	}
+	return "", false
 }
 
 func decideRule(files []string, r *rules.Rule) ruleOutcome {

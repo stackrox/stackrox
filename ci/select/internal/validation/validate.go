@@ -30,6 +30,13 @@ func Validate(data []byte) (rules.Mapping, error) {
 	if findings := checkStructure(m); len(findings) > 0 {
 		return m, numbered(findings)
 	}
+	if m.RunAll != nil {
+		for _, t := range m.RunAll.Triggers {
+			if err := t.Compile(); err != nil {
+				return m, errors.Wrap(err, "compile patterns")
+			}
+		}
+	}
 	for _, r := range m.Rules {
 		if err := r.Compile(); err != nil {
 			return m, errors.Wrap(err, "compile patterns")
