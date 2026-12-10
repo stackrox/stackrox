@@ -190,9 +190,6 @@ func TestClientPolicyInvalidDocumentFailsEntireUnion(t *testing.T) {
 func TestClientPolicyRejectsInvalidInitialUnion(t *testing.T) {
 	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
 	for name, documents := range map[string]func() (clientPolicyDocument, clientPolicyDocument){
-		"duplicate identity": func() (clientPolicyDocument, clientPolicyDocument) {
-			return bearerPolicyFixture("same"), bearerPolicyFixture("same")
-		},
 		"too many combined entries": func() (clientPolicyDocument, clientPolicyDocument) {
 			custom := bearerPolicyFixture("custom")
 			defaults := clientPolicyDocument{Version: clientPolicyVersion}
@@ -223,12 +220,30 @@ func TestClientPolicyRejectsInvalidInitialUnion(t *testing.T) {
 	}
 }
 
+// TestClientPolicyCustomDuplicateShadowsDefaults covers an administrator entry
+// whose identity collides with an installation-rendered entry: the combined
+// policy stays valid, and the custom entry takes precedence by entry order.
+func TestClientPolicyCustomDuplicateShadowsDefaults(t *testing.T) {
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
+	custom := bearerPolicyFixture("same")
+	defaults := bearerPolicyFixture("same")
+	defaults.Clients[0].Access[0].PermissionSetName = "Defaults Reader"
+	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.NoError(t, policy.EnsureDefaults(t.Context()), "a duplicate identity across documents must not invalidate the policy")
+	union := clientPolicyDocument{Version: clientPolicyVersion, Clients: append(custom.Clients, defaults.Clients...)}
+	waitForClientPolicy(t, policy, union)
+	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
+	request.Header.Set("Authorization", "Bearer reviewed")
+	grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "same"})
+	require.NoError(t, err)
+	assert.Equal(t, "same Reader", grant.PermissionSets[0].GetName(), "the custom entry must shadow the matching defaults entry")
+}
+
 func TestClientPolicyUnionValidationOnUpdate(t *testing.T) {
 	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
 	for name, change := range map[string]func(*clientPolicyDocument){
-		"duplicate identity": func(defaults *clientPolicyDocument) {
-			defaults.Clients[0].Subject = "custom"
-		},
 		"entry cap": func(defaults *clientPolicyDocument) {
 			for i := 1; i < maxClientPolicyEntries; i++ {
 				defaults.Clients = append(defaults.Clients, bearerPolicyFixture(fmt.Sprintf("default-%d", i)).Clients[0])

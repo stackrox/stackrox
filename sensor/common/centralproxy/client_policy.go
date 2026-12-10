@@ -21,6 +21,7 @@ import (
 	centralv1 "github.com/stackrox/rox/generated/internalapi/central/v1"
 	"github.com/stackrox/rox/pkg/auth/tokens"
 	"github.com/stackrox/rox/pkg/env"
+	"github.com/stackrox/rox/pkg/glob"
 	"github.com/stackrox/rox/pkg/grpc/requestinfo"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/pkg/pods"
@@ -179,7 +180,10 @@ func (p *ClientPolicy) configureTLS(config *tls.Config) {
 }
 
 // Authorize matches a certificate or TokenReview-validated user to one client.
-// The returned grant lists every configured permission-set grant and, separately,
+// Entries are considered in document order, custom clients before installation
+// defaults, and the first entry whose subject matches applies, so an earlier
+// entry shadows any later entry sharing a subject with it. The returned grant
+// lists every configured permission-set grant and, separately,
 // only the grants whose HTTP scope admits this request; tokens are requested for
 // the allowed grants alone, and authentication-only grants contribute no permission
 // set. Namespace SubjectAccessReview remains the handler's responsibility.
@@ -214,12 +218,11 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 	var matched *clientPolicyEntry
 	for i := range snapshot.document.Clients {
 		entry := &snapshot.document.Clients[i]
-		if entry.AuthType != authType || (entry.Subject != subject && !(authType == clientAuthKubernetesBearer && entry.Subject == "*")) {
+		if entry.AuthType != authType || !subjectMatches(entry.Subject, subject) {
 			continue
 		}
-		if matched == nil || entry.Subject == subject {
-			matched = entry
-		}
+		matched = entry
+		break
 	}
 	if matched == nil {
 		return nil, pkghttputil.NewError(http.StatusForbidden, "client policy does not allow request")
@@ -250,6 +253,14 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 		PermissionSets:        clientPolicyAccessToProto(matched.Access),
 		AllowedPermissionSets: clientPolicyAccessToProto(allowed),
 	}, nil
+}
+
+// subjectMatches reports whether an observed client subject matches a policy
+// entry subject. Subjects are glob patterns, so a metacharacter-free subject
+// matches literally and `*` matches any subject of that authentication type.
+func subjectMatches(pattern, subject string) bool {
+	g := glob.Pattern(pattern)
+	return g.Match(subject)
 }
 
 func clientPolicyAccessToProto(access []clientPolicyAccess) []*centralv1.PermissionSetSelection {
@@ -296,18 +307,32 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 	if policy.Version != clientPolicyVersion {
 		return nil, errors.New("unsupported client policy version")
 	}
-	if err := validateClientPolicyUnion(policy); err != nil {
-		return nil, err
+	if len(policy.Clients) > maxClientPolicyEntries {
+		return nil, errors.New("too many client policy entries")
+	}
+	// Duplicate identities within one document are rejected even though
+	// first-match ordering would make the later entry unreachable.
+	seen := make(map[string]struct{}, len(policy.Clients))
+	for i := range policy.Clients {
+		identity := policy.Clients[i].AuthType + "\x00" + policy.Clients[i].Subject
+		if _, exists := seen[identity]; exists {
+			return nil, fmt.Errorf("duplicate client identity at entry %d", i)
+		}
+		seen[identity] = struct{}{}
 	}
 	for i := range policy.Clients {
 		entry := &policy.Clients[i]
 		if invalidClientPolicyValue(entry.Subject) {
 			return nil, fmt.Errorf("invalid client identity at entry %d", i)
 		}
+		pattern := glob.Pattern(entry.Subject)
+		if err := pattern.Compile(); err != nil {
+			return nil, fmt.Errorf("invalid client subject pattern at entry %d: %w", i, err)
+		}
 		switch entry.AuthType {
 		case clientAuthMTLS:
-			if entry.Subject == "*" || len(entry.CARef) == 0 || string(entry.CARef) == "null" {
-				return nil, fmt.Errorf("invalid mTLS CA reference or subject at entry %d", i)
+			if len(entry.CARef) == 0 || string(entry.CARef) == "null" {
+				return nil, fmt.Errorf("invalid mTLS CA reference at entry %d", i)
 			}
 			if err := decodeStrictJSON(entry.CARef, &entry.caRef); err != nil {
 				return nil, fmt.Errorf("invalid CA reference at entry %d: %w", i, err)
@@ -371,17 +396,13 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 	return policy, nil
 }
 
+// validateClientPolicyUnion validates the combined document. Identity
+// uniqueness is deliberately not rechecked here: documents are combined in
+// custom-then-defaults order and matching applies the first entry, so an
+// identity repeated across documents is shadowed by its first occurrence.
 func validateClientPolicyUnion(policy *clientPolicyDocument) error {
 	if len(policy.Clients) > maxClientPolicyEntries {
 		return errors.New("too many client policy entries")
-	}
-	seen := make(map[string]struct{}, len(policy.Clients))
-	for i, entry := range policy.Clients {
-		identity := entry.AuthType + "\x00" + entry.Subject
-		if _, exists := seen[identity]; exists {
-			return fmt.Errorf("duplicate client identity at entry %d", i)
-		}
-		seen[identity] = struct{}{}
 	}
 	return nil
 }

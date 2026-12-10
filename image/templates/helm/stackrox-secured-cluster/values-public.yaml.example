@@ -114,7 +114,7 @@
 #  # and false on non-OpenShift clusters, where the sensor-proxy-tls Secret with tls.crt
 #  # and tls.key must be created manually.
 #  # Clients need their own ingress NetworkPolicy and an entry in the Sensor namespace's
-#  # sensor-central-proxy-clients ConfigMap.
+#  # sensor-central-proxy-clients ConfigMap. Entry subjects are glob patterns.
 #  centralProxy:
 #    enabled: true
 #
