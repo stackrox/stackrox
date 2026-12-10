@@ -45,6 +45,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 
 ### Technical Changes
 
+- ROX-40240: The Microsoft Teams integration sends Adaptive Cards to Teams Workflows webhooks. Custom workflows that read the previous notification fields must read the Adaptive Card from `attachments[].content`.
 - ROX-36223: Scanner V4 DB init container detects version downgrades (major.minor decrease) and automatically reinitializes the database, preventing schema incompatibility when ACS is rolled back to an older minor version. Rollback reinitialization is supported only when the target version is 5.1 or later.
 - ROX-30599: The internal GraphQL API now returns `null` for unavailable CVSS scores on image, node, and cluster vulnerabilities, and unavailable NVD CVSS scores on image vulnerabilities. These fields are now nullable. CSV vulnerability exports and v2 reports display "Not Available" for unavailable scores, consistent with EPSS.
 

@@ -3,11 +3,9 @@ package teams
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
-	"text/template"
 	"time"
 
 	"github.com/pkg/errors"
@@ -43,21 +41,13 @@ type teams struct {
 }
 
 type section struct {
-	Title string `json:"title"`
-	Facts []fact `json:"facts"`
+	Title string
+	Facts []fact
 }
 
 type fact struct {
-	Name  string `json:"name"`
+	Name  string `json:"title"`
 	Value string `json:"value"`
-}
-
-// notification json struct for richly-formatted notifications.
-type notification struct {
-	Color    string    `json:"themeColor"`
-	Title    string    `json:"title"`
-	Text     string    `json:"text"`
-	Sections []section `json:"sections"`
 }
 
 func (t *teams) getAlertSection(alert *storage.Alert) section {
@@ -282,14 +272,13 @@ func (t *teams) AlertNotify(ctx context.Context, alert *storage.Alert) error {
 		sections = append(sections, entitySection)
 	}
 
-	notification := notification{
-		Title:    title,
-		Color:    notifiers.GetAttachmentColor(alert.GetPolicy().GetSeverity()),
-		Text:     title,
-		Sections: sections,
+	body := make([]cardElement, 0, 1+2*len(sections))
+	body = append(body, cardHeading(title))
+	for _, section := range sections {
+		body = append(body, cardHeading(section.Title), cardElement{Type: "FactSet", Facts: section.Facts})
 	}
 
-	jsonPayload, err := json.Marshal(&notification)
+	jsonPayload, err := marshalCard(body...)
 	if err != nil {
 		return errors.Wrapf(err, "Could not marshal notification for alert %v", alert.GetId())
 	}
@@ -311,28 +300,15 @@ func (t *teams) AlertNotify(ctx context.Context, alert *storage.Alert) error {
 
 // NetworkPolicyYAMLNotify takes in a yaml file and generates the teams message.
 func (t *teams) NetworkPolicyYAMLNotify(ctx context.Context, yaml string, clusterName string) error {
-	tagLine := fmt.Sprintf("Network policy YAML applied on cluster %q", clusterName)
-
-	funcMap := template.FuncMap{
-		"codeBlock": func(s string) string {
-			if len(s) > 0 {
-				return fmt.Sprintf("<pre>%s</pre>", s)
-			}
-			return "\n<YAML is empty>\n"
-		},
+	if yaml == "" {
+		yaml = "YAML is empty"
 	}
 
-	body, err := notifiers.FormatNetworkPolicyYAML(yaml, clusterName, funcMap)
-	if err != nil {
-		return err
-	}
-	notification := notification{
-		Title: tagLine,
-		Color: notifiers.YAMLNotificationColor,
-		Text:  body,
-	}
-
-	jsonPayload, err := json.Marshal(&notification)
+	// RichTextBlock renders the YAML literally without parsing it as Markdown.
+	jsonPayload, err := marshalCard(
+		cardHeading(fmt.Sprintf("Review network policy YAML for cluster %q", clusterName)),
+		cardElement{Type: "RichTextBlock", Inlines: []textRun{{Type: "TextRun", Text: yaml, FontType: "monospace"}}},
+	)
 	if err != nil {
 		return errors.Wrapf(err, "Could not marshal notification for yaml for cluster %s", clusterName)
 	}
@@ -361,10 +337,11 @@ func (t *teams) ProtoNotifier() *storage.Notifier {
 }
 
 func (t *teams) Test(ctx context.Context) *notifiers.NotifierError {
-	n := notification{
+	jsonPayload, err := marshalCard(cardElement{
+		Type: "TextBlock",
 		Text: "This is a test message created to test teams integration with StackRox.",
-	}
-	jsonPayload, err := json.Marshal(&n)
+		Wrap: true,
+	})
 	if err != nil {
 		return notifiers.NewNotifierError("create test message failed", errors.New("Could not marshal test notification"))
 	}
