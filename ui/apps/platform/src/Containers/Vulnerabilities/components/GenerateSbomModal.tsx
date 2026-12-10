@@ -40,7 +40,7 @@ function GenerateSbomModal(props: GenerateSbomModalProps) {
     }
 
     return (
-        <Modal isOpen onClose={onClose} variant="medium" aria-labelledby={ariaLabelledBy}>
+        <Modal isOpen variant="medium" aria-labelledby={ariaLabelledBy}>
             <ModalHeader
                 title="Generate Software Bill of Materials (SBOM)"
                 labelId={ariaLabelledBy}
