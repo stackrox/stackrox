@@ -1,22 +1,13 @@
 #!/usr/bin/env bash
 # @language: bash
 #
-# Compliance suite on the multi-cluster kind-ocp framework: stand up StackRox
-# Central + N secured clusters (the FRAMEWORK's job, see
-# tests/e2e/kind-multicluster/setup-multicluster-ci.sh), each running a real
-# Compliance Operator installed via OLM, and gate on compliance readiness
-# (every cluster registered in Central, CO integration HEALTHY, a real profile
-# synced). The actual test assertions live in the Go e2e test
-# (tests/compliance_operator_v2_multicluster_test.go).
-#
-# This script COMPOSES with the framework rather than duplicating it: it
-# sources the framework script (which brings prechecks, kubeconfig staging,
-# the roxie deploy, and the generic verify loop) and adds only the compliance
-# half -- the CO install, the CO constants, and a compliance-flavored
-# readiness gate. See the "Adding a suite on top" section of
-# tests/e2e/kind-multicluster/README.md for the composition contract.
-#
-# Exit codes: 0 = all clusters verified; non-zero = a step or assertion failed.
+# Compliance suite on the multi-cluster kind-ocp framework: sources
+# ../kind-multicluster/setup-multicluster-ci.sh (prechecks, kubeconfig
+# staging, roxie deploy, verify) and adds the compliance half -- a real
+# Compliance Operator installed via OLM per cluster, and a compliance
+# readiness gate (registered in Central, CO integration HEALTHY, a real
+# profile synced). The test assertions live in
+# tests/compliance_operator_v2_multicluster_test.go.
 #
 # USAGE:
 #   setup-multicluster-compliance-ci.sh up        # CO + StackRox + verify
@@ -24,7 +15,7 @@
 #
 # KEY ENV added by THIS script (the framework's env -- MC_CLUSTER_CONTEXTS,
 # MC_CLUSTER_COUNT, KUBECONFIG, MAIN_IMAGE_TAG, MC_IMAGE_REGISTRY, ROXIE,
-# ROX_ADMIN_PASSWORD, TIMEOUT_RESULTS, ... -- is documented in the framework
+# ROX_ADMIN_PASSWORD, TIMEOUT_RESULTS -- is documented in the framework
 # script; all have defaults; override in CI):
 #   MC_CLUSTER_PREFIX=co-ci             kind-ocp cluster name prefix (this
 #                                       suite's own default, so its clusters
@@ -41,52 +32,36 @@
 #   TIMEOUT_ROLLOUT=900                 seconds (CO install + rollout waits)
 #
 # REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq.
-#           kind-ocp (>= v0.3.0, for the service-ca layer) and
-#           cloud-provider-kind are only needed OUTSIDE (to create the
-#           clusters and their LB support).
+#           kind-ocp (>= v0.3.0) and cloud-provider-kind are only needed
+#           OUTSIDE, to create the clusters and their LB support.
 #
 # See tests/e2e/kind-compliance/README.md for the local-run recipe.
 set -euo pipefail
 
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Suite env BEFORE sourcing: the framework assigns its own defaults via
-# ${VAR:-...} at source time, so pre-set values win. (derive_contexts runs
-# later, inside stage/verify, so a post-source assignment would also work --
-# pre-source is the documented composition order and needs no reasoning about
-# when each variable is read.)
+# Suite env before sourcing: the framework assigns its defaults via
+# ${VAR:-...} at source time.
 MC_CLUSTER_PREFIX="${MC_CLUSTER_PREFIX:-co-ci}"
 WORK="${WORK:-${TMPDIR:-/tmp}/kind-co-ci/${MC_CLUSTER_PREFIX}}"
 
 # shellcheck source=../kind-multicluster/setup-multicluster-ci.sh
 source "$SUITE_DIR/../kind-multicluster/setup-multicluster-ci.sh"
 
-# CO constants the (suite-agnostic) framework does not carry.
 CO_CATALOG_IMAGE="${CO_CATALOG_IMAGE:-ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8}"
 CO_NS="openshift-compliance"
-# A real profile to gate readiness on, once it has synced to Central.
 REAL_PROFILE_NAME="${REAL_PROFILE_NAME:-ocp4-cis}"
 TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 
 # ---------------------------------------------------------------------------
 # Compliance Operator (full OpenShift fidelity, via kind-ocp's OLM)
 # ---------------------------------------------------------------------------
-# Runs with KUBECONFIG pointing at exactly one cluster. The operator's
-# serving-cert secret (compliance-operator-serving-cert) is minted by
-# kind-ocp's service-ca layer from the annotation the operator itself puts on
-# its metrics Service; the operator may crash-loop once or twice until the
-# secret appears -- that is the same behavior as on real OpenShift.
 
-# Install the Compliance Operator via OLM: a CatalogSource in OLM's global
-# catalog namespace (olm -- NOT openshift-marketplace; kind-ocp's OLM only
-# resolves Subscriptions against CatalogSources in its own namespace), an
-# OperatorGroup + Subscription in $CO_NS, then wait for the resolved CSV to
-# succeed and the operator Deployment to roll out. The operator Deployment,
-# its RBAC, and its own CRDs all come from this catalog's CSV bundle.
-# Content-image determinism is a side effect of pinning CO_CATALOG_IMAGE by
-# digest: the catalog's CSV ignores the Subscription's config.env
-# PLATFORM/RELATED_IMAGE_PROFILE overrides, so whatever operator+content image
-# pair that CSV bundles is what runs.
+# Install via OLM: CatalogSource + OperatorGroup + Subscription, then wait for
+# the resolved CSV to succeed and the operator Deployment to roll out. The
+# CatalogSource lives in the `olm` namespace, NOT openshift-marketplace:
+# kind-ocp's OLM resolves Subscriptions only against CatalogSources in its
+# own namespace.
 install_co_olm() {
   log "installing Compliance Operator via OLM (catalog=$CO_CATALOG_IMAGE)"
   kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl apply -f -
@@ -128,13 +103,10 @@ EOF
   csv=""
   while [[ -z "$csv" ]]; do
     csv="$(kubectl -n "$CO_NS" get subscription compliance-operator-sub -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
-    # Tolerate a catalog whose declared channel head name does not match the
-    # actual CSV it ships (seen in practice: status.currentCSV pointed at a CSV
-    # that was never created because the bundle's embedded CSV uses a newer
-    # name than the catalog's own channel/package metadata). Fall back to
-    # whatever compliance-operator CSV object OLM actually installed. The
-    # lookup must stay retryable: with set -e + pipefail, a transient kubectl
-    # failure here would abort setup before the deadline below.
+    # Fallback: the catalog's declared channel head name may not match the
+    # CSV it actually ships; use whatever compliance-operator CSV OLM
+    # installed. The lookup stays retryable so a transient kubectl failure
+    # cannot abort setup before the deadline below.
     if [[ -z "$csv" ]] || ! kubectl -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
       csv="$(kubectl -n "$CO_NS" get csv -o name 2>/dev/null \
         | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1 || true)"
@@ -155,7 +127,7 @@ EOF
 }
 
 # Wait for the operator-created ProfileBundles to parse the content image and
-# become VALID. Runs with KUBECONFIG pointing at one cluster.
+# become VALID.
 wait_profilebundles_valid() {
   local pb deadline st
   for pb in ocp4 rhcos4; do
@@ -177,20 +149,12 @@ install_co() {
 }
 
 # ---------------------------------------------------------------------------
-# Compliance readiness gate (overrides the framework's cluster_ready -- the
-# documented extension point: the framework's verify() calls it per cluster)
+# Compliance readiness gate (override of the framework's extendable
+# cluster_ready; verify() calls it per cluster)
 # ---------------------------------------------------------------------------
-# Readiness gate for one secured cluster: it is registered in Central, its CO
-# integration is HEALTHY, and the real ocp4-cis profile has synced to Central.
-# Contract: cluster_ready <name> [centralId]. The framework passes the
-# UID-validated Central record id as the second argument once the framework
-# change lands (#24611); older frameworks call it with the name only, so when
-# the id is empty fall back to resolving it from Central by cluster name.
-# The actual scan + per-cluster result round-trip is asserted by the Go e2e
-# test (tests/compliance_operator_v2_multicluster_test.go). We deliberately do
-# NOT create a scan here: Central rejects a second scan configuration reusing
-# a profile already bound on a cluster, so a local scan would collide with the
-# Go test's.
+# No scan is created here: Central rejects a second scan configuration
+# reusing a profile already bound on a cluster, so a setup-side scan would
+# collide with the Go test's -- the test creates its own.
 cluster_ready() {
   local name="$1" cid="${2:-}" deadline status profiles
   log "waiting for cluster '$name' to be compliance-ready in Central"
@@ -214,15 +178,9 @@ cluster_ready() {
   done
 }
 
-# ---------------------------------------------------------------------------
-# Orchestration: framework stage -> CO per cluster -> framework deploy ->
-# framework verify (which uses the overridden cluster_ready gate above).
-# ---------------------------------------------------------------------------
 up() {
   stage
 
-  # 1. Compliance Operator on every cluster. Each phase runs in a subshell
-  # with KUBECONFIG pointing at exactly one cluster.
   local name
   for name in $(cluster_names); do
     log "[kind-${name}] installing Compliance Operator"
@@ -233,10 +191,7 @@ up() {
     )
   done
 
-  # 2. Central + SecuredClusters (roxie owns it all).
   deploy
-
-  # 3. Compliance readiness gate per cluster + proof.json.
   verify
 }
 
