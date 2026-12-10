@@ -85,13 +85,15 @@ class PolicyConfigurationTest extends BaseSpecification {
                     .addVolume(new Volume(name: "test-writable-volume",
                             hostPath: false,
                             mountPath: "/tmp/test")),
-            newStrutsDeployment(STRUTS)
-                    .setImagePrefetcherAffinity(),
+            new Deployment()
+                    .setName(STRUTS)
+                    .setImagePrefetcherAffinity()
+                    .setImage("quay.io/rhacs-eng/qa-multi-arch:struts-app")
+                    .addLabel("app", "test"),
             new Deployment()
                     .setName(DNS)
                     .setImagePrefetcherAffinity()
                     .setImage("quay.io/rhacs-eng/qa-multi-arch:apache-dns")
-                    .addLimits("memory", "64Mi")
                     .addLabel("app", "test"),
             new Deployment()
                     .setName(DEPLOYMENTNGINX_LB)

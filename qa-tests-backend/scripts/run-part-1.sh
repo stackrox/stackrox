@@ -85,19 +85,11 @@ config_part_1() {
         merge_yaml "$config_file" <<EOF
 central:
   pauseReconciliation: true
-  resourceProfile: tiny
+  resourceProfile: ci
   portForwarding: false
-  spec:
-    scannerV4:
-      db:
-        resources:
-          requests:
-            memory: 4Gi
-          limits:
-            memory: 4Gi
 securedCluster:
   pauseReconciliation: true
-  resourceProfile: tiny
+  resourceProfile: ci
 EOF
 
         deploy_stackrox_with_roxie_compat "$config_file"

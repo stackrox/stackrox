@@ -205,7 +205,7 @@ class SplunkUtil {
                             .setEnv(ENV_VARIABLES)
                             .addLabel("app", deploymentName)
                             .addRequest("cpu", "500m")
-                            .addLimits("memory", "1Gi")
+                            .addLimits("memory", "3Gi")
             orchestrator.createDeployment(deployment)
 
             collectorSvc = new Service("splunk-collector-" + uid, namespace)

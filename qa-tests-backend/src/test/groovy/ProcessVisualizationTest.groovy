@@ -31,8 +31,11 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .setName (NGINXDEPLOYMENT)
                 .setImage (TEST_IMAGE)
                 .addLabel ( "app", "test" ),
-            newStrutsDeployment(STRUTSDEPLOYMENT)
-                .setImagePrefetcherAffinity(),
+            new Deployment()
+                .setName (STRUTSDEPLOYMENT)
+                .setImagePrefetcherAffinity()
+                .setImage("quay.io/rhacs-eng/qa-multi-arch:struts-app")
+                .addLabel ("app", "test" ),
             new Deployment()
                 .setName (CENTOSDEPLOYMENT)
                 .setImage ("quay.io/centos/centos:stream9")
@@ -47,8 +50,6 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .addLabel ("app", "test" ),
             new Deployment()
                 .setName (ELASTICDEPLOYMENT)
-                .addLimits("memory", "256Mi")
-                .setEnv(["ES_JAVA_OPTS": "-Xms32m -Xmx32m -XX:TieredStopAtLevel=1"])
                 .setImagePrefetcherAffinity()
                 .setImage ("quay.io/rhacs-eng/qa-multi-arch:elasticsearch-"+
                            "cdeb134689bb0318a773e03741f4414b3d1d0ee443b827d5954f957775db57eb")
@@ -57,7 +58,6 @@ class ProcessVisualizationTest extends BaseSpecification {
                 .setName (MONGODEPLOYMENT)
                 .setImagePrefetcherAffinity()
                 .setImage ("quay.io/rhacs-eng/qa-multi-arch:mongodb")
-                .addLimits("memory", "64Mi")
                 .addLabel ("app", "test" ),
             new Deployment()
                 .setName (ROX4751DEPLOYMENT)

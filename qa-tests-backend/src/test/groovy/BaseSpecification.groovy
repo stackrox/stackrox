@@ -22,7 +22,6 @@ import io.stackrox.proto.storage.ImageIntegrationOuterClass
 import io.stackrox.proto.storage.RoleOuterClass
 
 import common.Constants
-import objects.Deployment
 import objects.K8sServiceAccount
 import objects.Secret
 import services.BaseService
@@ -84,16 +83,6 @@ class BaseSpecification extends Specification {
 
     public static boolean scannerV4Enabled = false
     public static boolean flattenImageDataEnabled = false
-
-    protected static Deployment newStrutsDeployment(
-            String name, String image = "quay.io/rhacs-eng/qa-multi-arch:struts-app") {
-        return new Deployment()
-                .setName(name)
-                .setImage(image)
-                .setEnv(["JAVA_TOOL_OPTIONS": "-Xms8m -Xmx24m -Xint -XX:+UseSerialGC"])
-                .addLimits("memory", "128Mi")
-                .addLabel("app", "test")
-    }
 
     private static synchronizedGlobalSetup() {
         synchronized(BaseSpecification) {

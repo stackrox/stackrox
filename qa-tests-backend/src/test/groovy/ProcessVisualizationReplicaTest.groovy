@@ -16,7 +16,6 @@ class ProcessVisualizationReplicaTest extends BaseSpecification {
     static final private List<Deployment> DEPLOYMENTS = [
             new Deployment()
                 .setName (APACHEDEPLOYMENT)
-                .addLimits("memory", "64Mi")
                 .setReplicas(REPLICACOUNT)
                 .setImage ("quay.io/rhacs-eng/qa-multi-arch:apache-server")
                 .addLabel ("app", "test" ),
