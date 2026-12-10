@@ -34,6 +34,16 @@ compliance-v2-tests:
 	@GOTAGS=$(GOTAGS),test,compliance ../scripts/go-test.sh -timeout 45m -cover -v -run TestComplianceV2 2>&1 | tee test.log
 	@$(MAKE) report JUNIT_OUT=compliance-v2-tests-results
 
+# The compliance_multicluster tag keeps this test out of the legacy
+# compliance-v2-tests target above: the tag system cannot express "not these
+# tags", and the legacy target runs on Prow with a single cluster, where this
+# test's >=2-cluster precondition can never hold.
+.PHONY: compliance-v2-multicluster-tests
+compliance-v2-multicluster-tests:
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -timeout 45m -cover -v -run "^TestComplianceV2MultiClusterScanFanout$$" . 2>&1 | tee test.log'; rc=$$?; \
+	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results || exit 1; \
+	exit $$rc
+
 .PHONY: vm-scanning-tests
 vm-scanning-tests:
 	@echo "+ $@"
