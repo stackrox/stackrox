@@ -38,7 +38,9 @@ permissions:
 
 env:
   # Pinned CO catalog; the operator and content (ProfileBundle) images both
-  # come from its CSV, so this digest is the single determinism knob.
+  # come from its CSV, so this digest is the deliberate pin -- but it pins
+  # the catalog, not the mutable-tag images the CSV references (see the
+  # suite README's known limitations).
   CO_CATALOG_IMAGE: ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8
   MC_CLUSTER_PREFIX: co-ci
   MC_CLUSTER_COUNT: "2"
@@ -129,11 +131,17 @@ jobs:
           cp -f "$WORK/state/proof.json" /tmp/diag/ 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
           # Prefer the run-owned inventory (the exact clusters this run
-          # created) over the env-derived context list, which is absent when
-          # the create step failed before writing it.
+          # created) over the env-derived context list, but only when the
+          # inventory actually lists clusters: an early create failure
+          # leaves a metadata-only file with clusters: [], and falling
+          # back to the env-derived list there is the only chance to
+          # collect per-cluster logs.
           contexts="$MC_CONTEXTS"
           if [[ -f "${RUNNER_TEMP:-}/kind-ocp-inventory.json" ]]; then
-            contexts="$(jq -r '.clusters[].context' "${RUNNER_TEMP:-}/kind-ocp-inventory.json")"
+            inventory_contexts="$(jq -r '.clusters[].context' "${RUNNER_TEMP:-}/kind-ocp-inventory.json")"
+            if [[ -n "$inventory_contexts" ]]; then
+              contexts="$inventory_contexts"
+            fi
           fi
           for ctx in $contexts; do
             ns_out="/tmp/diag/${ctx//\//_}"
