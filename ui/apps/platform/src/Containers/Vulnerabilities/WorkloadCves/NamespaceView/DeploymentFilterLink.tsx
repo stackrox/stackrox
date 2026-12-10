@@ -2,6 +2,7 @@ import { pluralize } from '@patternfly/react-core';
 import { Link } from 'react-router-dom-v5-compat';
 
 import { getQueryString } from 'utils/queryStringUtils';
+import { wrapInQuotes } from 'utils/searchUtils';
 
 export type DeploymentFilterLinkProps = {
     deploymentCount: number;
@@ -15,8 +16,8 @@ function DeploymentFilterLink({ deploymentCount, namespaceName, clusterName, vul
         vulnerabilityState: 'OBSERVED',
         entityTab: 'Deployment',
         s: {
-            Namespace: `^${namespaceName}$`,
-            Cluster: `^${clusterName}$`,
+            Namespace: wrapInQuotes(namespaceName),
+            Cluster: wrapInQuotes(clusterName),
         },
     });
     return (
