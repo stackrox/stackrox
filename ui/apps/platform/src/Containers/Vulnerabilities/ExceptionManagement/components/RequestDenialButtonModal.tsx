@@ -79,12 +79,7 @@ function RequestDenialButtonModal({ exception, onSuccess }: RequestDenialButtonM
             <Button variant="secondary" onClick={openModal}>
                 Deny request
             </Button>
-            <Modal
-                variant="small"
-                isOpen={isModalOpen}
-                onClose={onClose}
-                aria-labelledby={ariaLabelledBy}
-            >
+            <Modal variant="small" isOpen={isModalOpen} aria-labelledby={ariaLabelledBy}>
                 <ModalHeader title="Deny request" labelId={ariaLabelledBy} />
                 <ModalBody>
                     <Flex direction={{ default: 'column' }}>
