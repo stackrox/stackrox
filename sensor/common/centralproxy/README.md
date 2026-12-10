@@ -238,10 +238,13 @@ combine with a requirements array. Certificate entries match the
 certificate common name, which must additionally chain to the entry's CA
 reference, and reject `k8sRequirements`, which have no user to review.
 
-Entries whose subject equals the observed subject shadow entries matched only
-by pattern, regardless of document or entry order: if any exact match exists,
-patterned entries are never consulted, even if all exact matches deny the
-request. Among the remaining matching entries, evaluation follows document
+Entries whose subject equals the observed subject and matches it as a glob
+shadow entries matched only by pattern, regardless of document or entry order:
+if any exact match exists, patterned entries are never consulted, even if all
+exact matches deny the request. Glob matching decides, so a subject containing
+unescaped metacharacters is a pattern, not an identity: a client presenting
+that literal text matches only by pattern, and metacharacters must be escaped
+with `\` to match them literally. Among the remaining matching entries, evaluation follows document
 order, custom entries before defaults entries. The first entry whose grants
 admit the request and whose certificate verification or Kubernetes checks pass
 wins. Order capability tiers from most to least privileged. Kubernetes

@@ -625,6 +625,11 @@ func TestClientPolicyGlobSubjects(t *testing.T) {
 		"partial glob matches":           {pattern: "system:serviceaccount:ci:*", username: "system:serviceaccount:ci:bot", wantMatch: true},
 		"partial glob rejects outsiders": {pattern: "system:serviceaccount:ci:*", username: "kube:admin"},
 		"metacharacter-free is literal":  {pattern: "system:serviceaccount:ci:bot", username: "system:serviceaccount:ci:other"},
+		"alternation matches a branch":   {pattern: "client-{alice,bob}", username: "client-bob", wantMatch: true},
+		"alternation rejects its text":   {pattern: "client-{alice,bob}", username: "client-{alice,bob}"},
+		"escaped metacharacters are literal": {
+			pattern: `client-\{alice,bob\}`, username: "client-{alice,bob}", wantMatch: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
@@ -644,6 +649,37 @@ func TestClientPolicyGlobSubjects(t *testing.T) {
 	}
 }
 
+// TestClientPolicyMetacharacterSubjectIsNotAnIdentity verifies that a subject
+// with unescaped metacharacters is a pattern, not an identity: a client
+// presenting the pattern's literal text never exact-matches the entry, so the
+// entry cannot shadow broad entries for that client.
+func TestClientPolicyMetacharacterSubjectIsNotAnIdentity(t *testing.T) {
+	alternation := clientPolicyEntry{
+		AuthType: clientAuthKubernetesBearer, Subject: "client-{alice,bob}",
+		Access: []clientPolicyAccess{{PermissionSetName: "Alternation Reader", k8sRequirementsAny: true}},
+	}
+	fallback := clientPolicyEntry{
+		AuthType: clientAuthKubernetesBearer, Subject: "client-*",
+		Access: []clientPolicyAccess{{PermissionSetName: "Fallback Reader", k8sRequirementsAny: true}},
+	}
+	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{alternation, fallback}})
+	for name, tc := range map[string]struct {
+		username string
+		wantSet  string
+	}{
+		"branch subject gets the alternation entry": {username: "client-alice", wantSet: "Alternation Reader"},
+		"literal pattern text gets the fallback":    {username: "client-{alice,bob}", wantSet: "Fallback Reader"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+			req.Header.Set("Authorization", "Bearer reviewed")
+			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: tc.username}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantSet, grant.PermissionSets[0].GetName())
+		})
+	}
+}
+
 func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
 	ca, key := testProxyCA(t)
 	for name, tc := range map[string]struct {
@@ -654,6 +690,8 @@ func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
 		"globbed common name":               {pattern: "custom-*", cn: "custom-client", wantMatch: true},
 		"wildcard trusts the referenced CA": {pattern: "*", cn: "any-client", wantMatch: true},
 		"unmatched common name":             {pattern: "custom-*", cn: "console-client"},
+		"alternation matches a branch":      {pattern: "custom-{a,b}", cn: "custom-b", wantMatch: true},
+		"alternation rejects its text":      {pattern: "custom-{a,b}", cn: "custom-{a,b}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
