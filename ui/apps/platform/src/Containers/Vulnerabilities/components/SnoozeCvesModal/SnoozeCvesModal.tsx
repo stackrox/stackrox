@@ -1,5 +1,16 @@
-import { Alert, Button, Content, Flex, Form, FormGroup, Radio } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import {
+    Alert,
+    Button,
+    Content,
+    Flex,
+    Form,
+    FormGroup,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
+    Radio,
+} from '@patternfly/react-core';
 import { useFormik } from 'formik';
 import type { FormikHelpers } from 'formik';
 
@@ -16,6 +27,8 @@ type FormValues = {
     cves: string[];
     duration: ValueOf<typeof durations>;
 };
+
+const ariaLabelledBy = 'snooze-CVEs-title';
 
 export type SnoozeCvesModalProps = {
     action: SnoozeAction;
@@ -56,23 +69,65 @@ function SnoozeCvesModal({ action, cveType, cves, onSuccess, onClose }: SnoozeCv
             : 'Unsnoozed CVEs will appear in vulnerability reports and trigger policy violations';
 
     return (
-        <Modal
-            aria-label={title}
-            title={title}
-            onClose={onClose}
-            isOpen
-            variant="small"
-            actions={[
+        <Modal onClose={onClose} isOpen variant="small" aria-labelledby={ariaLabelledBy}>
+            <ModalHeader title={title} labelId={ariaLabelledBy} />
+            <ModalBody>
+                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
+                    {isSuccess && (
+                        <Alert
+                            variant="success"
+                            isInline
+                            title="Request submitted successfully"
+                            component="p"
+                        />
+                    )}
+                    {isError && (
+                        <Alert
+                            variant="danger"
+                            isInline
+                            title="There was an error submitting the request"
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(error)}
+                        </Alert>
+                    )}
+                    <Content component="p">{text}</Content>
+                    {action === 'SNOOZE' && (
+                        <Form style={{ minHeight: 0 }}>
+                            <FormGroup fieldId="snooze-duration" label="Snooze duration">
+                                <Flex
+                                    direction={{ default: 'column' }}
+                                    spaceItems={{ default: 'spaceItemsXs' }}
+                                >
+                                    {durationOptions.map((option) => (
+                                        <Radio
+                                            id={`snooze-duration-${option}`}
+                                            key={option}
+                                            isDisabled={isSubmitting || isSuccess}
+                                            isChecked={values.duration === durations[option]}
+                                            name={option}
+                                            onChange={() =>
+                                                setFieldValue('duration', durations[option])
+                                            }
+                                            label={snoozeDurations[option]}
+                                        />
+                                    ))}
+                                </Flex>
+                            </FormGroup>
+                        </Form>
+                    )}
+                </Flex>
+            </ModalBody>
+            <ModalFooter>
                 <Button
                     key="perform-modal-action"
-                    className="pf-v6-u-display-flex pf-v6-u-align-items-center"
                     isLoading={isSubmitting}
                     isDisabled={isSubmitting || isSuccess}
                     onClick={submitForm}
                     countOptions={{ isRead: true, count: cves.length }}
                 >
                     <span>{action === 'SNOOZE' ? 'Snooze CVEs' : 'Unsnooze CVEs'}</span>
-                </Button>,
+                </Button>
                 <Button
                     key="close-modal"
                     isDisabled={isSubmitting}
@@ -80,54 +135,8 @@ function SnoozeCvesModal({ action, cveType, cves, onSuccess, onClose }: SnoozeCv
                     onClick={onClose}
                 >
                     {isSuccess ? 'Close' : 'Cancel'}
-                </Button>,
-            ]}
-        >
-            <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
-                {isSuccess && (
-                    <Alert
-                        variant="success"
-                        isInline
-                        title="Request submitted successfully"
-                        component="p"
-                    />
-                )}
-                {isError && (
-                    <Alert
-                        variant="danger"
-                        isInline
-                        title="There was an error submitting the request"
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(error)}
-                    </Alert>
-                )}
-                <Content component="p">{text}</Content>
-                {action === 'SNOOZE' && (
-                    <Form style={{ minHeight: 0 }}>
-                        <FormGroup fieldId="snooze-duration" label="Snooze duration">
-                            <Flex
-                                direction={{ default: 'column' }}
-                                spaceItems={{ default: 'spaceItemsXs' }}
-                            >
-                                {durationOptions.map((option) => (
-                                    <Radio
-                                        id={`snooze-duration-${option}`}
-                                        key={option}
-                                        isDisabled={isSubmitting || isSuccess}
-                                        isChecked={values.duration === durations[option]}
-                                        name={option}
-                                        onChange={() =>
-                                            setFieldValue('duration', durations[option])
-                                        }
-                                        label={snoozeDurations[option]}
-                                    />
-                                ))}
-                            </Flex>
-                        </FormGroup>
-                    </Form>
-                )}
-            </Flex>
+                </Button>
+            </ModalFooter>
         </Modal>
     );
 }

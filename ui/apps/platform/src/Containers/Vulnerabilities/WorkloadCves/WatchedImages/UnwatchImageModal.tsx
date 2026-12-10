@@ -1,6 +1,6 @@
-import { Alert, Button, Content, Flex } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import { Alert, Content, Flex } from '@patternfly/react-core';
 
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import { unwatchImage } from 'services/imageService';
 import useRestMutation from 'hooks/useRestMutation';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
@@ -28,26 +28,15 @@ function UnwatchImageModal({
     }
 
     return (
-        <Modal
+        <ConfirmationModal
             title="Unwatch image"
-            titleIconVariant="warning"
+            confirmText="Unwatch image"
             isOpen={isOpen}
-            onClose={onCloseModal}
-            variant="small"
-            showClose={false}
-            actions={[
-                <Button
-                    key="Unwatch image"
-                    isDisabled={unwatchImageMutation.isLoading || unwatchImageMutation.isSuccess}
-                    isLoading={unwatchImageMutation.isLoading}
-                    onClick={() => unwatchImageMutation.mutate(unwatchImageName)}
-                >
-                    Unwatch image
-                </Button>,
-                <Button variant="secondary" key="Close" onClick={onCloseModal}>
-                    Close
-                </Button>,
-            ]}
+            onCancel={onCloseModal}
+            onConfirm={() => unwatchImageMutation.mutate(unwatchImageName)}
+            isConfirmDisabled={unwatchImageMutation.isSuccess}
+            isLoading={unwatchImageMutation.isLoading}
+            isDestructive={false}
         >
             <Flex direction={{ default: 'column' }}>
                 {unwatchImageMutation.isSuccess && (
@@ -73,7 +62,7 @@ function UnwatchImageModal({
                 </Content>
                 <Content component="p">{unwatchImageName}</Content>
             </Flex>
-        </Modal>
+        </ConfirmationModal>
     );
 }
 

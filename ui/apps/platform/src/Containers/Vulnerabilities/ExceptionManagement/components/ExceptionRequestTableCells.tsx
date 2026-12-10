@@ -1,7 +1,16 @@
 import { Link } from 'react-router-dom-v5-compat';
 import pluralize from 'pluralize';
-import { Button, Content, Flex, FlexItem, List, ListItem } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import {
+    Button,
+    Content,
+    Flex,
+    FlexItem,
+    List,
+    ListItem,
+    Modal,
+    ModalBody,
+    ModalHeader,
+} from '@patternfly/react-core';
 
 import { exceptionManagementPath } from 'routePaths';
 import {
@@ -190,6 +199,8 @@ export type RequestCommentsProps = {
     comments: VulnerabilityExceptionComment[];
 };
 
+const ariaLabelledBy = 'request-comments-title';
+
 export function RequestComments({ comments }: RequestCommentsProps) {
     const { isModalOpen, openModal, closeModal } = useModal();
 
@@ -199,16 +210,24 @@ export function RequestComments({ comments }: RequestCommentsProps) {
                 'comment',
                 comments.length
             )}`}</Button>
-            <Modal variant="small" title="Comments" isOpen={isModalOpen} onClose={closeModal}>
-                <List isPlain isBordered>
-                    {comments.map((comment) => {
-                        return (
-                            <ListItem key={comment.id}>
-                                <RequestComment comment={comment} />
-                            </ListItem>
-                        );
-                    })}
-                </List>
+            <Modal
+                variant="small"
+                isOpen={isModalOpen}
+                onClose={closeModal}
+                aria-labelledby={ariaLabelledBy}
+            >
+                <ModalHeader title="Comments" labelId={ariaLabelledBy} />
+                <ModalBody>
+                    <List component="ol">
+                        {comments.map((comment) => {
+                            return (
+                                <ListItem key={comment.id}>
+                                    <RequestComment comment={comment} />
+                                </ListItem>
+                            );
+                        })}
+                    </List>
+                </ModalBody>
             </Modal>
         </>
     );

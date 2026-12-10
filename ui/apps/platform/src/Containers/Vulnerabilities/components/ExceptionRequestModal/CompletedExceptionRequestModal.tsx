@@ -7,9 +7,12 @@ import {
     DescriptionListGroup,
     DescriptionListTerm,
     Flex,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
     pluralize,
 } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 import differenceInCalendarDays from 'date-fns/difference_in_calendar_days';
 
 import {
@@ -56,6 +59,8 @@ function expiryDisplay(
     }
 }
 
+const ariaLabelledBy = 'completed-request-title';
+
 export type CompletedExceptionRequestModalProps = {
     isUpdate?: boolean;
     exceptionRequest: BaseVulnerabilityException;
@@ -90,57 +95,57 @@ function CompletedExceptionRequestModal({
     const exceptionRequestURL = `${window.location.origin}${exceptionManagementPath}/requests/${exceptionRequest.id}`;
 
     return (
-        <Modal
-            onClose={onClose}
-            title={title}
-            isOpen
-            variant="medium"
-            actions={[
-                <Button key="confirm" variant="primary" onClick={onClose}>
-                    Close
-                </Button>,
-            ]}
-        >
-            <Flex direction={{ default: 'column' }}>
-                <Content component="p">
-                    Use this link to share and discuss your request with your approver.
-                </Content>
-                <ClipboardCopy isReadOnly hoverTip="Copy" clickTip="Copied">
-                    {exceptionRequestURL}
-                </ClipboardCopy>
-                <DescriptionList columnModifier={{ default: '2Col' }} className="pf-v6-u-pt-md">
-                    <DescriptionListGroup>
-                        <DescriptionListTerm>Requested action</DescriptionListTerm>
-                        <DescriptionListDescription>{requestedAction}</DescriptionListDescription>
-                    </DescriptionListGroup>
-                    <DescriptionListGroup>
-                        <DescriptionListTerm>Scope</DescriptionListTerm>
-                        <DescriptionListDescription>
-                            {scopeDisplay(exceptionRequest.scope)}
-                        </DescriptionListDescription>
-                    </DescriptionListGroup>
-                    <DescriptionListGroup>
-                        <DescriptionListTerm>Requested</DescriptionListTerm>
-                        <DescriptionListDescription>
-                            {getDate(exceptionRequest.createdAt)}
-                        </DescriptionListDescription>
-                    </DescriptionListGroup>
-                    <DescriptionListGroup>
-                        <DescriptionListTerm>CVEs</DescriptionListTerm>
-                        <DescriptionListDescription>
-                            {exceptionRequest.cves.length}
-                        </DescriptionListDescription>
-                    </DescriptionListGroup>
-                    {isDeferralException(exceptionRequest) && (
+        <Modal onClose={onClose} isOpen variant="medium" aria-labelledby={ariaLabelledBy}>
+            <ModalHeader title={title} labelId={ariaLabelledBy} />
+            <ModalBody>
+                <Flex direction={{ default: 'column' }}>
+                    <Content component="p">
+                        Use this link to share and discuss your request with your approver.
+                    </Content>
+                    <ClipboardCopy isReadOnly hoverTip="Copy" clickTip="Copied">
+                        {exceptionRequestURL}
+                    </ClipboardCopy>
+                    <DescriptionList columnModifier={{ default: '2Col' }} className="pf-v6-u-pt-md">
                         <DescriptionListGroup>
-                            <DescriptionListTerm>Expires</DescriptionListTerm>
+                            <DescriptionListTerm>Requested action</DescriptionListTerm>
                             <DescriptionListDescription>
-                                {expiryDisplay(exceptionRequest.deferralRequest.expiry)}
+                                {requestedAction}
                             </DescriptionListDescription>
                         </DescriptionListGroup>
-                    )}
-                </DescriptionList>
-            </Flex>
+                        <DescriptionListGroup>
+                            <DescriptionListTerm>Scope</DescriptionListTerm>
+                            <DescriptionListDescription>
+                                {scopeDisplay(exceptionRequest.scope)}
+                            </DescriptionListDescription>
+                        </DescriptionListGroup>
+                        <DescriptionListGroup>
+                            <DescriptionListTerm>Requested</DescriptionListTerm>
+                            <DescriptionListDescription>
+                                {getDate(exceptionRequest.createdAt)}
+                            </DescriptionListDescription>
+                        </DescriptionListGroup>
+                        <DescriptionListGroup>
+                            <DescriptionListTerm>CVEs</DescriptionListTerm>
+                            <DescriptionListDescription>
+                                {exceptionRequest.cves.length}
+                            </DescriptionListDescription>
+                        </DescriptionListGroup>
+                        {isDeferralException(exceptionRequest) && (
+                            <DescriptionListGroup>
+                                <DescriptionListTerm>Expires</DescriptionListTerm>
+                                <DescriptionListDescription>
+                                    {expiryDisplay(exceptionRequest.deferralRequest.expiry)}
+                                </DescriptionListDescription>
+                            </DescriptionListGroup>
+                        )}
+                    </DescriptionList>
+                </Flex>
+            </ModalBody>
+            <ModalFooter>
+                <Button key="confirm" variant="primary" onClick={onClose}>
+                    Close
+                </Button>
+            </ModalFooter>
         </Modal>
     );
 }

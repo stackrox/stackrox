@@ -161,7 +161,7 @@ function ExceptionRequestForm({
                     >
                         Submit request
                     </Button>
-                    <Button isDisabled={isSubmitting} variant="secondary" onClick={onCancel}>
+                    <Button isDisabled={isSubmitting} variant="link" onClick={onCancel}>
                         Cancel
                     </Button>
                 </Flex>

@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { Alert, Button, Content, Flex, Form, TextArea } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import {
+    Alert,
+    Button,
+    Content,
+    Flex,
+    Form,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
+    TextArea,
+} from '@patternfly/react-core';
 import * as yup from 'yup';
 import { useFormik } from 'formik';
 import isEqual from 'lodash/isEqual';
@@ -12,6 +22,8 @@ import useRestMutation from 'hooks/useRestMutation';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
 import FormLabelGroup from 'Components/PatternFly/FormLabelGroup';
+
+const ariaLabelledBy = 'request-denial-title';
 
 type RequestDenialButtonModalProps = {
     exception: VulnerabilityException;
@@ -69,10 +81,43 @@ function RequestDenialButtonModal({ exception, onSuccess }: RequestDenialButtonM
             </Button>
             <Modal
                 variant="small"
-                title="Deny request"
                 isOpen={isModalOpen}
                 onClose={onClose}
-                actions={[
+                aria-labelledby={ariaLabelledBy}
+            >
+                <ModalHeader title="Deny request" labelId={ariaLabelledBy} />
+                <ModalBody>
+                    <Flex direction={{ default: 'column' }}>
+                        {errorMessage && (
+                            <Alert isInline variant="danger" title={errorMessage} component="p" />
+                        )}
+                        <Alert
+                            variant="warning"
+                            isInline
+                            title="Denying the request will return the CVEs to the 'Observed' status."
+                            component="p"
+                        >
+                            <Content component="p">CVE count: {exception.cves.length}</Content>
+                        </Alert>
+                        <Form>
+                            <FormLabelGroup
+                                isRequired
+                                label="Denial rationale"
+                                fieldId="rationale"
+                                errors={formik.errors}
+                            >
+                                <TextArea
+                                    type="text"
+                                    id="rationale"
+                                    value={formik.values.rationale}
+                                    onChange={(event) => formik.handleChange(event)}
+                                    onBlur={formik.handleBlur}
+                                />
+                            </FormLabelGroup>
+                        </Form>
+                    </Flex>
+                </ModalBody>
+                <ModalFooter>
                     <Button
                         key="approve"
                         variant="danger"
@@ -81,42 +126,11 @@ function RequestDenialButtonModal({ exception, onSuccess }: RequestDenialButtonM
                         onClick={() => formik.handleSubmit()}
                     >
                         Deny
-                    </Button>,
+                    </Button>
                     <Button key="cancel" variant="link" onClick={onClose}>
                         Cancel
-                    </Button>,
-                ]}
-                showClose={false}
-            >
-                <Flex direction={{ default: 'column' }}>
-                    {errorMessage && (
-                        <Alert isInline variant="danger" title={errorMessage} component="p" />
-                    )}
-                    <Alert
-                        variant="warning"
-                        isInline
-                        title="Denying the request will return the CVEs to the 'Observed' status."
-                        component="p"
-                    >
-                        <Content component="p">CVE count: {exception.cves.length}</Content>
-                    </Alert>
-                    <Form>
-                        <FormLabelGroup
-                            isRequired
-                            label="Denial rationale"
-                            fieldId="rationale"
-                            errors={formik.errors}
-                        >
-                            <TextArea
-                                type="text"
-                                id="rationale"
-                                value={formik.values.rationale}
-                                onChange={(event) => formik.handleChange(event)}
-                                onBlur={formik.handleBlur}
-                            />
-                        </FormLabelGroup>
-                    </Form>
-                </Flex>
+                    </Button>
+                </ModalFooter>
             </Modal>
         </>
     );
