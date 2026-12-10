@@ -169,7 +169,6 @@ function CreateViewBasedReportModal({
             </ModalBody>
             <ModalFooter>
                 <Button
-                    key="confirm"
                     variant="primary"
                     onClick={triggerViewBasedReportGeneration}
                     isLoading={isTriggeringReportGeneration}

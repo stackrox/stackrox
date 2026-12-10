@@ -185,10 +185,10 @@ function DefaultFilterModal({ defaultFilters, setLocalStorage }: DefaultFilterMo
                     </Flex>
                 </ModalBody>
                 <ModalFooter>
-                    <Button key="apply" variant="primary" onClick={submitForm}>
+                    <Button variant="primary" onClick={submitForm}>
                         Apply filters
                     </Button>
-                    <Button key="cancel" variant="link" onClick={handleModalToggle}>
+                    <Button variant="link" onClick={handleModalToggle}>
                         Cancel
                     </Button>
                 </ModalFooter>

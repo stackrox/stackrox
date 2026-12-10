@@ -95,15 +95,10 @@ function GenerateSbomModal(props: GenerateSbomModalProps) {
                 </Flex>
             </ModalBody>
             <ModalFooter>
-                <Button
-                    key="generate-sbom-action"
-                    isLoading={isLoading}
-                    isDisabled={isLoading}
-                    onClick={onClickGenerateSbom}
-                >
+                <Button isLoading={isLoading} isDisabled={isLoading} onClick={onClickGenerateSbom}>
                     Generate SBOM
                 </Button>
-                <Button key="close-modal" variant="link" onClick={onClose}>
+                <Button variant="link" onClick={onClose}>
                     Close
                 </Button>
             </ModalFooter>

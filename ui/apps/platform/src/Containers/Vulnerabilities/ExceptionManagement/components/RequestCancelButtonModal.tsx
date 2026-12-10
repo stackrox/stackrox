@@ -68,7 +68,6 @@ function RequestCancelButtonModal({ exception, onSuccess }: RequestCancelButtonM
                 </ModalBody>
                 <ModalFooter>
                     <Button
-                        key="approve"
                         variant="primary"
                         isLoading={cancelRequestMutation.isLoading}
                         isDisabled={cancelRequestMutation.isLoading}
@@ -76,7 +75,7 @@ function RequestCancelButtonModal({ exception, onSuccess }: RequestCancelButtonM
                     >
                         Cancel request
                     </Button>
-                    <Button key="cancel" variant="link" onClick={closeModal}>
+                    <Button variant="link" onClick={closeModal}>
                         Cancel
                     </Button>
                 </ModalFooter>

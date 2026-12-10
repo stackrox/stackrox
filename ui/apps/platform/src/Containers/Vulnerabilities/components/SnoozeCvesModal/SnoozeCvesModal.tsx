@@ -120,7 +120,6 @@ function SnoozeCvesModal({ action, cveType, cves, onSuccess, onClose }: SnoozeCv
             </ModalBody>
             <ModalFooter>
                 <Button
-                    key="perform-modal-action"
                     isLoading={isSubmitting}
                     isDisabled={isSubmitting || isSuccess}
                     onClick={submitForm}
@@ -128,12 +127,7 @@ function SnoozeCvesModal({ action, cveType, cves, onSuccess, onClose }: SnoozeCv
                 >
                     <span>{action === 'SNOOZE' ? 'Snooze CVEs' : 'Unsnooze CVEs'}</span>
                 </Button>
-                <Button
-                    key="close-modal"
-                    isDisabled={isSubmitting}
-                    variant="link"
-                    onClick={onClose}
-                >
+                <Button isDisabled={isSubmitting} variant="link" onClick={onClose}>
                     {isSuccess ? 'Close' : 'Cancel'}
                 </Button>
             </ModalFooter>

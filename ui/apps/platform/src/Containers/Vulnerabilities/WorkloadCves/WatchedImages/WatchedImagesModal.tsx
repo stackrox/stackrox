@@ -155,11 +155,7 @@ function WatchedImagesModal({
                 </Flex>
             </ModalBody>
             <ModalFooter>
-                <Button
-                    key="Close"
-                    onClick={onCloseModal}
-                    isDisabled={watchImageMutation.isLoading}
-                >
+                <Button onClick={onCloseModal} isDisabled={watchImageMutation.isLoading}>
                     Close
                 </Button>
             </ModalFooter>
