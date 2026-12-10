@@ -18,10 +18,10 @@ inputs:
     default: ''
   kind-ocp-version:
     description: kind-ocp release to install
-    default: v0.4.0
+    default: v0.4.2
   kind-ocp-sha256:
     description: SHA-256 of the kind-ocp-linux-amd64 release binary
-    default: 228dd7193f1256388073ebea7ef2f443ddd8fc3ea39dbc73a179e56d9906ad00
+    default: 42cb8eb364932773a0a519276ec8993b3f9b06bd624ef730b440e1761e75f8aa
 
 runs:
   using: composite
