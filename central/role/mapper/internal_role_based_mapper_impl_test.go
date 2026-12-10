@@ -7,6 +7,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/auth/tokens"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -87,7 +88,7 @@ func (s *InternalRoleBasedMapperTestSuite) TestSingleRoleIsResolved() {
 	resolvedRole := roles[0]
 	s.Equal(expectedRole.GetRoleName(), resolvedRole.GetRoleName(), "role name should match the serialized role")
 	s.Equal(expectedRole.GetPermissions(), resolvedRole.GetPermissions(), "permissions should match the serialized role")
-	s.Equal(expectedRole.GetAccessScope(), resolvedRole.GetAccessScope(), "access scope should match the serialized role")
+	protoassert.Equal(s.T(), expectedRole.GetAccessScope(), resolvedRole.GetAccessScope(), "access scope should match the serialized role")
 }
 
 func (s *InternalRoleBasedMapperTestSuite) TestMultipleRolesAreResolvedInOrder() {
