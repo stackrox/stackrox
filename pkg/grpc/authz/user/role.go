@@ -32,7 +32,13 @@ func (p *roleChecker) EnrichContext(ctx context.Context, _ string) context.Conte
 			return ctx
 		}
 		authProvider := id.ExternalAuthProvider()
+		if authProvider == nil {
+			return ctx
+		}
 		roleMapper := authProvider.RoleMapper()
+		if roleMapper == nil {
+			return ctx
+		}
 		resolvedRoles, err := roleMapper.FromUserDescriptor(elevatePermissionsForRoleMapper(ctx), id.UserDescriptor())
 		if err != nil {
 			return ctx
