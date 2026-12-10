@@ -634,12 +634,6 @@ func (s *ComplianceScanConfigServiceTestSuite) TestRunComplianceScanConfiguratio
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestRunReport() {
-	s.T().Setenv(features.ComplianceReporting.EnvVar(), "true")
-	if !features.ComplianceReporting.Enabled() {
-		s.T().Skip("Skip test when compliance reporting feature flag is disabled")
-		s.T().SkipNow()
-	}
-
 	allAccessContext := sac.WithAllAccess(context.Background())
 
 	user := &storage.SlimUser{
@@ -685,13 +679,6 @@ func (s *ComplianceScanConfigServiceTestSuite) TestRunReport() {
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestGetReportHistory() {
-	s.T().Setenv(features.ComplianceReporting.EnvVar(), "true")
-	s.T().Setenv(features.ScanScheduleReportJobs.EnvVar(), "true")
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		s.T().Skipf("compliance reporting feature flag is disabled")
-		s.T().SkipNow()
-	}
-
 	allAccessContext := sac.WithAllAccess(context.Background())
 
 	s.Run("Invalid ID", func() {
@@ -922,13 +909,6 @@ func (s *ComplianceScanConfigServiceTestSuite) TestGetReportHistory() {
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestGetMyReportHistory() {
-	s.T().Setenv(features.ComplianceReporting.EnvVar(), "true")
-	s.T().Setenv(features.ScanScheduleReportJobs.EnvVar(), "true")
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		s.T().Skipf("compliance reporting feature flag is disabled")
-		s.T().SkipNow()
-	}
-
 	allAccessContext := sac.WithAllAccess(context.Background())
 
 	s.Run("Invalid ID", func() {
@@ -1037,13 +1017,6 @@ func (s *ComplianceScanConfigServiceTestSuite) TestGetMyReportHistory() {
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestDeleteReport() {
-	s.T().Setenv(features.ComplianceReporting.EnvVar(), "true")
-	s.T().Setenv(features.ScanScheduleReportJobs.EnvVar(), "true")
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		s.T().Skipf("compliance reporting feature flag is disabled")
-		s.T().SkipNow()
-	}
-
 	allAccessContext := sac.WithAllAccess(context.Background())
 
 	s.Run("Invalid ID", func() {

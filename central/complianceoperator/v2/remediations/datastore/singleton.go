@@ -20,7 +20,7 @@ func initialize() {
 
 // Singleton provides the interface for non-service external interaction.
 func Singleton() DataStore {
-	if !features.ComplianceEnhancements.Enabled() && !features.ComplianceRemediationV2.Enabled() {
+	if !features.ComplianceEnhancements.Enabled() {
 		return nil
 	}
 	once.Do(initialize)

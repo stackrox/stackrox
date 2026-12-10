@@ -133,9 +133,6 @@ func New(scanConfigDS scanConfigurationDS.DataStore,
 }
 
 func (m *managerImpl) SubmitReportRequest(ctx context.Context, scanConfig *storage.ComplianceOperatorScanConfigurationV2, method storage.ComplianceOperatorReportStatus_NotificationMethod) error {
-	if !features.ComplianceReporting.Enabled() {
-		return nil
-	}
 	backgroundCtx := context.WithoutCancel(ctx)
 	// System reports have no identity and use fixed access scopes.
 	if authn.IdentityFromContextOrNil(ctx) != nil {
@@ -286,11 +283,6 @@ func (m *managerImpl) handleReportRequest(request *reportRequest) (bool, error) 
 
 	log.Infof("Executing report %q at %v", request.scanConfig.GetId(), time.Now().Format(time.RFC822))
 
-	if !features.ScanScheduleReportJobs.Enabled() {
-		m.generateReportNoLock(request)
-		return true, nil
-	}
-
 	requesterID := authn.IdentityFromContextOrNil(request.ctx)
 	if requesterID == nil {
 		return false, errors.New("could not determine user identity from provided context")
@@ -365,9 +357,6 @@ func (m *managerImpl) handleReportRequest(request *reportRequest) (bool, error) 
 
 // HandleScan starts a new ScanWatcher if needed and pushes the scan to it
 func (m *managerImpl) HandleScan(sensorCtx context.Context, scan *storage.ComplianceOperatorScanV2) error {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil
-	}
 	id, err := watcher.GetWatcherIDFromScan(m.automaticReportingCtx, scan, m.snapshotDataStore, m.scanConfigDataStore, nil)
 	if err != nil {
 		if errors.Is(err, watcher.ErrComplianceOperatorScanMissingLastStartedFiled) {
@@ -423,9 +412,6 @@ func (m *managerImpl) updateMaxNumScansRunningInParallelNoLock() {
 }
 
 func (m *managerImpl) HandleScanRemove(scanID string) error {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil
-	}
 	scan, found, err := m.scanDataStore.GetScan(m.automaticReportingCtx, scanID)
 	if err != nil {
 		return errors.Wrapf(err, "unable to retrieve scan %s from the datastore", scanID)
@@ -463,9 +449,6 @@ func (m *managerImpl) getWatcher(sensorCtx context.Context, id string, numChecks
 
 // HandleResult starts a new ScanWatcher if needed and pushes the checkResult to it
 func (m *managerImpl) HandleResult(sensorCtx context.Context, result *storage.ComplianceOperatorCheckResultV2) error {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil
-	}
 	id, err := watcher.GetWatcherIDFromCheckResult(m.automaticReportingCtx, result, m.scanDataStore, m.snapshotDataStore, m.scanConfigDataStore)
 	if err != nil {
 		if errors.Is(err, watcher.ErrComplianceOperatorReceivedOldCheckResult) {
@@ -492,9 +475,6 @@ func (m *managerImpl) HandleResult(sensorCtx context.Context, result *storage.Co
 
 // handleReadyScan pulls scans that are ready to be reported
 func (m *managerImpl) handleReadyScan() {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return
-	}
 	for scanWatcherResult := range m.readyQueue.Seq(m.stopper.LowLevel().GetStopRequestSignal()) {
 		concurrency.WithLock(&m.watchingScansLock, func() {
 			delete(m.watchingScans, scanWatcherResult.WatcherID)
@@ -639,9 +619,6 @@ func (m *managerImpl) createAutomaticSnapshotAndSubscribe(ctx context.Context, s
 
 // handleReadyScanConfig pulls scan configs that are ready to be reported
 func (m *managerImpl) handleReadyScanConfig() {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return
-	}
 	for scanConfigWatcherResult := range m.scanConfigReadyQueue.Seq(m.stopper.LowLevel().GetStopRequestSignal()) {
 		log.Infof("Scan config %s completed with %d scans, %d reports, error: %v",
 			scanConfigWatcherResult.ScanConfig.GetScanConfigName(), len(scanConfigWatcherResult.ScanResults), len(scanConfigWatcherResult.ReportSnapshot), scanConfigWatcherResult.Error)

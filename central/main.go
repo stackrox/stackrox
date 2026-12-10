@@ -33,7 +33,6 @@ import (
 	baseImageService "github.com/stackrox/rox/central/baseimage/service"
 	baseImageWatcher "github.com/stackrox/rox/central/baseimage/watcher"
 	centralHealthService "github.com/stackrox/rox/central/centralhealth/service"
-	"github.com/stackrox/rox/central/certgen"
 	certHandler "github.com/stackrox/rox/central/certs/handlers"
 	"github.com/stackrox/rox/central/cli"
 	"github.com/stackrox/rox/central/cloudproviders/gcp"
@@ -387,9 +386,7 @@ func startServices() {
 	gcp.Singleton().Start()
 	administrationEventHandler.Singleton().Start()
 
-	if features.PlatformComponents.Enabled() {
-		platformReprocessor.Singleton().Start()
-	}
+	platformReprocessor.Singleton().Start()
 
 	// If we have no delayed integrations, we can skip spawning the goroutine
 	delayedIntegrations := iiStore.GetDelayedIntegrations()
@@ -418,7 +415,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 		authService.Singleton(),
 		backupRestoreService.Singleton(),
 		centralHealthService.Singleton(),
-		certgen.ServiceSingleton(),
 		cloudSourcesService.Singleton(),
 		clusterCVEService.Singleton(),
 		clusterInitService.Singleton(),
@@ -972,7 +968,7 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		})
 	}
 
-	if features.ComplianceEnhancements.Enabled() && features.ComplianceReporting.Enabled() && features.ScanScheduleReportJobs.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		customRoutes = append(customRoutes, routes.CustomRoute{
 			Route:         "/v2/compliance/scan/configurations/reports/download",
 			Authorizer:    user.With(permissions.Modify(resources.Compliance)),
@@ -1022,9 +1018,8 @@ func waitForTerminationSignal() {
 	stoppables := []stoppableWithName{
 		{reprocessor.Singleton(), "reprocessor loop"},
 		{suppress.Singleton(), "cve unsuppress loop"},
-	}
-	stoppables = append(stoppables, stoppableWithName{pruning.Singleton(), "garbage collector"})
-	stoppables = append(stoppables, []stoppableWithName{
+		{platformReprocessor.Singleton(), "platform components reprocessor"},
+		{pruning.Singleton(), "garbage collector"},
 		{gatherer.Singleton(), "network graph default external sources gatherer"},
 		{vulnRequestManager.Singleton(), "vuln deferral requests expiry loop"},
 		{phonehomeClient.Singleton().Gatherer(), "telemetry gatherer"},
@@ -1034,7 +1029,7 @@ func waitForTerminationSignal() {
 		{gcp.Singleton(), "GCP cloud credentials manager"},
 		{cloudSourcesManager.Singleton(), "cloud sources manager"},
 		{administrationEventHandler.Singleton(), "administration events handler"},
-	}...)
+	}
 
 	if baseImageWatcher.Enabled() {
 		stoppables = append(stoppables, stoppableWithName{baseImageWatcher.Singleton(), "base image watcher"})
@@ -1045,7 +1040,7 @@ func waitForTerminationSignal() {
 			stoppableWithName{vulnReportV2Scheduler.Singleton(), "vuln reports v2 scheduler"})
 	}
 
-	if features.ComplianceReporting.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceReportManager.Singleton(), "compliance reports manager"})
 	}
@@ -1053,11 +1048,6 @@ func waitForTerminationSignal() {
 	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
-	}
-
-	if features.PlatformComponents.Enabled() {
-		stoppables = append(stoppables,
-			stoppableWithName{platformReprocessor.Singleton(), "platform components reprocessor"})
 	}
 
 	if features.BackgroundMigration.Enabled() {

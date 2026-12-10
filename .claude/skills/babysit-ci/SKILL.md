@@ -109,3 +109,10 @@ is terminal, triaging failures as they land instead of waiting for the full run 
   `read:org` scope. Use `gh pr checks` or the REST API (`gh api repos/.../pulls/N`).
 - `gh pr checks` exits non-zero when any check has failed; scripts must not treat that
   exit code as a fatal error.
+
+## Development
+
+After changing `watch-checks.sh`, run the co-located regression suite
+`test-watch-checks.sh` (self-contained: it fakes `gh` and needs no cluster or
+network) and make it pass before committing. `QUICK=1` skips the slow timing
+tests.

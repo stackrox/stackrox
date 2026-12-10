@@ -171,6 +171,7 @@ function ProcessDiscovery({ deploymentId }: ProcessDiscoveryProps) {
                                 processBaselines={processBaselines}
                                 processEpoch={processEpoch}
                                 setProcessEpoch={setProcessEpoch}
+                                addToast={addToast}
                             />
                         </FlexItem>
                     </Flex>

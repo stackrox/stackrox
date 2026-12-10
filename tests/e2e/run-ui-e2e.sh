@@ -72,11 +72,19 @@ test_ui_e2e() {
 central:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: ci
+  resourceProfile: tiny
+  spec:
+    scannerV4:
+      db:
+        resources:
+          requests:
+            memory: 4Gi
+          limits:
+            memory: 4Gi
 securedCluster:
   pauseReconciliation: true
   namespace: stackrox
-  resourceProfile: ci
+  resourceProfile: tiny
 EOF
 
     deploy_stackrox_with_roxie_compat "$roxie_config"

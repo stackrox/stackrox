@@ -30,9 +30,10 @@ const basePath = '/main/administration-events';
 
 /**
  * @param {Record<string, { body: unknown } | { fixture: string }>} [staticResponseMap]
+ * @param {string} [search]
  */
-export function visitAdministrationEvents(staticResponseMap) {
-    visit(basePath, routeMatcherMapForAdministationEvents, staticResponseMap);
+export function visitAdministrationEvents(staticResponseMap, search = '') {
+    visit(`${basePath}${search}`, routeMatcherMapForAdministationEvents, staticResponseMap);
 
     cy.get('h1:contains("Administration Events")');
 }

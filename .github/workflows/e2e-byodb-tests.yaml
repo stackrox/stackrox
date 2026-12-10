@@ -41,7 +41,6 @@ jobs:
       KUBERNETES_PROVIDER: gke
       SCANNER_V4_DB_STORAGE_CLASS: stackrox-gke-ssd
       POSTGRES_VERSION: "17"
-      LONGTERM_LICENSE: "unused"
       BYODB_TEST: "true"
       # Secured cluster install values pin scannerV4.disable=true unless this is set.
       ROX_SCANNER_V4: "true"
@@ -82,7 +81,7 @@ jobs:
       env:
         MACHINE_TYPE: e2-standard-8
         NUM_NODES: "1"
-        GKE_SPOT: "false"
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
       timeout-minutes: 20
       run: |
         scripts/ci/gke.sh provision_gke_cluster byodb
@@ -190,13 +189,13 @@ jobs:
       env:
         ROX_USERNAME: admin
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
         post = PostClusterTest(
             collect_central_artifacts=False,
         )
-        post.run(['/tmp/byodb-test-logs', '${{ env.ARTIFACT_DIR }}'])
+        post.run(['/tmp/byodb-test-logs', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()

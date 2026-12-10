@@ -74,7 +74,7 @@ spec:
         - name: name
           value: post-bigquery-metrics
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:584f189ae9ebf7e5a721da94c358115f85cd3feca5b56a4684d91280c92f969b
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -200,7 +200,7 @@ spec:
         - name: name
           value: git-clone-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:0c1d60aa0dac578499491fdd69853052c68578c91a551b0fe6ae49d633c72357
+          value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:63c89cd856aca8ae77f39b7d0158b97540b572ecc794c85f23bb9950f6619939
         - name: kind
           value: task
         resolver: bundles
@@ -223,7 +223,7 @@ spec:
         - name: name
           value: determine-image-tag
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:584f189ae9ebf7e5a721da94c358115f85cd3feca5b56a4684d91280c92f969b
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -241,7 +241,7 @@ spec:
         - name: name
           value: wait-for-image
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:584f189ae9ebf7e5a721da94c358115f85cd3feca5b56a4684d91280c92f969b
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles
@@ -314,7 +314,7 @@ spec:
         - name: name
           value: create-snapshot-from-bundle
         - name: bundle
-          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:584f189ae9ebf7e5a721da94c358115f85cd3feca5b56a4684d91280c92f969b
+          value: quay.io/rhacs-eng/konflux-tasks:latest@sha256:e0b89061c2c379ea81c3f0049541b2200131b4e6dfef94cfc3984cd9d0bf52b3
         - name: kind
           value: task
         resolver: bundles

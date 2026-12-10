@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 )
@@ -181,14 +180,6 @@ func (s *platformMatcherTestSuite) TestMatchDeployment() {
 }
 
 func (s *platformMatcherTestSuite) TestCustomPlatformComponentRegexes() {
-	// Try to enable Customizable Platform Components feature
-	if !features.CustomizablePlatformComponents.Enabled() {
-		s.T().Setenv(features.CustomizablePlatformComponents.EnvVar(), "true")
-	}
-	// If we weren't able to set the environment variable for some reason, skip this test
-	if !features.CustomizablePlatformComponents.Enabled() {
-		s.T().Skip("Customized platform components was not enabled")
-	}
 	regexes := []*regexp.Regexp{
 		regexp.MustCompile("kube.*"),
 		regexp.MustCompile("openshift.*"),

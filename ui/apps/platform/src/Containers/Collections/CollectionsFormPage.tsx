@@ -358,8 +358,8 @@ function CollectionsFormPage({
                 ))}
             </AlertGroup>
             <ConfirmationModal
-                ariaLabel="Confirm delete"
-                confirmText="Delete collection"
+                title="Delete collection?"
+                confirmText="Delete"
                 isLoading={isDeleting}
                 isOpen={deleteId !== null}
                 onConfirm={onConfirmDeleteCollection}
