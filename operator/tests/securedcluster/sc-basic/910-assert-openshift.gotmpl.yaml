@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # Make kuttl ignore this file unless running against openshift.
 apiVersion: kuttl.dev/v1beta1
 kind: TestFile
@@ -14,6 +15,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner-v4-indexer
+  namespace: {{ $sc_namespace }}
 # We do not assert anything about the status, since - with Central gone - the indexer
 # might not be able to become healthy. Even if it does, we are only interested in testing
 # that the SecuredCluster reconciler was triggered correctly here.

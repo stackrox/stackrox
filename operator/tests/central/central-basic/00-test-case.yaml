@@ -1,0 +1,8 @@
+# Skip this whole test case in "separate" SecuredCluster namespace mode: it only
+# exercises Central, which is unaffected by the SecuredCluster namespace choice,
+# and running it in both modes would needlessly prolong the test run.
+apiVersion: kuttl.dev/v1beta1
+kind: TestCase
+testRunSelector:
+  matchLabels:
+    sc_ns_mode: same
