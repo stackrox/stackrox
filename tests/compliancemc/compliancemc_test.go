@@ -11,9 +11,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Two clusters running the same profile: identical check names and statuses,
-// different check UIDs -- the realistic multi-cluster fan-out shape, and the
-// shape a copied or swapped result set must fail on.
 var (
 	clusterA = map[string]complianceoperatorv1.ComplianceCheckStatus{
 		"uid-a1": complianceoperatorv1.CheckResultPass,
@@ -37,8 +34,8 @@ func TestCompareCheckResults(t *testing.T) {
 	cases := map[string]struct {
 		expected map[string]map[string]complianceoperatorv1.ComplianceCheckStatus
 		central  []CentralRow
-		// want holds substrings that must appear in the mismatches; empty
-		// means the comparison must pass with no mismatches.
+		// want holds substrings that must appear in the mismatches;
+		// empty means the comparison must pass with no mismatches.
 		want []string
 	}{
 		"identical checks correctly attributed pass": {
@@ -100,8 +97,7 @@ func TestNormalizeCOStatus(t *testing.T) {
 		complianceoperatorv1.CheckResultError:         v2.ComplianceCheckStatus_ERROR,
 		complianceoperatorv1.CheckResultNotApplicable: v2.ComplianceCheckStatus_NOT_APPLICABLE,
 		complianceoperatorv1.CheckResultInconsistent:  v2.ComplianceCheckStatus_INCONSISTENT,
-		// Unknown statuses end up reported as MANUAL by the pipeline
-		// (sensor drops them to UNSET, central's converter defaults to MANUAL).
+		// Unknown statuses reach Central as MANUAL (see NormalizeCOStatus).
 		complianceoperatorv1.CheckResultNoResult: v2.ComplianceCheckStatus_MANUAL,
 		"PENDING":                                v2.ComplianceCheckStatus_MANUAL,
 	}

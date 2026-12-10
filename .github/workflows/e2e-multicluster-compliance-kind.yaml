@@ -1,24 +1,11 @@
-# Multi-cluster compliance e2e on kind-ocp.
-#
-# Stands up StackRox Central + two secured clusters on kind-ocp clusters
-# (github.com/guzalv/kind-ocp: kind + the OpenShift API surface and admission
-# behavior the Compliance Operator and Sensor need -- real ocp4/rhcos4
-# ProfileBundles, real SCCs, OLM), each running a real Compliance Operator
-# installed via OLM (CatalogSource + OperatorGroup + Subscription -- the same
-# way OpenShift itself installs it). cloud-provider-kind gives Central's
-# LoadBalancer service a real IP on the shared kind network, which Sensors on
-# the other clusters reach directly. roxie deploys Central + the
-# SecuredClusters (operator + CRs) and waits for readiness. Then a Go e2e
-# test asserts one scan configuration fans out to both clusters and real
-# PASS/FAIL results round-trip to Central, attributed per cluster. See
+# Multi-cluster compliance e2e on kind-ocp: the compliance suite's driver on
+# the multi-cluster kind-ocp framework (tests/e2e/kind-multicluster/). Stands
+# up StackRox Central + two secured clusters on kind-ocp clusters, each
+# running a real Compliance Operator installed via OLM, then the Go e2e test
+# asserts one scan configuration fans out to both clusters and real PASS/FAIL
+# results round-trip to Central, attributed per cluster. See
 # tests/e2e/kind-compliance/ and
 # tests/compliance_operator_v2_multicluster_test.go.
-#
-# This workflow is the compliance suite's driver on the multi-cluster kind-ocp
-# framework (tests/e2e/kind-multicluster/, PR #24611): Prow only ever runs a
-# single OpenShift cluster, so multi-cluster scenarios have had nowhere to run
-# as an automated test. Suite authors that need more than one real cluster
-# should build on that framework, not on this job.
 #
 # Dispatched by .github/workflows/e2e-dispatch.yaml when the PR carries the
 # e2e-multicluster-compliance-kind label. Branch/tag pushes never select it
@@ -50,9 +37,8 @@ permissions:
   pull-requests: read
 
 env:
-  # Pinned Compliance Operator catalog (installed via OLM; full OpenShift
-  # fidelity). The operator and content (ProfileBundle) images both come from
-  # this catalog's CSV, so this digest is the single determinism knob.
+  # Pinned CO catalog; the operator and content (ProfileBundle) images both
+  # come from its CSV, so this digest is the single determinism knob.
   CO_CATALOG_IMAGE: ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8
   MC_CLUSTER_PREFIX: co-ci
   MC_CLUSTER_COUNT: "2"
@@ -100,22 +86,17 @@ jobs:
 
       - name: Stand up Central + secured clusters with Compliance Operator
         env:
-          # Use the PUBLIC opensource registry (quay.io/stackrox-io) so the kind
-          # nodes and roxie's image verification need no registry credentials
-          # (the PR's main/central-db images are published there too).
+          # Public registry: PR main/central-db images are published there,
+          # so kind nodes and roxie's image verification need no credentials.
           MC_IMAGE_REGISTRY: quay.io/stackrox-io
           REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
-          # OLM catalog resolution (CatalogSource pod pull + gRPC index serve +
-          # Subscription/CSV reconciliation) adds real wall time on top of the
-          # operator rollout itself.
+          # OLM catalog resolution adds real wall time on top of the rollout.
           TIMEOUT_ROLLOUT: "1800"
         run: |
           set -euo pipefail
-          # The cluster setup and the Go test binary compile share no
-          # dependency, so overlap them: warm GOCACHE here in the background
-          # and let the later `make -C tests compliance-v2-multicluster-tests`
-          # step reuse it, instead of paying the compile cost twice in series.
+          # Overlap the Go test compile with the setup: warm GOCACHE in the
+          # background here so the later make step reuses it.
           go test -c -tags "test,compliance,compliance_multicluster" -o /tmp/mc.test ./tests/ &
           compile_pid=$!
           tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
@@ -129,11 +110,9 @@ jobs:
       - name: Run multi-cluster compliance Go tests
         env:
           ROX_USERNAME: admin
-          # The single verified cluster inventory: the framework's proof.json
-          # (one row per cluster: name, ready flag, Central cluster id).
+          # Framework outputs: the verified cluster inventory (proof.json)
+          # and one self-contained kubeconfig per staged cluster (kc/).
           MC_PROOF_FILE: ${{ env.WORK }}/state/proof.json
-          # One self-contained kubeconfig per staged cluster, for the test's
-          # direct per-cluster Compliance Operator reads.
           MC_KUBECONFIG_DIR: ${{ env.WORK }}/kc
         run: |
           set -euo pipefail
@@ -149,10 +128,9 @@ jobs:
           mkdir -p /tmp/diag
           cp -f "$WORK/state/proof.json" /tmp/diag/ 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
-          # Prefer the run-owned inventory the create action writes (the
-          # exact clusters this run created); fall back to the env-derived
-          # context list when it is absent (e.g. an early create-step
-          # failure before the inventory was written).
+          # Prefer the run-owned inventory (the exact clusters this run
+          # created) over the env-derived context list, which is absent when
+          # the create step failed before writing it.
           contexts="$MC_CONTEXTS"
           if [[ -f "${RUNNER_TEMP:-}/kind-ocp-inventory.json" ]]; then
             contexts="$(jq -r '.clusters[].context' "${RUNNER_TEMP:-}/kind-ocp-inventory.json")"
