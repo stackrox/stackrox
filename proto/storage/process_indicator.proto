@@ -77,7 +77,7 @@ message ProcessSignal {
 
   // Process executable file path, with symlinks resolved by the kernel.
   // Empty when the kernel did not provide a resolved path.
-  string exec_file_path_resolved = 13;
+  string exec_file_path_resolved = 13; // @gotags: search:"Process Resolved Path,hidden" policy:",ignore"
 
   // Host process ID
   uint32 pid = 7;
