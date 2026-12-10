@@ -13,10 +13,7 @@ import spock.lang.Unroll
 @Tag("PZ")
 class VulnScanWithGraphQLTest extends BaseSpecification {
     static final private String STRUTSDEPLOYMENT_VULN_SCAN = "qastruts"
-    static final private Deployment STRUTS_DEP = new Deployment()
-            .setName (STRUTSDEPLOYMENT_VULN_SCAN)
-            .setImage ("quay.io/rhacs-eng/qa-multi-arch:struts-app")
-            .addLabel ("app", "test" )
+    static final private Deployment STRUTS_DEP = newStrutsDeployment(STRUTSDEPLOYMENT_VULN_SCAN)
     static final private List<Deployment> DEPLOYMENTS = [
     STRUTS_DEP,
     ]

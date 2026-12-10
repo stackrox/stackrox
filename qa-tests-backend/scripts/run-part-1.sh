@@ -87,6 +87,14 @@ central:
   pauseReconciliation: true
   resourceProfile: ci
   portForwarding: false
+  spec:
+    scannerV4:
+      db:
+        resources:
+          requests:
+            memory: 4Gi
+          limits:
+            memory: 4Gi
 securedCluster:
   pauseReconciliation: true
   resourceProfile: ci
