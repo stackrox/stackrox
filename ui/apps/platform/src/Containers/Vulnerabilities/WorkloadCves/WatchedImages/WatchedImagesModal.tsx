@@ -64,7 +64,6 @@ function WatchedImagesModal({
     return (
         <Modal
             isOpen={isOpen}
-            onClose={onCloseModal}
             variant="medium"
             aria-labelledby={ariaLabelledBy}
             onEscapePress={watchImageMutation.isLoading ? noop : onCloseModal}

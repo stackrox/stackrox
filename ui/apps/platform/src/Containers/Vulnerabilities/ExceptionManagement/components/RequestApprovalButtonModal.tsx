@@ -81,12 +81,7 @@ function RequestApprovalButtonModal({ exception, onSuccess }: RequestApprovalBut
             <Button variant="primary" onClick={openModal}>
                 Approve request
             </Button>
-            <Modal
-                variant="small"
-                isOpen={isModalOpen}
-                onClose={onClose}
-                aria-labelledby={ariaLabelledBy}
-            >
+            <Modal variant="small" isOpen={isModalOpen} aria-labelledby={ariaLabelledBy}>
                 <ModalHeader title={modalTitle} labelId={ariaLabelledBy} />
                 {errorMessage && (
                     <Alert isInline variant="danger" title={errorMessage} component="p" />

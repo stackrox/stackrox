@@ -169,7 +169,7 @@ function ExceptionRequestModal({
     const submissionError = createDeferralMutation.error ?? createFalsePositiveMutation.error;
 
     return (
-        <Modal onClose={onClose} isOpen variant="medium" aria-labelledby={ariaLabelledBy}>
+        <Modal isOpen variant="medium" aria-labelledby={ariaLabelledBy}>
             <ModalHeader title={title} labelId={ariaLabelledBy} />
             <ModalBody>
                 <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>

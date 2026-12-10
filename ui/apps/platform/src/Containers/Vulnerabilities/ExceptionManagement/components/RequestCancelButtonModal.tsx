@@ -49,12 +49,7 @@ function RequestCancelButtonModal({ exception, onSuccess }: RequestCancelButtonM
             <Button variant="secondary" onClick={openModal}>
                 Cancel request
             </Button>
-            <Modal
-                variant="small"
-                isOpen={isModalOpen}
-                onClose={closeModal}
-                aria-labelledby={ariaLabelledBy}
-            >
+            <Modal variant="small" isOpen={isModalOpen} aria-labelledby={ariaLabelledBy}>
                 <ModalHeader title="Cancel request" labelId={ariaLabelledBy} />
                 <ModalBody>
                     <Flex>
