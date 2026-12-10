@@ -39,8 +39,9 @@ import (
 )
 
 const (
-	maxDeploymentsReturned = 1000
-	lowRiskThreshold       = 5.0
+	maxDeploymentsReturned   = 1000
+	lowRiskThreshold         = 5.0
+	maxAiSummaryContextChars = 100000 // 100k characters limit for LLM attachment
 	// aiSummaryCacheTTL is how long a cached LLM risk summary remains valid.
 	// Entries are also content-addressed by a hash of the sanitized risk context,
 	// so they are also invalidated when risk score, alerts, or vulnerabilities change.
@@ -341,13 +342,18 @@ func (s *serviceImpl) GetDeploymentRiskAISummary(ctx context.Context, request *v
 		}, nil
 	}
 
+	trimmedContext := contextJSON
+	if len(contextJSON) > maxAiSummaryContextChars {
+		trimmedContext = contextJSON[:maxAiSummaryContextChars]
+	}
+
 	queryReq := &olsClient.QueryRequest{
 		Query: aiSummaryPrompt,
 		Attachments: []olsClient.QueryAttachment{
 			{
 				AttachmentType: olsClient.AttachmentTypeConfiguration,
 				ContentType:    olsClient.AttachmentContentTypeJSON,
-				Content:        contextJSON,
+				Content:        trimmedContext,
 			},
 		},
 	}
