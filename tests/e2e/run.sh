@@ -126,6 +126,16 @@ EOF
     trap - EXIT
     store_test_results "tests/external-backup-tests-results" "external-backup-tests-results"
     [[ ! -f FAIL ]] || die "external backup e2e tests failed"
+
+    # This reinitializes Scanner's database; keep it separate from tests that
+    # depend on existing scan results.
+    info "Scanner V4 DB E2E tests"
+    local scanner_db_reports
+    scanner_db_reports="$(mktemp -d)"
+    bats --print-output-on-failure --report-formatter junit --output "$scanner_db_reports" \
+        "$ROOT/tests/e2e/run-scanner-v4-db.bats" || touch FAIL
+    store_test_results "$scanner_db_reports" "scanner-v4-db-tests"
+    [[ ! -f FAIL ]] || die "Scanner V4 DB e2e tests failed"
 }
 
 test_preamble() {
