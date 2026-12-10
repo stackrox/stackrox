@@ -123,8 +123,8 @@ export const imageListQuery = gql`
 `;
 
 export const imageV2ListQuery = gql`
-    query getImageList($query: String, $pagination: Pagination) {
-        images: imageV2s(query: $query, pagination: $pagination) {
+    query getImageList($inactiveImages: Boolean, $query: String, $pagination: Pagination) {
+        images: imageV2s(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             id
             digest
             name {
@@ -133,7 +133,7 @@ export const imageV2ListQuery = gql`
                 tag
                 fullName
             }
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity(query: $query, inactiveImages: $inactiveImages) {
                 critical {
                     total
                 }
@@ -151,7 +151,7 @@ export const imageV2ListQuery = gql`
                 }
             }
             operatingSystem
-            deploymentCount(query: $query)
+            deploymentCount(query: $query, inactiveImages: $inactiveImages)
             watchStatus
             metadata {
                 v1 {

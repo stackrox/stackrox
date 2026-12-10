@@ -131,7 +131,6 @@ function getWorkloadCveContextFromView(
             pageTitle = 'Inactive images only';
             pageTitleDescription =
                 'Findings for watched images and images not currently deployed as workloads based on your image retention settings';
-            baseSearchFilter = { 'Platform Component': ['-'] };
             overviewEntityTabs = ['CVE', 'Image'];
             viewContext = 'Inactive images';
             break;
@@ -151,6 +150,7 @@ function getWorkloadCveContextFromView(
         pageTitle,
         pageTitleDescription,
         baseSearchFilter,
+        inactiveImages: viewId === inactiveImagesViewId,
         urlBuilder: getUrlBuilder(viewId),
         overviewEntityTabs,
         viewContext,

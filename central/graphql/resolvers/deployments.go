@@ -38,12 +38,12 @@ func init() {
 			"groupedProcesses: [ProcessNameGroup!]!",
 			"imageComponentCount(query: String): Int!",
 			"imageComponents(query: String, pagination: Pagination): [ImageComponent!]!",
-			"imageCount(query: String): Int!",
-			"imageCVECountBySeverity(query: String): ResourceCountByCVESeverity!",
-			"images(query: String, pagination: Pagination): [Image!]!",
-			"imageVulnerabilityCount(query: String): Int!",
+			"imageCount(query: String, inactiveImages: Boolean): Int!",
+			"imageCVECountBySeverity(query: String, inactiveImages: Boolean): ResourceCountByCVESeverity!",
+			"images(query: String, inactiveImages: Boolean, pagination: Pagination): [Image!]!",
+			"imageVulnerabilityCount(query: String, inactiveImages: Boolean): Int!",
 			"imageVulnerabilityCounter(query: String): VulnerabilityCounter!",
-			"imageVulnerabilities(query: String, scopeQuery: String, pagination: Pagination): [ImageVulnerability!]!",
+			"imageVulnerabilities(query: String, inactiveImages: Boolean, scopeQuery: String, pagination: Pagination): [ImageVulnerability!]!",
 			"latestViolation(query: String): Time",
 			"namespaceObject: Namespace",
 			"plottedImageVulnerabilities(query: String): PlottedImageVulnerabilities!",
@@ -59,8 +59,8 @@ func init() {
 			"unusedVarSink(query: String): Int",
 		}),
 		schema.AddQuery("deployment(id: ID): Deployment"),
-		schema.AddQuery("deployments(query: String, pagination: Pagination): [Deployment!]!"),
-		schema.AddQuery("deploymentCount(query: String): Int!"),
+		schema.AddQuery("deployments(query: String, inactiveImages: Boolean, pagination: Pagination): [Deployment!]!"),
+		schema.AddQuery("deploymentCount(query: String, inactiveImages: Boolean): Int!"),
 	)
 }
 

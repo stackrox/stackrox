@@ -12,6 +12,10 @@ import (
 // they would type "Namespace:stackrox", and "Namespace" would be the field label.
 type FieldLabel string
 
+// InactiveImage is a programmatic image relationship predicate. GraphQL
+// resolvers add it for the inactive-images view after parsing the raw query.
+const InactiveImage FieldLabel = "Inactive Image"
+
 // This block enumerates all valid FieldLabels.
 var (
 	// DocID is a special value for document identifier in the Bleve index.

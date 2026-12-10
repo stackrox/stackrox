@@ -27,7 +27,7 @@ func init() {
 		// NOTE: This list is and should remain alphabetically ordered
 		schema.AddExtraResolvers("Namespace", []string{
 			"cluster: Cluster!",
-			"deploymentCount(query: String): Int!",
+			"deploymentCount(query: String, inactiveImages: Boolean): Int!",
 			"deployments(query: String, pagination: Pagination): [Deployment!]!",
 			"failingPolicyCounter(query: String): PolicyCounter",
 			"imageComponentCount(query: String): Int!",
@@ -60,7 +60,7 @@ func init() {
 		schema.AddQuery("namespaceByClusterIDAndName(clusterID: ID!, name: String!): Namespace"),
 		schema.AddQuery("namespaceCount(query: String): Int!"),
 		// NOTE: This will not populate numDeployments, numNetworkPolicies, or numSecrets in Namespace! Use sub-resolvers for that.
-		schema.AddQuery("namespaces(query: String, pagination: Pagination): [Namespace!]!"),
+		schema.AddQuery("namespaces(query: String, inactiveImages: Boolean, pagination: Pagination): [Namespace!]!"),
 	)
 }
 

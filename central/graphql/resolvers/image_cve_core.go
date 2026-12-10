@@ -43,11 +43,11 @@ func init() {
 				"publishedOn: Time",
 				"topNvdCVSS: Float",
 			}),
-		schema.AddQuery("imageCVECount(query: String): Int!"),
-		schema.AddQuery("imageCVEs(query: String, pagination: Pagination): [ImageCVECore!]!"),
+		schema.AddQuery("imageCVECount(query: String, inactiveImages: Boolean): Int!"),
+		schema.AddQuery("imageCVEs(query: String, inactiveImages: Boolean, pagination: Pagination): [ImageCVECore!]!"),
 		// `subfieldScopeQuery` applies the scope query to all the subfields of the ImageCVE resolver.
 		// This eliminates the need to pass queries to individual resolvers.
-		schema.AddQuery("imageCVE(cve: String, subfieldScopeQuery: String): ImageCVECore"),
+		schema.AddQuery("imageCVE(cve: String, subfieldScopeQuery: String, inactiveImages: Boolean): ImageCVECore"),
 	)
 }
 
@@ -300,11 +300,14 @@ func (resolver *imageCVECoreResolver) TopNVDCVSS(_ context.Context) *float64 {
 	return nullableCVSS(resolver.data.GetTopNVDCVSS())
 }
 
-// ImageCVE returns graphQL resolver for specified image cve.
-func (resolver *Resolver) ImageCVE(ctx context.Context, args struct {
+type imageCVEArgs struct {
 	Cve                *string
 	SubfieldScopeQuery *string
-}) (*imageCVECoreResolver, error) {
+	InactiveImages     *bool
+}
+
+// ImageCVE returns graphQL resolver for specified image cve.
+func (resolver *Resolver) ImageCVE(ctx context.Context, args imageCVEArgs) (*imageCVECoreResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.Root, "ImageCVEMetadata")
 
 	if err := readImages(ctx); err != nil {
@@ -315,9 +318,10 @@ func (resolver *Resolver) ImageCVE(ctx context.Context, args struct {
 	}
 
 	query := search.NewQueryBuilder().AddExactMatches(search.CVE, *args.Cve).ProtoQuery()
-	if args.SubfieldScopeQuery != nil {
+	if args.SubfieldScopeQuery != nil || (args.InactiveImages != nil && *args.InactiveImages) {
 		rQuery := RawQuery{
-			Query: args.SubfieldScopeQuery,
+			Query:          args.SubfieldScopeQuery,
+			InactiveImages: args.InactiveImages,
 		}
 		filterQuery, err := rQuery.AsV1QueryOrEmpty()
 		if err != nil {

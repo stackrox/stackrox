@@ -126,8 +126,14 @@ function WorkloadCvesOverviewPage() {
 
     const { analyticsTrack } = useAnalytics();
 
-    const { urlBuilder, pageTitle, pageTitleDescription, baseSearchFilter, viewContext } =
-        useWorkloadCveViewContext();
+    const {
+        urlBuilder,
+        pageTitle,
+        pageTitleDescription,
+        rawQueryBaseFilter,
+        baseSearchFilter,
+        viewContext,
+    } = useWorkloadCveViewContext();
     const currentVulnerabilityState = useVulnerabilityState();
 
     // TODO We can potentially abstract the detection of "zero cve view"
@@ -177,7 +183,7 @@ function WorkloadCvesOverviewPage() {
               'Image CVE Count': ['0'],
           };
 
-    // For request and view-based report.
+    const reportSearchFilter = { ...rawQueryBaseFilter, ...workloadCvesScopedSearchFilter };
     const workloadCvesScopedQueryString = getRegexScopedQueryString(workloadCvesScopedSearchFilter);
 
     const getDefaultSortOption = isViewingWithCves
@@ -383,7 +389,7 @@ function WorkloadCvesOverviewPage() {
                                 onSelectCreateScheduledReport={() => {
                                     navigate(
                                         createScheduledReportForImageVulnerabilitiesURL(
-                                            workloadCvesScopedSearchFilter
+                                            reportSearchFilter
                                         )
                                     );
                                 }}
@@ -467,7 +473,7 @@ function WorkloadCvesOverviewPage() {
                     <CreateViewBasedReportModal
                         isOpen={isCreateViewBasedReportModalOpen}
                         setIsOpen={setIsCreateViewBasedReportModalOpen}
-                        query={workloadCvesScopedQueryString}
+                        query={getRegexScopedQueryString(reportSearchFilter)}
                         areaOfConcern={viewContext}
                         runViewBasedReport={runImageViewBasedReport}
                         vulnerabilityViewBasedJobsPath={vulnerabilityImageViewBasedJobsPath}

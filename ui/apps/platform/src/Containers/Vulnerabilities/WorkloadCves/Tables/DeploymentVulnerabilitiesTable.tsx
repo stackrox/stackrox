@@ -82,10 +82,14 @@ export const deploymentWithVulnerabilitiesFragment = gql`
     ${deploymentComponentVulnerabilitiesFragment}
     fragment DeploymentWithVulnerabilities on Deployment {
         id
-        images(query: $query) {
+        images(query: $query, inactiveImages: $inactiveImages) {
             ...ImageMetadataContext
         }
-        imageVulnerabilities(query: $query, pagination: $pagination) {
+        imageVulnerabilities(
+            query: $query
+            inactiveImages: $inactiveImages
+            pagination: $pagination
+        ) {
             vulnerabilityId: id
             cve
             cveBaseInfo {

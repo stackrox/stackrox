@@ -101,6 +101,14 @@ func TestSearchCategories(t *testing.T) {
 	}
 }
 
+func TestInactiveImagesWithoutRawQuery(t *testing.T) {
+	expected := search.ConjunctionQuery(search.EmptyQuery(), search.NewQueryBuilder().AddBools(search.InactiveImage, true).ProtoQuery())
+	actual, err := (RawQuery{InactiveImages: new(true)}).AsV1QueryOrEmpty()
+	require.NoError(t, err)
+	protoassert.Equal(t, expected, actual)
+	assert.False(t, search.IsValidFieldLabel(search.InactiveImage.String()))
+}
+
 func TestAsV1QueryOrEmpty(t *testing.T) {
 	for _, tc := range []struct {
 		desc      string

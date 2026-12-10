@@ -27,7 +27,12 @@ export type DeploymentPageResourcesProps = {
 
 const deploymentResourcesQuery = gql`
     ${imageResourcesFragment}
-    query getDeploymentResources($id: ID!, $query: String, $pagination: Pagination) {
+    query getDeploymentResources(
+        $inactiveImages: Boolean
+        $id: ID!
+        $query: String
+        $pagination: Pagination
+    ) {
         deployment(id: $id) {
             id
             ...ImageResources
@@ -36,7 +41,7 @@ const deploymentResourcesQuery = gql`
 `;
 
 function DeploymentPageResources({ deploymentId, pagination }: DeploymentPageResourcesProps) {
-    const { baseSearchFilter } = useWorkloadCveViewContext();
+    const { baseSearchFilter, inactiveImages } = useWorkloadCveViewContext();
     const { page, perPage, setPage, setPerPage } = pagination;
     const { sortOption, getSortParams } = useURLSort({
         sortFields: ['Image'],
@@ -48,11 +53,12 @@ function DeploymentPageResources({ deploymentId, pagination }: DeploymentPageRes
 
     const { data, previousData, loading, error } = useQuery<
         { deployment: ImageResources | null },
-        { id: string; query: string; pagination: PaginationParam }
+        { id: string; query: string; inactiveImages?: boolean; pagination: PaginationParam }
     >(deploymentResourcesQuery, {
         variables: {
             id: deploymentId,
             query: getRequestQueryStringForSearchFilter(baseSearchFilter),
+            inactiveImages,
             pagination: getPaginationParams({ page, perPage, sortOption }),
         },
     });

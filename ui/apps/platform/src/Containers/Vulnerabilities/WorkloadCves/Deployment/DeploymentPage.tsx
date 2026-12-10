@@ -54,7 +54,7 @@ export type DeploymentPageProps = {
 function DeploymentPage({ showVulnerabilityStateTabs, vulnerabilityState }: DeploymentPageProps) {
     const navigate = useNavigate();
     const { deploymentId } = useParams() as { deploymentId: string };
-    const { urlBuilder, pageTitle, baseSearchFilter, viewContext } = useWorkloadCveViewContext();
+    const { urlBuilder, pageTitle, rawQueryBaseFilter, viewContext } = useWorkloadCveViewContext();
     const [activeTabKey, setActiveTabKey] = useURLStringUnion('detailsTab', detailsTabValues);
 
     const workloadCveOverviewDeploymentsPath = urlBuilder.workloadList('OBSERVED');
@@ -85,7 +85,7 @@ function DeploymentPage({ showVulnerabilityStateTabs, vulnerabilityState }: Depl
 
     // Create a scoped search filter that includes the deployment ID filter plus any applied search filters.
     const deploymentScopedSearchFilterForReport = {
-        ...baseSearchFilter,
+        ...rawQueryBaseFilter,
         'Deployment ID': [wrapInQuotes(deploymentId)], // exact match instead of regex match
         ...querySearchFilter,
         'Vulnerability State': [vulnerabilityState],

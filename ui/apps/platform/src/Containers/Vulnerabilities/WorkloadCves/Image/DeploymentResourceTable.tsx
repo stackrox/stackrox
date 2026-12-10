@@ -46,8 +46,8 @@ export type DeploymentResources = {
 
 export const deploymentResourcesV2Fragment = gql`
     fragment DeploymentResourcesV2 on ImageV2 {
-        deploymentCount(query: $query)
-        deployments(query: $query, pagination: $pagination) {
+        deploymentCount(query: $query, inactiveImages: $inactiveImages)
+        deployments(query: $query, pagination: $pagination, inactiveImages: $inactiveImages) {
             id
             name
             type

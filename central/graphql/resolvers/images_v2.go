@@ -24,14 +24,14 @@ func init() {
 	utils.Must(
 		schema.AddExtraResolvers("ImageV2", []string{
 			"baseImage: BaseImage",
-			"deploymentCount(query: String): Int!",
-			"deployments(query: String, pagination: Pagination): [Deployment!]!",
+			"deploymentCount(query: String, inactiveImages: Boolean): Int!",
+			"deployments(query: String, inactiveImages: Boolean, pagination: Pagination): [Deployment!]!",
 			"imageComponentCount(query: String): Int!",
 			"imageComponents(query: String, pagination: Pagination): [ImageComponent!]!",
-			"imageCVECountBySeverity(query: String): ResourceCountByCVESeverity!",
-			"imageVulnerabilityCount(query: String): Int!",
+			"imageCVECountBySeverity(query: String, inactiveImages: Boolean): ResourceCountByCVESeverity!",
+			"imageVulnerabilityCount(query: String, inactiveImages: Boolean): Int!",
 			"imageVulnerabilityCounter(query: String): VulnerabilityCounter!",
-			"imageVulnerabilities(query: String, scopeQuery: String, pagination: Pagination): [ImageVulnerability]!",
+			"imageVulnerabilities(query: String, inactiveImages: Boolean, scopeQuery: String, pagination: Pagination): [ImageVulnerability]!",
 			"plottedImageVulnerabilities(query: String): PlottedImageVulnerabilities!",
 			"scan: ImageScan",
 			"topImageVulnerability(query: String): ImageVulnerability",
@@ -50,8 +50,8 @@ func init() {
 		}),
 		schema.AddQuery("imageV2(id: ID!): ImageV2"),
 		schema.AddQuery("fullImageV2(id: ID!): ImageV2"),
-		schema.AddQuery("imageV2s(query: String, pagination: Pagination): [ImageV2!]!"),
-		schema.AddQuery("imageV2Count(query: String): Int!"),
+		schema.AddQuery("imageV2s(query: String, inactiveImages: Boolean, pagination: Pagination): [ImageV2!]!"),
+		schema.AddQuery("imageV2Count(query: String, inactiveImages: Boolean): Int!"),
 		schema.AddEnumType("ImageV2WatchStatus", imageWatchStatuses),
 	)
 }
