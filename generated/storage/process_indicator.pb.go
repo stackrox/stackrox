@@ -301,7 +301,7 @@ type ProcessSignal struct {
 	ExecFilePath string `protobuf:"bytes,6,opt,name=exec_file_path,json=execFilePath,proto3" json:"exec_file_path,omitempty" search:"Process Path"` // @gotags: search:"Process Path"
 	// Process executable file path, with symlinks resolved by the kernel.
 	// Empty when the kernel did not provide a resolved path.
-	ExecFilePathResolved string `protobuf:"bytes,13,opt,name=exec_file_path_resolved,json=execFilePathResolved,proto3" json:"exec_file_path_resolved,omitempty"`
+	ExecFilePathResolved string `protobuf:"bytes,13,opt,name=exec_file_path_resolved,json=execFilePathResolved,proto3" json:"exec_file_path_resolved,omitempty" search:"Process Resolved Path,hidden" policy:",ignore"` // @gotags: search:"Process Resolved Path,hidden" policy:",ignore"
 	// Host process ID
 	Pid uint32 `protobuf:"varint,7,opt,name=pid,proto3" json:"pid,omitempty"`
 	// Real user ID

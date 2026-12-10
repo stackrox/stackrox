@@ -230,6 +230,7 @@ var (
 	// ProcessIndicator Search fields
 	ProcessID                 = newFieldLabel("Process ID")
 	ProcessExecPath           = newFieldLabel("Process Path")
+	ProcessResolvedPath       = newFieldLabel("Process Resolved Path")
 	ProcessName               = newFieldLabel("Process Name")
 	ProcessArguments          = newFieldLabel("Process Arguments")
 	ProcessAncestor           = newFieldLabel("Process Ancestor")
