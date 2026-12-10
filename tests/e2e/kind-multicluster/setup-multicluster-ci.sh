@@ -1,80 +1,43 @@
 #!/usr/bin/env bash
 # @language: bash
 #
-# FRAMEWORK: stand up StackRox Central + N secured clusters for multi-cluster
-# e2e, on kind-ocp clusters (github.com/guzalv/kind-ocp) that this script does
-# NOT create. Prow only ever gives us a single OpenShift cluster, so
-# multi-cluster scenarios (cross-cluster scan fan-out, per-cluster result
-# attribution, N independent integrations, ...) have nowhere else to run as
-# an automated test. The harness itself is suite-agnostic: suites that need
-# setup of their own source this script and compose around its stages (see
-# the "Adding a suite on top" section of the README next to it).
-#
-# Division of labor -- this script owns almost nothing:
-#   - kind-ocp (run OUTSIDE this script, by CI or by you) creates the N kind
-#     clusters and applies the OpenShift layers each needs: config.openshift.io
-#     CRDs + singletons, node labels, upstream OLM, the 18 real openshift/api
-#     CRDs, platform objects/SCCs, and the SCC-UID admission webhook. Nothing
-#     OpenShift-related is emulated here.
-#   - cloud-provider-kind (also started outside) gives Service
-#     type=LoadBalancer a real IP on the shared kind Docker network, so
-#     Central's LB endpoint is reachable from the host AND from every other
-#     cluster's pods (that cross-cluster path is what Sensors use).
-#   - roxie (repo-pinned via scripts/roxie.sh) deploys Central on cluster 1
-#     and SecuredCluster on every cluster, waits for readiness, and wires
-#     endpoints/credentials/init-bundles itself.
-#   - This script deploys StackRox through roxie and gates on a GENERIC
-#     readiness gate (every cluster registered in Central). Suite-specific
-#     setup (operators, integrations, ...) and the actual test assertions
-#     live in the suite scripts that source this one.
-#
-# Topology: contexts are taken from MC_CLUSTER_CONTEXTS (or derived from
-# MC_CLUSTER_PREFIX + MC_CLUSTER_COUNT as kind-ocp names them: <prefix>-<i>).
-# The FIRST context hosts Central (with a co-located SecuredCluster); the rest
-# are additional secured clusters.
-#
-# Exit codes: 0 = all clusters verified; non-zero = a step or assertion failed.
+# Stand up StackRox Central + N secured clusters for multi-cluster e2e on the
+# kind-ocp clusters (github.com/guzalv/kind-ocp) created OUTSIDE this script
+# (CI: .github/actions/create-kind-ocp-clusters; locally: see README.md).
+# Suite-agnostic: suites source this file and compose the stages around their
+# own setup (README.md, "Adding a suite on top").
 #
 # USAGE:
-#   setup-multicluster-ci.sh up        # StackRox + verify
+#   setup-multicluster-ci.sh up        # stage + deploy + verify
 #   setup-multicluster-ci.sh stage     # prechecks + kubeconfig staging only
 #   setup-multicluster-ci.sh verify    # re-run verification only
 #
-# KEY ENV (all have defaults; override in CI):
-#   MC_CLUSTER_CONTEXTS="kind-a kind-b"  contexts (first = Central cluster);
-#                                       entries must be distinct live clusters
-#                                       (duplicates and contexts aliasing one
-#                                       cluster are rejected at stage/verify)
-#                                       (default: kind-<prefix>-<1..N>)
+# KEY ENV (defaults in parentheses; set before sourcing to override):
+#   MC_CLUSTER_CONTEXTS="kind-a kind-b"  contexts, first = Central cluster
+#                                       (derived as kind-<prefix>-<1..N>;
+#                                       each entry must be a distinct live
+#                                       cluster)
 #   MC_CLUSTER_PREFIX=mc-ci             kind-ocp cluster name prefix
 #   MC_CLUSTER_COUNT=2                  number of secured clusters (>=1)
-#   KUBECONFIG=...                      must resolve every context. The CI
-#                                       workflow sets it from the kind-ocp
-#                                       action output. Locally, either
-#                                       concatenate the per-cluster
-#                                       kubeconfigs yourself, or leave it
-#                                       unset with a `kind-ocp` binary on
-#                                       PATH and the script builds it.
-#   MAIN_IMAGE_TAG=<tag>                StackRox image tag to test (REQUIRED:
-#                                       roxie derives every image from it;
-#                                       must exist on quay.io/stackrox-io)
+#   KUBECONFIG=...                      must resolve every context (unset +
+#                                       kind-ocp on PATH => built from
+#                                       kind-ocp's state root)
+#   MAIN_IMAGE_TAG=<tag>                REQUIRED: roxie derives every image
+#                                       from it; must exist on
+#                                       quay.io/stackrox-io
 #   MC_IMAGE_REGISTRY=quay.io/stackrox-io  registry roxie deploys StackRox
-#                                       images from (public, no credentials
+#                                       images from (public: no credentials
 #                                       needed to pull or verify)
 #   ROXIE=scripts/roxie.sh              roxie binary or wrapper (repo-pinned)
-#   ROX_ADMIN_PASSWORD=<pw>             Central admin password (roxie generates
-#                                       one if unset)
-#   WORK=...                            state/work dir (charts, kubeconfigs,
-#                                       admin password, proof.json)
-#   TIMEOUT_RESULTS=600                 seconds
+#   ROX_ADMIN_PASSWORD=<pw>             Central admin password (roxie
+#                                       generates one if unset)
+#   WORK=...                            state/work dir (${TMPDIR:-/tmp}/
+#                                       kind-mc-ci/<prefix>)
+#   TIMEOUT_RESULTS=600                 seconds, per-cluster verify budget
 #
-# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq.
-#           kind-ocp (>= v0.3.0, for the service-ca layer) and
-#           cloud-provider-kind are only needed OUTSIDE (to create the
-#           clusters and their LB support).
-#
-# See tests/e2e/kind-multicluster/README.md for the framework framing and the
-# local-run recipe.
+# REQUIRES: kubectl, jq, roxie (or scripts/roxie.sh + network to fetch it);
+# kind-ocp and cloud-provider-kind are only needed outside, to create the
+# clusters.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -91,17 +54,15 @@ WORK="${WORK:-${TMPDIR:-/tmp}/kind-mc-ci/${MC_CLUSTER_PREFIX}}"
 TIMEOUT_RESULTS="${TIMEOUT_RESULTS:-600}"
 ROX_NS="stackrox"
 
-# Kubeconfigs, roxie's envrc and the Central admin password under WORK are
-# cluster credentials: private umask for everything this script (and the
-# roxie children it runs) writes, and 0700 on the dirs because mkdir -p
-# keeps the mode of dirs that already exist from a pre-umask run.
+# Everything under WORK is cluster credentials, and the roxie children write
+# theirs there too (envrc with the admin password); chmod is needed because
+# mkdir -p keeps the mode of dirs left by a pre-umask run.
 umask 077
 STATE_DIR="$WORK/state"
 mkdir -p "$STATE_DIR" "$WORK/kc"
 chmod 0700 "$STATE_DIR" "$WORK/kc"
 
-# Logs go to stderr so functions whose stdout is captured via $(...) are not
-# corrupted by log lines.
+# To stderr, so stdout captured via $( ... ) is never corrupted by log lines.
 log()  { printf '>> %s\n' "$*" >&2; }
 warn() { printf '!! %s\n' "$*" >&2; }
 die()  { printf 'XX %s\n' "$*" >&2; exit 1; }
@@ -116,10 +77,6 @@ require_tools() {
     || die "roxie ('$ROXIE') not found/executable"
 }
 
-# ---------------------------------------------------------------------------
-# Cluster inventory: contexts -> per-cluster kubeconfigs (Central = first)
-# ---------------------------------------------------------------------------
-# Derive MC_CLUSTER_CONTEXTS from the kind-ocp naming scheme if not given.
 derive_contexts() {
   [[ -n "$MC_CLUSTER_CONTEXTS" ]] && return 0
   local i ctxs=()
@@ -130,14 +87,12 @@ derive_contexts() {
   log "derived contexts from prefix: ${MC_CLUSTER_CONTEXTS}"
 }
 
-# If KUBECONFIG is unset, build it from kind-ocp's state root (local runs).
 resolve_kubeconfig() {
   [[ -n "${KUBECONFIG:-}" ]] && return 0
   command -v kind-ocp >/dev/null 2>&1 \
     || die "KUBECONFIG is unset and no kind-ocp binary on PATH to derive it"
   local ctx paths=() p
   for ctx in $MC_CLUSTER_CONTEXTS; do
-    # kind-ocp names clusters <prefix>-<i>; contexts are kind-<name>.
     p="$(kind-ocp kubeconfig --config '' --prefix "$MC_CLUSTER_PREFIX" "${ctx#kind-}")" \
       || die "kind-ocp could not resolve a kubeconfig for ${ctx}"
     paths+=("$p")
@@ -147,9 +102,8 @@ resolve_kubeconfig() {
   log "derived KUBECONFIG from kind-ocp state: $KUBECONFIG"
 }
 
-# One minified, self-contained kubeconfig per cluster under $WORK/kc/, so each
-# per-cluster phase can run in a subshell with KUBECONFIG pointing at exactly
-# one cluster (lib-style ambient kubectl usage, no context juggling).
+# One self-contained kubeconfig per cluster, so per-cluster phases run in a
+# subshell with KUBECONFIG pointing at exactly one cluster.
 stage_kubeconfigs() {
   local ctx name
   for ctx in $MC_CLUSTER_CONTEXTS; do
@@ -163,13 +117,11 @@ stage_kubeconfigs() {
   done
 }
 
+# Contexts are kind-<cluster-name>: strip the prefix to get cluster names.
 cluster_names() { local ctx; for ctx in $MC_CLUSTER_CONTEXTS; do echo "${ctx#kind-}"; done; }
 # shellcheck disable=SC2086  # deliberate word-splitting of the context list
 central_name() { set -- $MC_CLUSTER_CONTEXTS; echo "${1#kind-}"; }
 
-# One live cluster must never count as two. A repeated MC_CLUSTER_CONTEXTS
-# entry would stage the same cluster twice and verify as N ready rows for one
-# real cluster, so reject repeats before anything is staged.
 require_unique_contexts() {
   local -A seen=()
   local ctx
@@ -181,17 +133,11 @@ require_unique_contexts() {
   done
 }
 
-# Live identity of a staged cluster: the kube-system namespace UID, minted
-# once per cluster at bootstrap and never reused. Two staged kubeconfigs
-# answering with the same UID are one live cluster counted twice (e.g. two
-# context names aliasing the same cluster), which no name-based check can
-# catch.
-#
-# $1 = name, $2 = epoch deadline (same budget as cluster_ready). Each
-# attempt is bordered (--request-timeout) so a stalled request cannot
-# outlive the budget; retries until the lookup succeeds or the deadline
-# expires, then returns 1 with no output so the caller records the row and
-# fails verification instead of aborting it.
+# The kube-system namespace UID is the live cluster identity: minted once at
+# bootstrap, never reused, so two contexts answering the same UID are one
+# live cluster counted twice. $1 = name, $2 = epoch deadline; returns 1 with
+# no output on expiry, so the caller records a failed row instead of
+# aborting verification.
 cluster_uid() {
   local name="$1" deadline="$2" uid=""
   [[ -f "$WORK/kc/$name" ]] \
@@ -205,10 +151,6 @@ cluster_uid() {
   done
 }
 
-# Append one cluster's verification row (context -> live identity -> Central
-# cluster id) to the readiness artifact.
-# $1 name, $2 ready (true/false), $3 kube-system UID, $4 Central cluster id,
-# $5 reason when not ready (empty otherwise).
 add_cluster_row() {
   jq --arg n "$1" --argjson r "$2" --arg u "$3" --arg c "$4" --arg e "${5:-}" \
     '.clusters += [{name:$n, ready:$r, kubeSystemUid:$u, centralId:$c, error:(if $e=="" then null else $e end)}]' \
@@ -216,31 +158,23 @@ add_cluster_row() {
   mv "$STATE_DIR/proof.json.tmp" "$STATE_DIR/proof.json"
 }
 
-# ---------------------------------------------------------------------------
-# StackRox deploy: roxie owns it (operator + CRs + readiness + credentials)
-# ---------------------------------------------------------------------------
 write_central_config() {
   cat >"$WORK/roxie-central.yaml" <<EOF
 roxie:
   version: "${MAIN_IMAGE_TAG}"
-  # The public opensource registry: PR builds publish main/central-db/
-  # operator there, and no registry credentials are needed to pull or verify.
   imageRegistry: "${MC_IMAGE_REGISTRY}"
 central:
   namespace: ${ROX_NS}
   resourceProfile: ci
   spec:
-    # No scanner by default: no framework suite scans anything, and skipping
-    # it saves ~2 GiB RAM per runner and several minutes of vuln-bundle
-    # loading.
+    # No suite scans anything; a scanner here would cost ~2 GiB RAM plus
+    # minutes of vuln-bundle loading.
     scannerV4:
       scannerComponent: Disabled
     central:
-      # The 4-vCPU GHA runner node cannot fit the ci-profile scheduling
-      # requests next to kind-ocp's layers (central 1500m + db 1 CPU starved
-      # central-db into Pending on the first CI run). Requests only affect
-      # scheduling: the profile's generous limits stay, so runtime behavior
-      # is unchanged on any machine with headroom.
+      # ci-profile requests starve central-db into Pending next to the
+      # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
+      # only; the profile's limits stay.
       resources:
         requests:
           cpu: 500m
@@ -268,19 +202,16 @@ securedCluster:
   spec:
     clusterName: ${name}
     centralEndpoint: ${endpoint}
-    # No runtime collection by default: no framework suite needs it and
-    # collector would not schedule on a kind node anyway.
+    # No suite needs runtime collection, and collector would not schedule on
+    # a kind node anyway.
     perNode:
       collector:
         collection: NoCollection
-    # No local Scanner V4 on secured clusters either (the
-    # scannerV4.disable=true equivalent): no framework suite scans anything,
-    # and a scanner-v4 DB + indexer per cluster is ~1 GiB RAM + a PVC wasted.
+    # Same no-scanning reason as the Central side (a scanner-v4 DB+indexer is
+    # ~1 GiB RAM + a PVC per cluster).
     scannerV4:
       scannerComponent: Disabled
-    # Same runner-capacity reason as the Central side: shrink the scheduling
-    # footprint of what this suite never exercises (admission control at 1
-    # replica instead of 3) and of sensor requests.
+    # Same runner-capacity reason as the Central side.
     admissionControl:
       replicas: 1
     sensor:
@@ -301,15 +232,13 @@ deploy_central_roxie() {
     "$ROXIE" deploy central --config "$WORK/roxie-central.yaml" \
       --envrc "$STATE_DIR/roxie.envrc"
   )
-  # Persist the credentials the spoke deploys and the test step need (the
-  # envrc carries API_ENDPOINT, ROX_ADMIN_PASSWORD, ROX_CA_CERT_FILE, ...).
+  # roxie's envrc carries API_ENDPOINT, ROX_ADMIN_PASSWORD, ROX_CA_CERT_FILE.
   # shellcheck source=/dev/null
   source "$STATE_DIR/roxie.envrc"
   [[ -n "${API_ENDPOINT:-}" ]] || die "roxie envrc did not provide API_ENDPOINT"
   echo "$API_ENDPOINT" >"$STATE_DIR/api-endpoint"
   echo "${ROX_ADMIN_PASSWORD:-}" >"$STATE_DIR/admin-password"
-  # Re-point the CA at our persisted copy so spoke deploys do not depend on
-  # wherever roxie happened to drop the original file.
+  # Persist the CA: spoke deploys must not depend on wherever roxie dropped it.
   if [[ -n "${ROX_CA_CERT_FILE:-}" && -f "$ROX_CA_CERT_FILE" ]]; then
     cp -f "$ROX_CA_CERT_FILE" "$STATE_DIR/ca.crt"
     ROX_CA_CERT_FILE="$STATE_DIR/ca.crt"
@@ -329,15 +258,11 @@ deploy_spoke_roxie() {
   )
 }
 
-# ---------------------------------------------------------------------------
-# Verification: the secured clusters are registered in Central, and each
-# Central record is bound to its cluster's live identity
-# ---------------------------------------------------------------------------
 central_api() {
-  # $1 = METHOD, $2 = path, $3 = optional json body
+  # $1 = METHOD, $2 = path, $3 = optional json body.
   local method="$1" path="$2" body="${3:-}"
-  # Timeouts return control to the callers' deadline checks when Central
-  # stalls; 30s total is well below TIMEOUT_RESULTS (default 600s).
+  # Bounded well below TIMEOUT_RESULTS so a stalled Central returns control
+  # to the caller's deadline check.
   local -a curlargs=(-sk --connect-timeout 10 --max-time 30 -u "admin:${ROX_ADMIN_PASSWORD}" -X "$method" "https://${API_ENDPOINT}${path}")
   [[ -n "$body" ]] && curlargs+=(-H 'Content-Type: application/json' -d "$body")
   curl "${curlargs[@]}"
@@ -350,24 +275,19 @@ cluster_id_for() {
 }
 
 # "<id><TAB><systemNamespaceId>" of the Central record named $1, empty when
-# no such record exists. One read; mostRecentSensorId.systemNamespaceId is
-# what Sensor reports as its cluster's kube-system namespace UID on the most
-# recent successful connection (sensor .../deployment_identification.go),
-# stored on the record by central's connection manager -- the only observable
-# join between a Central record and a live cluster identity.
+# absent. Sensor reports its cluster's kube-system namespace UID on connect
+# and Central stores it as mostRecentSensorId.systemNamespaceId: the only
+# observable join between a Central record and a live cluster identity.
 central_record_state() {
   central_api GET /v1/clusters | jq -r --arg n "$1" \
     '.clusters[] | select(.name==$n) | [(.id // ""), (.mostRecentSensorId.systemNamespaceId // "")] | @tsv' \
     | head -1
 }
 
-# Resolve the Central record bound to a staged cluster's live identity:
-# $1 = name, $2 = epoch deadline, $3 = the staged cluster's live kube-system
-# UID. Polls until the record named $1 reports a systemNamespaceId equal to
-# $3 (the field appears once the sensor has successfully connected), then
-# echoes THAT record's cluster id -- the name and the id come from the same
-# read, so no second lookup can race. Returns 1 on deadline expiry without
-# echoing (the record does not exist, or is bound to a different cluster).
+# Poll until the record named $1 reports a systemNamespaceId equal to $3 (the
+# staged cluster's live UID; the field appears once the sensor first
+# connects), then echo that record's cluster id. Name and id come from the
+# same read, so no second lookup can race. Returns 1 on deadline expiry.
 validated_cluster_id() {
   local name="$1" deadline="$2" uid="$3" rec cid nsid
   log "waiting for a Central record for '$name' bound to live UID $uid"
@@ -387,23 +307,16 @@ validated_cluster_id() {
   done
 }
 
-# Readiness gate hook, called by verify as `cluster_ready <name> <centralId>`
-# once the UID-validated Central record is resolved. The default is a no-op:
-# by the time it runs, the cluster is registered in Central AND its record is
-# bound to the cluster's live kube-system UID (validated_cluster_id), which
-# is strictly stronger than the old "has a cluster id" gate. A suite may
-# override this after sourcing to add suite-specific readiness (an
-# integration going HEALTHY, a profile syncing, ...); $2 is the validated
-# Central record id, so suites do not need their own name->id lookup.
+# Readiness-gate hook, called by verify as `cluster_ready <name> <centralId>`
+# with the Central record id already validated against the cluster's live
+# kube-system UID. Default no-op (registration and identity binding are
+# already proven); a suite overrides it after sourcing to add suite-specific
+# readiness ($2 = the validated Central id, so suites need no name->id
+# lookup of their own).
 cluster_ready() {
   return 0
 }
 
-# ---------------------------------------------------------------------------
-# Orchestration. `up` = stage + deploy + verify; a suite that needs its own
-# setup between the stages sources this script and calls the stages itself
-# (see the README's "Adding a suite on top").
-# ---------------------------------------------------------------------------
 stage() {
   require_tools
   derive_contexts
@@ -416,12 +329,9 @@ stage() {
 }
 
 deploy() {
-  # 1. Central on the first cluster (LB endpoint via cloud-provider-kind).
   deploy_central_roxie
-
-  # 2. SecuredCluster on every cluster (incl. the Central one: co-located).
-  # roxie talks to Central over $API_ENDPOINT for the init bundle, and every
-  # Sensor reaches Central at the same LB endpoint.
+  # Every cluster, including the Central one: the SecuredCluster is
+  # co-located there.
   local name
   for name in $(cluster_names); do
     deploy_spoke_roxie "$name"
@@ -460,9 +370,6 @@ verify() {
       continue
     fi
     uid_owner[$uid]="$name"
-    # Bind the Central record to the observed live identity: the record's
-    # reported systemNamespaceId must equal the staged cluster's live UID,
-    # and the cluster id comes from that same validated record.
     if ! cid="$(validated_cluster_id "$name" "$(( $(date +%s) + TIMEOUT_RESULTS ))" "$uid")"; then
       reason=""
       rec_state="$(central_record_state "$name" 2>/dev/null || true)"
@@ -514,8 +421,8 @@ main() {
   esac
 }
 
-# Run only when executed, not sourced: suite scripts source this file for the
-# helpers and drive the stages themselves.
+# Runs only when executed: suite scripts source this file and drive the
+# stages themselves.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   main "$@"
 fi

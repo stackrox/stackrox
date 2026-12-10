@@ -1,16 +1,13 @@
 name: Create kind-ocp clusters
 description: >
-  Creates N OCP-like kind clusters with kind-ocp (github.com/guzalv/kind-ocp,
-  release binary, SHA-256-verified), verifies them, and starts
-  cloud-provider-kind (release tarball, SHA-256-verified) so Service
-  type=LoadBalancer gets a real IP on the shared kind Docker network --
-  reachable from the runner AND from every other cluster's pods. Consumers
-  deploy StackRox Central behind a LoadBalancer service and Sensors on the
-  other clusters against that endpoint (see tests/e2e/kind-compliance/).
-
-  Emits KUBECONFIG (colon-joined per-cluster kubeconfig paths), the context
-  list, and the raw clusters JSON as outputs and as GITHUB_ENV entries, so
-  follow-up steps can use kubectl/helm/roxie against any cluster by name.
+  Creates N OCP-like kind clusters with kind-ocp (release binary,
+  SHA-256-verified), verifies them, and starts cloud-provider-kind (release
+  tarball, SHA-256-verified) so Service type=LoadBalancer gets a real IP on
+  the shared kind Docker network (reachable from the runner and from every
+  other cluster's pods). Emits KUBECONFIG (colon-joined per-cluster
+  kubeconfig paths), the context list, and the raw clusters JSON as outputs
+  and GITHUB_ENV entries, so follow-up steps can use kubectl/helm/roxie
+  against any cluster.
 
 inputs:
   count:
@@ -36,9 +33,8 @@ inputs:
     default: 5454ba985c65ee3ab560192b8e4db799417ee646ffd7222e23fb79515926cc6c
   config:
     description: >
-      Path to a kind-ocp config file, resolved against the GitHub workspace
-      (e.g. tests/e2e/kind-compliance/kind-ocp-config.yaml). Empty disables
-      file lookup entirely (kind-ocp defaults then apply).
+      Path to a kind-ocp config file, resolved against the GitHub workspace.
+      Empty disables file lookup entirely (kind-ocp defaults then apply).
     default: ''
   state-root:
     description: kind-ocp state root (empty = kind-ocp's default; create and delete must agree)
@@ -93,10 +89,10 @@ runs:
         if [[ -n "$STATE_ROOT" ]]; then
           args+=(--state-root "$STATE_ROOT")
         fi
-        # Cleanup metadata BEFORE creation starts: a failure after kind-ocp
-        # create has made clusters leaves clusters behind with no inventory,
-        # and delete's prefix input defaults to empty. The inventory step
-        # replaces this with the full cluster list on success.
+        # Cleanup metadata before creation: a failure midway would orphan
+        # the made clusters with no inventory, and the delete action's
+        # prefix input defaults to empty. The inventory step replaces this
+        # on success.
         jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
           '{prefix: $prefix, stateRoot: $state_root, clusters: []}' \
           >"$RUNNER_TEMP/kind-ocp-inventory.json"
@@ -120,9 +116,7 @@ runs:
           "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${CPK_VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
         echo "${CPK_SHA256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
         sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
-        # Detached (setsid) so it survives across steps for the job's
-        # lifetime: it watches Docker for kind clusters and provisions an
-        # envoy LB container per LoadBalancer service.
+        # Detached (setsid) so it survives across steps for the job's lifetime.
         setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
 
         state_args=(--config '' --prefix "$PREFIX")
@@ -130,9 +124,8 @@ runs:
           state_args+=(--state-root "$STATE_ROOT")
         fi
 
-        # kind-ocp has no JSON list output; assemble the inventory from the
-        # deterministic <prefix>-<i> naming plus one `kubeconfig` call per
-        # cluster (robust to internal state-layout changes).
+        # kind-ocp has no JSON listing; the <prefix>-<i> names are
+        # deterministic, so one `kubeconfig` call per cluster assembles it.
         clusters='['
         first=true
         for i in $(seq 1 "$COUNT"); do
@@ -148,29 +141,25 @@ runs:
         kubeconfig="$(jq -r '[.[].kubeconfig] | join(":")' <<<"$clusters")"
         contexts="$(jq -r '[.[].context] | join(" ")' <<<"$clusters")"
         {
-          # Uppercase: setup-multicluster-compliance-ci.sh reads KUBECONFIG,
-          # and its kind-ocp fallback cannot work on the runner (the binary
-          # lives only in $RUNNER_TEMP, not on PATH).
+          # The consumer scripts' kind-ocp fallback cannot work on the
+          # runner: the binary lives only in $RUNNER_TEMP, not on PATH.
           echo "KUBECONFIG=${kubeconfig}"
           echo "contexts=${contexts}"
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_ENV"
         {
-          # Step outputs are only readable inside this action (consumed by
-          # the top-level `outputs:` mapping); env entries stay for the
-          # follow-up shell steps.
+          # Step outputs feed the top-level `outputs:` mapping; the env
+          # entries serve the follow-up shell steps.
           echo "clusters=${clusters//'%'/%25}"
           echo "kubeconfig=${kubeconfig//'%'/%25}"
           echo "contexts=${contexts//'%'/%25}"
           echo "prefix=${PREFIX}"
         } >> "$GITHUB_OUTPUT"
 
-        # Full run-owned inventory (replaces the cleanup metadata the create
-        # step wrote before creating the clusters): the exact clusters this
-        # run created, the prefix and the state root they live under. Same
-        # job => same $RUNNER_TEMP, so the delete action and workflow
-        # diagnostics read it when present and fall back to prefix-based
-        # behavior when absent.
+        # Run-owned inventory of exactly the clusters this run created
+        # (replaces the pre-create cleanup metadata). Same job = same
+        # $RUNNER_TEMP, so the delete action reads it and falls back to the
+        # prefix inputs when absent.
         jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
           --argjson clusters "$clusters" \
           '{prefix: $prefix, stateRoot: $state_root, clusters: $clusters}' \
