@@ -126,10 +126,9 @@ jobs:
       - name: Run multi-cluster compliance Go tests
         env:
           ROX_USERNAME: admin
-          # The staged cluster ids (one file per cluster, written by the
-          # setup script's readiness gate) pin the test to exactly the
-          # clusters this run stood up.
-          MC_CLUSTER_IDS_DIR: ${{ env.WORK }}/state/cluster-ids
+          # The single verified cluster inventory: the framework's proof.json
+          # (one row per cluster: name, ready flag, Central cluster id).
+          MC_PROOF_FILE: ${{ env.WORK }}/state/proof.json
           # One self-contained kubeconfig per staged cluster, for the test's
           # direct per-cluster Compliance Operator reads.
           MC_KUBECONFIG_DIR: ${{ env.WORK }}/kc
