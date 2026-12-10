@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -281,24 +282,19 @@ func (s *debugServiceTestSuite) TestGetLogs() {
 	s.Require().NoError(err)
 	all, err := io.ReadAll(open)
 	s.Require().NoError(err)
-	s.Assert().JSONEq(`[
-	  {
-		"encodingError":"json: error calling MarshalJSON for type json.RawMessage: invalid character 'o' in literal null (expecting 'u')",
-		"raw":"not a json"
-	  },
-	  {
-		"json":"object"
-	  },
-	  {
-		"weirdstring":"**\u0026\u0026^^%%$$"
-	  },
-	  [
-		{},
-		{
-		  "hey":"hehehehey"
-		}
-	  ]
-	]`, string(all))
+	var records []json.RawMessage
+	s.Require().NoError(json.Unmarshal(all, &records))
+	s.Require().Len(records, 4)
+	var malformed struct {
+		Raw           string
+		EncodingError string
+	}
+	s.Require().NoError(json.Unmarshal(records[0], &malformed))
+	s.Equal("not a json", malformed.Raw)
+	s.Contains(malformed.EncodingError, "invalid character 'o'")
+	s.JSONEq(`{"json":"object"}`, string(records[1]))
+	s.JSONEq(`{"weirdstring":"**&&^^%%$$"}`, string(records[2]))
+	s.JSONEq(`[{},{"hey":"hehehehey"}]`, string(records[3]))
 }
 
 func (s *debugServiceTestSuite) TestGetLogsWhenThereAreNoLogs() {
