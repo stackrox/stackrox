@@ -16,13 +16,13 @@
 - query: (sum(container_memory_working_set_bytes{name!="",container!="POD",namespace="stackrox"}) by (container, pod, namespace))
   metricName: stackrox_container_memory_working_set_bytes
 
-- query: (sum(increase(kube_pod_container_status_restarts_total{namespace="stackrox"}[5m])) by (container, pod, namespace))
+- query: (sum(kube_pod_container_status_restarts_total{namespace="stackrox"}) by (container, pod, namespace))
   metricName: stackrox_container_restarts
 
-- query: (sum(increase(kube_pod_container_status_restarts_total{namespace="stackrox"}[5m]) and on (namespace, pod, container) (kube_pod_container_status_last_terminated_reason{namespace="stackrox",reason="OOMKilled"} == 1)) by (container, pod, namespace))
-  metricName: stackrox_container_oom_restarts
+- query: (sum(kube_pod_container_status_last_terminated_reason{namespace="stackrox",reason="OOMKilled"}) by (container, pod, namespace))
+  metricName: stackrox_container_last_terminated_oomkilled
 
-- query: (sum(increase(container_oom_events_total{name!="",container!="POD",namespace="stackrox"}[5m])) by (container, pod, namespace))
+- query: (sum(container_oom_events_total{name!="",container!="POD",namespace="stackrox"}) by (container, pod, namespace))
   metricName: stackrox_container_oom_events
 
 # File: metrics-acs-central.yml
