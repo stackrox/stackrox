@@ -182,17 +182,23 @@ install_co() {
 # ---------------------------------------------------------------------------
 # Readiness gate for one secured cluster: it is registered in Central, its CO
 # integration is HEALTHY, and the real ocp4-cis profile has synced to Central.
+# Contract: cluster_ready <name> [centralId]. The framework passes the
+# UID-validated Central record id as the second argument once the framework
+# change lands (#24611); older frameworks call it with the name only, so when
+# the id is empty fall back to resolving it from Central by cluster name.
 # The actual scan + per-cluster result round-trip is asserted by the Go e2e
 # test (tests/compliance_operator_v2_multicluster_test.go). We deliberately do
 # NOT create a scan here: Central rejects a second scan configuration reusing
 # a profile already bound on a cluster, so a local scan would collide with the
 # Go test's.
 cluster_ready() {
-  local name="$1" deadline cid status profiles
+  local name="$1" cid="${2:-}" deadline status profiles
   log "waiting for cluster '$name' to be compliance-ready in Central"
   deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
   while :; do
-    cid="$(cluster_id_for "$name" 2>/dev/null || true)"
+    if [[ -z "$cid" ]]; then
+      cid="$(cluster_id_for "$name" 2>/dev/null || true)"
+    fi
     if [[ -n "$cid" ]]; then
       status="$(central_api GET /v2/compliance/integrations 2>/dev/null \
         | jq -r --arg c "$cid" '.integrations[]? | select(.clusterId==$c) | .status' | head -1)"
