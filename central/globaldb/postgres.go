@@ -132,14 +132,21 @@ func SetPostgresTest(t *testing.T, db postgres.DB) postgres.DB {
 	return postgresDB
 }
 
-// InitializePostgres creates and returns returns a global database instance.
+// InitializePostgres creates and returns a global database instance and starts
+// periodic Postgres health/metrics monitoring.
 func InitializePostgres(ctx context.Context) postgres.DB {
-	return InitializePostgresWithPoolSize(ctx, 0)
+	return initializePostgres(ctx, 0, true)
 }
 
 // InitializePostgresWithPoolSize creates a global database instance with an overridden
 // connection pool size. If maxConns is 0, the default from the DSN is used.
+// Periodic Postgres monitoring is not started because this is used by worker processes
+// that should not duplicate Central's cluster-wide DB metrics collection.
 func InitializePostgresWithPoolSize(ctx context.Context, maxConns int32) postgres.DB {
+	return initializePostgres(ctx, maxConns, false)
+}
+
+func initializePostgres(ctx context.Context, maxConns int32, enableMonitoring bool) postgres.DB {
 	pgSync.Do(func() {
 		_, dbConfig, err := pgconfig.GetPostgresConfig()
 		if err != nil {
@@ -153,6 +160,9 @@ func InitializePostgresWithPoolSize(ctx context.Context, maxConns int32) postgre
 
 		if maxConns > 0 {
 			dbConfig.MaxConns = maxConns
+			if dbConfig.MinConns > maxConns {
+				dbConfig.MinConns = maxConns
+			}
 		}
 
 		if err := retry.WithRetry(func() error {
@@ -170,8 +180,9 @@ func InitializePostgresWithPoolSize(ctx context.Context, maxConns int32) postgre
 		if err != nil {
 			log.Warnf("Could not create pg_stat_statements extension.  Statement planning and execution stats may not be tracked: %v", err)
 		}
-		go startMonitoringPostgres(ctx, postgresDB, dbConfig)
-
+		if enableMonitoring {
+			go startMonitoringPostgres(ctx, postgresDB, dbConfig)
+		}
 	})
 	return postgresDB
 }
@@ -256,58 +267,75 @@ func CollectPostgresStats(ctx context.Context, db postgres.DB) *stats.DatabaseSt
 	return dbStats
 }
 
-// CollectPostgresDatabaseSizes -- collect database sizing stats for Postgres
-func CollectPostgresDatabaseSizes(postgresConfig *postgres.Config) []*stats.DatabaseDetailsStats {
+// CollectPostgresDatabaseSizes -- collect database sizing stats for Postgres using the existing DB pool.
+func CollectPostgresDatabaseSizes(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) ([]*stats.DatabaseDetailsStats, error) {
 	detailsSlice := make([]*stats.DatabaseDetailsStats, 0)
-	var databases []string
-	var err error
+
+	queryCtx, cancel := context.WithTimeout(ctx, PostgresQueryTimeout)
+	defer cancel()
 
 	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() {
-		databases, err = pgadmin.GetAllDatabases(postgresConfig)
+		rows, err := db.Query(queryCtx, "SELECT datname, pg_catalog.pg_database_size(datname) FROM pg_catalog.pg_database")
 		if err != nil {
-			log.Errorf("unable to get the databases: %v", err)
-			return detailsSlice
+			log.Errorf("unable to get database sizes: %v", err)
+			return nil, err
 		}
-	} else {
-		databases = append(databases, postgresConfig.ConnConfig.Database)
+		defer rows.Close()
+
+		for rows.Next() {
+			var (
+				dbName string
+				dbSize int64
+			)
+			if err := rows.Scan(&dbName, &dbSize); err != nil {
+				log.Errorf("error scanning database size: %v", err)
+				return nil, err
+			}
+			detailsSlice = append(detailsSlice, &stats.DatabaseDetailsStats{
+				DatabaseName: dbName,
+				DatabaseSize: dbSize,
+			})
+		}
+		if err := rows.Err(); err != nil {
+			log.Errorf("error reading database sizes: %v", err)
+			return nil, err
+		}
+		return detailsSlice, nil
 	}
 
-	for _, database := range databases {
-		dbSize, err := pgadmin.GetDatabaseSize(postgresConfig, database)
-		if err != nil {
-			log.Errorf("error fetching clone size: %v", err)
-			return detailsSlice
-		}
-
-		dbDetails := &stats.DatabaseDetailsStats{
-			DatabaseName: database,
-			DatabaseSize: dbSize,
-		}
-		detailsSlice = append(detailsSlice, dbDetails)
+	dbName := postgresConfig.ConnConfig.Database
+	var dbSize int64
+	if err := db.QueryRow(queryCtx, "SELECT pg_catalog.pg_database_size($1)", dbName).Scan(&dbSize); err != nil {
+		log.Errorf("error fetching database size for %q: %v", dbName, err)
+		return nil, err
 	}
-
-	return detailsSlice
+	return append(detailsSlice, &stats.DatabaseDetailsStats{
+		DatabaseName: dbName,
+		DatabaseSize: dbSize,
+	}), nil
 }
 
-// CollectPostgresDatabaseStats -- collect database level stats for Postgres
-func CollectPostgresDatabaseStats(postgresConfig *postgres.Config) {
-	dbStats := CollectPostgresDatabaseSizes(postgresConfig)
-
+// CollectPostgresDatabaseStats -- collect database level stats for Postgres using the existing DB pool.
+func CollectPostgresDatabaseStats(ctx context.Context, db postgres.DB, postgresConfig *postgres.Config) {
+	dbStats, err := CollectPostgresDatabaseSizes(ctx, db, postgresConfig)
+	if err != nil {
+		return
+	}
 	for _, dbStat := range dbStats {
 		databaseLabel := prometheus.Labels{"database": dbStat.DatabaseName}
 		metrics.PostgresDBSize.With(databaseLabel).Set(float64(dbStat.DatabaseSize))
 	}
-
 	if !env.ManagedCentral.BooleanSetting() && !pgconfig.IsExternalDatabase() {
-		totalSize, err := pgadmin.GetTotalPostgresSize(postgresConfig)
-		if err != nil {
-			log.Errorf("error fetching total database size: %v", err)
-			return
+		var totalSize int64
+		for _, dbStat := range dbStats {
+			totalSize += dbStat.DatabaseSize
 		}
-		metrics.PostgresTotalSize.Set(float64(totalSize))
+		if len(dbStats) > 0 {
+			metrics.PostgresTotalSize.Set(float64(totalSize))
+		}
 
 		// Check Postgres remaining capacity
-		availableDBBytes, err := pgadmin.GetRemainingCapacity(postgresConfig)
+		availableDBBytes, err := pgadmin.GetRemainingCapacityWithDB(ctx, db, totalSize)
 		if err != nil {
 			if !loggedCapacityCalculationError {
 				log.Errorf("error fetching remaining database storage: %v", err)
@@ -408,7 +436,7 @@ func startMonitoringPostgres(ctx context.Context, db postgres.DB, postgresConfig
 	defer t.Stop()
 	for range t.C {
 		_ = CollectPostgresStats(ctx, db)
-		CollectPostgresDatabaseStats(postgresConfig)
+		CollectPostgresDatabaseStats(ctx, db, postgresConfig)
 		CollectPostgresConnectionStats(ctx, db)
 		CollectPostgresTupleStats(ctx, db)
 	}
