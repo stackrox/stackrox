@@ -766,7 +766,7 @@ func (m *managerImpl) getReportDataAfterSuitesSettle(scanConfig *storage.Complia
 	deadline := time.Now().Add(timeout)
 	for {
 		reportData := m.getReportData(scanConfig)
-		if reportData == nil || !anySuiteInProgress(reportData) {
+		if reportData == nil || allSuitesTerminal(reportData) {
 			return reportData
 		}
 		if time.Now().After(deadline) {
@@ -782,16 +782,22 @@ func (m *managerImpl) getReportDataAfterSuitesSettle(scanConfig *storage.Complia
 	}
 }
 
-// anySuiteInProgress returns true if any cluster's suite in the report data has not reached a
-// terminal phase. An empty phase means no suite was found for that cluster, which is handled
-// by the validation logic and must not block report generation.
-func anySuiteInProgress(reportData *storage.ComplianceOperatorReportData) bool {
-	for _, clusterStatus := range reportData.GetClusterStatus() {
-		switch clusterStatus.GetSuiteStatus().GetPhase() {
-		case "", "DONE":
-		default:
-			return true
+// isSuitePhaseTerminal returns true if the cluster's suite has reached a terminal phase.
+// An empty phase means no suite was found for the cluster, which is handled by the
+// validation logic and must not block report generation.
+func isSuitePhaseTerminal(cs *storage.ComplianceOperatorReportData_ClusterStatus) bool {
+	phase := cs.GetSuiteStatus().GetPhase()
+	return phase == "" || phase == "DONE"
+}
+
+// allSuitesTerminal returns true if every cluster's suite in the report data has reached
+// a terminal phase.
+func allSuitesTerminal(reportData *storage.ComplianceOperatorReportData) bool {
+	for _, cs := range reportData.GetClusterStatus() {
+		if !isSuitePhaseTerminal(cs) {
+			return false
 		}
 	}
-	return false
+
+	return true
 }

@@ -426,7 +426,7 @@ func (m *ManagerTestSuite) TestGetReportDataAfterSuitesSettle() {
 	})
 }
 
-func TestAnySuiteInProgress(t *testing.T) {
+func TestAllSuitesTerminal(t *testing.T) {
 	clusterStatus := func(phase string) *storage.ComplianceOperatorReportData_ClusterStatus {
 		return &storage.ComplianceOperatorReportData_ClusterStatus{
 			SuiteStatus: &storage.ComplianceOperatorReportData_SuiteStatus{Phase: phase},
@@ -438,34 +438,34 @@ func TestAnySuiteInProgress(t *testing.T) {
 	}{
 		"no cluster statuses": {
 			reportData: &storage.ComplianceOperatorReportData{},
-			expected:   false,
+			expected:   true,
 		},
 		"nil suite status": {
 			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{{}}},
-			expected:   false,
+			expected:   true,
 		},
 		"all suites done": {
 			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
 				clusterStatus("DONE"), clusterStatus("DONE"),
 			}},
-			expected: false,
+			expected: true,
 		},
 		"a suite is running": {
 			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
 				clusterStatus("DONE"), clusterStatus("RUNNING"),
 			}},
-			expected: true,
+			expected: false,
 		},
 		"a suite is aggregating": {
 			reportData: &storage.ComplianceOperatorReportData{ClusterStatus: []*storage.ComplianceOperatorReportData_ClusterStatus{
 				clusterStatus("AGGREGATING"),
 			}},
-			expected: true,
+			expected: false,
 		},
 	}
 	for tName, tCase := range cases {
 		t.Run(tName, func(tt *testing.T) {
-			assert.Equal(tt, tCase.expected, anySuiteInProgress(tCase.reportData))
+			assert.Equal(tt, tCase.expected, allSuitesTerminal(tCase.reportData))
 		})
 	}
 }

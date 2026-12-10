@@ -32,7 +32,7 @@ func ScanRunAlreadyReported(ctx context.Context, snapshotDS snapshotDataStore.Da
 				continue
 			}
 			// A snapshot with the same start time or newer means this run was already
-			// handled; only strictly older runs may be handled again.
+			// handled; only strictly newer runs may be handled again.
 			if startTime == nil || protocompat.CompareTimestamps(scan.GetLastStartedTime(), startTime) >= 0 {
 				return true, nil
 			}
