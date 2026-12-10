@@ -9,7 +9,7 @@ package compliancemc
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 
 	complianceoperatorv1 "github.com/ComplianceAsCode/compliance-operator/pkg/apis/compliance/v1alpha1"
 	v2 "github.com/stackrox/rox/generated/api/v2"
@@ -104,6 +104,6 @@ func CompareCheckResults(expected map[string]map[string]complianceoperatorv1.Com
 			}
 		}
 	}
-	sort.Strings(mismatches)
+	slices.Sort(mismatches)
 	return mismatches
 }
