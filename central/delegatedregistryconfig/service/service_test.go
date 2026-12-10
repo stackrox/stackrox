@@ -6,10 +6,8 @@ import (
 
 	"github.com/pkg/errors"
 	clusterDSMocks "github.com/stackrox/rox/central/cluster/datastore/mocks"
-	"github.com/stackrox/rox/central/delegatedregistryconfig/convert"
 	deleDSMocks "github.com/stackrox/rox/central/delegatedregistryconfig/datastore/mocks"
 	connMocks "github.com/stackrox/rox/central/sensor/service/connection/mocks"
-	"github.com/stackrox/rox/generated/internalapi/central"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/grpc/testutils"
@@ -240,27 +238,16 @@ func TestUpdateConfigSuccess(t *testing.T) {
 	clustersDS.EXPECT().GetClusters(gomock.Any()).Return([]*storage.Cluster{{Id: "id1"}, {Id: "id2"}}, nil).AnyTimes()
 
 	t.Run("default cluster id", func(t *testing.T) {
-		deleClusterDS.EXPECT().GetConfig(gomock.Any()).Return(nil, false, nil)
 		deleClusterDS.EXPECT().UpsertConfig(gomock.Any(), gomock.Any())
-		// The config must be sent along with a deployment reprocessing request, so that
-		// published IsClusterLocal metadata converges after a config change.
-		gomock.InOrder(
-			connMgr.EXPECT().SendMessage("id1", gomock.Cond(func(msg *central.MsgToSensor) bool {
-				return msg.GetDelegatedRegistryConfig() != nil
-			})).Return(nil),
-			connMgr.EXPECT().SendMessage("id1", gomock.Cond(func(msg *central.MsgToSensor) bool {
-				return msg.GetReprocessDeployments() != nil
-			})).Return(nil),
-		)
+		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Any())
 		cfg = &v1.DelegatedRegistryConfig{EnabledFor: specific, DefaultClusterId: "id1"}
 		_, err = s.UpdateConfig(context.Background(), cfg)
 		assert.NoError(t, err)
 	})
 
 	t.Run("registries", func(t *testing.T) {
-		deleClusterDS.EXPECT().GetConfig(gomock.Any()).Return(nil, false, nil)
 		deleClusterDS.EXPECT().UpsertConfig(gomock.Any(), gomock.Any())
-		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Times(2)
+		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Any())
 		cfg.Registries = []*v1.DelegatedRegistryConfig_DelegatedRegistry{{ClusterId: "id1", Path: "something"}}
 		_, err = s.UpdateConfig(context.Background(), cfg)
 		assert.NoError(t, err)
@@ -268,20 +255,8 @@ func TestUpdateConfigSuccess(t *testing.T) {
 
 	t.Run("broadcast error allowed", func(t *testing.T) {
 		// expect no error if sending to clusters fails but everything else succeeds
-		deleClusterDS.EXPECT().GetConfig(gomock.Any()).Return(nil, false, nil)
 		deleClusterDS.EXPECT().UpsertConfig(gomock.Any(), gomock.Any())
-		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(errBroken).Times(2)
-		_, err = s.UpdateConfig(context.Background(), cfg)
-		assert.NoError(t, err)
-	})
-
-	t.Run("identical config does not request reprocessing", func(t *testing.T) {
-		deleClusterDS.EXPECT().GetConfig(gomock.Any()).Return(convert.PublicAPIToStorage(cfg), true, nil)
-		deleClusterDS.EXPECT().UpsertConfig(gomock.Any(), gomock.Any())
-		// Only the config itself is sent; no deployment sweep for an identical re-upsert.
-		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Cond(func(msg *central.MsgToSensor) bool {
-			return msg.GetDelegatedRegistryConfig() != nil
-		})).Return(nil)
+		connMgr.EXPECT().SendMessage(gomock.Any(), gomock.Any()).Return(errBroken)
 		_, err = s.UpdateConfig(context.Background(), cfg)
 		assert.NoError(t, err)
 	})

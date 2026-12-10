@@ -26,6 +26,7 @@ import (
 	"github.com/stackrox/rox/pkg/urlfmt"
 	"github.com/stackrox/rox/sensor/common/cloudproviders/gcp"
 	registryMetrics "github.com/stackrox/rox/sensor/common/registry/metrics"
+	"google.golang.org/protobuf/proto"
 )
 
 const defaultSA = "default"
@@ -298,10 +299,16 @@ func (rs *Store) GetGlobalRegistries(image *storage.ImageName) ([]types.ImageReg
 
 // SetDelegatedRegistryConfig sets a new delegated registry config for use in determining
 // if a particular image is from a registry that should be accessed local to this cluster.
-func (rs *Store) SetDelegatedRegistryConfig(config *central.DelegatedRegistryConfig) {
+// It reports whether the new config differs from the previous one, so that callers can
+// refresh derived state (e.g. deployments' IsClusterLocal) only on a changed config.
+// The comparison is structural, not locality-specific: a config that compares unequal
+// but does not change any IsLocal decision only causes a redundant re-resolution pass.
+func (rs *Store) SetDelegatedRegistryConfig(config *central.DelegatedRegistryConfig) bool {
 	rs.delegatedRegistryConfigMutex.Lock()
 	defer rs.delegatedRegistryConfigMutex.Unlock()
+	changed := !proto.Equal(rs.delegatedRegistryConfig, config)
 	rs.delegatedRegistryConfig = config
+	return changed
 }
 
 // IsLocal determines if an image is from a registry that should be accessed

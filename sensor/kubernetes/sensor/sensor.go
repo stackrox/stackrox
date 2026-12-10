@@ -137,7 +137,6 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	imageCache := expiringcache.NewExpiringCache[cache.Key, cache.Value](env.ReprocessInterval.DurationSetting())
 
 	localScan := scan.NewLocalScan(storeProvider.Registries(), storeProvider.RegistryMirrors())
-	delegatedRegistryHandler := delegatedregistry.NewHandler(clusterID, storeProvider.Registries(), localScan)
 
 	pubSub := internalmessage.NewMessageSubscriber()
 
@@ -147,6 +146,11 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create the k8s event pipeline")
 	}
+	// An effective delegated registry config change alters image locality, so have the
+	// handler apply the config and then request a full deployment re-resolution on the
+	// same goroutine: the resolver cannot observe the previous config, and deployments
+	// publish up-to-date IsClusterLocal metadata without waiting for unrelated events.
+	delegatedRegistryHandler := delegatedregistry.NewHandler(clusterID, storeProvider.Registries(), localScan, pipeline.ReprocessAllDeployments)
 	admCtrlMsgForwarder := admissioncontroller.NewAdmCtrlMsgForwarder(admCtrlSettingsMgr, pipeline)
 
 	imageService := image.NewService(clusterID, imageCache, storeProvider.Registries(), storeProvider.RegistryMirrors())
