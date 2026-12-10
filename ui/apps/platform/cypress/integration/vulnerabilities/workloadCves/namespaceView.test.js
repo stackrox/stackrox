@@ -32,8 +32,8 @@ describe('Workload CVE Namespace View', () => {
 
                         cy.get(`h1:contains("Platform vulnerabilities")`);
 
-                        cy.get(selectors.filterLabelGroupItem('Namespace', `"${namespace}"`));
-                        cy.get(selectors.filterLabelGroupItem('Cluster', `"${cluster}"`));
+                        cy.get(selectors.filterLabelGroupItem('Namespace', namespace));
+                        cy.get(selectors.filterLabelGroupItem('Cluster', cluster));
                     });
             });
     });
