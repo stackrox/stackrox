@@ -109,7 +109,7 @@ func TestListAndFilterTags_RegistryError(t *testing.T) {
 	result, err := ListAndFilterTags(context.Background(), mockRegistry, "test/repo", "*")
 	require.Error(t, err)
 	assert.Nil(t, result)
-	assert.Contains(t, err.Error(), "list tags failed")
+	assert.ErrorContains(t, err, "list tags failed")
 }
 
 func TestListAndFilterTags_InvalidPattern(t *testing.T) {
@@ -124,7 +124,7 @@ func TestListAndFilterTags_InvalidPattern(t *testing.T) {
 	result, err := ListAndFilterTags(context.Background(), mockRegistry, "test/repo", "[")
 	require.Error(t, err)
 	assert.Nil(t, result)
-	assert.Contains(t, err.Error(), "invalid glob pattern")
+	assert.ErrorContains(t, err, "invalid glob pattern")
 }
 
 func TestListAndFilterTags_RealWorldPatterns(t *testing.T) {

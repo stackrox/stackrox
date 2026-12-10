@@ -194,7 +194,7 @@ func TestSoftRestart_PubSubRejectsWrongEventType(t *testing.T) {
 
 		err := s.onSoftRestart(&events.ResourceSyncFinishedEvent{})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "unexpected event type")
+		assert.ErrorContains(t, err, "unexpected event type")
 		assert.Equal(t, 0, fakeCC.stopCount, "Stop() must not be called for wrong event type")
 	})
 }

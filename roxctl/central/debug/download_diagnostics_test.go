@@ -48,7 +48,7 @@ func TestDownloadDiagnosticsServerError(t *testing.T) {
 
 	require.Error(t, err)
 	assert.False(t, isTimeoutError(err))
-	assert.Contains(t, err.Error(), expectedErrorStr)
+	assert.ErrorContains(t, err, expectedErrorStr)
 	assert.NotContains(t, stdErr.String(), timeoutWarningPrefix)
 }
 

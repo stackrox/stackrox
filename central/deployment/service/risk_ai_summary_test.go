@@ -265,7 +265,7 @@ func TestGetDeploymentRiskAISummary_DeploymentNotFound(t *testing.T) {
 	resp, err := svc.GetDeploymentRiskAISummary(context.Background(), &v1.ResourceByID{Id: "nonexistent"})
 	assert.Nil(t, resp)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "does not exist")
+	assert.ErrorContains(t, err, "does not exist")
 }
 
 func TestGetDeploymentRiskAISummary_OLSError(t *testing.T) {

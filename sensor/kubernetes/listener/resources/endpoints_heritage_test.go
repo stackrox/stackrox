@@ -52,7 +52,7 @@ func TestExtractHeritageData(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tt.expectedContainerID, containerID)

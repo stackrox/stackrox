@@ -132,7 +132,7 @@ func TestNewDirSource_NonexistentPath(t *testing.T) {
 	src, err := NewDirSource(filepath.Join(base, "does-not-exist"))
 	require.Error(t, err)
 	assert.Nil(t, src)
-	assert.Contains(t, err.Error(), "accessing directory")
+	assert.ErrorContains(t, err, "accessing directory")
 }
 
 func TestNewDirSource_NonDirectoryPath(t *testing.T) {
@@ -143,7 +143,7 @@ func TestNewDirSource_NonDirectoryPath(t *testing.T) {
 	src, err := NewDirSource(filePath)
 	require.Error(t, err)
 	assert.Nil(t, src)
-	assert.Contains(t, err.Error(), "is not a directory")
+	assert.ErrorContains(t, err, "is not a directory")
 }
 
 func TestDirSource_Deployment(t *testing.T) {

@@ -106,7 +106,7 @@ func TestInertManager_ConsumerPathsSafe(t *testing.T) {
 			Type: "clairify",
 		})
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "does not exist")
+		assert.ErrorContains(t, err, "does not exist")
 	})
 
 	t.Run("RemoveIntegration does not panic", func(t *testing.T) {

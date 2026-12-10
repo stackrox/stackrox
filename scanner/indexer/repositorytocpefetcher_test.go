@@ -75,7 +75,7 @@ func TestRepositoryToCPEFetcher_Fetch(t *testing.T) {
 
 			if tt.wantErr != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.wantErr)
+				assert.ErrorContains(t, err, tt.wantErr)
 				return
 			}
 
@@ -151,7 +151,7 @@ func TestRepositoryToCPEFetcher_InitialData(t *testing.T) {
 	t.Run("nonexistent file returns error", func(t *testing.T) {
 		_, err := NewRepositoryToCPEFetcher(http.DefaultClient, "http://example.com", "/nonexistent/path.json")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "loading initial mapping file")
+		assert.ErrorContains(t, err, "loading initial mapping file")
 	})
 
 	t.Run("malformed file returns error", func(t *testing.T) {
@@ -160,7 +160,7 @@ func TestRepositoryToCPEFetcher_InitialData(t *testing.T) {
 
 		_, err := NewRepositoryToCPEFetcher(http.DefaultClient, "http://example.com", path)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "decoding file")
+		assert.ErrorContains(t, err, "decoding file")
 	})
 }
 

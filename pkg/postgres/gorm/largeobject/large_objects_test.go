@@ -128,7 +128,7 @@ func (s *GormUtilsTestSuite) TestLargeObjectSingleTransaction() {
 	s.Require().NoError(err)
 
 	_, err = los.Open(id, ModeRead)
-	s.Require().Contains(err.Error(), "does not exist (SQLSTATE 42704)")
+	s.Require().ErrorContains(err, "does not exist (SQLSTATE 42704)")
 }
 
 func (s *GormUtilsTestSuite) TestLargeObjectMultipleTransactions() {
@@ -202,5 +202,5 @@ func (s *GormUtilsTestSuite) TestLargeObjectMultipleTransactions() {
 	s.Require().NoError(err)
 
 	_, err = los2.Open(id, ModeRead)
-	s.Require().Contains(err.Error(), "does not exist (SQLSTATE 42704)")
+	s.Require().ErrorContains(err, "does not exist (SQLSTATE 42704)")
 }

@@ -101,7 +101,7 @@ func TestUpdateExtensionIfOutdatedFlow(t *testing.T) {
 				return
 			}
 			require.Error(t, err)
-			require.Contains(t, err.Error(), test.expectedError)
+			require.ErrorContains(t, err, test.expectedError)
 		})
 	}
 }

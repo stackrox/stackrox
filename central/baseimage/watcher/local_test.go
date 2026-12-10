@@ -127,7 +127,7 @@ func TestLocalScanner_ScanRepository_NoMatchingRegistry(t *testing.T) {
 	}
 
 	require.Error(t, fatalErr)
-	assert.Contains(t, fatalErr.Error(), "no matching image integration found")
+	assert.ErrorContains(t, fatalErr, "no matching image integration found")
 }
 
 func TestLocalScanner_ScanRepository_ListTagsError(t *testing.T) {
@@ -169,7 +169,7 @@ func TestLocalScanner_ScanRepository_ListTagsError(t *testing.T) {
 	}
 
 	require.Error(t, fatalErr)
-	assert.Contains(t, fatalErr.Error(), "connection failed")
+	assert.ErrorContains(t, fatalErr, "connection failed")
 }
 
 func TestLocalScanner_ScanRepository_InvalidRepositoryPath(t *testing.T) {
@@ -198,7 +198,7 @@ func TestLocalScanner_ScanRepository_InvalidRepositoryPath(t *testing.T) {
 	}
 
 	require.Error(t, fatalErr)
-	assert.Contains(t, fatalErr.Error(), "parsing repository path")
+	assert.ErrorContains(t, fatalErr, "parsing repository path")
 }
 
 func TestLocalScanner_ScanRepository_EmptyResult(t *testing.T) {
@@ -490,5 +490,5 @@ func TestLocalScanner_ScanRepository_MetadataFetchError(t *testing.T) {
 	assert.Equal(t, "1.0", metadataEvents[0].Tag)
 	assert.Equal(t, "1.1", errorEvents[0].Tag)
 	assert.NotNil(t, errorEvents[0].Error)
-	assert.Contains(t, errorEvents[0].Error.Error(), "manifest not found")
+	assert.ErrorContains(t, errorEvents[0].Error, "manifest not found")
 }

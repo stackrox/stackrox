@@ -16,9 +16,7 @@ import (
 func TestProxyConfig(t *testing.T) {
 	mustParse := func(s string) *url.URL {
 		ret, err := url.Parse(s)
-		if err != nil {
-			t.Error(err)
-		}
+		assert.NoError(t, err)
 		return ret
 	}
 	tests := []struct {
@@ -60,9 +58,7 @@ func TestProxyConfig(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pc := proxyConfig{}
 			err := yaml.Unmarshal([]byte(tt.input), &pc)
-			if err != nil {
-				t.Error(err)
-			}
+			assert.NoError(t, err)
 			err = pc.Validate()
 			compiled := pc.Compile(environmentConfig{})
 			if tt.wantErr == "" {

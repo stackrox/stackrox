@@ -602,9 +602,7 @@ func getIntegrations(t *testing.T) *v2.ListComplianceIntegrationsResponse {
 
 	q := &v2.RawQuery{Query: ""}
 	resp, err := client.ListComplianceIntegrations(context.TODO(), q)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	require.Len(t, resp.GetIntegrations(), 1, "failed to assert there is only a single compliance integration")
 
 	return resp
@@ -694,7 +692,7 @@ func TestComplianceV2CreateGetScanConfigurations(t *testing.T) {
 	// Verify that the duplicate profile was not created and the error message is correct.
 	_, err = scanConfigService.CreateComplianceScanConfiguration(ctx, duplicateProfileReq)
 	require.Error(t, err, "expected duplicate profile scan config to be rejected")
-	assert.Contains(t, err.Error(), "already uses profile")
+	assert.ErrorContains(t, err, "already uses profile")
 
 	// Also verify that creating with the TP name is rejected (duplicate TP).
 	duplicateTPReq := &v2.ComplianceScanConfiguration{
@@ -710,7 +708,7 @@ func TestComplianceV2CreateGetScanConfigurations(t *testing.T) {
 	}
 	_, err = scanConfigService.CreateComplianceScanConfiguration(ctx, duplicateTPReq)
 	require.Error(t, err, "expected duplicate TP scan config to be rejected")
-	assert.Contains(t, err.Error(), "already uses profile")
+	assert.ErrorContains(t, err, "already uses profile")
 
 	query = &v2.RawQuery{Query: ""}
 	scanConfigs, err = scanConfigService.ListComplianceScanConfigurations(ctx, query)
@@ -1010,9 +1008,7 @@ func TestComplianceV2ScheduleRescan(t *testing.T) {
 		Clusters: []string{clusterId},
 	}
 	scanConfig, err := client.CreateComplianceScanConfiguration(context.TODO(), &sc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	t.Cleanup(func() {
 		_, _ = client.DeleteComplianceScanConfiguration(context.TODO(), &v2.ResourceByID{Id: scanConfig.GetId()})
 		cleanUpResources(context.Background(), t, dynClient, testID, coNamespaceV2)

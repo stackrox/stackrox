@@ -40,7 +40,7 @@ func TestGetString_MissingPath(t *testing.T) {
 
 	_, err := GetString(vals, "metadata.name")
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "metadata.name")
+	assert.ErrorContains(t, err, "metadata.name")
 }
 
 func TestGetString_WrongType(t *testing.T) {
@@ -52,7 +52,7 @@ func TestGetString_WrongType(t *testing.T) {
 
 	_, err := GetString(vals, "metadata.name")
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not a string")
+	assert.ErrorContains(t, err, "not a string")
 }
 
 func TestGetArray_Success(t *testing.T) {
@@ -72,7 +72,7 @@ func TestGetArray_WrongType(t *testing.T) {
 
 	_, err := GetArray(vals, "items")
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "not an array")
+	assert.ErrorContains(t, err, "not an array")
 }
 
 func TestGetArray_MissingPath(t *testing.T) {

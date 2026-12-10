@@ -39,9 +39,9 @@ func TestDelegatedScanner_ScanRepository_ReturnsNotImplementedError(t *testing.T
 	}
 
 	require.Error(t, fatalErr)
-	assert.Contains(t, fatalErr.Error(), "delegated repository scanning not implemented")
-	assert.Contains(t, fatalErr.Error(), "cluster-123")
-	assert.Contains(t, fatalErr.Error(), "ROX-31926/31927")
+	assert.ErrorContains(t, fatalErr, "delegated repository scanning not implemented")
+	assert.ErrorContains(t, fatalErr, "cluster-123")
+	assert.ErrorContains(t, fatalErr, "ROX-31926/31927")
 }
 
 func TestDelegatedScanner_Name(t *testing.T) {

@@ -272,8 +272,8 @@ func TestConsumeSAMLResponse_AssertionValidityEnforcement(t *testing.T) {
 				assert.ErrorIs(t, err, errox.NotAuthorized)
 				assert.Nil(t, resp)
 				if errors.Is(tc.wantErr, errAssertionAudienceMismatch) {
-					assert.Contains(t, err.Error(), testAudience)
-					assert.Contains(t, err.Error(), tc.audience)
+					assert.ErrorContains(t, err, testAudience)
+					assert.ErrorContains(t, err, tc.audience)
 				}
 			}
 		})

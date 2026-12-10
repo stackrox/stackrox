@@ -151,7 +151,7 @@ func (s *notifierServiceTestSuite) TestNotifierTestDoesNotExposeInternalErrors()
 
 	_, err := s.getSvc().TestNotifier(s.ctx, reqNotifier)
 	s.Error(err)
-	s.Assert().Contains(err.Error(), errMsg)
+	s.Assert().ErrorContains(err, errMsg)
 	s.Assert().NotContains(err.Error(), baseErrMsg)
 }
 
@@ -194,6 +194,6 @@ func (s *notifierServiceTestSuite) TestNotifierTestUpdatedDoesNotExposeInternalE
 
 	_, err := s.getSvc().TestUpdatedNotifier(s.ctx, reqUpdateNotifier)
 	s.Error(err)
-	s.Assert().Contains(err.Error(), errMsg)
+	s.Assert().ErrorContains(err, errMsg)
 	s.Assert().NotContains(err.Error(), baseErrMsg)
 }

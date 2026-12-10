@@ -191,7 +191,7 @@ func TestUpdater_fetch(t *testing.T) {
 
 		err := u.fetch(context.Background(), "")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "nil data")
+		assert.ErrorContains(t, err, "nil data")
 		assert.Nil(t, u.value.Load())
 	})
 

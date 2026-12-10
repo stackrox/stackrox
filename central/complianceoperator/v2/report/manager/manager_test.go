@@ -142,7 +142,7 @@ func (m *ManagerTestSuite) TestHandleReportRequest() {
 		generated, err := impl.handleReportRequest(req)
 		m.Require().Error(err)
 		m.Assert().False(generated)
-		m.Assert().Contains(err.Error(), "unable to upsert snapshot")
+		m.Assert().ErrorContains(err, "unable to upsert snapshot")
 	})
 
 	m.Run("Watcher running, subscribes and defers report", func() {
@@ -179,7 +179,7 @@ func (m *ManagerTestSuite) TestHandleReportRequest() {
 		generated, err := impl.handleReportRequest(req)
 		m.Require().Error(err)
 		m.Assert().False(generated)
-		m.Assert().Contains(err.Error(), "could not determine user identity")
+		m.Assert().ErrorContains(err, "could not determine user identity")
 	})
 }
 

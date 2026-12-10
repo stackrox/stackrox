@@ -1318,7 +1318,7 @@ func TestValidate_EmptyTag(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "tag is empty")
+	assert.ErrorContains(t, err, "tag is empty")
 }
 
 func TestValidate_TagEventError_Valid(t *testing.T) {
@@ -1340,7 +1340,7 @@ func TestValidate_TagEventError_MissingError(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "error event without error")
+	assert.ErrorContains(t, err, "error event without error")
 }
 
 func TestValidate_TagEventError_WithMetadata(t *testing.T) {
@@ -1359,7 +1359,7 @@ func TestValidate_TagEventError_WithMetadata(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "error event containing metadata")
+	assert.ErrorContains(t, err, "error event containing metadata")
 }
 
 func TestValidate_TagEventDeleted_Valid(t *testing.T) {
@@ -1387,7 +1387,7 @@ func TestValidate_TagEventDeleted_WithMetadata(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "deletion event containing metadata")
+	assert.ErrorContains(t, err, "deletion event containing metadata")
 }
 
 func TestValidate_TagEventDeleted_WithError(t *testing.T) {
@@ -1399,7 +1399,7 @@ func TestValidate_TagEventDeleted_WithError(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "deletion event containing error")
+	assert.ErrorContains(t, err, "deletion event containing error")
 }
 
 func TestValidate_TagEventMetadata_Valid(t *testing.T) {
@@ -1435,7 +1435,7 @@ func TestValidate_TagEventMetadata_EmptyMetadataVersion(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "metadata version is empty")
+	assert.ErrorContains(t, err, "metadata version is empty")
 }
 
 func TestValidate_TagEventMetadata_WithError(t *testing.T) {
@@ -1454,7 +1454,7 @@ func TestValidate_TagEventMetadata_WithError(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "metadata event containing error")
+	assert.ErrorContains(t, err, "metadata event containing error")
 }
 
 func TestValidate_TagEventMetadata_MissingMetadata(t *testing.T) {
@@ -1465,7 +1465,7 @@ func TestValidate_TagEventMetadata_MissingMetadata(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "metadata is empty")
+	assert.ErrorContains(t, err, "metadata is empty")
 }
 
 func TestValidate_TagEventMetadata_TagMismatch(t *testing.T) {
@@ -1483,7 +1483,7 @@ func TestValidate_TagEventMetadata_TagMismatch(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "is different from event tag")
+	assert.ErrorContains(t, err, "is different from event tag")
 }
 
 func TestValidate_TagEventMetadata_EmptyManifestDigest(t *testing.T) {
@@ -1501,7 +1501,7 @@ func TestValidate_TagEventMetadata_EmptyManifestDigest(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "manifest digest is empty")
+	assert.ErrorContains(t, err, "manifest digest is empty")
 }
 
 func TestValidate_TagEventMetadata_EmptyLayerDigests(t *testing.T) {
@@ -1519,7 +1519,7 @@ func TestValidate_TagEventMetadata_EmptyLayerDigests(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "layers are empty")
+	assert.ErrorContains(t, err, "layers are empty")
 }
 
 func TestValidate_TagEventMetadata_NilLayerDigests(t *testing.T) {
@@ -1537,7 +1537,7 @@ func TestValidate_TagEventMetadata_NilLayerDigests(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "layers are empty")
+	assert.ErrorContains(t, err, "layers are empty")
 }
 
 func TestValidate_TagEventMetadata_NilCreated(t *testing.T) {
@@ -1554,7 +1554,7 @@ func TestValidate_TagEventMetadata_NilCreated(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "created timestamp is empty")
+	assert.ErrorContains(t, err, "created timestamp is empty")
 }
 
 func TestValidate_UnknownEventType(t *testing.T) {
@@ -1565,7 +1565,7 @@ func TestValidate_UnknownEventType(t *testing.T) {
 
 	err := validate(event)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unknown event type: 999")
+	assert.ErrorContains(t, err, "unknown event type: 999")
 }
 
 func TestTagUUID_Deterministic(t *testing.T) {
@@ -1599,7 +1599,7 @@ func TestTagUUID_InvalidRepoID(t *testing.T) {
 	id, err := tagUUID(invalidRepoID, tag)
 	require.Error(t, err)
 	assert.Empty(t, id)
-	assert.Contains(t, err.Error(), "invalid UUID")
+	assert.ErrorContains(t, err, "invalid UUID")
 }
 
 func TestWatcher_DelegatedFeatureFlag_Disabled(t *testing.T) {

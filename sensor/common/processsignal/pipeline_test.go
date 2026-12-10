@@ -376,7 +376,7 @@ func TestPubSubPipelineFailsOnRegistrationError(t *testing.T) {
 	_, err := NewProcessPipeline(sensorEvents, mockStore, filter.NewFilter(5, 5, []int{10, 10, 10}),
 		mockDetector, failingDispatcher)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "registration failed")
+	assert.ErrorContains(t, err, "registration failed")
 }
 
 func TestPubSubPipelineDropsSignalOnPublishFailure(t *testing.T) {

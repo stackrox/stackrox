@@ -1364,9 +1364,7 @@ func (s *PruningTestSuite) TestAlertPruning() {
 				require.NoError(t, deployments.UpsertDeployment(ctx, deployment))
 			}
 			all, err := alerts.Search(ctx, getAllAlerts(), false)
-			if err != nil {
-				t.Error(err)
-			}
+			assert.NoError(t, err)
 			log.Infof("All query returns %d objects: %v", len(all), search.ResultsToIDs(all))
 
 			privateConfig, err := config.GetPrivateConfig(ctx)

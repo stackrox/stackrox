@@ -38,7 +38,7 @@ func TestExtractorErrorRootErrorNotExposed(t *testing.T) {
 
 	errNoCreds := errox.NoCredentials.CausedBy(err)
 	assert.NotContains(t, errNoCreds.Error(), rootErrMsg)
-	assert.Contains(t, errNoCreds.Error(), errMsg)
+	assert.ErrorContains(t, errNoCreds, errMsg)
 }
 
 func TestExtractorErrorRootErrorNotExposedByErrox(t *testing.T) {
@@ -50,7 +50,7 @@ func TestExtractorErrorRootErrorNotExposedByErrox(t *testing.T) {
 	errNoCreds := errox.NoCredentials.CausedBy(err)
 
 	assert.NotContains(t, errNoCreds.Error(), rootErrMsg)
-	assert.Contains(t, errNoCreds.Error(), errMsg)
+	assert.ErrorContains(t, errNoCreds, errMsg)
 }
 
 func TestExtractorErrorRootErrorNil(t *testing.T) {

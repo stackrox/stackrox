@@ -424,7 +424,7 @@ func (s *clusterInitBackendTestSuite) TestValidateClientCertificate() {
 	// Fail for a revoked init bundles
 	err = s.backend.ValidateClientCertificate(ctxWithoutSAC, certs)
 	s.Require().Error(err)
-	s.Contains(err.Error(), "init bundle is revoked")
+	s.ErrorContains(err, "init bundle is revoked")
 }
 
 func (s *clusterInitBackendTestSuite) TestValidateClientCertificateShouldIgnoreNonInitBundles() {

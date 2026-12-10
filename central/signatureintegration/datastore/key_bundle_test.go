@@ -114,7 +114,7 @@ func TestHandlerUpsertErrorReturnsError(t *testing.T) {
 	handler := keyBundleHandler(mockStore)
 	err := handler(validBundleJSON())
 	require.Error(t, err, "upsert errors must be returned to enable retry")
-	assert.Contains(t, err.Error(), "transient DB error")
+	assert.ErrorContains(t, err, "transient DB error")
 }
 
 func TestHandlerUpsertRetryOnFailure(t *testing.T) {
