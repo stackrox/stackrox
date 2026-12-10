@@ -138,7 +138,11 @@ func (a clientPolicyAccess) MarshalJSON() ([]byte, error) {
 		// wire; the requirements take precedence and "any" is dropped.
 		raw.K8sRequirements = json.RawMessage(`"any"`)
 	}
-	return json.Marshal(raw)
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("encoding access grant: %w", err)
+	}
+	return data, nil
 }
 
 const (
