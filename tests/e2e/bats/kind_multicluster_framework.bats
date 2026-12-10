@@ -29,17 +29,23 @@ setup() {
 }
 
 # Put a kubectl stub first on PATH that answers kube-system UID queries with
-# a fixed UID per staged kubeconfig ($1 = uid of cluster a, $2 = uid of b).
+# a fixed UID per staged kubeconfig ($1 = uid of cluster a, $2 = uid of b);
+# "FAIL" makes the lookup for that cluster exit 1, to exercise the
+# cluster_uid retry path.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     cat >"${stub_dir}/kubectl" <<EOF
 #!/usr/bin/env bash
 case "\$*" in
-    */kc/a*) echo "${1}" ;;
-    */kc/b*) echo "${2}" ;;
-    *) echo "uid-other" ;;
+    */kc/a*) uid="${1}" ;;
+    */kc/b*) uid="${2}" ;;
+    *) uid="uid-other" ;;
 esac
+if [[ "\$uid" == "FAIL" ]]; then
+    exit 1
+fi
+echo "\$uid"
 EOF
     chmod +x "${stub_dir}/kubectl"
     PATH="${stub_dir}:${PATH}"
@@ -96,6 +102,24 @@ EOF
     assert_failure
     run jq -c '[.clusters[] | [.name, .ready, .centralId]]' "${STATE_DIR}/proof.json"
     assert_output '[["a",false,""],["b",false,""]]'
+}
+
+@test "verify fails and keeps every row when a UID lookup keeps failing" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    TIMEOUT_RESULTS=0
+    stub_kubectl "uid-a" "FAIL"
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    cluster_ready() { return 0; }
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    cluster_id_for() { echo "cid-${1}"; }
+    run verify
+    assert_failure
+    # The failed lookup on the second cluster must not abort verification:
+    # both rows are present, the failing one not-ready with the reason.
+    run jq -c '[.clusters[] | [.name, .ready, .kubeSystemUid]]' "${STATE_DIR}/proof.json"
+    assert_output '[["a",true,"uid-a"],["b",false,""]]'
+    run jq -r '.clusters[1].error' "${STATE_DIR}/proof.json"
+    assert_output --partial "kube-system UID lookup failed for 'b'"
 }
 
 @test "verify passes and records live and Central identities per cluster" {

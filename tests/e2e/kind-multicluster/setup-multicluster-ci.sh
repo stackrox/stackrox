@@ -186,12 +186,23 @@ require_unique_contexts() {
 # answering with the same UID are one live cluster counted twice (e.g. two
 # context names aliasing the same cluster), which no name-based check can
 # catch.
+#
+# $1 = name, $2 = epoch deadline (same budget as cluster_ready). Each
+# attempt is bordered (--request-timeout) so a stalled request cannot
+# outlive the budget; retries until the lookup succeeds or the deadline
+# expires, then returns 1 with no output so the caller records the row and
+# fails verification instead of aborting it.
 cluster_uid() {
-  local name="$1"
+  local name="$1" deadline="$2" uid=""
   [[ -f "$WORK/kc/$name" ]] \
     || die "no staged kubeconfig for '$name' ($WORK/kc/$name); run 'stage' first"
-  kubectl --kubeconfig "$WORK/kc/$name" get ns kube-system \
-    -o jsonpath='{.metadata.uid}' 2>/dev/null || true
+  while :; do
+    uid="$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" get ns kube-system \
+      -o jsonpath='{.metadata.uid}' 2>/dev/null || true)"
+    [[ -n "$uid" ]] && { echo "$uid"; return 0; }
+    (( $(date +%s) >= deadline )) && return 1
+    sleep 10
+  done
 }
 
 # Append one cluster's verification row (context -> live identity -> Central
@@ -402,9 +413,13 @@ verify() {
   echo '{"clusters":[]}' >"$STATE_DIR/proof.json"
   for ctx in $MC_CLUSTER_CONTEXTS; do
     name="${ctx#kind-}"
-    uid="$(cluster_uid "$name")"
-    [[ -n "$uid" ]] \
-      || die "could not read the kube-system namespace UID of '$name' (staged kubeconfig broken?)"
+    if ! uid="$(cluster_uid "$name" "$(( $(date +%s) + TIMEOUT_RESULTS ))")"; then
+      warn "could not read the kube-system namespace UID of '$name' before the timeout"
+      add_cluster_row "$name" false "" "" \
+        "kube-system UID lookup failed for '$name' (cluster not answering?)"
+      rc=1
+      continue
+    fi
     if [[ -n "${uid_owner[$uid]:-}" ]]; then
       warn "clusters '${uid_owner[$uid]}' and '$name' are the same live cluster (kube-system UID $uid)"
       add_cluster_row "$name" false "$uid" "" \
