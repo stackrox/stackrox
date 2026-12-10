@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -68,8 +66,9 @@ var (
 type idSet map[string]bool
 
 type packageSelection struct {
-	Distributions map[string]idSet `json:"distributions"`
-	Repositories  map[string]idSet `json:"repositories"`
+	VulnerabilityIDs []string         `json:"vulnerabilityIDs"`
+	Distributions    map[string]idSet `json:"distributions"`
+	Repositories     map[string]idSet `json:"repositories"`
 }
 
 type selectionConfig struct {
@@ -87,11 +86,7 @@ func loadSelection() (selectionConfig, error) {
 	if fixturePath == "" {
 		fixturePath = "scanner/e2etests/testdata/image_tests.json"
 	}
-	paths := []string{fixturePath, "qa-tests-backend/src/test/groovy"}
-	if configured := os.Getenv("CI_MINIMAL_TEST_CVE_PATHS"); configured != "" {
-		paths = filepath.SplitList(configured)
-	}
-	config := selectionConfig{testIDs: make(idSet), fixturePath: fixturePath}
+	config := selectionConfig{fixturePath: fixturePath}
 	data, err := os.ReadFile(packagePath)
 	if err != nil {
 		return selectionConfig{}, fmt.Errorf("reading package selection: %w", err)
@@ -103,30 +98,11 @@ func loadSelection() (selectionConfig, error) {
 		return selectionConfig{}, errors.New("package selection must define distributions and repositories")
 	}
 
-	for _, path := range paths {
-		err := filepath.WalkDir(path, config.collectFixtureIDs)
-		if err != nil {
-			return selectionConfig{}, fmt.Errorf("reading vulnerability test corpus: %w", err)
-		}
+	if config.packages.VulnerabilityIDs == nil {
+		return selectionConfig{}, errors.New("package selection must define vulnerabilityIDs")
 	}
+	config.testIDs = newIDSet(config.packages.VulnerabilityIDs...)
 	return config, nil
-}
-
-func (c selectionConfig) collectFixtureIDs(path string, entry fs.DirEntry, err error) error {
-	if err != nil {
-		return err
-	}
-	if !entry.Type().IsRegular() {
-		return nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("reading corpus file %q: %w", path, err)
-	}
-	for _, id := range identities.FindAll(data, -1) {
-		c.testIDs.add(string(id))
-	}
-	return nil
 }
 
 func buildBundle(ctx context.Context, source *zip.Reader, output io.Writer, revision time.Time, config selectionConfig) error {

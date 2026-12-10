@@ -5,9 +5,8 @@ setup() {
   work_dir="$(mktemp -d)"
   source_dir="$work_dir/source"
   output_file="$work_dir/vulnerabilities.zip"
-  mkdir -p "$source_dir" "$work_dir/testdata" "$work_dir/groovy"
-  printf '%s\n' 'CVE-2024-0001' > "$work_dir/testdata/cves.txt"
-  printf '%s\n' '{"distributions":{"ubuntu/20.04":{"apt":true},"alpine/3.17":{"nghttp2":true}},"repositories":{"maven":{"org.apache.struts:struts2-core":true},"rhel":{"wanted":true}}}' > "$work_dir/packages.json"
+  mkdir -p "$source_dir"
+  printf '%s\n' '{"vulnerabilityIDs":["CVE-2024-0001","ALAS2-2024-2442","RHSA-2024:0001"],"distributions":{"ubuntu/20.04":{"apt":true},"alpine/3.17":{"nghttp2":true}},"repositories":{"maven":{"org.apache.struts:struts2-core":true},"rhel":{"wanted":true}}}' > "$work_dir/packages.json"
   export CI_MINIMAL_PACKAGE_SELECTION="$work_dir/packages.json"
   export CI_MINIMAL_SCANNER_TEST_CASES="$work_dir/scanner-cases.json"
   printf '%s\n' '[]' > "$CI_MINIMAL_SCANNER_TEST_CASES"
@@ -96,7 +95,6 @@ create_fixture() {
   create_record vulnerability 'PHSA-2024:00001 curl Security Update.' curl photon 3.0 1 |
     jq '.Vuln.links = "https://example.test/detail?vulnId=CVE-2024-0001"' |
     zstd -q -c > "$source_dir/photon.json.zst"
-  printf '%s\n' 'ALAS2-2024-2442' >> "$work_dir/testdata/cves.txt"
   (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip ./*.json.zst)
 }
 
@@ -112,7 +110,6 @@ create_fixture() {
       jq '.Vuln.repository.name = "another-repository"'
   } | zstd -q -c > "$source_dir/rhel-vex.json.zst"
   (cd "$source_dir" && ZIPOPT='' zip -q -X source.zip rhel-vex.json.zst)
-  printf '%s\n' 'RHSA-2024:0001' >> "$work_dir/testdata/cves.txt"
   run_generator
   [ "$status" -eq 0 ]
   unzip -p "$output_file" rhel-vex.json.zst | zstd -dc > "$work_dir/rhel-output.jsonl"
@@ -130,8 +127,6 @@ run_generator() {
   fi
   run env SOURCE_BUNDLE_ZIP="$source_zip" \
     CI_MINIMAL_OUTPUT_PATH="$output_file" \
-    CI_MINIMAL_TEST_CVE_PATHS="$work_dir/testdata:$work_dir/groovy" \
-    CI_MINIMAL_PACKAGE_SELECTION="$work_dir/packages.json" \
     "$repo_root/scanner/updater/ci/generate-ci-minimal-bundle.sh" "$@"
 }
 
@@ -197,7 +192,8 @@ run_generator() {
   printf one > "$output_file"
   cp "$output_file" "$original_bundle"
 
-  : > "$work_dir/testdata/cves.txt"
+  jq '.vulnerabilityIDs = []' "$work_dir/packages.json" > "$work_dir/empty.json"
+  export CI_MINIMAL_PACKAGE_SELECTION="$work_dir/empty.json"
   run_generator "$@"
   [ "$status" -ne 0 ]
   cmp "$original_bundle" "$output_file"
@@ -264,7 +260,8 @@ run_generator() {
   [ "$status" -eq 0 ]
   cp "$output_file" "$work_dir/first.zip"
   previous=$(date -u -d '2026-01-02T03:04:06Z' +%s)
-  printf '%s\n' CVE-2024-0003 >> "$work_dir/testdata/cves.txt"
+  jq '.vulnerabilityIDs += ["CVE-2024-0003"]' "$work_dir/packages.json" > "$work_dir/extra.json"
+  export CI_MINIMAL_PACKAGE_SELECTION="$work_dir/extra.json"
   export CI_MINIMAL_PREVIOUS_MEMBER_REVISION="$previous"
   run_generator --check-reproducible
   [ "$status" -eq 0 ]
