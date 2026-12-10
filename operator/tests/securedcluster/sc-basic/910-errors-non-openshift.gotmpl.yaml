@@ -1,9 +1,14 @@
-# Make kuttl ignore this file if running against openshift.
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
+# Make kuttl ignore this file if running against openshift, or if running in
+# "separate" SecuredCluster namespace mode: there the delegated indexer is
+# deployed from the start (Central is not co-located with the SecuredCluster),
+# so it stays around after the Central CR is deleted.
 apiVersion: kuttl.dev/v1beta1
 kind: TestFile
 testRunSelector:
   matchLabels:
     openshift: "false"
+    sc_ns_mode: same
 ---
 # The central CR and its operands are gone in the previous step.
 # On platforms where local (delegated) scanning is not supported (i.e. non-OpenShift ones)
@@ -16,3 +21,4 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner-v4-indexer
+  namespace: {{ $sc_namespace }}

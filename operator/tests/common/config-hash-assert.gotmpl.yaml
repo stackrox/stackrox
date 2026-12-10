@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # Assert that config-hash annotation is correct in all deployment pod templates.
 # Since the config hash needs to be determined programmatically, we implement this assert
 # as a nested `kuttl assert` and expand the config hash using envsubst.
@@ -13,19 +14,24 @@ commands:
     # Compute config hash from central-tls secret
     config_hash=$(retry-kubectl.sh get secret central-tls -n $NAMESPACE -o jsonpath='{.data.ca\.pem}' | base64 -d | sha256sum | cut -d' ' -f1)
     echo "Expected config-hash: $config_hash"
-    # Generate assert file with computed config hash
-    assert_file=$(mktemp)
-    env - PATH=$PATH CONFIG_HASH=$config_hash envsubst < ../../common/config-hash-assert.envsubst.yaml > $assert_file
-    # Run kuttl assert on the generated file
-    ${KUTTL:-kubectl-kuttl} assert --namespace $NAMESPACE --timeout 30 $assert_file
-    rm $assert_file
+    # Generate assert files with computed config hash
+    central_assert_file=$(mktemp)
+    sc_assert_file=$(mktemp)
+    env - PATH=$PATH CONFIG_HASH=$config_hash envsubst < ../../common/config-hash-assert-central.envsubst.yaml > $central_assert_file
+    env - PATH=$PATH CONFIG_HASH=$config_hash envsubst < ../../common/config-hash-assert-sc.envsubst.yaml > $sc_assert_file
+    # Run kuttl assert on the generated files
+    ${KUTTL:-kubectl-kuttl} assert --namespace $NAMESPACE --timeout 30 $central_assert_file
+    ${KUTTL:-kubectl-kuttl} assert --namespace {{ $sc_namespace }} --timeout 30 $sc_assert_file
+    rm $central_assert_file $sc_assert_file
     # Verify that each Stackrox pod has the expected config-hash annotation
-    mismatch_pods=$(retry-kubectl.sh get pods -n $NAMESPACE -o json | jq -r --arg hash "$config_hash" '[.items[]
-      | select(.metadata.labels["app.kubernetes.io/name"]=="stackrox")
-      | select(.metadata.annotations["app.stackrox.io/config-hash"] != $hash)
-      | .metadata.name] | @tsv')
-    if [ -n "$mismatch_pods" ]; then
-      echo "ERROR: Pods with missing or mismatched app.stackrox.io/config-hash:"
-      printf '%s\n' "$mismatch_pods"
-      exit 1
-    fi
+    for ns in $NAMESPACE {{ $sc_namespace }}; do
+      mismatch_pods=$(retry-kubectl.sh get pods -n $ns -o json | jq -r --arg hash "$config_hash" '[.items[]
+        | select(.metadata.labels["app.kubernetes.io/name"]=="stackrox")
+        | select(.metadata.annotations["app.stackrox.io/config-hash"] != $hash)
+        | .metadata.name] | @tsv')
+      if [ -n "$mismatch_pods" ]; then
+        echo "ERROR: Pods with missing or mismatched app.stackrox.io/config-hash in namespace $ns:"
+        printf '%s\n' "$mismatch_pods"
+        exit 1
+      fi
+    done

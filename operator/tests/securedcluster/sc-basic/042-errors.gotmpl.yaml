@@ -1,4 +1,6 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: secured-cluster-prometheus-k8s
+  namespace: {{ $sc_namespace }}

@@ -1,27 +1,34 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: kuttl.dev/v1beta1
 kind: TestAssert
 collectors:
 - type: pod
   selector: app=sensor
-  tail: -1
+  namespace: {{ $sc_namespace }}
 - type: pod
   selector: app=admission-control
-  tail: -1
+  namespace: {{ $sc_namespace }}
 - type: pod
   selector: app=collector
-  tail: -1
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=sensor
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=admission-control
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=collector
+  namespace: {{ $sc_namespace }}
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=sensor
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=admission-control
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=collector
 - command: retry-kubectl.sh describe pv
-- command: retry-kubectl.sh describe pvc -n $NAMESPACE
+- command: retry-kubectl.sh describe pvc -n {{ $sc_namespace }}
 # Please keep the above lists in sync with pods-debug.yaml
-- command: retry-kubectl.sh describe securedcluster.platform.stackrox.io -n $NAMESPACE stackrox-secured-cluster-services
+- command: retry-kubectl.sh describe securedcluster.platform.stackrox.io -n {{ $sc_namespace }} stackrox-secured-cluster-services
 resourceRefs:
 - apiVersion: platform.stackrox.io/v1alpha1
   kind: SecuredCluster
   name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}
   ref: sc_cr
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  namespace: {{ $sc_namespace }}
+  ref: sensor_deployment
 assertAll:
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.status=='True')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Deployed').exists(c, c.message.contains('installed'))"
@@ -30,6 +37,14 @@ assertAll:
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='Irreconcilable').exists(c, c.status=='False')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='ProxyConfigFailed').exists(c, c.status=='False')"
 - celExpr: "sc_cr.status.conditions.filter(c, c.type=='ReleaseFailed').exists(c, c.status=='False')"
+# Assert that the sensor Deployment gets the ROX_SCANNER_V4 env var propagated
+# when Scanner V4 is enabled. (The Central-side env var is asserted in the
+# central-misc test case.) Kuttl cannot match a single element of the env array
+# with plain YAML assertions, so this is expressed as a CEL expression.
+- celExpr: >-
+    sensor_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'sensor')
+      .exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_SCANNER_V4' && e.value == 'true'))
 - celExpr: |
     sc_cr.status.productVersion.startsWith('4.9.') ||
     sc_cr.status.conditions.filter(c, c.type=='Paused').exists(c, c.status=='False')
@@ -49,6 +64,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: sensor
+  namespace: {{ $sc_namespace }}
 status:
   availableReplicas: 1
 ---
@@ -56,6 +72,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: admission-control
+  namespace: {{ $sc_namespace }}
 status:
   availableReplicas: 3
 ---
@@ -63,6 +80,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner-v4-db
+  namespace: {{ $sc_namespace }}
 status:
   availableReplicas: 1
 ---
@@ -70,6 +88,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner-v4-indexer
+  namespace: {{ $sc_namespace }}
 status:
   availableReplicas: 1
 ---
@@ -77,6 +96,7 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: securedcluster-stackrox-secured-cluster-services-proxy-env
+  namespace: {{ $sc_namespace }}
 data:
   NO_PROXY: MTI3LjEuMi4zLzg= # 127.1.2.3/8
 ---

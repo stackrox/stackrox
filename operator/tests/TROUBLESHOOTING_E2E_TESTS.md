@@ -33,6 +33,41 @@ Because of that the k8s service logs gathered by the CI harness are of limited u
 However `kuttl` can be told to gather logs of selected pods after a given step.
 We use this functionality (see `collectors` field in `TestAssert` pseudo-resources).
 
+## SecuredCluster namespace modes
+
+The tests can run in one of two modes, selected by the `TEST_E2E_SC_NS` make variable
+(`same` by default, `separate` for the `*-operator-e2e-tests-2ns` CI job variants):
+
+- `same`: `SecuredCluster` resources are deployed to the kuttl-generated test namespace,
+  together with `Central`. This is the co-located (single-namespace) installation topology.
+- `separate`: `SecuredCluster` resources are deployed to the hardcoded `kuttl-sc` namespace,
+  while `Central` stays in the kuttl-generated test namespace. This is the split
+  (multi-namespace) installation topology. The `SecuredCluster` CR sets
+  `spec.centralEndpoint` accordingly, and the central-only test cases (`central-basic`,
+  `central-misc`) are skipped, since they are unaffected by this choice.
+
+The mode reaches kuttl as the `sc_ns_mode` test-run label, plus a `sc_namespace` template
+variable that is only set in "separate" mode (to `kuttl-sc`), and is consumed by the tests in
+three ways:
+
+1. `*.gotmpl.yaml` step files use Go templates to render mode-dependent namespaces (and
+   `spec.centralEndpoint`) into otherwise static YAML: the SecuredCluster namespace is
+   `{{ .Vars.sc_namespace | default .Namespace }}` - i.e. the hardcoded `kuttl-sc` namespace
+   when the variable is set, and the kuttl-generated test namespace (`.Namespace`, where
+   Central runs) otherwise. The templates are kept simple (plain conditionals and `default`)
+   so that `tools/kuttl-template` can render them identically for `scripts/validate-crs.sh`.
+2. `TestFile` documents with `testRunSelector.matchLabels.sc_ns_mode: separate` make kuttl skip
+   whole files (and therefore steps) in the other mode.
+3. A `TestCase` document with `testRunSelector.matchLabels.sc_ns_mode: same` (see
+   `central-basic/00-test-case.yaml`) makes kuttl skip the whole test case in `separate` mode.
+
+Because kuttl does not manage the `kuttl-sc` namespace, the `separate` mode relies on the
+`001-ensure-sc-namespace` and `995-delete-sensor-namespace` steps (present in `sc-basic` and
+`upgrade`). Deleting the `kuttl-sc` namespace requires deleting the `Central`/`SecuredCluster`
+CRs in it first, otherwise the operator cannot clean up cluster-scoped resources and the
+namespace deletion deadlocks (see ROX-7960). Leftover CRs whose finalizers do not clear make
+the test fail loudly rather than working around the problem.
+
 ## How `kuttl` works
 
 Each **test** (for example `tests/central/central-basic`) consists of a series of **steps**.
