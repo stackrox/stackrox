@@ -225,6 +225,14 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 	}
 }
 
+func TestClientPolicyValidationErrorOmitsSubject(t *testing.T) {
+	doc := testClientPolicyDocument(t)
+	doc.Clients[0].Subject = "custom-client[" // unclosed character class: invalid glob
+	_, err := parseClientPolicy(policyConfigMap(t, doc))
+	require.ErrorContains(t, err, "invalid client subject pattern at entry 0")
+	assert.NotContains(t, err.Error(), "custom-client[", "validation errors must not quote subject patterns")
+}
+
 func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
 	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
 	t.Run("wildcard bearer client", func(t *testing.T) {

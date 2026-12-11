@@ -327,7 +327,9 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 		}
 		pattern := glob.Pattern(entry.Subject)
 		if err := pattern.Compile(); err != nil {
-			return nil, fmt.Errorf("invalid client subject pattern at entry %d: %w", i, err)
+			// The compile error quotes the pattern, which after variable
+			// expansion may hold an environment value that must not be logged.
+			return nil, fmt.Errorf("invalid client subject pattern at entry %d", i)
 		}
 		switch entry.AuthType {
 		case clientAuthMTLS:
