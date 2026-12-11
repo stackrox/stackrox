@@ -139,13 +139,27 @@ def create_or_update_pr(branch, master_content):
 
 
 def find_open_pr(head, base):
+    """Find the open PR from the given head branch into base.
+
+    At most one PR is expected; raise an error if the selection matches
+    more than one, since that means our filtering logic is broken.
+    """
     _, stdout = run(
-        ["gh", "api", "repos/{owner}/{repo}/pulls", "--method", "GET",
-         "--raw-field", "state=open", "--raw-field", f"base={base}",
-         "--raw-field", f"head=stackrox:{head}", "--raw-field", "per_page=1"],
+        ["gh", "pr", "list",
+         "--state", "open",
+         "--base", base,
+         "--head", head,
+         "--limit", "2",
+         "--json", "number",
+         "--jq", "."],
         capture_output=True,
     )
     prs = json.loads(stdout)
+    if len(prs) > 1:
+        raise RuntimeError(
+            f"Expected at most one open PR from {head} into {base}, "
+            f"but found {len(prs)}: {[pr['number'] for pr in prs]}"
+        )
     return {"number": prs[0]["number"]} if prs else None
 
 
