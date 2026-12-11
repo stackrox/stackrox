@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/pkg/errors"
@@ -25,6 +26,11 @@ var (
 	// LightspeedEndpoint is the URL of the OpenShift Lightspeed API. URL will be populated from integration in a follow up PR
 	LightspeedEndpoint = env.RegisterSetting("ROX_LIGHTSPEED_ENDPOINT",
 		env.WithDefault("https://lightspeed-app-server.openshift-lightspeed.svc:8443"))
+	// LightspeedTokenPath is the path to a dedicated service account token for Lightspeed queries.
+	// If set, this token (with minimal privileges) will be used instead of Central's default SA token.
+	// This allows Lightspeed to run with least-privilege RBAC instead of inheriting Central's elevated permissions.
+	LightspeedTokenPath = env.RegisterSetting("ROX_LIGHTSPEED_TOKEN_PATH",
+		env.WithDefault(""))
 )
 
 // QueryRequest is the request payload for the OLS query API.
@@ -43,14 +49,31 @@ type Client interface {
 	TestConnectivity() error
 }
 
-// NewClient creates a Client that authenticates with the OLS API using the
-// pod's Kubernetes service account token and trusts the service CA.
+// loadLightspeedToken loads the Lightspeed service account token from either a custom
+// path or Central's default service account token path.
+func loadLightspeedToken() (string, error) {
+	tokenPath := LightspeedTokenPath.Setting()
+	if tokenPath != "" {
+		// Load from custom path (dedicated Lightspeed service account token)
+		token, err := os.ReadFile(tokenPath)
+		if err != nil {
+			return "", errors.Wrapf(err, "reading Lightspeed token from %s", tokenPath)
+		}
+		return string(token), nil
+	}
+	// Fall back to Central's default service account token
+	return satoken.LoadTokenFromFile()
+}
+
+// NewClient creates a Client that authenticates with the OLS API using either
+// a dedicated Lightspeed service account token (if ROX_LIGHTSPEED_TOKEN_PATH is set)
+// or Central's default service account token (for backward compatibility).
 func NewClient() Client {
 	transport := tlsutils.TransportWithServiceCA()
 	transport.Proxy = proxy.FromConfig()
 
 	return &clientImpl{
-		loadToken: satoken.LoadTokenFromFile,
+		loadToken: loadLightspeedToken,
 		endpoint:  LightspeedEndpoint.Setting(),
 		httpClient: &http.Client{
 			Transport: transport,
