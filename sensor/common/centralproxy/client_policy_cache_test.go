@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -336,4 +337,84 @@ func TestClientPolicyBootstrapPreservesConcurrentCreate(t *testing.T) {
 	got, err := client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, cm.Data, got.Data)
+}
+
+// shortenInitializationPacing shortens the initialization pacing variables for
+// the test and restores them afterwards.
+func shortenInitializationPacing(t *testing.T) {
+	t.Helper()
+	oldTimeout, oldRetryDelay, oldMaxRetryDelay := clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay
+	clientPolicyTimeout = 100 * time.Millisecond
+	clientPolicyRetryDelay = time.Millisecond
+	clientPolicyMaxRetryDelay = 4 * time.Millisecond
+	t.Cleanup(func() {
+		clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay = oldTimeout, oldRetryDelay, oldMaxRetryDelay
+	})
+}
+
+func TestClientPolicyRetriesInitialization(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	var failures atomic.Int32
+	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		if failures.Add(1) <= 2 {
+			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+		}
+		return false, nil, nil
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail")
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
+	assert.True(t, policy.ready.Load())
+	assert.NotNil(t, policy.policy.Load())
+}
+
+func TestClientPolicyRetriesWatchInitialization(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	var failures atomic.Int32
+	client.PrependReactor("list", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		if failures.Add(1) == 1 {
+			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+		}
+		return false, nil, nil
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "watch synchronization must fail")
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
+	// The recovered attempt's watches must observe updates.
+	doc := testClientPolicyDocument(t)
+	doc.Clients[0].Subject = "renamed-client"
+	updateClientPolicy(t, client, doc)
+	waitForClientPolicy(t, policy, doc)
+}
+
+func TestClientPolicyInitializationRetryStopsWithPolicy(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset()
+	var attempts atomic.Int32
+	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		attempts.Add(1)
+		return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	require.Eventually(t, func() bool { return attempts.Load() >= 2 },
+		5*time.Second, time.Millisecond, "the retry loop must keep attempting")
+	policy.Stop()
+	select {
+	case err := <-errc:
+		require.Error(t, err, "a stopped policy must stop retrying")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the retry loop kept running after Stop")
+	}
+	assert.False(t, policy.ready.Load())
 }
