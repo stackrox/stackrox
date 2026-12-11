@@ -457,8 +457,8 @@ type: kubernetes.io/dockercfg
 `)
 }
 
-// dockerConfigSecretWithAuths returns a kubernetes.io/dockerconfigjson secret with the
-// given auths entries (registry address -> base64 "user:password" auth).
+// dockerConfigSecretWithAuths returns a dockerconfigjson secret whose `auths` value is
+// the given JSON entry map (registry address -> auth entry).
 func dockerConfigSecretWithAuths(auths string) *v1.Secret {
 	return &v1.Secret{
 		TypeMeta: metav1.TypeMeta{
@@ -479,9 +479,8 @@ func dockerConfigSecretWithAuths(auths string) *v1.Secret {
 	}
 }
 
-// dockerConfigAuth returns the base64 auth value for a user:password pair. It is computed
-// at runtime so secret scanners do not flag hardcoded credential-looking strings; the
-// values are test data only.
+// dockerConfigAuth encodes user:password at runtime so secret scanners do not flag
+// hardcoded credential-looking strings; the values are test data only.
 func dockerConfigAuth(user, password string) string {
 	return base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
 }
@@ -490,20 +489,15 @@ func registryAuth(registry, user, password string) string {
 	return fmt.Sprintf(`%q:{"auth":%q}`, registry, dockerConfigAuth(user, password))
 }
 
-// dockerConfigMap builds the JSON object mapping registry addresses to auth entries,
-// i.e. the value of the "auths" key in a .dockerconfigjson secret, or the whole
-// .dockercfg payload.
+// dockerConfigMap builds the JSON entry map: the `auths` value of a .dockerconfigjson
+// secret, or the whole .dockercfg payload.
 func dockerConfigMap(registries ...string) string {
 	return `{` + strings.Join(registries, ",") + `}`
 }
 
-// Test_secretDispatcher_deployment_reprocessing guards against reprocessing every
-// deployment in the cluster on docker config secret updates that cannot change any
-// deployment-visible field. Deployment fields derived from pull secrets depend on the
-// set of registry addresses (image.IsClusterLocal via the registry store) and the
-// service account classification, not on credential values.
-// See ROX-40034: high-volume secret updates combined with per-event
-// ResolveAllDeployments() amplification saturated the event pipeline and OOMKilled Sensor.
+// Guards the ROX-40034 fix: an update that cannot change a deployment-derived field
+// (credential rotation: same type, SA annotation, and registry set) must not trigger
+// the per-event ResolveAllDeployments fan-out that OOMKilled Sensor under secret churn.
 func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
 	exampleCom := registryAuth("example.com", "user1", "password")
 	oneRegistry := dockerConfigMap(exampleCom)
@@ -520,11 +514,9 @@ func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
 		".dockercfg": []byte(oneRegistry),
 	}
 
-	// A secret whose only entry has credentials that fail validation (non-UTF-8 username).
 	invalidCredsConfig := `{"example.com":{"auth":"` + base64.StdEncoding.EncodeToString([]byte("user\xc5name:password")) + `"}}`
 	secretWithInvalidCreds := dockerConfigSecretWithAuths(invalidCredsConfig)
 
-	// A secret whose docker config data is malformed JSON.
 	secretWithMalformedData := dockerConfigSecretWithAuths(oneRegistry)
 	secretWithMalformedData.Data[v1.DockerConfigJsonKey] = []byte(`{"auths":`)
 
@@ -620,10 +612,8 @@ func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
 	}
 }
 
-// Test_secretDispatcher_rotation_updates_registry_store ensures that a credential-only
-// rotation, which no longer triggers deployment reprocessing, still refreshes the
-// registry store used for image scanning and still forwards the secret event. Both the
-// default named-secret lookup mode and the legacy by-host mode are exercised.
+// A credential-only rotation must still refresh the registry store used for image
+// scanning and still forward the secret event, in both lookup modes.
 func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
 	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
 	// Pin delegated scanning so registry lookups do not depend on the ambient environment.
@@ -643,7 +633,6 @@ func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
 			regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
 			s := newSecretDispatcher(clusterID, regStore)
 
-			// In by-name mode the registry is looked up through the secret's name.
 			var pullSecretNames []string
 			if byName {
 				pullSecretNames = []string{"pull-secret"}
@@ -682,12 +671,10 @@ func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
 	}
 }
 
-// Test_secretDispatcher_locality_invariants asserts the registry-store inputs that the
-// resolver uses to compute a deployment's IsClusterLocal (Store.IsLocal, see
-// eventpipeline/resolver/resolver_impl.go): a credential rotation must not change image
-// locality, while an effective host change and a delegated registry config change must.
-// Note: removing a registry from a secret does not remove the cluster-local host from
-// the store; that reconciliation gap is pre-existing and tracked separately.
+// Asserts the registry-store inputs behind IsClusterLocal: credential rotations must not
+// change image locality, while registry-host and delegated-config changes must.
+// Removing a registry never removes its cluster-local host from the store — a
+// pre-existing reconciliation gap, tracked separately.
 func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, true)
 	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
@@ -708,8 +695,6 @@ func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	assert.True(t, regStore.IsLocal(exampleImg),
 		"a registry of an SA-bound secret must be cluster-local in by-name mode")
 
-	// In by-name mode ANY service-account-bound secret contributes cluster-local hosts;
-	// the legacy by-host mode only does so for the `default` service account.
 	builderBound := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("builder.example.com", "user1", "password")))
 	builderBound.Annotations["kubernetes.io/service-account.name"] = "builder"
 	require.NotNil(t, s.processDockerConfigEvent(builderBound, nil, central.ResourceAction_CREATE_RESOURCE))
@@ -728,8 +713,6 @@ func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess deployments")
 	assert.True(t, regStore.IsLocal(exampleImg), "credential rotation must not change locality")
 
-	// An effective host change (registry key set change) triggers reprocessing and makes
-	// the new registry's images cluster-local.
 	withOtherHost := dockerConfigSecretWithAuths(dockerConfigMap(
 		registryAuth("example.com", "user1", "password"),
 		registryAuth("other.example.com", "user1", "password")))
@@ -744,8 +727,6 @@ func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	}
 	assert.True(t, regStore.IsLocal(otherImg), "effective host change must reach locality")
 
-	// A delegated registry config change also changes locality; Central now requests a
-	// coalesced deployment reprocessing on such changes so published metadata converges.
 	quayImg := &storage.ImageName{
 		Registry: "quay.io",
 		Remote:   "test-ns/nginx",
@@ -760,10 +741,9 @@ func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	assert.True(t, regStore.IsLocal(quayImg), "delegated registry config change must reach locality")
 }
 
-// Test_secretDispatcher_cross_type_recreate_cleans_up_integrations ensures that when a
-// docker config secret is recreated with the other docker config type (possible when it
-// is deleted and recreated during a watch gap, since the apiserver rejects in-place type
-// changes), the sourced integrations created for the old secret are still removed.
+// A secret recreated with the other docker config type (the apiserver rejects in-place
+// type changes, so this happens as delete+recreate across a watch gap) must still clean
+// up the old secret's sourced integrations.
 func Test_secretDispatcher_cross_type_recreate_cleans_up_integrations(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.SourcedAutogeneratedIntegrations, true)
 
@@ -778,7 +758,6 @@ func Test_secretDispatcher_cross_type_recreate_cleans_up_integrations(t *testing
 	require.Len(t, created, 1)
 	createdID := created[0].ImageIntegration.GetId()
 
-	// Recreate the secret as kubernetes.io/dockercfg, with a different registry and UID.
 	newSecret := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("other.example.com", "user1", "password")))
 	newSecret.Annotations = nil
 	newSecret.Type = v1.SecretTypeDockercfg

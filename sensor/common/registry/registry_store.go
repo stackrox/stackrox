@@ -300,9 +300,7 @@ func (rs *Store) GetGlobalRegistries(image *storage.ImageName) ([]types.ImageReg
 // SetDelegatedRegistryConfig sets a new delegated registry config for use in determining
 // if a particular image is from a registry that should be accessed local to this cluster.
 // It reports whether the new config differs from the previous one, so that callers can
-// refresh derived state (e.g. deployments' IsClusterLocal) only on a changed config.
-// The comparison is structural, not locality-specific: a config that compares unequal
-// but does not change any IsLocal decision only causes a redundant re-resolution pass.
+// skip refreshing derived state on an identical re-delivery.
 func (rs *Store) SetDelegatedRegistryConfig(config *central.DelegatedRegistryConfig) bool {
 	rs.delegatedRegistryConfigMutex.Lock()
 	defer rs.delegatedRegistryConfigMutex.Unlock()

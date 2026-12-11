@@ -16,9 +16,8 @@ import (
 //go:generate mockgen-wrapper
 type DeploymentStore interface {
 	GetAll() []*storage.Deployment
-	// GetAllIDs returns the IDs of all deployments in the store. It is a cheap
-	// alternative to GetAll() for callers that only need IDs, avoiding a deep
-	// clone of every deployment.
+	// GetAllIDs returns the IDs of all deployments, without the per-deployment
+	// clone GetAll() performs.
 	GetAllIDs() []string
 	Get(id string) *storage.Deployment
 	GetSnapshot(id string) *storage.Deployment

@@ -41,11 +41,7 @@ type clusterIDPeeker interface {
 }
 
 type delegatedRegistryImpl struct {
-	registryStore *registry.Store
-	// deploymentReprocessor, if not nil, is invoked after an effective delegated registry
-	// config change so that Sensor re-resolves all deployments and publishes updated
-	// IsClusterLocal metadata. Without it, only deployments that change for other reasons
-	// would pick up the new config.
+	registryStore         *registry.Store
 	deploymentReprocessor func()
 
 	stopSig   concurrency.Signal
@@ -58,11 +54,10 @@ func (d *delegatedRegistryImpl) Name() string {
 	return "delegatedregistry.delegatedRegistryImpl"
 }
 
-// NewHandler returns a new instance of Handler. The deploymentReprocessor callback, if
-// not nil, is invoked after an effective delegated registry config change so that
-// deployment metadata derived from the config (IsClusterLocal) is refreshed. It must
-// trigger the re-resolution only after the config has been applied, so that the resolver
-// observes the new config.
+// NewHandler returns a new instance of Handler. After a changed config has been applied
+// to the registry store, deploymentReprocessor is invoked so that all deployments
+// re-resolve and publish fresh IsClusterLocal values; deployments that are otherwise
+// quiet would keep publishing stale ones.
 func NewHandler(clusterID clusterIDPeeker, registryStore *registry.Store, localScan *scan.LocalScan, deploymentReprocessor func()) Handler {
 	return &delegatedRegistryImpl{
 		registryStore:         registryStore,
@@ -128,10 +123,10 @@ func (d *delegatedRegistryImpl) processUpdatedDelegatedRegistryConfig(config *ce
 		detectormetrics.UpdateScannerConfigurationInfo(config)
 		log.Infof("Upserted delegated registry config: %q", config)
 		if configChanged && d.deploymentReprocessor != nil {
-			// The store swap above completed before this callback runs, so the resolver
-			// observes the new config whenever it processes the requested pass. The
-			// publish may block while the resolver's queue is saturated, which only
-			// delays this component's remaining messages until the backlog drains.
+			// Identical configs are re-delivered verbatim on sensor reconnect; only a
+			// changed config warrants re-resolving every deployment. The callback blocks
+			// while the resolver's queue is saturated, which delays (never drops) this
+			// handler's remaining messages.
 			d.deploymentReprocessor()
 		}
 	}

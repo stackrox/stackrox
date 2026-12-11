@@ -10,11 +10,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestHandlerReprocessesAfterEffectiveConfigChange asserts that an effective delegated
-// registry config change triggers the deployment reprocessing callback (so published
-// IsClusterLocal metadata converges), while an identical config re-delivery does not.
-// The config is applied before the callback, on the same goroutine, so the resolver
-// observes the new config.
+// The handler is driven through processUpdatedDelegatedRegistryConfig directly because
+// the package-level `enabled` var is frozen at init, so t.Setenv cannot enable the
+// component.
 func TestHandlerReprocessesAfterEffectiveConfigChange(t *testing.T) {
 	regStore := registry.NewRegistryStore(nil)
 	quayImg := &storage.ImageName{
@@ -24,8 +22,6 @@ func TestHandlerReprocessesAfterEffectiveConfigChange(t *testing.T) {
 		FullName: "quay.io/test-ns/nginx:1.18.0",
 	}
 
-	// The callback's own view of the store proves the config is applied before the
-	// reprocessing pass is requested.
 	var reprocessCalls int
 	var localityWhenReprocessed []bool
 	h := NewHandler(clusterIDPeekerStub{}, regStore, nil, func() {
@@ -40,8 +36,7 @@ func TestHandlerReprocessesAfterEffectiveConfigChange(t *testing.T) {
 	require.Len(t, localityWhenReprocessed, 1)
 	assert.False(t, localityWhenReprocessed[0])
 
-	// Re-delivering the same config (e.g. the initial sync on sensor reconnect) must not
-	// re-resolve every deployment again.
+	// Central re-delivers the same config on the initial sync after sensor reconnect.
 	require.NoError(t, d.processUpdatedDelegatedRegistryConfig(none))
 	assert.Equal(t, 1, reprocessCalls, "an identical config must not trigger reprocessing")
 
