@@ -195,6 +195,16 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "proxy policy not configured", http.StatusInternalServerError)
 		return
 	}
+	if !h.policy.isReady() {
+		// Checked before bearer authentication: while the policy is still
+		// initializing, a TokenReview would usually hit the same unavailable
+		// API, answer 500 instead of the promised 503, and spend an API call
+		// on every request. The later check inside authorization still fails
+		// closed when an update turns the policy invalid mid-flight.
+		result = requestResultAuthzError
+		http.Error(writer, "client policy is not initialized", http.StatusServiceUnavailable)
+		return
+	}
 	var userInfo *authenticationv1.UserInfo
 	grant, err := h.policy.authorizeRequest(request.Context(), request, func() (*authenticationv1.UserInfo, error) {
 		if h.authorizer == nil {
