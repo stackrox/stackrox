@@ -552,4 +552,4 @@ replace (
 	github.com/mholt/archiver/v3 => github.com/anchore/archiver/v3 v3.5.2
 )
 
-replace github.com/quay/claircore => github.com/janisz/claircore v1.6.7-0.20261211133532-5cafa90d4d26
+replace github.com/quay/claircore => github.com/janisz/claircore v1.6.7-0.20261211133750-a7ff58d47c84
