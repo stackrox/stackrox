@@ -46,6 +46,43 @@ func TestK8sAuthorizer_ClusterScopedRequirement(t *testing.T) {
 	assert.Contains(t, err.Error(), `lacks cluster-wide GET permission for resource "nodes.core"`)
 }
 
+// TestK8sAuthorizer_ClusterScopedRequirementWithoutNamespace verifies that a
+// permission-discovery request without a namespace header still runs the
+// cluster-scoped reviews its grants declare.
+func TestK8sAuthorizer_ClusterScopedRequirementWithoutNamespace(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		assert.Empty(t, sar.Spec.ResourceAttributes.Namespace, "a scope-less request reviews cluster-scoped requirements cluster-wide")
+		assert.Equal(t, "nodes", sar.Spec.ResourceAttributes.Resource)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: false},
+		}, nil
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/mypermissions", nil)
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "node-reader"}, request,
+		[]clientPolicyK8sRequirement{{Resource: "nodes", Verbs: []string{"get"}, Scope: k8sRequirementScopeCluster}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `lacks cluster-wide GET permission for resource "nodes.core"`)
+}
+
+// TestK8sAuthorizer_NamespacedRequirementWithoutNamespacePerformsNoReview
+// verifies that namespace-scoped requirements cannot gate a scope-less
+// permission-discovery request and, unlike cluster-scoped ones, skip review.
+func TestK8sAuthorizer_NamespacedRequirementWithoutNamespacePerformsNoReview(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		t.Error("namespace-scoped requirements must not run SubjectAccessReview without a namespace header")
+		return true, nil, errors.New("unexpected SubjectAccessReview")
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/mypermissions", nil)
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "viewer"}, request,
+		[]clientPolicyK8sRequirement{{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}})
+	require.NoError(t, err)
+}
+
 // TestK8sAuthorizer_NoRequirementsPerformsNoReview verifies that grants without
 // requirements skip SubjectAccessReview entirely.
 func TestK8sAuthorizer_NoRequirementsPerformsNoReview(t *testing.T) {
