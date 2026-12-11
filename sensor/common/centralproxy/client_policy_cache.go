@@ -71,14 +71,17 @@ func (p *ClientPolicy) configMapInformer(namespace, name string) cache.SharedInd
 	return factory.Core().V1().ConfigMaps().Informer()
 }
 
+// startPolicyWatch starts the document watches for one initialization attempt;
+// the handlers it registers are gated on stop, the attempt's channel, so a
+// retired attempt cannot write the document state of a later one.
 func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{}) error {
 	var synced []cache.InformerSynced
 	for _, name := range []string{ClientPolicyConfigMapName, ClientPolicyDefaultsConfigMapName} {
 		informer := p.configMapInformer(pods.GetPodNamespace(), name)
 		registration, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
-			AddFunc:    func(obj any) { p.updatePolicy(obj, name, false) },
-			UpdateFunc: func(_, obj any) { p.updatePolicy(obj, name, false) },
-			DeleteFunc: func(obj any) { p.updatePolicy(obj, name, true) },
+			AddFunc:    func(obj any) { p.updatePolicy(obj, name, false, stop) },
+			UpdateFunc: func(_, obj any) { p.updatePolicy(obj, name, false, stop) },
+			DeleteFunc: func(obj any) { p.updatePolicy(obj, name, true, stop) },
 		})
 		if err != nil {
 			return fmt.Errorf("watching client policy: %w", err)
@@ -103,7 +106,20 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{
 	return nil
 }
 
-func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool) {
+// resetDocumentsForAttempt scopes the watched document state to a fresh
+// attempt: documents observed by earlier attempts are dropped. The attempt's
+// informers reconcile against the current API state, and entries carried over
+// from a failed attempt can never be re-observed from there — an invalid
+// document whose ConfigMap was since deleted would fail every retry, and a
+// valid document that outlived its ConfigMap would keep authorizing deleted
+// clients once the proxy comes up.
+func (p *ClientPolicy) resetDocumentsForAttempt() {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	p.documents = make(map[string]*clientPolicyDocument)
+}
+
+func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool, attemptStop <-chan struct{}) {
 	cm := watchedConfigMap(obj, pods.GetPodNamespace(), name)
 	if cm == nil {
 		return
@@ -112,6 +128,10 @@ func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool) {
 	defer p.watchMu.Unlock()
 	select {
 	case <-p.stop:
+		return
+	case <-attemptStop:
+		// The attempt that registered this handler was retired; its late
+		// events must not write the newer attempt's document state.
 		return
 	default:
 	}
