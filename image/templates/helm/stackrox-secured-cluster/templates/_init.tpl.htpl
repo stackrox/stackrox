@@ -142,21 +142,15 @@
    for the mapping between OpenShift and Kubernetes versions, see
    https://access.redhat.com/solutions/4870701
    Computed once here so the console plugin resource and its network policy follow
-   the exact same conditions. The chart-level feature flag is baked in when the chart
-   is instantiated, while `consolePlugin.enabled` is set by the operator at runtime
-   (only if the ConsolePlugin API is available).
+   the exact same conditions, with `consolePlugin.enabled` set by the operator at
+   runtime (only if the ConsolePlugin API is available).
 */}}
-[<- if .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION >]
 {{ $kubeVersion := semver $.Capabilities.KubeVersion.Version }}
 {{ $_ := set $._rox "_consolePluginEnabled" (and
-  (eq $._rox.env.installMethod "operator")
   $._rox.consolePlugin.enabled
   $._rox.sensor.centralProxy.enabled
   (eq $._rox.env.openshift 4)
   (ge (int $kubeVersion.Minor) 32)) }}
-[<- else >]
-{{ $_ := set $._rox "_consolePluginEnabled" false }}
-[<- end >]
 
 {{ include "srox.getStorageClasses" (list $) }}
 {{ include "srox.getPVCs" (list $) }}

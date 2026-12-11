@@ -1,13 +1,12 @@
-[<- if and .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION (not .KubectlOutput) >]
 {{- include "srox.init" . -}}
 
 {{- /*
   The plugin's backend is served by the Sensor Central API proxy.
-  All enablement conditions (operator install method, runtime consolePlugin value,
+  All enablement conditions (runtime consolePlugin value,
   proxy enablement, OpenShift/Kubernetes version) are computed once in
   _init.tpl.htpl as `._rox._consolePluginEnabled`; see there for details.
 */ -}}
-{{- if ._rox._consolePluginEnabled -}}
+{{- if ._rox._consolePluginEnabled }}
 apiVersion: console.openshift.io/v1
 kind: ConsolePlugin
 metadata:
@@ -34,5 +33,4 @@ spec:
           name: sensor-proxy
           namespace: {{ ._rox._namespace }}
           port: 443
-{{- end -}}
-[<- end >]
+{{- end }}
