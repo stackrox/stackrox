@@ -502,8 +502,13 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 	require.NoError(t, policy.EnsureDefaults(t.Context()))
 	updateClientPolicy(t, client, doc)
 	waitForClientPolicy(t, policy, doc)
+	// Both CA watches publish roots independently, and the reassignment below
+	// immediately relies on the first CA's roots, so wait for both.
 	require.Eventually(t, func() bool {
-		return policy.policy.Load().caRoots[ref].roots.Load() != nil
+		snapshot := policy.policy.Load()
+		return snapshot != nil &&
+			snapshot.caRoots[firstRef] != nil && snapshot.caRoots[firstRef].roots.Load() != nil &&
+			snapshot.caRoots[ref] != nil && snapshot.caRoots[ref].roots.Load() != nil
 	}, 5*time.Second, 10*time.Millisecond)
 	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
 		t.Error("authorization must use watched ConfigMaps")
