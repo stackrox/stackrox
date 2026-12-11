@@ -823,3 +823,11 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 		assert.Greater(t, sarCallCount.Load(), firstCallCount, "transient errors must not be cached")
 	})
 }
+
+func TestAuthzCacheKeyStringDistinguishesIdentityFields(t *testing.T) {
+	// With unquoted concatenation both keys render as "alice+++devs+payments".
+	plusInName := authzCacheKey{username: "alice+", userGroups: "devs", namespace: "payments"}
+	plusInGroups := authzCacheKey{username: "alice", userGroups: "+devs", namespace: "payments"}
+	require.NotEqual(t, plusInName.String(), plusInGroups.String(),
+		"distinct identities must not share a singleflight key")
+}
