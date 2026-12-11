@@ -43,8 +43,10 @@ type authzCacheKey struct {
 }
 
 // String returns a string representation of the cache key for use with singleflight.
+// Each field is quoted so an identity containing the '+' separator cannot
+// render the same key as different field values.
 func (k authzCacheKey) String() string {
-	return fmt.Sprintf("%s+%s+%s+%s", k.username, k.uid, k.userGroups, k.namespace)
+	return fmt.Sprintf("%q+%q+%q+%q", k.username, k.uid, k.userGroups, k.namespace)
 }
 
 // authzResult wraps the authorization result for caching.
