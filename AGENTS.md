@@ -24,8 +24,7 @@ agent (like yourself), you must switch to the code committing workflow. It inclu
 following requirements:
 
 - individual commits must be atomic, minimal, and group changes logically where possible
-- use a concise, imperative subject in [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
-  or Jira format, consistent with the [PR title check](.github/workflows/check-pr-title.yaml)
+- write a short, imperative subject that follows the [PR title check](.github/workflows/check-pr-title.yaml)
 - summarize the goal in your own words and omit raw prompts and chat excerpts. When a
   body adds context, separate it with a blank line and explain why the change is needed
   and why the approach was chosen. Include assumptions or trade-offs that shaped the decision
