@@ -28,8 +28,9 @@ LIFECYCLE_API_URL = (
     "https://access.redhat.com/product-life-cycles/api/v1/products"
     "?name=Red%20Hat%20Advanced%20Cluster%20Security%20for%20Kubernetes"
 )
-MAX_RETRIES = 3
-RETRY_DELAY = 5
+LIFECYCLE_API_MAX_RETRIES = 3
+LIFECYCLE_API_RETRY_DELAY = 5  # seconds
+LIFECYCLE_API_TIMEOUT = 30  # seconds
 
 logging.basicConfig(
     stream=sys.stderr, level=logging.DEBUG, format="%(levelname)s: %(message)s"
@@ -71,10 +72,10 @@ def get_supported_versions(override):
         logging.info(f"Using override supported versions: {versions}")
         return versions
 
-    for attempt in range(1, MAX_RETRIES + 1):
+    for attempt in range(1, LIFECYCLE_API_MAX_RETRIES + 1):
         try:
             req = Request(url=LIFECYCLE_API_URL, headers={"User-Agent": "Mozilla/5.0"})
-            with urlopen(req, timeout=30) as response:
+            with urlopen(req, timeout=LIFECYCLE_API_TIMEOUT) as response:
                 data = json.loads(response.read().decode("utf-8"))
 
             versions = [
@@ -86,13 +87,13 @@ def get_supported_versions(override):
             return versions
         except (URLError, KeyError, IndexError, json.JSONDecodeError) as e:
             logging.warning(
-                f"RH API attempt {attempt}/{MAX_RETRIES} failed: {e}"
+                f"RH API attempt {attempt}/{LIFECYCLE_API_MAX_RETRIES} failed: {e}"
             )
-            if attempt < MAX_RETRIES:
-                time.sleep(RETRY_DELAY)
+            if attempt < LIFECYCLE_API_MAX_RETRIES:
+                time.sleep(LIFECYCLE_API_RETRY_DELAY)
 
     logging.error(
-        f"RH Product Lifecycles API is unreachable after {MAX_RETRIES} attempts. "
+        f"RH Product Lifecycles API is unreachable after {LIFECYCLE_API_MAX_RETRIES} attempts. "
         "Trigger a manual run with the 'supported-versions' input to override."
     )
     sys.exit(1)
