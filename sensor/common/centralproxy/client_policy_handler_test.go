@@ -122,6 +122,35 @@ func TestMultiGrantClientsRequestOnlyAllowedGrants(t *testing.T) {
 	assert.EqualValues(t, 2, calls.Load(), "routes with different allowed grants must request separate tokens")
 }
 
+// A request without the namespace header cannot select the permission-set
+// tier, but stacked entry identities form capability tiers: the evaluation
+// must fall through to the authentication-only tier that serves the same
+// route without one instead of failing on the tier the handler must refuse.
+func TestHeaderlessRequestFallsThroughToAuthenticationOnlyTier(t *testing.T) {
+	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{
+		{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+			Access: []clientPolicyAccess{{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true,
+				HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}, "/v1/metadata": {http.MethodGet}}}}},
+		{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+			Access: []clientPolicyAccess{{HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}}}},
+	}})
+	fixture, client := policyHandlerFixture(t, newAllowingAuthorizer(t), policy)
+	headers := map[string]string{"Authorization": "Bearer kube-token"}
+
+	response := fixture.serveHTTP(t, http.MethodGet, "/v1/metadata", headers)
+	assert.Equal(t, http.StatusOK, response.Code)
+	require.NotNil(t, client.lastRequest)
+	assert.Empty(t, client.lastRequest.GetPermissionSets(),
+		"the header-less request must serve through the authentication-only tier")
+
+	withScope := map[string]string{"Authorization": "Bearer kube-token", stackroxNamespaceHeader: "prod"}
+	response = fixture.serveHTTP(t, http.MethodGet, "/v1/metadata", withScope)
+	assert.Equal(t, http.StatusOK, response.Code)
+	require.NotNil(t, client.lastRequest)
+	require.Len(t, client.lastRequest.GetPermissionSets(), 1,
+		"the scoped request returns to the permission-set tier")
+}
+
 func TestConsoleSelectedClientsRetainRestrictions(t *testing.T) {
 	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
 	for selector, id := range map[string]string{
