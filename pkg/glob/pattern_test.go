@@ -27,21 +27,23 @@ func TestPatternMatchesExactly(t *testing.T) {
 		subject string
 		want    bool
 	}{
-		"plain text matches itself exactly":          {pattern: "system:serviceaccount:ci:bot", subject: "system:serviceaccount:ci:bot", want: true},
-		"escaped star matches its text exactly":      {pattern: `client-\*`, subject: "client-*", want: true},
-		"escaped braces match their text exactly":    {pattern: `client-\{alice,bob\}`, subject: "client-{alice,bob}", want: true},
-		"escaped brackets match their text exactly":  {pattern: `client-\[a\]`, subject: "client-[a]", want: true},
-		"escaped backslash matches its text exactly": {pattern: `a\\b`, subject: `a\b`, want: true},
-		"escaped plain character matches itself":     {pattern: `\-`, subject: "-", want: true},
-		"stray closers stay literal":                 {pattern: "client-]}", subject: "client-]}", want: true},
-		"comma outside alternation stays text":       {pattern: "a,b", subject: "a,b", want: true},
-		"empty pattern matches empty text exactly":   {pattern: "", subject: "", want: true},
-		"plain text rejects a different subject":     {pattern: "alice", subject: "bob"},
-		"unescaped star matches beyond its text":     {pattern: "client-*", subject: "client-x"},
-		"unescaped question matches beyond its text": {pattern: "client-?", subject: "client-x"},
-		"unescaped set matches beyond its text":      {pattern: "client-[abc]", subject: "client-a"},
-		"unescaped alternation matches a branch":     {pattern: "client-{alice,bob}", subject: "client-alice"},
-		"trailing backslash matches nothing exactly": {pattern: `client-\`, subject: "client-"},
+		"plain text matches itself exactly":           {pattern: "system:serviceaccount:ci:bot", subject: "system:serviceaccount:ci:bot", want: true},
+		"escaped star matches its text exactly":       {pattern: `client-\*`, subject: "client-*", want: true},
+		"escaped braces match their text exactly":     {pattern: `client-\{alice,bob\}`, subject: "client-{alice,bob}", want: true},
+		"escaped brackets match their text exactly":   {pattern: `client-\[a\]`, subject: "client-[a]", want: true},
+		"escaped backslash matches its text exactly":  {pattern: `a\\b`, subject: `a\b`, want: true},
+		"escaped plain character matches itself":      {pattern: `\-`, subject: "-", want: true},
+		"stray closers stay literal":                  {pattern: "client-]}", subject: "client-]}", want: true},
+		"comma outside alternation stays text":        {pattern: "a,b", subject: "a,b", want: true},
+		"empty pattern matches empty text exactly":    {pattern: "", subject: "", want: true},
+		"plain text rejects a different subject":      {pattern: "alice", subject: "bob"},
+		"unescaped star matches beyond its text":      {pattern: "client-*", subject: "client-x"},
+		"unescaped question matches beyond its text":  {pattern: "client-?", subject: "client-x"},
+		"unescaped set matches beyond its text":       {pattern: "client-[abc]", subject: "client-a"},
+		"unescaped alternation matches a branch":      {pattern: "client-{alice,bob}", subject: "client-alice"},
+		"trailing backslash matches nothing exactly":  {pattern: `client-\`, subject: "client-"},
+		"valid multibyte text matches itself exactly": {pattern: "clüent", subject: "clüent", want: true},
+		"invalid utf-8 never matches exactly":         {pattern: "\xff\xfe", subject: "\xff\xfe"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, Pattern(tc.pattern).MatchesExactly(tc.subject))
