@@ -49,7 +49,7 @@ _EO_KUTTL_HELP_
         junit_wrap deploy-previous-operator \
                    "Deploy previously released version of the operator using OLM." \
                    "${kuttl_help}" \
-                   "make" "-C" "operator" "${olm_target}" TEST_NAMESPACE="rhacs-operator-system"
+                   "make" "-C" "operator" "${olm_target}" TEST_NAMESPACE="rhacs-operator-system" IGNORE_UNSAFE_RBAC=true
    else
         junit_wrap deploy-previous-operator \
                    "Deploy previous version of the operator using helm chart." \

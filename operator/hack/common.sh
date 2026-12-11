@@ -45,6 +45,7 @@ function apply_operator_manifests() {
     INDEX_IMAGE_TAG="${index_image_tag}" \
     STARTING_CSV="rhacs-operator.${starting_csv_version}" \
     OPERATOR_CHANNEL="${operator_channel}" \
+    IGNORE_UNSAFE_RBAC="${IGNORE_UNSAFE_RBAC:-false}" \
     DISABLE_SECURITY_CONTEXT_CONFIG="${disable_security_context_config}" \
     envsubst < "${ROOT_DIR}/operator/hack/operator.envsubst.yaml" \
     | "${ROOT_DIR}/operator/hack/retry-kubectl.sh" -n "${operator_ns}" apply -f -
