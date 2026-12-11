@@ -86,5 +86,5 @@ jobs:
       - name: Ping healthchecks.io (scheduled check)
         if: success() && github.event_name == 'schedule'
         env:
-          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL_SCHEDULED }}
+          PING_URL: ${{ secrets.SYNC_MAJOR_VERSION_BUMPS_HEALTHCHECKS_PING_URL }}
         run: curl -fsS --max-time 30 --retry 3 "$PING_URL"
