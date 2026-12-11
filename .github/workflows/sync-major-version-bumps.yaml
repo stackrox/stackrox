@@ -55,7 +55,20 @@ jobs:
           GH_TOKEN: ${{ secrets.RHACS_BOT_GITHUB_TOKEN }}
           GIT_AUTHOR_NAME: ${{ secrets.RHACS_BOT_GITHUB_USERNAME }}
           GIT_AUTHOR_EMAIL: ${{ secrets.RHACS_BOT_GITHUB_EMAIL }}
-        run: ./.github/workflows/scripts/sync-major-version-bumps.py
+        run: |
+          # Remote git/gh operations occasionally flake; the script is idempotent
+          # (it detects existing PRs and re-pushes sync branches), so retry it as a whole.
+          attempts=3
+          for attempt in $(seq 1 $attempts); do
+            if ./.github/workflows/scripts/sync-major-version-bumps.py; then
+              exit 0
+            fi
+            if [ "$attempt" -lt "$attempts" ]; then
+              echo "Attempt $attempt/$attempts failed; retrying in 30s..." >&2
+              sleep 30
+            fi
+          done
+          exit 1
 
       - name: Notify Slack on failure
         if: failure() && github.event_name != 'pull_request'
