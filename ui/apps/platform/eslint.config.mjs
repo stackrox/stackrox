@@ -733,6 +733,33 @@ export default [
         },
     },
     {
+        // ROX-40093: Can be removed after upgrading to react-router v7
+        files: ['src/**/*.{js,jsx,ts,tsx}'],
+        ignores: [
+            'src/test-utils/ComponentTestProvider.tsx',
+            'src/hooks/useURLParameter.test.tsx',
+            'src/hooks/useURLPagination.test.tsx',
+        ],
+
+        // languageOptions from previous configuration object
+
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    // Replaces the paths from the generic configuration for these files.
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: 'react-router-dom',
+                            message: 'Import from react-router-dom-v5-compat instead.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         files: ['**/*.{js,jsx,ts,tsx}'], // generic configuration includes cypress and src folders
         ignores: [
             'src/Containers/VulnMgmt/**', // deprecated

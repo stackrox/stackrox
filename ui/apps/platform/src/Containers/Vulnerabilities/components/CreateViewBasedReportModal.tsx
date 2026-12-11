@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Flex, FlexItem } from '@patternfly/react-core';
 import { Modal } from '@patternfly/react-core/deprecated';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router-dom-v5-compat';
 
 import useAnalytics, { VIEW_BASED_REPORT_GENERATED } from 'hooks/useAnalytics';
 import type { RunReportResponseViewBased } from 'services/ReportsService.types';
