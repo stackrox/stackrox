@@ -1,6 +1,7 @@
 package testutils
 
 import (
+	"crypto/fips140"
 	"crypto/tls"
 	"testing"
 
@@ -21,7 +22,14 @@ func IssueSelfSignedCert(t *testing.T, commonName string, dnsNames ...string) tl
 		},
 	}
 
-	caCert, _, caKey, err := initca.New(&req)
+	// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+	// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+	// not a security-sensitive digest.
+	var caCert, caKey []byte
+	var err error
+	fips140.WithoutEnforcement(func() {
+		caCert, _, caKey, err = initca.New(&req)
+	})
 	require.NoError(t, err)
 	cert, err := tls.X509KeyPair(caCert, caKey)
 	require.NoError(t, err)

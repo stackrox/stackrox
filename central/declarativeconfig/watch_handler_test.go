@@ -2,6 +2,7 @@ package declarativeconfig
 
 import (
 	"context"
+	"crypto/fips140"
 	"crypto/md5"
 	"maps"
 	"os"
@@ -33,7 +34,7 @@ func TestWatchHandler_CompareHashesForChanges(t *testing.T) {
 			initialCachedFiles: map[string]md5CheckSum{},
 			expectedResult:     true,
 			expectedCachedFiles: map[string]md5CheckSum{
-				"test-file": md5.Sum([]byte("test content")),
+				"test-file": md5Sum([]byte("test content")),
 			},
 		},
 		"pre-populated cache containing the new file should not signal updated files": {
@@ -42,12 +43,12 @@ func TestWatchHandler_CompareHashesForChanges(t *testing.T) {
 				"test-second-file": []byte("second test content"),
 			},
 			initialCachedFiles: map[string]md5CheckSum{
-				"test-file":        md5.Sum([]byte("test content")),
-				"test-second-file": md5.Sum([]byte("second test content")),
+				"test-file":        md5Sum([]byte("test content")),
+				"test-second-file": md5Sum([]byte("second test content")),
 			},
 			expectedCachedFiles: map[string]md5CheckSum{
-				"test-file":        md5.Sum([]byte("test content")),
-				"test-second-file": md5.Sum([]byte("second test content")),
+				"test-file":        md5Sum([]byte("test content")),
+				"test-second-file": md5Sum([]byte("second test content")),
 			},
 		},
 		"pre-populated cache containing the new file but different contents should signal updated files": {
@@ -56,13 +57,13 @@ func TestWatchHandler_CompareHashesForChanges(t *testing.T) {
 				"test-second-file": []byte("second test content"),
 			},
 			initialCachedFiles: map[string]md5CheckSum{
-				"test-file":        md5.Sum([]byte("test content but different")),
-				"test-second-file": md5.Sum([]byte("second test content")),
+				"test-file":        md5Sum([]byte("test content but different")),
+				"test-second-file": md5Sum([]byte("second test content")),
 			},
 			expectedResult: true,
 			expectedCachedFiles: map[string]md5CheckSum{
-				"test-file":        md5.Sum([]byte("test content")),
-				"test-second-file": md5.Sum([]byte("second test content")),
+				"test-file":        md5Sum([]byte("test content")),
+				"test-second-file": md5Sum([]byte("second test content")),
 			},
 		},
 	}
@@ -89,10 +90,10 @@ func TestWatchHandler_CheckForDeletedFiles(t *testing.T) {
 				"test-file": []byte("test content"),
 			},
 			initialCachedFiles: map[string]md5CheckSum{
-				"test-file": md5.Sum([]byte("test content")),
+				"test-file": md5Sum([]byte("test content")),
 			},
 			expectedCachedFiles: map[string]md5CheckSum{
-				"test-file": md5.Sum([]byte("test content")),
+				"test-file": md5Sum([]byte("test content")),
 			},
 		},
 		"cache containing a deleted file should signal update": {
@@ -100,11 +101,11 @@ func TestWatchHandler_CheckForDeletedFiles(t *testing.T) {
 				"test-file": []byte("test content"),
 			},
 			initialCachedFiles: map[string]md5CheckSum{
-				"test-file":        md5.Sum([]byte("test content")),
-				"second-test-file": md5.Sum([]byte("other test content")),
+				"test-file":        md5Sum([]byte("test content")),
+				"second-test-file": md5Sum([]byte("other test content")),
 			},
 			expectedCachedFiles: map[string]md5CheckSum{
-				"test-file": md5.Sum([]byte("test content")),
+				"test-file": md5Sum([]byte("test content")),
 			},
 			expectedResult: true,
 		},
@@ -158,7 +159,7 @@ func TestWatchHandler_WithEmptyDirectory(t *testing.T) {
 
 	// 4. Assert on the cached file hashes.
 	expectedCache := map[string]md5CheckSum{
-		"role": md5.Sum(yamlBytes),
+		"role": md5Sum(yamlBytes),
 	}
 	assert.Eventually(t, func() bool {
 		wh.mutex.RLock()
@@ -206,7 +207,7 @@ func TestWatchHandler_WithPrefilledDirectory(t *testing.T) {
 
 	// 3. Assert on the cached file hashes.
 	expectedCache := map[string]md5CheckSum{
-		"role": md5.Sum(roleBytes),
+		"role": md5Sum(roleBytes),
 	}
 	assert.Eventually(t, func() bool {
 		wh.mutex.RLock()
@@ -239,8 +240,8 @@ func TestWatchHandler_WithPrefilledDirectory(t *testing.T) {
 
 	// 5. Assert on the cached file hashes.
 	expectedCache = map[string]md5CheckSum{
-		"role":           md5.Sum(roleBytes),
-		"permission-set": md5.Sum(permissionSetBytes),
+		"role":           md5Sum(roleBytes),
+		"permission-set": md5Sum(permissionSetBytes),
 	}
 	assert.Eventually(t, func() bool {
 		wh.mutex.RLock()
@@ -287,7 +288,7 @@ func TestWatchHandler_WithRemovedFiles(t *testing.T) {
 
 	// 3. Assert on the cached file hashes.
 	expectedCache := map[string]md5CheckSum{
-		"role": md5.Sum(yamlBytes),
+		"role": md5Sum(yamlBytes),
 	}
 	assert.Eventually(t, func() bool {
 		wh.mutex.RLock()
@@ -309,4 +310,16 @@ func TestWatchHandler_WithRemovedFiles(t *testing.T) {
 		defer wh.mutex.RUnlock()
 		return maps.Equal(expectedCache, wh.cachedFileHashes)
 	}, 500*time.Millisecond, 100*time.Millisecond)
+}
+
+// md5Sum computes the expected change-detection hash in tests.
+//
+// ALLOW-NOTE(fips140=only): MD5 is used to detect content changes in
+// declarative config files, not as a security mechanism.
+func md5Sum(b []byte) md5CheckSum {
+	var sum md5CheckSum
+	fips140.WithoutEnforcement(func() {
+		sum = md5.Sum(b)
+	})
+	return sum
 }

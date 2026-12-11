@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"context"
+	"crypto/fips140"
 	"errors"
 	"fmt"
 	"maps"
@@ -69,7 +70,13 @@ func generateInvalidCA() (mtls.CA, error) {
 		KeyRequest:   csr.NewKeyRequest(),
 		SerialNumber: serial.String(),
 	}
-	caCert, _, caKey, err := initca.New(&req)
+	// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+	// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+	// not a security-sensitive digest.
+	var caCert, caKey []byte
+	fips140.WithoutEnforcement(func() {
+		caCert, _, caKey, err = initca.New(&req)
+	})
 	if err != nil {
 		return nil, pkgErrors.Wrap(err, "could not generate keypair")
 	}
@@ -742,7 +749,13 @@ func Test_createCentralTLSExtensionRun_validateAndConsumeCentralTLSData(t *testi
 			KeyRequest:   csr.NewKeyRequest(),
 			SerialNumber: serial.String(),
 		}
-		caCert, _, caKey, err := initca.New(&req)
+		// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject
+		// Key Identifier with SHA-1 (RFC 5280 method 1). The SKI is an
+		// identifier, not a security-sensitive digest.
+		var caCert, caKey []byte
+		fips140.WithoutEnforcement(func() {
+			caCert, _, caKey, err = initca.New(&req)
+		})
 		if err != nil {
 			return nil, errors.New("could not generate CA")
 		}
