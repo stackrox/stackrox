@@ -2,7 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import type { ReactElement, RefObject } from 'react';
 import { useNavigate } from 'react-router-dom-v5-compat';
 import {
-    Button,
     PageSection,
     Wizard,
     WizardFooter,
@@ -10,11 +9,11 @@ import {
     useWizardContext,
 } from '@patternfly/react-core';
 import type { WizardStepType } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 import { FormikProvider } from 'formik';
 import { complianceEnhancedSchedulesPath } from 'routePaths';
 import isEqual from 'lodash/isEqual';
 
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import useAnalytics, {
     COMPLIANCE_SCHEDULES_WIZARD_SAVE_CLICKED,
     COMPLIANCE_SCHEDULES_WIZARD_STEP_CHANGED,
@@ -329,25 +328,18 @@ function ScanConfigWizardPageSection({
                     </WizardStep>
                 </Wizard>
             </FormikProvider>
-            <Modal
-                variant="small"
+            <ConfirmationModal
                 title="Confirm cancel"
+                confirmText="Confirm"
                 isOpen={isModalOpen}
-                onClose={closeModal}
-                actions={[
-                    <Button key="confirm" variant="primary" onClick={onClose}>
-                        Confirm
-                    </Button>,
-                    <Button key="cancel" variant="secondary" onClick={closeModal}>
-                        Cancel
-                    </Button>,
-                ]}
+                onConfirm={onClose}
+                onCancel={closeModal}
             >
                 <p>
                     Are you sure you want to cancel? Any unsaved changes will be lost. You will be
                     taken back to the list of scan configurations.
                 </p>
-            </Modal>
+            </ConfirmationModal>
         </PageSection>
     );
 }

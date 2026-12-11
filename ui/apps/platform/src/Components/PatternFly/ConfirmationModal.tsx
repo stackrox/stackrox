@@ -1,10 +1,9 @@
 import type { ReactElement, ReactNode } from 'react';
-import { Button } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import { Button, Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core';
 
 type ConfirmationModalProps = {
-    ariaLabel: string;
-    title?: string;
+    ariaLabelledBy?: string; // distinguish if page has multiple confirmation modals
+    title: string;
     confirmText: string;
     onConfirm: () => void;
     onCancel: () => void;
@@ -16,7 +15,7 @@ type ConfirmationModalProps = {
 };
 
 function ConfirmationModal({
-    ariaLabel,
+    ariaLabelledBy = 'confirmation-modal-title',
     title,
     confirmText,
     onConfirm,
@@ -28,31 +27,23 @@ function ConfirmationModal({
     children,
 }: ConfirmationModalProps): ReactElement {
     return (
-        <Modal
-            isOpen={isOpen}
-            variant="small"
-            title={title || ''}
-            titleIconVariant="warning"
-            actions={[
+        <Modal isOpen={isOpen} variant="small" onClose={onCancel} aria-labelledby={ariaLabelledBy}>
+            <ModalHeader title={title || ''} titleIconVariant="warning" labelId={ariaLabelledBy} />
+            <ModalBody>{children}</ModalBody>
+            <ModalFooter>
                 <Button
                     key="confirm"
                     variant={isDestructive ? 'danger' : 'primary'}
                     onClick={onConfirm}
-                    className="pf-confirmation-modal-confirm-btn"
                     isDisabled={isConfirmDisabled || isLoading}
                     isLoading={isLoading}
                 >
                     {confirmText}
-                </Button>,
+                </Button>
                 <Button key="cancel" variant="link" onClick={onCancel} isDisabled={isLoading}>
                     Cancel
-                </Button>,
-            ]}
-            onClose={onCancel}
-            data-testid="confirmation-modal"
-            aria-label={ariaLabel}
-        >
-            {children}
+                </Button>
+            </ModalFooter>
         </Modal>
     );
 }

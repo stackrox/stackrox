@@ -32,16 +32,16 @@ kubectl apply -n stackrox -f tests/common/central-cr.yaml
 4. Once Central services come online, create Secured Cluster using test sample.
 
 ```bash
-# Get init-bundle secrets document from Central and save as secrets in the cluster
+# Obtain a cluster registration secret (CRS) from Central and save as a secret in the cluster
 kubectl -n stackrox exec deploy/central -- \
-  roxctl central init-bundles generate my-test-bundle --insecure-skip-tls-verify --password letmein --output-secrets - \
+  roxctl central crs generate my-test-cluster --insecure-skip-tls-verify --password letmein --output - \
   | kubectl -n stackrox apply -f -
 
 # Create Secured Cluster CR
 kubectl apply -n stackrox -f tests/common/secured-cluster-cr.yaml
 ```
 
-4. Check status of the custom resource.
+5. Check status of the custom resource.
 
 ```bash
 # For Central
@@ -53,7 +53,7 @@ kubectl get -n stackrox securedclusters.platform.stackrox.io
 kubectl get -n stackrox securedclusters.platform.stackrox.io stackrox-secured-cluster-services --output=json
 ```
 
-5. Delete the custom resource.
+6. Delete the custom resource.
 
 ```bash
 # Central

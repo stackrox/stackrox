@@ -4,6 +4,7 @@ import {
     Alert,
     AlertActionCloseButton,
     AlertGroup,
+    Flex,
     MenuToggle,
     PageSection,
     Pagination,
@@ -247,68 +248,69 @@ function ViolationsTablePanel({
                     </Alert>
                 ))}
             </AlertGroup>
-            <PageSection hasBodyWrapper={false} className="pf-v6-u-py-0">
-                <ViolationsTableSearchFilter
-                    searchFilter={searchFilter}
-                    onFilterChange={onFilterChange}
-                    onSearch={onSearch}
-                    additionalContextFilter={additionalContextFilter}
-                    filteredWorkflowView={filteredWorkflowView}
-                />
-            </PageSection>
-            <PageSection hasBodyWrapper={false} className="pf-v6-u-py-0">
-                <Toolbar className="pf-v6-u-py-md">
-                    <ToolbarContent>
-                        <ToolbarItem alignSelf="center">
-                            <Title headingLevel="h2">
-                                {pluralize(violationsCount, 'result')} found
-                            </Title>
-                        </ToolbarItem>
-                        <ToolbarGroup align={{ default: 'alignEnd' }}>
-                            {hasActions && (
-                                <ToolbarItem>
-                                    <Select
-                                        isOpen={isSelectOpen}
-                                        onOpenChange={setIsSelectOpen}
-                                        toggle={toggle}
-                                    >
-                                        <SelectList>
-                                            <SelectOption
-                                                value="resolve"
-                                                isDisabled={
-                                                    !hasWriteAccessForAlert || numResolveable === 0
-                                                }
-                                                onClick={showResolveConfirmationDialog}
-                                            >
-                                                Mark as resolved ({numResolveable})
-                                            </SelectOption>
-                                            <SelectOption
-                                                value="exclude"
-                                                isDisabled={
-                                                    !hasWriteAccessForExcludeDeploymentsFromPolicy ||
-                                                    numScopesToExclude === 0
-                                                }
-                                                onClick={showExcludeConfirmationDialog}
-                                            >
-                                                Exclude deployments from policy (
-                                                {numScopesToExclude})
-                                            </SelectOption>
-                                        </SelectList>
-                                    </Select>
-                                </ToolbarItem>
-                            )}
-                            <ToolbarItem variant="pagination">
-                                <Pagination
-                                    itemCount={violationsCount}
-                                    page={currentPage}
-                                    onSetPage={changePage}
-                                    perPage={perPage}
-                                    onPerPageSelect={changePerPage}
-                                />
+            <PageSection hasBodyWrapper={false}>
+                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
+                    <ViolationsTableSearchFilter
+                        searchFilter={searchFilter}
+                        onFilterChange={onFilterChange}
+                        onSearch={onSearch}
+                        additionalContextFilter={additionalContextFilter}
+                        filteredWorkflowView={filteredWorkflowView}
+                    />
+                    <Toolbar>
+                        <ToolbarContent>
+                            <ToolbarItem alignSelf="center">
+                                <Title headingLevel="h2">
+                                    {pluralize(violationsCount, 'result')} found
+                                </Title>
                             </ToolbarItem>
-                        </ToolbarGroup>
-                    </ToolbarContent>
-                </Toolbar>
+                            <ToolbarGroup align={{ default: 'alignEnd' }}>
+                                {hasActions && (
+                                    <ToolbarItem>
+                                        <Select
+                                            isOpen={isSelectOpen}
+                                            onOpenChange={setIsSelectOpen}
+                                            toggle={toggle}
+                                        >
+                                            <SelectList>
+                                                <SelectOption
+                                                    value="resolve"
+                                                    isDisabled={
+                                                        !hasWriteAccessForAlert ||
+                                                        numResolveable === 0
+                                                    }
+                                                    onClick={showResolveConfirmationDialog}
+                                                >
+                                                    Mark as resolved ({numResolveable})
+                                                </SelectOption>
+                                                <SelectOption
+                                                    value="exclude"
+                                                    isDisabled={
+                                                        !hasWriteAccessForExcludeDeploymentsFromPolicy ||
+                                                        numScopesToExclude === 0
+                                                    }
+                                                    onClick={showExcludeConfirmationDialog}
+                                                >
+                                                    Exclude deployments from policy (
+                                                    {numScopesToExclude})
+                                                </SelectOption>
+                                            </SelectList>
+                                        </Select>
+                                    </ToolbarItem>
+                                )}
+                                <ToolbarItem variant="pagination">
+                                    <Pagination
+                                        itemCount={violationsCount}
+                                        page={currentPage}
+                                        onSetPage={changePage}
+                                        perPage={perPage}
+                                        onPerPageSelect={changePerPage}
+                                    />
+                                </ToolbarItem>
+                            </ToolbarGroup>
+                        </ToolbarContent>
+                    </Toolbar>
+                </Flex>
             </PageSection>
             <PageSection hasBodyWrapper={false}>
                 <div style={{ overflowX: 'auto' }}>

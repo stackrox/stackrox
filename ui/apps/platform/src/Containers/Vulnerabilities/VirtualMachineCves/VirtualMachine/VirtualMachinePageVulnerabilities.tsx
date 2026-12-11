@@ -105,7 +105,6 @@ function VirtualMachinePageVulnerabilities({
             <Flex justifyContent={{ default: 'justifyContentFlexEnd' }}>
                 <FlexItem fullWidth={{ default: 'fullWidth' }}>
                     <AdvancedFiltersToolbar
-                        className="pf-v6-u-px-sm pf-v6-u-pb-0"
                         defaultSearchFilterEntity="CVE"
                         searchFilter={searchFilter}
                         searchFilterConfig={searchFilterConfig}

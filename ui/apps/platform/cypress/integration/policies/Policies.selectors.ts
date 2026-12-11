@@ -106,7 +106,7 @@ export const selectors = {
         titleText: '.pf-v6-c-modal-box__title-text:contains("Import policy JSON")',
         policyNames: '[data-testid="policies-imported"] div',
     },
-    confirmationModal: scopeSelectors('[aria-label="Confirm delete"]', {
+    confirmationModal: scopeSelectors('[aria-labelledby="confirm-delete-title"]', {
         deleteButton: 'button:contains("Delete")',
     }),
 };

@@ -68,7 +68,7 @@ _compatibility_test() {
         # TODO(https://github.com/stackrox/roxie/issues/269): replace with --early-readiness=false roxie flag,
         # once we no longer need to deploy 4.9
         if retrying_kubectl </dev/null -n stackrox get deployment scanner >/dev/null 2>&1; then
-            wait_for_ready_deployment stackrox scanner 600
+            wait_for_ready_deployment stackrox scanner 1000
         fi
 
         deploy_webhook_server

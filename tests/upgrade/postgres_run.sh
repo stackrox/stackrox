@@ -10,7 +10,7 @@ TEST_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")"/../.. && pwd)"
 EARLIER_TAG="4.10.0"
 EARLIER_SHA="7b817fa511ac4533cdf2d79a1b8e04d4d7557ad2"
 CURRENT_TAG="${MAIN_IMAGE_TAG:-"$(make --quiet --no-print-directory tag)"}"
-PREVIOUS_RELEASES=("4.10.11" "4.11.7" "5.0.0")
+PREVIOUS_RELEASES=("4.10.12" "4.11.8" "5.0.1")
 source "$TEST_ROOT/tests/upgrade/downgrade_versions.sh"
 
 # shellcheck source=../../scripts/lib.sh

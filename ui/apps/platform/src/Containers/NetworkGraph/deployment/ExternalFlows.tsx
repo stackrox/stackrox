@@ -381,7 +381,6 @@ function ExternalFlows({ deploymentId }: ExternalFlowsProps) {
             {pendingStatusChange && (
                 <ConfirmationModal
                     title="Apply status change to multiple flows?"
-                    ariaLabel="apply status change"
                     confirmText="Apply"
                     isLoading={pendingStatusChange.isSubmitting}
                     isOpen
