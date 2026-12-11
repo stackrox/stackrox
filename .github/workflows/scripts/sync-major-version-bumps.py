@@ -46,7 +46,7 @@ def main():
     master_content = git_show_safe("origin/master", BUMP_FILE)
     if master_content is None:
         logging.error(f"{BUMP_FILE} not found on master")
-        sys.exit(1)
+        return 1
 
     configure_git()
 
@@ -60,7 +60,9 @@ def main():
     write_summary(results, summary_path, dry_run)
 
     if any(not ok for _, _, _, ok in results):
-        sys.exit(1)
+        return 1
+
+    return 0
 
 
 def get_supported_versions(override):
@@ -263,4 +265,4 @@ def write_summary(results, summary_path, dry_run):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
