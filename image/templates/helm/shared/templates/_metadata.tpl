@@ -112,14 +112,17 @@
 {{- end -}}
 
 {{/*
-  srox.envVars $ $objType $objName $containerName
+  srox.envVars $ $objType $objName $containerName [$overrides]
 
   Format environment variables for container $containerName in
-  $objType/$objName as YAML.
+  $objType/$objName as YAML. $overrides takes precedence over customizations.
    */}}
 {{- define "srox.envVars" -}}
 {{- $envVars := dict -}}
 {{- $_ := include "srox._envVars" (prepend . $envVars) -}}
+{{- if gt (len .) 4 -}}
+  {{- $_ := include "srox.destructiveMergeOverwrite" (list $envVars (index . 4)) -}}
+{{- end -}}
 {{- range $k := keys $envVars | sortAlpha -}}
 {{- $v := index $envVars $k }}
 - name: {{ quote $k }}
