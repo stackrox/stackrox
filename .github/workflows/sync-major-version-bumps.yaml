@@ -70,17 +70,21 @@ jobs:
           done
           exit 1
 
-      - name: Notify Slack on failure
-        if: failure() && github.event_name != 'pull_request'
-        uses: slackapi/slack-github-action@45a88b9581bfab2566dc881e2cd66d334e621e2c # ratchet:slackapi/slack-github-action@v3.0.3
-        with:
-          method: chat.postMessage
-          token: ${{ secrets.SLACK_BOT_TOKEN }}
-          payload: |
-            channel: "${{ fromJSON(format('["{0}","{1}"]', 'C03KSV3N6N8', 'C05AZF8T7GW'))[inputs.dry-run != true] }}"
-            text: "Version bump sync to release branches has failed."
-            blocks:
-              - type: "section"
-                text:
-                  type: "mrkdwn"
-                  text: ":x: *Version bump sync failed*\n<https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}|View workflow run>"
+      # Dead-man's switch for the weekly sync run, reported to healthchecks.io.
+      # A successful cron-triggered run pings the check; if the Monday ping is
+      # late/missing, the check goes "down" at the scheduled time + grace and
+      # healthchecks.io alerts via the account's integrations. A failed run is
+      # therefore reported by silence, within ~grace (no /fail ping is needed).
+      #
+      # Push-triggered and manually dispatched runs intentionally ping nothing:
+      #  - Push runs are initiated (and watched in CI) by the author of the
+      #    change; failures should not surface here.
+      #  - Dispatch runs are rare, mostly dry-runs, and would both falsely mark
+      #    the weekly job healthy and create false "late" alerts.
+      # For the same reason, only schedule events ever mark the check healthy,
+      # so a down state can only mean "the Monday cron did not deliver".
+      - name: Ping healthchecks.io (scheduled check)
+        if: success() && github.event_name == 'schedule'
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL_SCHEDULED }}
+        run: curl -fsS --max-time 30 --retry 3 "$PING_URL"
