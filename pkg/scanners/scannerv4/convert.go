@@ -31,6 +31,8 @@ const (
 	vulnDataSourceDelimiter = "::"
 	// redHatVEXUpdaterName identifies vulnerabilities from Claircore's Red Hat VEX updater.
 	redHatVEXUpdaterName = "rhel-vex"
+	// osvGoUpdaterName identifies vulnerabilities from Claircore's OSV.dev Go updater.
+	osvGoUpdaterName = "osv/go"
 )
 
 // digitSegment matches contiguous runs of digits for numeric segment comparisons.
@@ -46,6 +48,9 @@ func imageScan(metadata *storage.ImageMetadata, report *v4.VulnerabilityReport, 
 	}
 	if features.ScannerV4SuppressOSVWithRedHatVEX.Enabled() {
 		filterOSVSupersededByRedHatVEX(report, layerSHAToIndex)
+	}
+	if features.ScannerV4SuppressGoOSVInRedHatLayers.Enabled() {
+		filterGoOSVInRedHatLayers(report, layerSHAToIndex)
 	}
 
 	scan := &storage.ImageScan{
@@ -605,17 +610,15 @@ func getPackageLayerIndex(report *v4.VulnerabilityReport, layerSHAToIndex map[st
 	return layerIdx, ok
 }
 
-// filterRedHatLayerVulnerabilities removes non-Red Hat VEX findings at or below the
-// highest RHCC-marked ancestry layer. Findings above it are unchanged.
-func filterRedHatLayerVulnerabilities(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) {
+// redHatMaxLayerIndex returns the highest layer index among RHCC-marked ancestry packages.
+func redHatMaxLayerIndex(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) (int32, bool) {
 	contents := report.GetContents()
 	if len(layerSHAToIndex) == 0 || contents == nil {
-		return
+		return 0, false
 	}
 
-	packages := packagesByID(contents)
 	maxLayerIdx := int32(-1)
-	for pkgID, pkg := range packages {
+	for pkgID, pkg := range packagesByID(contents) {
 		if pkg == nil || pkg.GetKind() != "ancestry" || !packageHasRepositoryKey(report, pkgID, rhcc.RepositoryKey) {
 			continue
 		}
@@ -628,6 +631,16 @@ func filterRedHatLayerVulnerabilities(report *v4.VulnerabilityReport, layerSHATo
 		}
 	}
 	if maxLayerIdx < 0 {
+		return 0, false
+	}
+	return maxLayerIdx, true
+}
+
+// filterRedHatLayerVulnerabilities removes non-Red Hat VEX findings at or below the
+// highest RHCC-marked ancestry layer. Findings above it are unchanged.
+func filterRedHatLayerVulnerabilities(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) {
+	maxLayerIdx, ok := redHatMaxLayerIndex(report, layerSHAToIndex)
+	if !ok {
 		return
 	}
 
@@ -802,6 +815,41 @@ func filterOSVSupersededByRedHatVEX(report *v4.VulnerabilityReport, layerSHAToIn
 			}
 		}
 
+		if len(filtered) == 0 {
+			delete(report.PackageVulnerabilities, pkgID) //nolint:protogetter // mutation requires direct field access
+		} else {
+			report.PackageVulnerabilities[pkgID] = &v4.StringList{Values: filtered}
+		}
+	}
+}
+
+// Removes OSV.dev findings for Go packages at or below the
+// highest RHCC-marked ancestry layer. Red Hat backports Go fixes, so OSV data keeps
+// reporting fixed versions. OSIDB-5862 tracks the permanent fix in the VEX feed.
+func filterGoOSVInRedHatLayers(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) {
+	maxLayerIdx, ok := redHatMaxLayerIndex(report, layerSHAToIndex)
+	if !ok {
+		return
+	}
+
+	for pkgID, vulnIDs := range report.GetPackageVulnerabilities() {
+		sourceType, _ := ParsePackageDB(environment(report, pkgID).GetPackageDb())
+		if sourceType != storage.SourceType_GO {
+			continue
+		}
+		pkgLayerIdx, ok := getPackageLayerIndex(report, layerSHAToIndex, pkgID)
+		if !ok || pkgLayerIdx > maxLayerIdx {
+			continue
+		}
+		filtered := make([]string, 0, len(vulnIDs.GetValues()))
+		for _, vulnID := range vulnIDs.GetValues() {
+			vuln := report.GetVulnerabilities()[vulnID]
+			if vuln == nil || vuln.GetUpdater() != osvGoUpdaterName {
+				filtered = append(filtered, vulnID)
+				continue
+			}
+			log.Debugf("Suppressing OSV vuln %q for Go package %q in Red Hat image layer", vuln.GetName(), pkgID)
+		}
 		if len(filtered) == 0 {
 			delete(report.PackageVulnerabilities, pkgID) //nolint:protogetter // mutation requires direct field access
 		} else {

@@ -3860,3 +3860,128 @@ func TestVulnOrigin(t *testing.T) {
 		})
 	}
 }
+
+func TestFilterGoOSVInRedHatLayers(t *testing.T) {
+	newReport := func() *v4.VulnerabilityReport {
+		packages := map[string]*v4.Package{}
+		environments := map[string]*v4.Environment_List{}
+		pkgVulns := map[string]*v4.StringList{}
+		add := func(id, introducedIn, packageDB string, vulns []string) {
+			packages[id] = &v4.Package{Id: id, Kind: "binary"}
+			environments[id] = &v4.Environment_List{Environments: []*v4.Environment{{IntroducedIn: introducedIn, PackageDb: packageDB}}}
+			pkgVulns[id] = &v4.StringList{Values: vulns}
+		}
+		add("go-base", "base", "go:base", []string{"osv-go", "redhat"})
+		add("go-rh", "rh", "go:rh", []string{"osv-go"})
+		add("go-user", "user", "go:user", []string{"osv-go"})
+		add("rpm-rh", "rh", "sqlite:var/lib/rpm", []string{"osv-go"})
+		add("go-rh-other-osv", "rh", "go:rh2", []string{"osv-java"})
+
+		packages["rh-ancestry"] = &v4.Package{Id: "rh-ancestry", Kind: "ancestry"}
+		environments["rh-ancestry"] = &v4.Environment_List{Environments: []*v4.Environment{{IntroducedIn: "rh", RepositoryIds: []string{"rhcc"}}}}
+
+		return &v4.VulnerabilityReport{
+			Contents: &v4.Contents{
+				Packages:     packages,
+				Repositories: map[string]*v4.Repository{"rhcc": {Key: "rhcc-container-repository"}},
+				Environments: environments,
+			},
+			Vulnerabilities: map[string]*v4.VulnerabilityReport_Vulnerability{
+				"osv-go":   {Updater: "osv/go", Name: "GO-TEST-1"},
+				"osv-java": {Updater: "osv/java", Name: "GHSA-TEST-1"},
+				"redhat":   {Updater: "rhel-vex", Name: "CVE-TEST-1"},
+			},
+			PackageVulnerabilities: pkgVulns,
+		}
+	}
+
+	tests := map[string]struct {
+		prepare func(*v4.VulnerabilityReport)
+		indices map[string]int32
+		want    map[string][]string
+	}{
+		"osv/go at or below the Red Hat ancestry layer is suppressed": {
+			indices: map[string]int32{"base": 0, "rh": 1, "user": 2},
+			want: map[string][]string{
+				"go-base":         {"redhat"},
+				"go-user":         {"osv-go"},
+				"rpm-rh":          {"osv-go"},
+				"go-rh-other-osv": {"osv-java"},
+			},
+		},
+		"no Red Hat ancestry leaves findings alone": {
+			prepare: func(r *v4.VulnerabilityReport) {
+				delete(r.GetContents().GetEnvironments(), "rh-ancestry")
+			},
+			indices: map[string]int32{"base": 0, "rh": 1, "user": 2},
+			want: map[string][]string{
+				"go-base":         {"osv-go", "redhat"},
+				"go-rh":           {"osv-go"},
+				"go-user":         {"osv-go"},
+				"rpm-rh":          {"osv-go"},
+				"go-rh-other-osv": {"osv-java"},
+			},
+		},
+		"SBOM without layer order leaves findings alone": {
+			want: map[string][]string{
+				"go-base":         {"osv-go", "redhat"},
+				"go-rh":           {"osv-go"},
+				"go-user":         {"osv-go"},
+				"rpm-rh":          {"osv-go"},
+				"go-rh-other-osv": {"osv-java"},
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			report := newReport()
+			if tc.prepare != nil {
+				tc.prepare(report)
+			}
+			filterGoOSVInRedHatLayers(report, tc.indices)
+			got := report.GetPackageVulnerabilities()
+			assert.Len(t, got, len(tc.want))
+			for pkgID, wantVulns := range tc.want {
+				assert.Equal(t, wantVulns, got[pkgID].GetValues(), "package %s", pkgID)
+			}
+		})
+	}
+}
+
+func TestImageScanGoOSVInRedHatLayersFlag(t *testing.T) {
+	newReport := func() *v4.VulnerabilityReport {
+		return &v4.VulnerabilityReport{
+			Contents: &v4.Contents{
+				Packages: map[string]*v4.Package{
+					"marker":  {Kind: "ancestry"},
+					"package": {Kind: "binary"},
+				},
+				Repositories: map[string]*v4.Repository{"rhcc": {Key: "rhcc-container-repository"}},
+				Environments: map[string]*v4.Environment_List{
+					"marker":  {Environments: []*v4.Environment{{IntroducedIn: "layer", RepositoryIds: []string{"rhcc"}}}},
+					"package": {Environments: []*v4.Environment{{IntroducedIn: "layer", PackageDb: "go:catalogd"}}},
+				},
+			},
+			Vulnerabilities:        map[string]*v4.VulnerabilityReport_Vulnerability{"osv": {Updater: "osv/go", Name: "GO-TEST-1"}},
+			PackageVulnerabilities: map[string]*v4.StringList{"package": {Values: []string{"osv"}}},
+		}
+	}
+	metadata := &storage.ImageMetadata{
+		V1:        &storage.V1Metadata{Layers: []*storage.ImageLayer{{}}},
+		LayerShas: []string{"layer"},
+	}
+
+	t.Run("flag off - OSV vuln survives", func(t *testing.T) {
+		t.Setenv(features.ScannerV4SuppressGoOSVInRedHatLayers.EnvVar(), "false")
+		report := newReport()
+		imageScan(metadata, report, scannerVersion)
+		assert.Equal(t, []string{"osv"}, report.GetPackageVulnerabilities()["package"].GetValues())
+	})
+
+	t.Run("flag on - OSV vuln suppressed (also the default)", func(t *testing.T) {
+		t.Setenv(features.ScannerV4SuppressGoOSVInRedHatLayers.EnvVar(), "true")
+		report := newReport()
+		imageScan(metadata, report, scannerVersion)
+		assert.NotContains(t, report.GetPackageVulnerabilities(), "package")
+	})
+}
