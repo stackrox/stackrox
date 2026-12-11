@@ -113,7 +113,7 @@ def process_branch(branch, master_content, dry_run):
     if branch_content is None:
         return ":fast_forward: Branch exists but bump file not present", True
 
-    if master_content == branch_content:
+    if master_content.rstrip() == branch_content.rstrip():
         return ":white_check_mark: File matches master", True
 
     if dry_run:
@@ -133,7 +133,7 @@ def create_or_update_pr(branch, master_content):
     if existing_pr:
         pr_number = existing_pr["number"]
         sync_content = git_show_safe(f"origin/{sync_branch}", BUMP_FILE)
-        if sync_content == master_content:
+        if sync_content is not None and sync_content.rstrip() == master_content.rstrip():
             return f":white_check_mark: PR #{pr_number} already has latest content", True
 
         try:
