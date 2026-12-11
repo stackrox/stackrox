@@ -84,13 +84,6 @@ type deploymentWrap struct {
 	// declared, captured before any pod observation could mutate it. A wrap is rebuilt
 	// from the Deployment whenever the Deployment object changes, so this is the
 	// deployment's own immutable reference for the lifetime of the wrap.
-	//
-	// It is needed because populateImageMetadata runs more than once over the same wrap
-	// (once when the Deployment event is converted, and again from
-	// BuildDeploymentWithDependencies), while updateImageWithNewerImageName may rewrite
-	// the container image's registry and remote in between. Matching a pod against the
-	// live container image would therefore compare against a value an earlier pod
-	// observation produced, rather than against what the deployment actually declares.
 	pinnedImages map[string]pinnedImageRef
 
 	mutex sync.RWMutex
@@ -442,116 +435,18 @@ func (w *deploymentWrap) processContainerStatuses(
 		// If the ID already exists populate NotPullable, IsClusterLocal, and sync the registry
 		// and remote with the container runtime.
 		if image.GetId() != "" {
-			imageName := image.GetName()
-			imageFullName := imageName.GetFullName()
 			// localImages is keyed by the image references recorded for this deployment.
 			// Determine cluster-locality before the child-digest rewrite below replaces the
 			// name with the per-architecture digest the container runtime reported.
-			isClusterLocal := localImages.Contains(imageFullName)
+			isClusterLocal := localImages.Contains(image.GetName().GetFullName())
 
-			// contributeMetadata reports whether this pod's observation may supply the
-			// pullability and runtime image name that accompany the image's digest. It is
-			// withheld from a pod left over from an older rollout revision, which describes
-			// nothing about the current one, and from any pod once another has already
-			// supplied the child digest, so that the digest, the repository it is read from
-			// and its pullability all come from a single observation.
-			contributeMetadata := true
+			contributeMetadata, isClusterLocal := w.applyMultiArchChildDigest(c, image, specContainers, localImages, metadataTaken, childTaken, isClusterLocal)
 
-			// A workload pinned by a multi-arch index digest (a manifest list) runs a
-			// per-architecture child manifest, and the runtime reports that child digest in
-			// c.ImageID. Prefer the child digest so each architecture is tracked as the
-			// distinct image that actually ran, and is scanned as the correct architecture,
-			// instead of collapsing every architecture onto the shared index digest. This
-			// only takes effect when the runtime reports a child digest; otherwise the
-			// pinned digest is retained.
-			//
-			// Only a pod running the deployment's own digest-pinned reference may supply the
-			// child digest. A by-tag workload has no index digest to expand, and a pod left
-			// over from an older rollout revision must not replace the digest of the current
-			// revision. The comparison uses the reference captured from the Deployment rather
-			// than the live container image, because the live name may already have been
-			// rewritten by this rewrite or by updateImageWithNewerImageName during an earlier
-			// pass over the same wrap.
-			if features.MultiArchWorkloadChildDigest.Enabled() {
-				pinned := w.pinnedImages[c.Name]
-				specRepo, specDigest := podSpecImageReference(specContainers, c.Name, w.registryOverride)
-				podMatchesPin := specRepo != "" && specRepo == pinned.repo && specDigest == pinned.digest
-
-				if pinned.digest != "" {
-					childDigest := runtimeChildDigest(c.ImageID)
-
-					// An observation describes the image as currently recorded only if it
-					// comes from a pod running the deployment's declared reference and
-					// either the image still carries the pin -- so no observation has
-					// supplied a child digest yet -- or the observation reports exactly the
-					// child digest already recorded. Once some observation has supplied a
-					// child, a pod reporting a different one (a replica on another
-					// architecture) no longer describes this record. Deriving this from the
-					// recorded digest rather than from progress made during a single pass
-					// is what makes it hold across repeated builds of one wrap.
-					describesRecorded := podMatchesPin &&
-						(image.GetId() == pinned.digest || childDigest == image.GetId())
-
-					// Whether this observation reports the per-architecture child manifest
-					// rather than merely confirming the index the deployment pinned.
-					suppliesChild := describesRecorded && childDigest != "" && childDigest != pinned.digest
-
-					// The digest, the repository it was read from, and its pullability must
-					// all come from one observation. The first child-supplying observation
-					// takes the container, and nothing may replace any of the three
-					// afterwards; pods are visited newest first, so that choice is the same
-					// on every rebuild even though several pods may legitimately report the
-					// same child digest from the location each node happened to pull it
-					// from. An observation that only confirms the pinned index -- or that
-					// reports a bare config ID carrying no repository -- is a fallback: it
-					// supplies metadata while no child has been reported, and is superseded
-					// by, rather than mixed with, a child-supplying observation found later
-					// in the same build.
-					contributeMetadata = describesRecorded && !childTaken.Contains(c.Name) &&
-						(suppliesChild || !metadataTaken.Contains(c.Name))
-
-					// localImages is rebuilt on every build from the deployment's current
-					// image names, which may already be the rewritten child reference while
-					// localImages still holds the pinned one (or the reverse). Fall back to
-					// this container's own pinned reference so locality survives the rewrite.
-					// The fallback deliberately uses the pinned reference rather than the
-					// pod's, so a pod running some other image cannot make this container
-					// look cluster-local.
-					if !isClusterLocal && pinned.fullName != "" {
-						isClusterLocal = localImages.Contains(pinned.fullName)
-					}
-
-					if contributeMetadata && suppliesChild {
-						// This observation now owns the container's digest, repository and
-						// pullability for the rest of this build.
-						childTaken.Add(c.Name)
-						// On a rebuild the recorded id is already this child digest, and
-						// only the metadata below has to be reapplied.
-						if image.GetId() == pinned.digest {
-							image.Id = childDigest
-							imageUtils.NormalizeImageFullName(imageName, childDigest)
-						}
-					}
-				}
-			}
-
-			// Locality is a property of the references this deployment declares, not of
-			// any pod observation, so it is assigned unconditionally. Withholding it would
-			// publish false for a cluster-local deployment whose pods are all from an
-			// older revision, which is not what the same deployment reports with the
-			// feature flag off.
 			image.IsClusterLocal = isClusterLocal
 
 			// If the image ID is populated then determine if the image is pullable,
 			// otherwise assume the image is pullable. An Image ID may be empty when a
 			// container is not ready yet per the container runtime.
-			//
-			// Pullability and the runtime image name must come from the same observation
-			// that supplied the digest. Otherwise an older pod's registry and remote could
-			// replace the current revision's, and with FlattenImageData that repository
-			// would then be combined with the current revision's digest in IdV2; likewise a
-			// second pod of the same revision could report a bare config ID, which is not
-			// pullable and carries no repository, over a child digest another pod supplied.
 			if contributeMetadata {
 				if c.ImageID != "" {
 					image.NotPullable = !imageUtils.IsPullable(c.ImageID)
@@ -597,6 +492,63 @@ func (w *deploymentWrap) processContainerStatuses(
 	}
 }
 
+// applyMultiArchChildDigest records the per-architecture child digest a multi-arch
+// workload actually ran, instead of the shared index digest the deployment pinned. It
+// reports whether this observation may also supply the container's pullability and
+// runtime image name, and the cluster locality to record.
+func (w *deploymentWrap) applyMultiArchChildDigest(
+	c *v1.ContainerStatus,
+	image *storage.ContainerImage,
+	specContainers []v1.Container,
+	localImages set.StringSet,
+	metadataTaken, childTaken set.StringSet,
+	isClusterLocal bool,
+) (contributeMetadata, clusterLocal bool) {
+	if !features.MultiArchWorkloadChildDigest.Enabled() {
+		return true, isClusterLocal
+	}
+
+	pinned := w.pinnedImages[c.Name]
+	if pinned.digest == "" {
+		return true, isClusterLocal
+	}
+
+	// Only a pod running the deployment's declared reference may contribute. Compare
+	// against the reference captured from the Deployment, not the live container image,
+	// which an earlier pass over this wrap may already have rewritten.
+	specRepo, specDigest := w.podSpecImageReference(specContainers, c.Name, w.registryOverride)
+	podMatchesPin := specRepo != "" && specRepo == pinned.repo && specDigest == pinned.digest
+	childDigest := runtimeChildDigest(c.ImageID)
+
+	// The image still carries the pin until one observation supplies a child digest,
+	// and that child afterwards. A replica on another architecture no longer describes it.
+	describesRecorded := podMatchesPin &&
+		(image.GetId() == pinned.digest || childDigest == image.GetId())
+	suppliesChild := describesRecorded && childDigest != "" && childDigest != pinned.digest
+
+	// Digest, repository and pullability must come from one observation: the newest
+	// child-supplying pod claims the container. An index-only observation is a fallback
+	// until then, and a later child-supplying pod supersedes rather than mixes with it.
+	contributeMetadata = describesRecorded && !childTaken.Contains(c.Name) &&
+		(suppliesChild || !metadataTaken.Contains(c.Name))
+
+	// Locality comes from the deployment's pinned reference rather than from the pod, so
+	// a pod running some other image cannot make this container look cluster-local.
+	if !isClusterLocal && pinned.fullName != "" {
+		isClusterLocal = localImages.Contains(pinned.fullName)
+	}
+
+	if contributeMetadata && suppliesChild {
+		childTaken.Add(c.Name)
+		// On a rebuild the recorded id is already this child digest.
+		if image.GetId() == pinned.digest {
+			image.Id = childDigest
+			imageUtils.NormalizeImageFullName(image.GetName(), childDigest)
+		}
+	}
+	return contributeMetadata, isClusterLocal
+}
+
 // findSpecContainerImage returns the image string for the spec container with
 // the given name. Returns empty string if not found. Uses linear scan since pod
 // spec container lists are typically small (1-10 entries).
@@ -610,16 +562,17 @@ func findSpecContainerImage(specContainers []v1.Container, name string) string {
 }
 
 // podSpecImageReference parses the pod spec image for the named container and returns
-// its digest (empty when the image is not pinned by a digest) and its full name. Both
-// are empty when the container is absent or its image cannot be parsed.
-func podSpecImageReference(specContainers []v1.Container, name, registryOverride string) (repo, digest string) {
+// its repository and digest (the digest is empty when the image is not pinned by one).
+// Both are empty when the container is absent or its image cannot be parsed.
+func (w *deploymentWrap) podSpecImageReference(specContainers []v1.Container, name, registryOverride string) (repo, digest string) {
 	specImage := findSpecContainerImage(specContainers, name)
 	if specImage == "" {
+		log.Debugf("Pod spec has no image for container %q in deployment %q, so it cannot be matched against the deployment's pinned image", name, w.GetDeployment().GetName())
 		return "", ""
 	}
 	parsed, err := imageUtils.GenerateImageFromStringWithOverride(specImage, registryOverride)
 	if err != nil {
-		// The pod spec image is malformed, so it cannot be matched against the deployment.
+		log.Debugf("Could not parse pod spec image %q for container %q in deployment %q: %v", specImage, name, w.GetDeployment().GetName(), err)
 		return "", ""
 	}
 	return imageRepo(parsed.GetName()), parsed.GetId()
@@ -633,14 +586,25 @@ func podSpecImageReference(specContainers []v1.Container, name, registryOverride
 // it must never replace a pinned image reference. A pulled image is reported as
 // "[scheme://]<repository>@sha256:<manifest>".
 func runtimeChildDigest(imageID string) string {
+	// A container that is not ready yet reports no image ID at all; that is expected
+	// and not worth a log line.
+	if imageID == "" {
+		return ""
+	}
 	name, ref, err := imageUtils.GenerateImageNameFromString(imageUtils.RemoveScheme(imageID))
+	if err != nil {
+		log.Debugf("Could not parse container runtime image ID %q: %v", imageID, err)
+		return ""
+	}
 	// A bare digest parses as a reference, but carries no repository, so GetRemote() is
 	// empty. Requiring a repository is what rejects the config-digest forms above.
-	if err != nil || name.GetRemote() == "" {
+	if name.GetRemote() == "" {
+		log.Debugf("Container runtime image ID %q carries no repository, so it is not a manifest digest", imageID)
 		return ""
 	}
 	digested, ok := ref.(reference.Digested)
 	if !ok {
+		log.Debugf("Container runtime image ID %q is not digest-qualified, so it is not a manifest digest", imageID)
 		return ""
 	}
 	// Take the digest from the parsed reference rather than scanning the raw string, so
