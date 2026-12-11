@@ -75,6 +75,10 @@ message ProcessSignal {
   // Process executable file path
   string exec_file_path = 6; // @gotags: search:"Process Path"
 
+  // Process executable file path, with symlinks resolved by the kernel.
+  // Empty when the kernel did not provide a resolved path.
+  string exec_file_path_resolved = 13; // @gotags: search:"Process Resolved Path,hidden" policy:",ignore"
+
   // Host process ID
   uint32 pid = 7;
 
@@ -96,5 +100,9 @@ message ProcessSignal {
   message LineageInfo {
     uint32 parent_uid = 1;
     string parent_exec_file_path = 2; // @gotags: policy:"Process Ancestor"
+
+    // Parent executable file path, with symlinks resolved by the kernel.
+    // Empty when the kernel did not provide a resolved path.
+    string parent_exec_file_path_resolved = 3;
   }
 }
