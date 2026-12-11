@@ -1,7 +1,6 @@
 package authn
 
 import (
-	"context"
 	"testing"
 
 	"github.com/go-jose/go-jose/v4/jwt"
@@ -13,16 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
-
-// fakeExtractor is a test stand-in for IdentityExtractor with canned results.
-type fakeExtractor struct {
-	identity Identity
-	err      *ExtractorError
-}
-
-func (e *fakeExtractor) IdentityForRequest(_ context.Context, _ requestinfo.RequestInfo) (Identity, *ExtractorError) {
-	return e.identity, e.err
-}
 
 func TestExtractorErrorNilGuards(t *testing.T) {
 	var err *ExtractorError
