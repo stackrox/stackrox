@@ -48,9 +48,9 @@ func TestCentralProxyDefaults(t *testing.T) {
 				featureDisabled bool
 				wantDefaults    bool
 			}{
-				"OpenShift 4 with default proxy": {
-					wantDefaults: true,
-				},
+				// The operator translation owns the enablement default since the
+				// chart carries none; an unset chart value renders no defaults.
+				"OpenShift 4 with unset proxy": {},
 				"OpenShift 4 with explicit proxy": {
 					values:       "sensor:\n  centralProxy:\n    enabled: true",
 					wantDefaults: true,

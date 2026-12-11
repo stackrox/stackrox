@@ -30,6 +30,8 @@ envVars:
   value: FOO
 
 sensor:
+  centralProxy:
+    enabled: true
   serviceTLS:
     cert: "DUMMY SENSOR CERT"
     key: "DUMMY SENSOR KEY"
