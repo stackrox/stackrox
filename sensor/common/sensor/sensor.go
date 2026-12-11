@@ -431,10 +431,11 @@ func (s *Sensor) Stop() {
 		}
 	}
 
-	s.proxyServerLock.Lock()
-	proxyServer := s.proxyServer
-	s.proxyServer = nil
-	s.proxyServerLock.Unlock()
+	proxyServer := concurrency.WithLock1(&s.proxyServerLock, func() *http.Server {
+		server := s.proxyServer
+		s.proxyServer = nil
+		return server
+	})
 	if proxyServer != nil {
 		if err := proxyServer.Close(); err != nil && err != http.ErrServerClosed {
 			log.Errorf("Error closing proxy server: %v", err)
