@@ -66,7 +66,6 @@ function EnableDisableNotificationModal({
 
     return (
         <ConfirmationModal
-            ariaLabel={`Confirm ${enableDisableTypeText} notification`}
             confirmText={enableDisableTypeText}
             title={`${capitalize(enableDisableTypeText)} notification`}
             isOpen={enableDisableType !== null}

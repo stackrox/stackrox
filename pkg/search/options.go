@@ -251,16 +251,6 @@ var (
 	SecretExpiration = newFieldLabel("Cert Expiration")
 	SecretRegistry   = newFieldLabel("Image Pull Secret Registry")
 
-	// Compliance search fields
-	Standard   = newFieldLabel("Standard")
-	StandardID = newFieldLabel("Standard ID")
-
-	ControlGroupID = newFieldLabel("Control Group ID")
-	ControlGroup   = newFieldLabel("Control Group")
-
-	ControlID = newFieldLabel("Control ID")
-	Control   = newFieldLabel("Control")
-
 	ComplianceOperatorIntegrationID            = newFieldLabel("Compliance Operator Integration ID")
 	ComplianceOperatorVersion                  = newFieldLabel("Compliance Operator Version")
 	ComplianceOperatorScanName                 = newFieldLabel("Compliance Scan Name")

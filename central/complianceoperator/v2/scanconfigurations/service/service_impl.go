@@ -25,7 +25,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
@@ -270,14 +269,11 @@ func (s *serviceImpl) RunComplianceScanConfiguration(ctx context.Context, reques
 }
 
 func (s *serviceImpl) RunReport(ctx context.Context, request *v2.ComplianceRunReportRequest) (*v2.ComplianceRunReportResponse, error) {
-	if !features.ComplianceReporting.Enabled() {
-		return nil, errors.Wrap(errox.NotImplemented, "Not implemented")
-	}
 	requesterID := authn.IdentityFromContextOrNil(ctx)
 	if requesterID == nil {
 		return nil, errors.New("Could not determine user identity from provided context")
 	}
-	if request.GetScanConfigId() == "" && features.ScanScheduleReportJobs.Enabled() {
+	if request.GetScanConfigId() == "" {
 		return nil, errors.Wrap(errox.InvalidArgs, "Scan configuration ID is required to run an a report")
 	}
 
@@ -311,9 +307,6 @@ func (s *serviceImpl) RunReport(ctx context.Context, request *v2.ComplianceRunRe
 }
 
 func (s *serviceImpl) GetReportHistory(ctx context.Context, request *v2.ComplianceReportHistoryRequest) (*v2.ComplianceReportHistoryResponse, error) {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil, errors.Wrapf(errox.NotImplemented, "%s or %s are not enabled", features.ComplianceReporting.EnvVar(), features.ScanScheduleReportJobs.EnvVar())
-	}
 	if request == nil || request.GetId() == "" {
 		return nil, errors.Wrap(errox.InvalidArgs, "Empty request or id")
 	}
@@ -344,10 +337,6 @@ func (s *serviceImpl) GetReportHistory(ctx context.Context, request *v2.Complian
 }
 
 func (s *serviceImpl) GetMyReportHistory(ctx context.Context, request *v2.ComplianceReportHistoryRequest) (*v2.ComplianceReportHistoryResponse, error) {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil, errors.Wrapf(errox.NotImplemented, "%s or %s are not enabled", features.ComplianceReporting.EnvVar(), features.ScanScheduleReportJobs.EnvVar())
-	}
-
 	if request == nil || request.GetId() == "" {
 		return nil, errors.Wrap(errox.InvalidArgs, "Empty request or id")
 	}
@@ -387,10 +376,6 @@ func (s *serviceImpl) GetMyReportHistory(ctx context.Context, request *v2.Compli
 }
 
 func (s *serviceImpl) DeleteReport(ctx context.Context, req *v2.ResourceByID) (*v2.Empty, error) {
-	if !features.ComplianceReporting.Enabled() || !features.ScanScheduleReportJobs.Enabled() {
-		return nil, errors.Wrapf(errox.NotImplemented, "%s or %s are not enabled", features.ComplianceReporting.EnvVar(), features.ScanScheduleReportJobs.EnvVar())
-	}
-
 	if req.GetId() == "" {
 		return nil, errors.Wrap(errox.InvalidArgs, "Report Snapshot ID is required for deletion")
 	}

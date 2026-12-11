@@ -66,7 +66,7 @@ describe('Cluster registration secrets', () => {
         // The Revoke button in the table menu
         cy.get('ul[role="menu"] button:contains("Revoke cluster registration secret")').click();
         // The Revoke confirmation button in the modal
-        cy.get('div[role="dialog"] button:contains("Revoke cluster registration secret")').click();
+        cy.get('div[role="dialog"] button:contains("Revoke")').click();
 
         cy.get('table');
         cy.get(crsLinkInTableSelector).should('not.exist');

@@ -37,6 +37,18 @@ const parserAndOptions = {
     parserOptions,
 };
 
+const restrictedImportPaths = [
+    {
+        name: 'axios',
+        importNames: ['default'],
+        message:
+            "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
+    },
+];
+
+const unitTestRestrictedImportMessage =
+    'Vitest unit tests are for pure logic. Render components in a Cypress component test (Foo.cy.tsx) instead; see ui/apps/platform/TESTING_COMPONENT.md.';
+
 export default [
     {
         // Supersede .eslintignore file.
@@ -578,10 +590,6 @@ export default [
             // https://github.com/cypress-io/eslint-plugin-cypress/blob/master/lib/flat.js#L45-L62
             ...pluginCypress.configs.recommended.rules,
 
-            // Turn off new rules until after we fix errors in follow-up contributions.
-            'cypress/no-unnecessary-waiting': 'off', // disable or fix about 8 errors
-            'cypress/unsafe-to-chain-command': 'off', // fix getInputByLabel calls
-
             'cypress/no-chained-get': 'error',
             // 'cypress/no-force': 'error', // TODO fix errors
 
@@ -624,14 +632,7 @@ export default [
             'no-restricted-imports': [
                 'error',
                 {
-                    paths: [
-                        {
-                            name: 'axios',
-                            importNames: ['default'],
-                            message:
-                                "Please use the axios exported from 'src/services/instance.js' since we've made modifications to it there.",
-                        },
-                    ],
+                    paths: restrictedImportPaths,
                 },
             ],
 
@@ -652,8 +653,6 @@ export default [
             ...pluginReact.configs.recommended.rules,
 
             // Turn off new rules until after we fix errors in follow-up contributions.
-            '@eslint-react/no-missing-key': 'off', // recommended preset: more that 30 errors
-            '@eslint-react/no-nested-component-definitions': 'off', // 22 errors
             '@eslint-react/static-components': 'off', // 14 errirs
 
             // Turn on rules from airbnb react config that are not in eslint-plugin-react recommended.
@@ -697,8 +696,6 @@ export default [
             // Turn off new rules until after we fix errors in follow-up contributions.
             '@typescript-eslint/no-misused-promises': 'off', // more than 100 errors
             '@typescript-eslint/no-unsafe-argument': 'off', // more than 300 errors
-            '@typescript-eslint/prefer-promise-reject-errors': 'off', // 9 errors
-            '@typescript-eslint/require-await': 'off', // about 20 errors
 
             '@typescript-eslint/array-type': 'error',
             '@typescript-eslint/consistent-type-exports': 'error',
@@ -849,8 +846,6 @@ export default [
             'src/Components/RadioButtonGroup/**', // deprecated
             'src/Components/ReactSelect/**', // deprecated
             'src/Components/ResourceCountPopper/**', // deprecated
-            'src/Components/SidePanelAbsoluteArea.tsx', // deprecated
-            'src/Components/SidePanelAdjacentArea.tsx', // deprecated
             'src/Components/TableCellLink/**', // deprecated
             'src/Components/TextSelect/**', // deprecated
             'src/Components/TileContent/**', // deprecated
@@ -1096,23 +1091,7 @@ export default [
         files: ['src/**/*.{js,jsx,ts,tsx}'],
         // Delete line whenever you upgrade deprecated Modal element in the file.
         ignores: [
-            'src/Components/EmailNotifier/EmailNotifierModal.tsx',
-            'src/Components/EmailTemplate/EmailTemplateModal.tsx',
-            'src/Components/PatternFly/ConfirmationModal/ConfirmationModal.tsx',
-            'src/Components/PatternFly/DeleteModal.tsx',
-            'src/Components/ReportJob/PartialReportModal.tsx',
-            'src/Components/KeyValueListModal.tsx',
-            'src/Containers/AccessControl/AccessScopes/AccessScopesList.tsx',
-            'src/Containers/AccessControl/AuthProviders/AuthProvidersList.tsx',
-            'src/Containers/AccessControl/PermissionSets/PermissionSetsList.tsx',
-            'src/Containers/AccessControl/Roles/RolesList.tsx',
-            'src/Containers/Clusters/ClusterRegistrationSecrets/RevokeClusterRegistrationSecretModal.tsx',
-            'src/Containers/Clusters/ClusterRegistrationSecrets/SecureClusterModal.tsx',
-            'src/Containers/Clusters/InitBundles/RevokeBundleModal.tsx',
-            'src/Containers/Collections/CollectionsFormModal.tsx',
-            'src/Containers/Compliance/Dashboard/ManageStandardsError.tsx',
-            'src/Containers/Compliance/Dashboard/ManageStandardsModal.tsx',
-            'src/Containers/ComplianceEnhanced/Schedules/Wizard/ScanConfigWizardPageSection.tsx',
+            'src/Containers/Collections/CollectionsFormModal.tsx', // deprecated
             'src/Containers/MainPage/InviteUsers/InviteUsersModal.tsx',
             'src/Containers/NetworkGraph/components/CIDRFormModal.tsx',
             'src/Containers/NetworkGraph/simulation/CompareYAMLModal.tsx',
@@ -1221,6 +1200,40 @@ export default [
                 },
             ],
 
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: '@testing-library/react',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/react/pure',
+                            importNames: ['render', 'screen'],
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/jest-dom',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                        {
+                            name: '@testing-library/user-event',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
+                    patterns: [
+                        {
+                            // Wrappers around render, whether imported by alias or by path.
+                            regex: '(^|/)test-utils/renderWith(Redux|Router)(\\.jsx?)?$',
+                            message: unitTestRestrictedImportMessage,
+                        },
+                    ],
+                },
+            ],
+
             ...pluginVitest.configs.recommended.rules,
 
             'vitest/expect-expect': [
@@ -1242,6 +1255,99 @@ export default [
                     testIdPattern: '^[A-Za-z]+[\\w\\-\\.]*$',
                 },
             ],
+        },
+    },
+    {
+        // These unit tests predate the rule: migrate each to a Cypress component test, then remove it from this list.
+        files: [
+            'src/Components/ReportJob/MyLastJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatusFilter.test.tsx',
+            'src/Components/TypeaheadSelect/TypeaheadSelect.test.tsx',
+            'src/Containers/ComplianceEnhanced/Coverage/ProfilesToggleGroup/ProfilesToggleGroup.test.tsx',
+            'src/hooks/useTabs.test.jsx',
+            'src/hooks/useWidgetConfig.test.tsx',
+        ],
+        rules: {
+            'no-restricted-imports': ['error', { paths: restrictedImportPaths }],
+        },
+    },
+    // Files in the following lists predate the rule. Delete line whenever you fix errors in the file.
+    {
+        files: [
+            'cypress/integration/clusters/cluster-registration-secrets/ClusterRegistrationSecrets.test.ts',
+            'cypress/integration/compliance-enhanced/complianceEnhancedScanConfigs.test.js',
+            'cypress/integration/integrations/apiTokens.test.js',
+            'cypress/integration/integrations/cloudSourcesIntegrations.test.ts',
+            'cypress/integration/integrations/externalBackups.test.js',
+            'cypress/integration/integrations/imageIntegrations.test.js',
+            'cypress/integration/integrations/machineAccessConfigs.test.ts',
+            'cypress/integration/integrations/notifiers.test.js',
+            'cypress/integration/integrations/signatureIntegrations.test.js',
+        ],
+        rules: {
+            'cypress/unsafe-to-chain-command': 'off',
+        },
+    },
+    {
+        files: [
+            'src/Components/ReportJob/JobStatusPopoverContent.tsx',
+            'src/Containers/Clusters/Components/SensorCompatibilityPanel.tsx',
+            'src/Containers/ComplianceEnhanced/Schedules/ScanConfigsTablePage.tsx',
+            'src/Containers/NetworkGraph/common/NetworkPolicies.tsx',
+            'src/Containers/NetworkGraph/simulation/NetworkPolicySimulatorSidePanel.tsx',
+            'src/Containers/Policies/Wizard/PolicyWizard.tsx',
+            'src/Containers/SystemConfig/Details/components/PrometheusMetricsTabbedCard.tsx',
+            'src/Containers/Violations/Details/NetworkPolicies/NetworkPolicyModal.tsx',
+            'src/Containers/Vulnerabilities/VulnerablityReporting/ViewVulnReport/ViewVulnReportPage.tsx',
+        ],
+        rules: {
+            '@eslint-react/no-missing-key': 'off',
+        },
+    },
+    {
+        files: [
+            'src/Components/CheckboxTable.jsx',
+            'src/Components/ReactSelect/ReactSelect.jsx',
+            'src/Containers/ConfigManagement/Entity/widgets/DeploymentsWithFailedPolicies.jsx',
+            'src/Containers/ConfigManagement/Entity/widgets/FailedPoliciesAcrossDeployment.tsx',
+            'src/Containers/Images/CVETable.jsx',
+            'src/Containers/Images/VulnsTable.jsx',
+            'src/Containers/VulnMgmt/List/Clusters/VulnMgmtListClusters.jsx',
+            'src/Containers/VulnMgmt/List/Namespaces/VulnMgmtListNamespaces.jsx',
+        ],
+        rules: {
+            '@eslint-react/no-nested-component-definitions': 'off',
+        },
+    },
+    {
+        files: [
+            'src/Containers/Collections/CollectionsFormPage.tsx',
+            'src/Containers/Collections/hooks/useCollectionFormSubmission.ts',
+            'src/Containers/ComplianceEnhanced/Schedules/hooks/useWatchLastSnapshotForComplianceReports.ts',
+            'src/Containers/Vulnerabilities/VulnerablityReporting/api/useWatchLastSnapshotForReports.ts',
+            'src/hooks/useRestMutation.test.ts',
+            'src/hooks/useWidgetConfig.ts',
+            'src/services/AuthService/AuthService.ts',
+            'src/services/ComplianceScanConfigurationService.ts',
+            'src/services/cancellationUtils.ts',
+        ],
+        rules: {
+            '@typescript-eslint/prefer-promise-reject-errors': 'off',
+        },
+    },
+    {
+        files: [
+            'src/Components/ReportJob/MyLastJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatus.test.tsx',
+            'src/Components/ReportJob/ReportJobStatusFilter.test.tsx',
+            'src/ConsolePlugin/consoleFetchAxiosAdapter.test.ts',
+            'src/Containers/NetworkGraph/deployment/ExternalFlows.tsx',
+            'src/Containers/SystemConfig/Form/SystemConfigForm.tsx',
+            'src/hooks/useTimeout.test.ts',
+        ],
+        rules: {
+            '@typescript-eslint/require-await': 'off',
         },
     },
 ];

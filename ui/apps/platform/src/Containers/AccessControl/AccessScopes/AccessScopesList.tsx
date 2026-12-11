@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { ReactElement } from 'react';
-import { Alert, Button, PageSection, Title, pluralize } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import { Alert, PageSection, Title, pluralize } from '@patternfly/react-core';
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import usePermissions from 'hooks/usePermissions';
 import type { AccessScope } from 'services/AccessScopesService';
 import type { Role } from 'services/RolesService';
@@ -118,19 +118,12 @@ function AccessScopesList({
                     ))}
                 </Tbody>
             </Table>
-            <Modal
-                variant="small"
+            <ConfirmationModal
                 title="Permanently delete access scope?"
+                confirmText="Delete"
                 isOpen={typeof nameConfirmingDelete === 'string'}
-                onClose={onCancelDelete}
-                actions={[
-                    <Button key="confirm" variant="danger" onClick={onConfirmDelete}>
-                        Delete
-                    </Button>,
-                    <Button key="cancel" variant="link" onClick={onCancelDelete}>
-                        Cancel
-                    </Button>,
-                ]}
+                onConfirm={onConfirmDelete}
+                onCancel={onCancelDelete}
             >
                 {nameConfirmingDelete ? (
                     <div>
@@ -139,7 +132,7 @@ function AccessScopesList({
                 ) : (
                     ''
                 )}
-            </Modal>
+            </ConfirmationModal>
         </PageSection>
     );
 }

@@ -39,7 +39,7 @@ import useURLSort from 'hooks/useURLSort';
 import { deleteDownloadableReport, downloadReportByJobId } from 'services/ReportsService';
 import useAuthStatus from 'hooks/useAuthStatus';
 
-import DeleteModal from 'Components/PatternFly/DeleteModal';
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import EmptyStateTemplate from 'Components/EmptyStateTemplate/EmptyStateTemplate';
 import CheckboxSelect from 'Components/PatternFly/CheckboxSelect';
 
@@ -152,7 +152,7 @@ function ReportJobs({ reportId }: ReportJobsProps) {
                             </SelectOption>
                         </CheckboxSelect>
                     </ToolbarItem>
-                    <ToolbarItem className="pf-v6-u-flex-grow-1">
+                    <ToolbarItem>
                         <Switch
                             id="view-only-my-jobs"
                             label="View only my jobs"
@@ -329,12 +329,13 @@ function ReportJobs({ reportId }: ReportJobsProps) {
                     })}
                 </Table>
             )}
-            <DeleteModal
+            <ConfirmationModal
                 title="Delete downloadable report?"
+                confirmText="Delete"
                 isOpen={isDeleteDownloadModalOpen}
-                onClose={closeDeleteDownloadModal}
-                isDeleting={isDeletingDownload}
-                onDelete={onDeleteDownload}
+                onCancel={closeDeleteDownloadModal}
+                isLoading={isDeletingDownload}
+                onConfirm={onDeleteDownload}
             >
                 <AlertGroup>
                     {deleteDownloadError && (
@@ -351,7 +352,7 @@ function ReportJobs({ reportId }: ReportJobsProps) {
                     All data in this downloadable report will be deleted. Regenerating a
                     downloadable report will require the download process to start over.
                 </p>
-            </DeleteModal>
+            </ConfirmationModal>
         </>
     );
 }

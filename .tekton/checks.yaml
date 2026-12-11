@@ -145,7 +145,7 @@ spec:
         - name: name
           value: buildah-oci-ta
         - name: bundle
-          value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.1@sha256:96ca0d6abad87d3800141592e5f872c50b8836cb2d33f2e1dd12e2ffa964a12c
+          value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.2@sha256:fba6efa3e7b75a0fa4dce0a13954104a1354d01ac7b2f27fa43d592dc7ed0bf0
         - name: kind
           value: task
         resolver: bundles
