@@ -264,7 +264,7 @@ function FlowsTable({
                                 <Td dataLabel={columnNames.direction}>
                                     {row.baselineSimulationDiffState === 'ADDED' && (
                                         <Tooltip content={<div>Baseline added</div>}>
-                                            <Icon size="sm" status="danger">
+                                            <Icon size="sm" status="success">
                                                 <PlusIcon />
                                             </Icon>
                                         </Tooltip>
