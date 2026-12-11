@@ -44,6 +44,7 @@ func TestPatternMatchesExactly(t *testing.T) {
 		"trailing backslash matches nothing exactly":  {pattern: `client-\`, subject: "client-"},
 		"valid multibyte text matches itself exactly": {pattern: "clüent", subject: "clüent", want: true},
 		"invalid utf-8 never matches exactly":         {pattern: "\xff\xfe", subject: "\xff\xfe"},
+		"escaped bytes never splice a valid sequence": {pattern: "\xc3\\xbc", subject: "ü"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, Pattern(tc.pattern).MatchesExactly(tc.subject))
