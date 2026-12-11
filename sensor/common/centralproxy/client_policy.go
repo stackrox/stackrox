@@ -479,11 +479,11 @@ func clientPolicyCandidates(document *clientPolicyDocument, authType, subject st
 		if entry.AuthType != authType {
 			continue
 		}
-		text, isLiteral := literalSubjectText(entry.Subject)
+		entryPattern := glob.Pattern(entry.Subject)
 		switch {
-		case isLiteral && text == subject:
+		case entryPattern.MatchesExactly(subject):
 			exact = append(exact, entry)
-		case subjectMatches(entry.Subject, subject):
+		case entryPattern.Match(subject):
 			patterned = append(patterned, entry)
 		}
 	}
@@ -491,30 +491,6 @@ func clientPolicyCandidates(document *clientPolicyDocument, authType, subject st
 		return exact
 	}
 	return patterned
-}
-
-// literalSubjectText decodes an entry subject with every metacharacter
-// escaped into the identity it names; isLiteral is false when the subject
-// contains an unescaped metacharacter or a trailing escape, making it a
-// pattern rather than an identity.
-func literalSubjectText(subject string) (text string, isLiteral bool) {
-	var decoded strings.Builder
-	for i := 0; i < len(subject); i++ {
-		switch subject[i] {
-		case '\\':
-			// gobwas/glob, which compiles the subjects, escapes via backslash.
-			if i+1 >= len(subject) {
-				return "", false
-			}
-			i++
-			decoded.WriteByte(subject[i])
-		case '*', '?', '[', '{':
-			return "", false
-		default:
-			decoded.WriteByte(subject[i])
-		}
-	}
-	return decoded.String(), true
 }
 
 // allowedGrants returns the entry's grants whose HTTP scope admits the request,
@@ -552,14 +528,6 @@ func unionK8sRequirements(access []clientPolicyAccess) []clientPolicyK8sRequirem
 		}
 	}
 	return requirements
-}
-
-// subjectMatches reports whether an observed client subject matches a policy
-// entry subject. Subjects are glob patterns, so a metacharacter-free subject
-// matches literally and `*` matches any subject of that authentication type.
-func subjectMatches(pattern, subject string) bool {
-	g := glob.Pattern(pattern)
-	return g.Match(subject)
 }
 
 func clientPolicyAccessToProto(access []clientPolicyAccess) []*centralv1.PermissionSetSelection {
