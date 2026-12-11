@@ -272,6 +272,15 @@ func validateWorkload(workload *Workload) error {
 		workload.SecretWorkload.NumOpaqueSecrets = 0
 		return errors.New("negative numOpaqueSecrets, clamped to 0")
 	}
+	for i := range workload.DeploymentWorkload {
+		rate := &workload.DeploymentWorkload[i].PodWorkload.ProcessWorkload.ResolvedExecPathRate
+		if *rate < 0.0 || *rate > 1.0 {
+			original := *rate
+			*rate = math.Min(1.0, math.Max(0.0, original))
+			return fmt.Errorf("incorrect probability value %.2f for 'resolvedExecPathRate', "+
+				"rounding to %.2f", original, *rate)
+		}
+	}
 	return nil
 }
 
