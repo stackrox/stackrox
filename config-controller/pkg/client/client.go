@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -19,6 +20,8 @@ import (
 	"github.com/stackrox/rox/pkg/netutil"
 	"github.com/stackrox/rox/pkg/size"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -79,6 +82,7 @@ func (c *perRPCCreds) refreshToken(ctx context.Context) error {
 
 type CachedCentralClient interface {
 	ListPolicies(ctx context.Context) ([]*storage.Policy, error)
+	// GetPolicy reads the current policy from Central, using cached names to find its ID.
 	GetPolicy(ctx context.Context, name string) (*storage.Policy, bool, error)
 	CreatePolicy(ctx context.Context, policy *storage.Policy) (*storage.Policy, error)
 	UpdatePolicy(ctx context.Context, policy *storage.Policy) error
@@ -298,9 +302,40 @@ func (c *client) ListPolicies(_ context.Context) ([]*storage.Policy, error) {
 	return policies, nil
 }
 
-func (c *client) GetPolicy(_ context.Context, name string) (*storage.Policy, bool, error) {
-	id, exists := c.policyNameToIDCache[name]
-	return c.policyObjectCache[id], exists, nil
+func (c *client) GetPolicy(ctx context.Context, name string) (*storage.Policy, bool, error) {
+	// Central trims names when validating writes.
+	name = strings.TrimSpace(name)
+	if id, exists := c.policyNameToIDCache[name]; exists {
+		policy, err := c.centralSvc.GetPolicy(ctx, id)
+		if err != nil && status.Code(err) != codes.NotFound {
+			return nil, false, errors.Wrapf(err, "fetching policy %q by cached ID", name)
+		}
+		if err == nil && policy.GetName() == name && policy.GetId() == id {
+			return policy, true, nil
+		}
+	}
+
+	// Resolve a cache miss or stale name mapping before deciding the policy is absent.
+	policies, err := c.centralSvc.ListPolicies(ctx)
+	if err != nil {
+		return nil, false, errors.Wrapf(err, "listing policies to resolve %q", name)
+	}
+	for _, entry := range policies {
+		if entry.GetName() != name {
+			continue
+		}
+		policy, err := c.centralSvc.GetPolicy(ctx, entry.GetId())
+		if err != nil {
+			return nil, false, errors.Wrapf(err, "fetching policy %q by listed ID", name)
+		}
+		if policy.GetName() != name || policy.GetId() != entry.GetId() {
+			return nil, false, errors.Errorf("policy %q changed during lookup", name)
+		}
+		c.policyObjectCache[policy.GetId()] = policy
+		c.policyNameToIDCache[name] = policy.GetId()
+		return policy, true, nil
+	}
+	return nil, false, nil
 }
 
 func (c *client) CreatePolicy(ctx context.Context, policy *storage.Policy) (*storage.Policy, error) {
@@ -320,10 +355,8 @@ func (c *client) CreatePolicy(ctx context.Context, policy *storage.Policy) (*sto
 func (c *client) UpdatePolicy(ctx context.Context, policy *storage.Policy) error {
 	log.Infof("Updating policy %q", policy.GetName())
 
-	var existingPolicyName string
-	if id, ok := c.policyNameToIDCache[policy.GetName()]; ok {
-		existingPolicyName = c.policyObjectCache[id].GetName()
-	}
+	existingPolicyName := strings.TrimSpace(c.policyObjectCache[policy.GetId()].GetName())
+	name := strings.TrimSpace(policy.GetName())
 
 	// update policy on central
 	err := c.centralSvc.PutPolicy(ctx, policy)
@@ -332,25 +365,34 @@ func (c *client) UpdatePolicy(ctx context.Context, policy *storage.Policy) error
 	}
 	// update caches, taking care of the legit rename a declarative policy case
 	c.policyObjectCache[policy.GetId()] = policy
-	if existingPolicyName != policy.GetName() {
+	if existingPolicyName != name && c.policyNameToIDCache[existingPolicyName] == policy.GetId() {
 		delete(c.policyNameToIDCache, existingPolicyName)
 	}
-	c.policyNameToIDCache[policy.GetName()] = policy.GetId()
+	c.policyNameToIDCache[name] = policy.GetId()
 	return nil
 }
 
 func (c *client) DeletePolicy(ctx context.Context, policyID string) error {
 	log.Infof("Deleting policy %q", policyID)
-	policy := c.policyObjectCache[policyID]
-	if policy.GetSource() != storage.PolicySource_DECLARATIVE {
-		return errors.New(fmt.Sprintf("policy %q is not externally managed and can be deleted only from central", policy.GetName()))
+	policy, err := c.centralSvc.GetPolicy(ctx, policyID)
+	if err != nil && status.Code(err) != codes.NotFound {
+		return errors.Wrapf(err, "fetching policy %q before deletion", policyID)
+	}
+	if err == nil {
+		if policy.GetSource() != storage.PolicySource_DECLARATIVE {
+			return errors.Errorf("policy %q is not externally managed and can be deleted only from central", policy.GetName())
+		}
+		if err := c.centralSvc.DeletePolicy(ctx, policyID); err != nil {
+			return errors.Wrapf(err, "Failed to DELETE policy %q in central", policy.GetName())
+		}
 	}
 
-	if err := c.centralSvc.DeletePolicy(ctx, policyID); err != nil {
-		return errors.Wrapf(err, "Failed to DELETE policy %q in central", policy.GetName())
+	// Discard the cached entry both after deletion and when Central no longer has the policy.
+	name := strings.TrimSpace(c.policyObjectCache[policyID].GetName())
+	if c.policyNameToIDCache[name] == policyID {
+		delete(c.policyNameToIDCache, name)
 	}
 	delete(c.policyObjectCache, policyID)
-	delete(c.policyNameToIDCache, policy.GetName())
 	return nil
 }
 
