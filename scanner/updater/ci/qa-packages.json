@@ -1,0 +1,123 @@
+{
+  "vulnerabilityIDs": [
+    "ALAS2-2024-2442",
+    "CVE-2010-0928",
+    "CVE-2011-3374",
+    "CVE-2016-2781",
+    "CVE-2017-1000382",
+    "CVE-2017-5638",
+    "CVE-2017-9525",
+    "CVE-2017-9614",
+    "CVE-2018-0735",
+    "CVE-2019-11068",
+    "CVE-2019-13012",
+    "CVE-2019-18276",
+    "CVE-2019-2201",
+    "CVE-2019-5436",
+    "CVE-2019-9704",
+    "CVE-2019-9705",
+    "CVE-2019-9706",
+    "CVE-2020-14060",
+    "CVE-2020-14061",
+    "CVE-2020-14062",
+    "CVE-2020-14195",
+    "CVE-2020-24616",
+    "CVE-2020-24750",
+    "CVE-2020-25649",
+    "CVE-2020-35490",
+    "CVE-2020-35491",
+    "CVE-2020-36518",
+    "CVE-2020-7699",
+    "CVE-2020-9488",
+    "CVE-2021-26291",
+    "CVE-2021-28831",
+    "CVE-2021-30139",
+    "CVE-2021-33560",
+    "CVE-2021-33910",
+    "CVE-2021-3520",
+    "CVE-2021-36159",
+    "CVE-2021-40528",
+    "CVE-2021-41411",
+    "CVE-2021-44832",
+    "CVE-2021-45105",
+    "CVE-2022-2097",
+    "CVE-2022-22963",
+    "CVE-2022-22965",
+    "CVE-2022-22978",
+    "CVE-2022-27261",
+    "CVE-2022-29885",
+    "CVE-2022-30065",
+    "CVE-2022-3219",
+    "CVE-2022-3602",
+    "CVE-2022-3786",
+    "CVE-2023-28708",
+    "CVE-2023-3138",
+    "CVE-2023-35945",
+    "CVE-2023-38545",
+    "CVE-2023-38546",
+    "CVE-2023-48795",
+    "CVE-2023-4911",
+    "CVE-2023-7008",
+    "CVE-2023-7104",
+    "CVE-2024-45337",
+    "CVE-2025-11468",
+    "CVE-2025-15467",
+    "CVE-2025-22869",
+    "GHSA-45x7-px36-x8w8",
+    "GO-2023-2402",
+    "GO-2024-3321",
+    "GO-2025-3487",
+    "RHBA-2022:5747",
+    "RHSA-2019:0483",
+    "RHSA-2020:4173",
+    "RHSA-2020:4432",
+    "RHSA-2020:4508",
+    "RHSA-2020:4952",
+    "RHSA-2021:0548",
+    "RHSA-2021:0735",
+    "RHSA-2021:1024",
+    "RHSA-2021:4060",
+    "RHSA-2021:4408",
+    "RHSA-2022:5942",
+    "RHSA-2022:6531",
+    "RHSA-2022:7288"
+  ],
+  "distributions": {
+    "alpine/3.14": {
+      "busybox": true
+    },
+    "alpine/3.15": {
+      "busybox": true
+    },
+    "alpine/3.16": {
+      "busybox": true,
+      "openssl": true
+    },
+    "alpine/3.17": {
+      "libx11": true,
+      "nghttp2": true
+    },
+    "ubuntu/20.04": {
+      "curl": true,
+      "expat": true,
+      "libexpat1": true,
+      "openssl": true
+    }
+  },
+  "repositories": {
+    "cpe:2.3:a:redhat:openshift:4.10:*:el8:*:*:*:*:*": {
+      "jenkins-2-plugins": true
+    },
+    "cpe:2.3:o:redhat:enterprise_linux:8:*:baseos:*:*:*:*:*": {
+      "freetype": true
+    },
+    "cpe:2.3:o:redhat:enterprise_linux:9:*:baseos:*:*:*:*:*": {
+      "python3-urllib3": true,
+      "vim-minimal": true
+    },
+    "maven": {
+      "org.apache.struts:struts2-core": true,
+      "org.drools:drools-core": true
+    }
+  }
+}

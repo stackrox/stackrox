@@ -113,6 +113,15 @@ ensure_roxie_on_path() {
     check_for_roxie
 }
 
+configure_scanner_bundle_for_pr() {
+    local config_file="$1"
+    local scanner_ci_bundle_base_url
+    if scanner_ci_bundle_base_url=$(minimal_scanner_bundle_base_url); then
+        set_custom_env "$config_file" central ROX_SCANNER_V4_VULNERABILITY_BUNDLE_BASE_URL \
+            "$scanner_ci_bundle_base_url"
+    fi
+}
+
 # Deploy StackRox using roxie.
 #
 # This is the preferred way of deploying StackRox for tests as of 2026Q2.
@@ -145,6 +154,8 @@ deploy_stackrox_with_roxie() {
     info "Creating admin password"
     ROX_ADMIN_PASSWORD="$(gen_admin_password)"
     export ROX_ADMIN_PASSWORD # Let roxie pick it up automatically.
+
+    configure_scanner_bundle_for_pr "$config_file"
 
     workaround_label_length_limitation "$config_file"
 
@@ -509,6 +520,11 @@ deploy_central_via_operator() {
     esac
 
     customize_envVars=""
+    local scanner_ci_bundle_base_url
+    if scanner_ci_bundle_base_url=$(minimal_scanner_bundle_base_url); then
+        customize_envVars+=$'\n      - name: ROX_SCANNER_V4_VULNERABILITY_BUNDLE_BASE_URL'
+        customize_envVars+=$'\n        value: '"${scanner_ci_bundle_base_url}"
+    fi
     if [[ "${CGO_CHECKS:-}" == "true" ]]; then
         customize_envVars+=$'\n      - name: GOEXPERIMENT'
         customize_envVars+=$'\n        value: "cgocheck2"'
