@@ -17,7 +17,7 @@ inputs:
   cluster-provisioning-method:
     description: "Selects cluster provisioning method to use (supported: direct-gke, infra). Default: direct-gke."
   cluster-name-prefix:
-    description: "Used as prefix in provisioned cluster names. Maximum 20 characters."
+    description: "Required. Used as prefix in provisioned cluster names. Maximum 20 characters."
   infra-flavor:
     description: "Infra cluster flavor, e.g. openshift-ipi. No default, must be provided if cluster provisioning method is 'infra'."
   infra-args:
@@ -87,8 +87,7 @@ runs:
         DBG_USE_EXISTING_CLUSTER: ${{ inputs.dbg-existing-cluster-name != '' }}
       run: |
         cluster_name_prefix_max=20
-
-        echo "DBG_USE_EXISTING_CLUSTER=$DBG_USE_EXISTING_CLUSTER" | tee -a "$GITHUB_ENV"
+        echo "cluster-name-prefix-max=$cluster_name_prefix_max" | tee -a "$GITHUB_OUTPUT"
 
         if [[ -z "$QUAY_USERNAME" || -z "$QUAY_PASSWORD" ]]; then
           echo "::error::Inputs quay-rhacs-eng-ro-username and quay-rhacs-eng-ro-password are required."
@@ -121,11 +120,9 @@ runs:
           fi
         fi
 
-        if [[ "$DBG_USE_EXISTING_CLUSTER" == "false" ]]; then
-          if [[ -z "${CLUSTER_NAME_PREFIX}" || "${#CLUSTER_NAME_PREFIX}" -gt "$cluster_name_prefix_max" ]]; then
-            echo "::error::Input cluster-name-prefix '${CLUSTER_NAME_PREFIX}' must be non-empty and at most $cluster_name_prefix_max characters long."
-            exit 1
-          fi
+        if [[ -z "${CLUSTER_NAME_PREFIX}" || "${#CLUSTER_NAME_PREFIX}" -gt "$cluster_name_prefix_max" ]]; then
+          echo "::error::Input cluster-name-prefix '${CLUSTER_NAME_PREFIX}' must be non-empty and at most $cluster_name_prefix_max characters long."
+          exit 1
         fi
 
         # After validation, set environment variables needed across multiple steps.
@@ -133,8 +130,8 @@ runs:
           echo "CLUSTER_PROVISIONING_METHOD=$CLUSTER_PROVISIONING_METHOD"
           echo "CLUSTER_NAME_PREFIX=$CLUSTER_NAME_PREFIX"
           echo "ARTIFACT_DIR=$ARTIFACT_DIR"
+          echo "DBG_USE_EXISTING_CLUSTER=$DBG_USE_EXISTING_CLUSTER"
         } | tee -a "$GITHUB_ENV"
-        echo "cluster-name-prefix-max=$cluster_name_prefix_max" | tee -a "$GITHUB_OUTPUT"
 
     - name: Set additional env vars for the test job
       shell: bash
@@ -199,7 +196,7 @@ runs:
       env:
         MACHINE_TYPE: ${{ inputs.gke-machine-type || 'e2-standard-8' }}
         NUM_NODES: ${{ inputs.gke-num-nodes || '3' }}
-        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') && 'true' || 'false' }}
+        GKE_SPOT: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-gke-spot') }}
       run: |
         scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
         echo "KUBECONFIG=${HOME}/.kube/config" | tee -a "$GITHUB_ENV"

@@ -1,13 +1,13 @@
 name: e2e-test-end
 description: >
-  Report StackRox e2e test results and tear down the provisioned cluster.
-  Publishes JUnit test summaries, reports failures to Jira and deletes the
-  cluster. Not intended to be used standalone; requires e2e-test-begin to
+  Tear down the provisioned cluster and report StackRox e2e test results.
+  Deletes the cluster, publishes JUnit test summaries and reports failures
+  to Jira. Not intended to be used standalone; requires e2e-test-begin to
   have run earlier in the same job (it depends on environment variables set
   by e2e-test-begin: CLUSTER_PROVISIONING_METHOD, CLUSTER_NAME, ARTIFACT_DIR,
-  KUBECONFIG, and DBG_USE_EXISTING_CLUSTER, which skips reporting and teardown
+  KUBECONFIG, and DBG_USE_EXISTING_CLUSTER, which skips teardown
   when e2e-test-begin's dbg-existing-cluster-name was used). Invoke with
-  `if: always()` so that reporting and teardown run even when the test steps
+  `if: always()` so that teardown and reporting run even when the test steps
   failed.
 inputs:
   jira-user:
@@ -22,7 +22,7 @@ runs:
   using: composite
   steps:
     # Subsequent steps run with always() or !cancelled(), so a failure here
-    # still lets reporting and cluster teardown proceed.
+    # still lets cluster teardown and reporting proceed.
     - name: Validate inputs
       shell: bash
       env:
@@ -43,36 +43,10 @@ runs:
         # Provisioning method and other env set by e2e-test-begin were validated
         # there. infra-token is checked here because it is a separate input of
         # this action; without it the cluster teardown would fail.
-        if [[ "${CLUSTER_PROVISIONING_METHOD:-}" == "infra" && -z "$INFRA_TOKEN" ]]; then
+        if [[ "${CLUSTER_PROVISIONING_METHOD}" == "infra" && -z "$INFRA_TOKEN" ]]; then
           echo "::error::Input infra-token is required for interacting with infra clusters."
           exit 1
         fi
-
-    - name: Publish summary for failed tests
-      uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # ratchet:test-summary/action@v2
-      if: always() && env.DBG_USE_EXISTING_CLUSTER != 'true'
-      with:
-        paths: ${{ env.ARTIFACT_DIR }}/**/*.xml
-        show: "fail"
-
-    - name: Publish summary for passed and skipped tests
-      uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # ratchet:test-summary/action@v2
-      if: always() && env.DBG_USE_EXISTING_CLUSTER != 'true'
-      with:
-        paths: ${{ env.ARTIFACT_DIR }}/**/*.xml
-        show: "pass, skip"
-
-    - name: Report junit failures in jira
-      if: (!cancelled()) && env.DBG_USE_EXISTING_CLUSTER != 'true'
-      id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
-      with:
-        dry-run: ${{ github.event_name != 'push' }}
-        enable-auto-priority: true
-        jira-user: ${{ inputs.jira-user }}
-        jira-token: ${{ inputs.jira-token }}
-        gcp-account: ${{ inputs.gcp-account }}
-        directory: ${{ env.ARTIFACT_DIR }}
 
     # CLUSTER_NAME is set before cluster creation, so it may be non-empty
     # even when creation ultimately failed. We intentionally attempt teardown
@@ -104,3 +78,29 @@ runs:
           exit 0
         fi
         infractl delete "${CLUSTER_NAME}"
+
+    - name: Publish summary for failed tests
+      uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # ratchet:test-summary/action@v2
+      if: always()
+      with:
+        paths: ${{ env.ARTIFACT_DIR }}/**/*.xml
+        show: "fail"
+
+    - name: Publish summary for passed and skipped tests
+      uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # ratchet:test-summary/action@v2
+      if: always()
+      with:
+        paths: ${{ env.ARTIFACT_DIR }}/**/*.xml
+        show: "pass, skip"
+
+    - name: Report junit failures in jira
+      if: (!cancelled())
+      id: junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      with:
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
+        jira-user: ${{ inputs.jira-user }}
+        jira-token: ${{ inputs.jira-token }}
+        gcp-account: ${{ inputs.gcp-account }}
+        directory: ${{ env.ARTIFACT_DIR }}

@@ -18,10 +18,6 @@ on:
       cluster-name-prefix:
         description: "Passed to e2e-test-begin."
         type: string
-      # Inputs below are passed through to e2e-test-begin. See
-      # .github/actions/e2e-test-begin/action.yaml for effective defaults.
-      # We intentionally omit YAML `default:` here so that empty values from
-      # callers pass through and let the action's || fallbacks apply.
       cluster-provisioning-method:
         description: "Passed to e2e-test-begin."
         type: string
