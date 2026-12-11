@@ -118,6 +118,7 @@ func TestStoreWithAllScenarios(t *testing.T) {
 		{name: "Delete", test: testDeleteImpl},
 		{name: "DeleteMany", test: testDeleteManyImpl},
 		{name: "Exists", test: testExistsImpl},
+		{name: "ExistsByQuery", test: testExistsByQueryImpl},
 		{name: "Count", test: testCountImpl},
 		{name: "Walk", test: testWalkImpl},
 		{name: "WalkByQuery", test: testWalkByQueryImpl},
@@ -291,6 +292,54 @@ func testExistsImpl(t *testing.T, ctx context.Context, store Store[storage.TestS
 	foundMissing, errMissing := store.Exists(ctx, missingKey)
 	assert.False(t, foundMissing)
 	assert.NoError(t, errMissing)
+}
+
+func testExistsByQueryImpl(t *testing.T, ctx context.Context, store Store[storage.TestSingleKeyStruct, *storage.TestSingleKeyStruct]) {
+	require.NotNil(t, store)
+
+	key := "TestExistsByQuery"
+	name := "Test ExistsByQuery"
+	testObject := newTestSingleKeyStruct(key, name, int64(11))
+	query := getMatchFieldQuery("Test Key", key)
+
+	// Absent before insert, and consistent with Count.
+	existsBefore, err := store.ExistsByQuery(ctx, query)
+	assert.NoError(t, err)
+	assert.False(t, existsBefore)
+	countBefore, err := store.Count(ctx, query)
+	assert.NoError(t, err)
+	assert.Equal(t, countBefore > 0, existsBefore)
+
+	require.NoError(t, store.Upsert(ctx, testObject))
+
+	// Present after insert, and consistent with Count.
+	existsAfter, err := store.ExistsByQuery(ctx, query)
+	assert.NoError(t, err)
+	assert.True(t, existsAfter)
+	countAfter, err := store.Count(ctx, query)
+	assert.NoError(t, err)
+	assert.Equal(t, countAfter > 0, existsAfter)
+
+	// Denied-as-absent behavior is covered by TestExistsByQueryDenied, which
+	// uses its own database pool; the transaction scenario holds its connection.
+}
+
+func TestExistsByQueryDenied(t *testing.T) {
+	testDB := pgtest.ForT(t)
+	store := newStore(testDB)
+
+	key := "TestExistsByQueryDenied"
+	testObject := newTestSingleKeyStruct(key, "Test ExistsByQueryDenied", int64(13))
+	require.NoError(t, store.Upsert(sac.WithAllAccess(context.Background()), testObject))
+	query := getMatchFieldQuery("Test Key", key)
+
+	deniedCtx := sac.WithNoAccess(context.Background())
+	exists, err := store.ExistsByQuery(deniedCtx, query)
+	assert.NoError(t, err)
+	assert.False(t, exists)
+	count, err := store.Count(deniedCtx, query)
+	assert.NoError(t, err)
+	assert.Zero(t, count)
 }
 
 func testCountImpl(t *testing.T, ctx context.Context, store Store[storage.TestSingleKeyStruct, *storage.TestSingleKeyStruct]) {
