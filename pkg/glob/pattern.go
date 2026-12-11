@@ -2,6 +2,7 @@ package glob
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gobwas/glob"
 	"github.com/pkg/errors"
@@ -53,10 +54,12 @@ func (p Pattern) Ptr() *Pattern {
 // Pattern("client-*").MatchesExactly("client-*") is false: the unescaped
 // star matches any suffix, so the subject equaling the pattern's text does
 // not make it an identity. A MatchesExactly report of true implies Match(s);
-// the converse does not hold.
+// the converse does not hold. Invalid UTF-8 never satisfies the predicate:
+// gobwas/glob rejects it at compile time, so even a pattern whose decoded
+// text compares equal cannot be an identity.
 func (p Pattern) MatchesExactly(s string) bool {
 	text, isLiteral := p.literalText()
-	return isLiteral && text == s
+	return isLiteral && text == s && utf8.ValidString(text)
 }
 
 // literalText decodes a pattern whose specials are all escaped into the
