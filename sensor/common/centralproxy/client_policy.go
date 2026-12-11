@@ -335,6 +335,7 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	p.resetDocumentsForAttempt()
 	if err := p.startPolicyWatch(ctx, watchStop.Done()); err != nil {
 		watchStop.Close()
+		p.releaseAttemptWatches()
 		return err
 	}
 	return nil

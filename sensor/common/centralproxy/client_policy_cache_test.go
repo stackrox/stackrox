@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -457,6 +458,33 @@ func TestClientPolicyStopDuringAttemptDoesNotPublish(t *testing.T) {
 	policy.watchMu.Unlock()
 	require.Error(t, policy.EnsureDefaultsUntilReady(t.Context()), "a stopped policy must not serve a recovered attempt")
 	assert.False(t, policy.ready.Load())
+}
+
+// An attempt whose watches only partially synchronized still published an
+// interim snapshot, starting the CA watches its document references. The
+// failure cleanup must release those watches and the snapshot: no later
+// attempt is guaranteed to replace them, so they would keep polling the API
+// with no owner left to stop them.
+func TestClientPolicyFailedAttemptReleasesCAWatches(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	// The custom document list succeeds, so the attempt publishes an interim
+	// snapshot with a CA watch before synchronization completes; the defaults
+	// list fails until the attempt budget expires.
+	client.PrependReactor("list", "configmaps", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		fields := action.(k8sTesting.ListAction).GetListRestrictions().Fields.String()
+		if strings.Contains(fields, ClientPolicyDefaultsConfigMapName) {
+			return true, nil, apierrors.NewServiceUnavailable("defaults unavailable")
+		}
+		return false, nil, nil
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the defaults watch must never synchronize")
+	policy.watchMu.Lock()
+	assert.Empty(t, policy.caWatches, "a failed attempt must release the CA watches it started")
+	policy.watchMu.Unlock()
+	assert.Nil(t, policy.policy.Load(), "the interim snapshot must not outlive the failed attempt")
 }
 
 // An invalid defaults document makes an attempt store nil and fail. When its

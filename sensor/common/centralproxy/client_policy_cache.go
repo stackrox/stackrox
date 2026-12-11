@@ -269,6 +269,21 @@ func (w *clientCAWatch) update(obj any, ref clientPolicyCARef) {
 	w.roots.Store(roots)
 }
 
+// releaseAttemptWatches drops the snapshot and the CA watches an attempt
+// started before its synchronization failed. Every open CA watch belonged to
+// that attempt — its publications replaced earlier ones — and would otherwise
+// keep polling the API with no later attempt guaranteed to replace or stop
+// them; the interim snapshot must not outlive the attempt either.
+func (p *ClientPolicy) releaseAttemptWatches() {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	for _, watch := range p.caWatches {
+		close(watch.stop)
+	}
+	p.caWatches = nil
+	p.policy.Store(nil)
+}
+
 // Stop releases all policy and CA watches.
 func (p *ClientPolicy) Stop() {
 	if p == nil {
