@@ -445,6 +445,7 @@ func TestClientPolicyInitializationRetryStopsWithPolicy(t *testing.T) {
 // after Stop: the published snapshot and replacement CA watches would outlive
 // the stopped handler, and ready would report a stopped policy as available.
 func TestClientPolicyStopDuringAttemptDoesNotPublish(t *testing.T) {
+	shortenInitializationPacing(t)
 	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
 	policy := NewClientPolicy(client)
 	t.Cleanup(policy.Stop)
