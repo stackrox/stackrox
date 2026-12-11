@@ -11,6 +11,7 @@ export type ProcessIndicator = {
     namespace: string;
     containerStartTime: string; // ISO 8601 date string
     imageId?: string;
+    userInfo?: UserInfo;
 };
 
 export type ProcessSignal = {
@@ -31,4 +32,9 @@ export type ProcessSignal = {
 export type LineageInfo = {
     parentUid: number; // uint32
     parentExecFilePath: string;
+};
+
+export type UserInfo = {
+    username: string;
+    uid: string;
 };
