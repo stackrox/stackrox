@@ -678,6 +678,47 @@ func TestClientPolicyMetacharacterSubjectIsNotAnIdentity(t *testing.T) {
 			assert.Equal(t, tc.wantSet, grant.PermissionSets[0].GetName())
 		})
 	}
+
+	t.Run("glob self-match is not exact identity", func(t *testing.T) {
+		// The second entry's glob matches its own text, but that must not
+		// make it exact: the client named client-* stays with the first
+		// entry in pattern order instead of being shadowed by the text-equal
+		// pattern.
+		first := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: `client-?*`,
+			Access: []clientPolicyAccess{{PermissionSetName: "Question Reader", k8sRequirementsAny: true}},
+		}
+		textEqual := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: "client-*",
+			Access: []clientPolicyAccess{{PermissionSetName: "Fallback Reader", k8sRequirementsAny: true}},
+		}
+		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{first, textEqual}})
+		req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+		req.Header.Set("Authorization", "Bearer reviewed")
+		grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "client-*"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Question Reader", grant.PermissionSets[0].GetName())
+	})
+
+	t.Run("escaped metacharacters grant an exact identity", func(t *testing.T) {
+		// An entry that escapes its metacharacters names a literal identity,
+		// and so shadows a patterned entry for that subject regardless of
+		// document order — the README's escape hatch for such subjects.
+		patterned := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: "client-?*",
+			Access: []clientPolicyAccess{{PermissionSetName: "Question Reader", k8sRequirementsAny: true}},
+		}
+		escaped := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: `client-\*`,
+			Access: []clientPolicyAccess{{PermissionSetName: "Literal Reader", k8sRequirementsAny: true}},
+		}
+		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{patterned, escaped}})
+		req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+		req.Header.Set("Authorization", "Bearer reviewed")
+		grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "client-*"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Literal Reader", grant.PermissionSets[0].GetName())
+	})
 }
 
 func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
