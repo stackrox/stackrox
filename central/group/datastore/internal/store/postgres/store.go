@@ -47,6 +47,7 @@ type Store interface {
 
 	Count(ctx context.Context, q *v1.Query) (int, error)
 	Exists(ctx context.Context, propsID string) (bool, error)
+	ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error)
 	Search(ctx context.Context, q *v1.Query) ([]search.Result, error)
 
 	Get(ctx context.Context, propsID string) (*storeType, bool, error)
