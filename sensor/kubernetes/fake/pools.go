@@ -151,7 +151,8 @@ func getRandomProcessSignal(containerID string, pool *ProcessPool) *storage.Proc
 			return process
 		}
 	}
-	return getGoodProcess(containerID)
+	// Resolved exec path is unused here; pass the configured rate if that changes.
+	return getGoodProcess(containerID, 0)
 }
 
 func getRandomOriginator(containerID string, pool *ProcessPool) *storage.NetworkProcessUniqueKey {
@@ -190,6 +191,7 @@ func getRandomSensorProcess(containerID string, pool *ProcessPool) *sensor.Proce
 }
 
 func getRandomNodeProcess() *sensor.ProcessSignal {
-	process := getGoodProcess("")
+	// Resolved exec path is unused here; pass the configured rate if that changes.
+	process := getGoodProcess("", 0)
 	return getSensorProcessFromStorageProcess(process)
 }

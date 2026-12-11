@@ -24,7 +24,7 @@ func (s *flowsSuite) SetupSuite() {
 	s.containerID = "container123"
 	s.endpointKey = "10.0.0.1:8080"
 	s.processPool = newProcessPool()
-	for _, process := range getActiveProcesses(s.containerID) {
+	for _, process := range getActiveProcesses(s.containerID, 0) {
 		s.processPool.add(process)
 	}
 }
