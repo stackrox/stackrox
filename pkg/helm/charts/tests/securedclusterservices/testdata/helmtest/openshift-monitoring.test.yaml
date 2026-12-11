@@ -37,6 +37,7 @@ tests:
 - name: "Central custom metrics are explicitly opted in without operational monitoring"
   set:
     env.openshift: 4
+    sensor.centralProxy.enabled: true
     monitoring.openshift.enabled: false
     monitoring.openshift.custom.enabled: true
   expect: |
@@ -84,6 +85,8 @@ tests:
     allowNonstandardNamespace: true
     monitoring.openshift.enabled: false
     monitoring.openshift.custom.enabled: true
+    # The operator owns the proxy enablement default; the chart has none.
+    sensor.centralProxy.enabled: true
   expect: |
     .services["sensor-proxy"].metadata.namespace | assertThat(. == "custom-sensor-ns")
     .roles["secured-cluster-prometheus-k8s"].metadata.namespace | assertThat(. == "custom-sensor-ns")
@@ -312,6 +315,7 @@ tests:
 - name: "When disabled"
   set:
     monitoring.openshift.enabled: false
+    sensor.centralProxy.enabled: true
     env.openshift: 4
   tests:
     - name: "resources are not created for prometheus-operator"
@@ -322,7 +326,7 @@ tests:
         .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
         .servicemonitors["admission-control-monitor-stackrox"] | assertThat(. == null)
 
-    - name: "sensor auth-reader binding stays with the default-enabled central proxy"
+    - name: "sensor auth-reader binding stays with the central proxy"
       expect: |
         .rolebindings["rhacs-sensor-auth-reader-stackrox"].roleRef.name | assertThat(. == "extension-apiserver-authentication-reader")
         .rolebindings["rhacs-sensor-auth-reader-stackrox"].subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "sensor", "namespace": "stackrox"}])

@@ -4,6 +4,8 @@ server:
   - com.coreos
 set:
   env.openshift: 4
+  # The operator owns the proxy enablement default; the chart has none.
+  sensor.centralProxy.enabled: true
   monitoring.openshift.enabled: false
 tests:
 - name: "Proxy resources without console integration or custom metrics"
@@ -16,7 +18,7 @@ tests:
     [.deployments.sensor.spec.template.spec.containers[0].volumeMounts[] | select(.name == "proxy-tls-volume")] |
       assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] |
-      assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
+      assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls", "optional": true}}])
 
 - name: "Custom metrics alone enable the proxy and Prometheus ingress"
   set:
@@ -30,7 +32,7 @@ tests:
     [.deployments.sensor.spec.template.spec.containers[0].volumeMounts[] | select(.name == "proxy-tls-volume")] |
       assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])
     [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] |
-      assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls"}}])
+      assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls", "optional": true}}])
     .networkpolicys["sensor-proxy"].spec.ingress | assertThat(length == 1)
     .networkpolicys["sensor-proxy"].spec.ingress[0].from |
       assertThat(. == [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "openshift-monitoring"}}, "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}}}])
