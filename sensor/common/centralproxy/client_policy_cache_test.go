@@ -344,7 +344,7 @@ func TestClientPolicyBootstrapPreservesConcurrentCreate(t *testing.T) {
 func shortenInitializationPacing(t *testing.T) {
 	t.Helper()
 	oldTimeout, oldRetryDelay, oldMaxRetryDelay := clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay
-	clientPolicyTimeout = 100 * time.Millisecond
+	clientPolicyTimeout = 100 * time.Millisecond * testInitializationPacingMultiplier
 	clientPolicyRetryDelay = time.Millisecond
 	clientPolicyMaxRetryDelay = 4 * time.Millisecond
 	t.Cleanup(func() {
