@@ -298,9 +298,7 @@ func (suite *AlertManagerTestSuite) TestNotifyAndUpdateBatch() {
 	// Only the first alert will get notified
 	suite.notifierMock.EXPECT().ProcessAlert(suite.ctx, alerts[0])
 	// All alerts will still get inserted
-	for _, alert := range alerts {
-		suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, alert)
-	}
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, alerts)
 	suite.NoError(suite.alertManager.(*alertManagerImpl).notifyAndUpdateBatch(suite.ctx, alerts))
 }
 
@@ -375,7 +373,7 @@ func (suite *AlertManagerTestSuite) TestSendsNotificationsForNewAlerts() {
 
 	// Only the new alert (alerts[0]) will be notified and upserted.
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), alerts[0]).Return()
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, alerts[0]).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, []*storage.Alert{alerts[0]}).Return(nil)
 
 	modified, err := suite.alertManager.AlertAndNotify(suite.ctx, alerts)
 	suite.True(modified.Cardinality() > 0)
@@ -387,7 +385,7 @@ func (suite *AlertManagerTestSuite) TestNewResourceAlertIsAdded() {
 	newAlert := fixtures.GetResourceAlert()
 
 	// Only the new alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, newAlert).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, []*storage.Alert{newAlert}).Return(nil)
 
 	// We should get a notification for the new alert.
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), newAlert).Return()
@@ -417,7 +415,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlerts() {
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should notify
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), newAlert).Return()
@@ -448,7 +450,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlertsNoNotify() {
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should not notify
 
@@ -475,9 +481,8 @@ func (suite *AlertManagerTestSuite) TestMergeMultipleResourceAlerts() {
 	// Phase 2 batch-fetches the matched alert for merging (one unique ID)
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
-	// There will be two calls to Upsert
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).Return(nil)
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).Return(nil)
+	// There will be one batched call to UpsertAlerts with both alerts
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Len(2)).Return(nil)
 
 	// Updated alert should notify
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), newAlert).Return()
@@ -512,7 +517,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlertsKeepsNewViolationsIfM
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should notify if set to
 	if env.NotifyOnEveryRuntimeEvent() {
@@ -549,7 +558,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlertsKeepsNewViolationsIfM
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should not notify
 
@@ -581,7 +594,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlertsOnlyKeepsMaxViolation
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should notify if set to
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), newAlert).Return()
@@ -615,7 +632,11 @@ func (suite *AlertManagerTestSuite) TestMergeResourceAlertsOnlyKeepsMaxViolation
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{alerts[0]}, nil)
 
 	// Only the merged alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, protomock.GoMockMatcherEqualMessage(expectedMergedAlert)).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		suite.True(protomock.GoMockMatcherEqualMessage(expectedMergedAlert).Matches(got[0]))
+		return nil
+	})
 
 	// Updated alert should not notify
 
@@ -637,7 +658,7 @@ func (suite *AlertManagerTestSuite) TestOldResourceAlertAreMarkedAsResolvedWhenP
 	newAlert := fixtures.GetResourceAlert()
 
 	// Only the new alert will be updated.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, newAlert).Return(nil)
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, []*storage.Alert{newAlert}).Return(nil)
 
 	// We should get a notifications for new alert
 	suite.notifierMock.EXPECT().ProcessAlert(gomock.Any(), newAlert).Return()
@@ -675,7 +696,9 @@ func (suite *AlertManagerTestSuite) TestAlertDeletedBetweenPhases() {
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return(nil, nil)
 
 	// Since the alert is gone, it should be treated as new.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		a := got[0]
 		suite.Equal(alerts[0].GetId(), a.GetId())
 		suite.NotNil(a.GetFirstOccurred(), "FirstOccurred should be set for new alerts")
 		return nil
@@ -714,7 +737,9 @@ func (suite *AlertManagerTestSuite) TestDeploymentMarkedInactiveOnRemoval() {
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{fullAlert}, nil)
 
 	// The alert should be updated with deployment.Inactive = true.
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		a := got[0]
 		suite.True(a.GetDeployment().GetInactive(), "deployment should be marked inactive")
 		return nil
 	})
@@ -749,8 +774,10 @@ func (suite *AlertManagerTestSuite) TestRepeatedDeploymentRemovalPreservesRuntim
 		}).Times(2)
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).
 		Return([]*storage.Alert{stored.CloneVT()}, nil)
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).
-		DoAndReturn(func(_ context.Context, a *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).
+		DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+			suite.Require().Len(got, 1)
+			a := got[0]
 			suite.True(a.GetDeployment().GetInactive())
 			suite.Equal(storage.ViolationState_ACTIVE, a.GetState())
 			stored = a.CloneVT()
@@ -778,7 +805,9 @@ func (suite *AlertManagerTestSuite) TestNewRuntimeAlertMarkedInactiveWhenDeploym
 
 	suite.runtimeDetectorMock.EXPECT().DeploymentInactive("dep-gone").Return(true).AnyTimes()
 	suite.alertsMock.EXPECT().SearchAlertMatchKeys(suite.ctx, gomock.Any(), true).Return(nil, nil)
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		a := got[0]
 		suite.True(a.GetDeployment().GetInactive(), "new runtime alert should be marked inactive")
 		return nil
 	})
@@ -802,7 +831,9 @@ func (suite *AlertManagerTestSuite) TestMergedRuntimeAlertMarkedInactiveWhenDepl
 		Return(alertsToMatchKeys([]*storage.Alert{previous}), nil)
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).Return([]*storage.Alert{previous.CloneVT()}, nil)
 
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, a *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		a := got[0]
 		suite.True(a.GetDeployment().GetInactive(), "merged runtime alert should be marked inactive")
 		suite.Len(a.GetProcessViolation().GetProcesses(), 2, "inactive stamp must not replace the merged processes")
 		return nil
@@ -825,7 +856,9 @@ func (suite *AlertManagerTestSuite) TestUnchangedRuntimeAlertMarkedInactiveWhenD
 	suite.runtimeDetectorMock.EXPECT().DeploymentInactive("dep-gone").Return(true)
 	suite.alertsMock.EXPECT().SearchRawAlerts(suite.ctx, gomock.Any(), false).
 		Return([]*storage.Alert{previous.CloneVT()}, nil)
-	suite.alertsMock.EXPECT().UpsertAlert(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, stored *storage.Alert) error {
+	suite.alertsMock.EXPECT().UpsertAlerts(suite.ctx, gomock.Any()).DoAndReturn(func(_ context.Context, got []*storage.Alert) error {
+		suite.Require().Len(got, 1)
+		stored := got[0]
 		suite.Equal(previous.GetId(), stored.GetId())
 		suite.True(stored.GetDeployment().GetInactive(), "stored runtime alert should be marked inactive")
 		return nil
