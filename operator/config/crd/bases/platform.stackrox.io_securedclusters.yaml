@@ -1732,10 +1732,12 @@ spec:
                           Enables the Sensor Central API proxy for configured clients.
                           Clients also need ingress access to the sensor-proxy Service and an entry in the
                           sensor-central-proxy-clients ConfigMap in the Sensor namespace.
-                          On non-OpenShift clusters, you must create the sensor-proxy-tls Secret with a
-                          serving certificate (tls.crt) and key (tls.key) before enabling the proxy; on
-                          OpenShift, the service CA provides the serving certificate.
-                          When unset, the proxy is enabled on OpenShift clusters and disabled on non-OpenShift clusters.
+                          When unset, the proxy is enabled on OpenShift clusters and disabled on
+                          non-OpenShift clusters.
+                          On OpenShift, the service CA creates and rotates the sensor-proxy-tls Secret
+                          automatically, via the sensor-proxy Service, as soon as the proxy is enabled.
+                          On non-OpenShift clusters, create that Secret yourself with a serving
+                          certificate (tls.crt) and key (tls.key) before enabling the proxy.
                         type: boolean
                     type: object
                   hostAliases:
