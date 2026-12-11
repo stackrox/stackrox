@@ -1159,6 +1159,9 @@ func toBaseImageInfos(metadata *storage.ImageMetadata, baseImages []*storage.Bas
 			BaseImageDigest:   bi.GetManifestDigest(),
 			Created:           bi.GetCreated(),
 			MaxLayerIndex:     int32(maxIndex),
+			Os:                bi.GetOs(),
+			Architecture:      bi.GetArchitecture(),
+			Variant:           bi.GetVariant(),
 		}
 		if idx, ok := historyBoundary(childHistory, bi.GetHistory()); ok {
 			info.SetMaxHistoryIndex = &storage.BaseImageInfo_MaxHistoryIndex{
