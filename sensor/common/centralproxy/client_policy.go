@@ -49,6 +49,10 @@ const (
 
 var clientPolicyVariable = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
 
+// httpRequestScopesJSONKey names the HTTPRequestScopes JSON field. Its object
+// members are map keys, which the scope matcher compares case-sensitively.
+const httpRequestScopesJSONKey = "httpRequestScopes"
+
 type clientPolicyDocument struct {
 	Version int                 `json:"version"`
 	Clients []clientPolicyEntry `json:"clients"`
@@ -551,7 +555,7 @@ func decodeStrictJSON(data []byte, dest any) error {
 
 func rejectDuplicateJSONKeys(data []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := checkJSONValue(decoder); err != nil {
+	if err := checkJSONValue(decoder, false); err != nil {
 		return fmt.Errorf("checking JSON keys: %w", err)
 	}
 	if _, err := decoder.Token(); err != io.EOF {
@@ -560,7 +564,12 @@ func rejectDuplicateJSONKeys(data []byte) error {
 	return nil
 }
 
-func checkJSONValue(decoder *json.Decoder) error {
+// checkJSONValue checks one decoded JSON value for duplicate object keys.
+// Keys of objects that encoding/json decodes into structs are folded before
+// comparison, matching the case-insensitive struct field lookup. Keys of
+// httpRequestScopes objects decode into a map and are compared exactly, like
+// the request paths they name.
+func checkJSONValue(decoder *json.Decoder, mapKeys bool) error {
 	token, err := decoder.Token()
 	if err != nil {
 		return fmt.Errorf("reading JSON value: %w", err)
@@ -581,19 +590,22 @@ func checkJSONValue(decoder *json.Decoder) error {
 			if !ok {
 				return errors.New("invalid JSON object key")
 			}
-			// encoding/json matches struct fields case-insensitively.
-			canonicalKey := strings.ToLower(key)
+			canonicalKey := key
+			if !mapKeys {
+				// encoding/json matches struct fields case-insensitively.
+				canonicalKey = strings.ToLower(key)
+			}
 			if _, exists := keys[canonicalKey]; exists {
 				return fmt.Errorf("duplicate JSON key %q", key)
 			}
 			keys[canonicalKey] = struct{}{}
-			if err := checkJSONValue(decoder); err != nil {
+			if err := checkJSONValue(decoder, key == httpRequestScopesJSONKey); err != nil {
 				return err
 			}
 		}
 	case '[':
 		for decoder.More() {
-			if err := checkJSONValue(decoder); err != nil {
+			if err := checkJSONValue(decoder, false); err != nil {
 				return err
 			}
 		}
