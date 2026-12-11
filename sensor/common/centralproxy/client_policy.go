@@ -44,8 +44,16 @@ const (
 	// ClientPolicyDataKey contains the versioned JSON document.
 	ClientPolicyDataKey    = "clients.json"
 	clientPolicyVersion    = 1
-	clientPolicyTimeout    = 10 * time.Second
 	maxClientPolicyEntries = 64
+)
+
+// Initialization pacing. clientPolicyTimeout bounds a single initialization
+// attempt; failed attempts back off from clientPolicyRetryDelay, doubling up
+// to clientPolicyMaxRetryDelay. Package variables so tests can shorten them.
+var (
+	clientPolicyTimeout       = 10 * time.Second
+	clientPolicyRetryDelay    = time.Second
+	clientPolicyMaxRetryDelay = 30 * time.Second
 )
 
 var clientPolicyVariable = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
@@ -206,7 +214,9 @@ type clientPolicyCARef struct {
 }
 
 // ClientPolicy authenticates clients using watched policy and CA ConfigMaps.
-// Call EnsureDefaults once at startup before accepting requests.
+// The proxy handler initializes the policy with EnsureDefaults at startup and,
+// when that attempt fails, with EnsureDefaultsUntilReady in the background;
+// requests fail closed until initialization succeeds.
 type ClientPolicy struct {
 	client    kubernetes.Interface
 	once      sync.Once
@@ -231,13 +241,46 @@ func NewClientPolicy(client kubernetes.Interface) *ClientPolicy {
 
 // EnsureDefaults seeds custom clients only on OpenShift with the proxy enabled,
 // when their ConfigMap is absent at startup, then watches both policy documents.
-// Invalid existing policy is never repaired. Failed initialization requires restart.
+// It performs a single bounded attempt: invalid existing policy is never
+// repaired, and transient failures are reported to the caller, which may retry
+// with EnsureDefaultsUntilReady.
 func (p *ClientPolicy) EnsureDefaults(ctx context.Context) error {
 	p.once.Do(func() {
 		p.err = p.ensureDefaults(ctx)
 		p.ready.Store(p.err == nil)
 	})
 	return p.err
+}
+
+// EnsureDefaultsUntilReady retries the EnsureDefaults attempt with capped
+// backoff until an attempt succeeds, Stop is called, or ctx is done. A valid
+// policy becomes available as soon as any attempt succeeds, so a transient
+// Kubernetes API failure does not disable the proxy until Sensor restarts:
+// requests fail closed until then. It returns nil after initialization, and
+// the error of the last attempt otherwise.
+func (p *ClientPolicy) EnsureDefaultsUntilReady(ctx context.Context) error {
+	if p.ready.Load() {
+		return nil
+	}
+	delay := clientPolicyRetryDelay
+	var err error
+	for {
+		err = p.ensureDefaults(ctx)
+		if err == nil {
+			p.err = nil
+			p.ready.Store(true)
+			return nil
+		}
+		log.Warnf("Retrying Sensor proxy client policy initialization in %v: %v", delay, err)
+		select {
+		case <-p.stop:
+			return err
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, clientPolicyMaxRetryDelay)
+	}
 }
 
 func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
@@ -270,8 +313,11 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	if _, err := parseClientPolicy(cm); err != nil {
 		return err
 	}
-	if err := p.startPolicyWatch(ctx); err != nil {
-		p.Stop()
+	// Watches started by this attempt stop with the attempt, not with the
+	// whole policy: a retry may launch fresh watches on the same instance.
+	watchStop := newAttemptWatchStop(p.stop)
+	if err := p.startPolicyWatch(ctx, watchStop.Done()); err != nil {
+		watchStop.Close()
 		return err
 	}
 	return nil

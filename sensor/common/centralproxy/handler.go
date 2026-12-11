@@ -54,6 +54,9 @@ type Handler struct {
 }
 
 // NewProxyHandler creates a new proxy handler that forwards requests to Central.
+// Client policy initialization failures do not fail construction: the policy
+// retries in the background, and requests fail closed with 503 until a valid
+// policy becomes available.
 func NewProxyHandler(centralEndpoint string, centralCertificates []*x509.Certificate, clusterIDGetter clusterIDGetter) (*Handler, error) {
 	centralBaseURL, err := url.Parse(
 		urlfmt.FormatURL(centralEndpoint, urlfmt.HTTPS, urlfmt.NoTrailingSlash),
@@ -92,7 +95,15 @@ func NewProxyHandler(centralEndpoint string, centralCertificates []*x509.Certifi
 	}
 	policy := NewClientPolicy(k8sClient)
 	if err := policy.EnsureDefaults(context.Background()); err != nil {
-		return nil, errors.Wrap(err, "initializing proxy client policy")
+		// The initial attempt may hit a transient Kubernetes API outage, and a
+		// permanently disabled console proxy must not be its consequence:
+		// initialization retries in the background until it succeeds or
+		// Sensor teardown, and requests fail closed until then.
+		go func() {
+			if err := policy.EnsureDefaultsUntilReady(context.Background()); err != nil {
+				log.Infof("Stopped retrying proxy client policy initialization: %v", err)
+			}
+		}()
 	}
 
 	return &Handler{

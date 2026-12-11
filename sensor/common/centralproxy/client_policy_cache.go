@@ -16,11 +16,45 @@ import (
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/tools/cache"
 	"k8s.io/klog/v2"
+
+	"github.com/stackrox/rox/pkg/sync"
 )
 
 type clientPolicySnapshot struct {
 	document *clientPolicyDocument
 	caRoots  map[clientPolicyCARef]*clientCAWatch
+}
+
+// attemptWatchStop scopes the policy document watches of one initialization
+// attempt. Close stops that attempt's watches without stopping the
+// ClientPolicy, so a retry can launch fresh watches; when the policy stops at
+// Sensor teardown, Close is called on the attempt's behalf, releasing a
+// successful attempt's watches together with the policy.
+type attemptWatchStop struct {
+	stop   chan struct{}
+	closed sync.Once
+}
+
+func newAttemptWatchStop(policyStop <-chan struct{}) *attemptWatchStop {
+	watchStop := &attemptWatchStop{stop: make(chan struct{})}
+	go func() {
+		select {
+		case <-policyStop:
+		case <-watchStop.stop:
+		}
+		watchStop.Close()
+	}()
+	return watchStop
+}
+
+// Done exposes the stop channel the attempt's watches run under.
+func (w *attemptWatchStop) Done() <-chan struct{} {
+	return w.stop
+}
+
+// Close stops the attempt's watches at most once.
+func (w *attemptWatchStop) Close() {
+	w.closed.Do(func() { close(w.stop) })
 }
 
 type clientCAWatch struct {
@@ -37,7 +71,7 @@ func (p *ClientPolicy) configMapInformer(namespace, name string) cache.SharedInd
 	return factory.Core().V1().ConfigMaps().Informer()
 }
 
-func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
+func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{}) error {
 	var synced []cache.InformerSynced
 	for _, name := range []string{ClientPolicyConfigMapName, ClientPolicyDefaultsConfigMapName} {
 		informer := p.configMapInformer(pods.GetPodNamespace(), name)
@@ -49,7 +83,7 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("watching client policy: %w", err)
 		}
-		go informer.Run(p.stop)
+		go informer.Run(stop)
 		synced = append(synced, informer.HasSynced, registration.HasSynced)
 	}
 	if !cache.WaitForCacheSync(ctx.Done(), synced...) {

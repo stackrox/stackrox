@@ -55,8 +55,12 @@ valid within and across documents; matching entries form capability tiers in
 this combined order. An absent document is valid and contributes no clients.
 An invalid present document or more than 64 clients in total invalidates the
 entire effective policy.
-Invalid policy prevents proxy initialization at startup; invalid updates deny
-all proxy requests once observed.
+Startup initialization makes one bounded attempt; when it fails, the policy
+keeps retrying in the background with capped backoff — stopping the watches
+each failed attempt started — and every proxy request fails closed with 503
+until a valid policy becomes available, so a transient Kubernetes API outage
+no longer disables the proxy until Sensor restarts. Invalid updates deny all
+proxy requests once observed.
 
 ### Custom clients
 
