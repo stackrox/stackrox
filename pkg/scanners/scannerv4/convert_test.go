@@ -3861,7 +3861,7 @@ func TestVulnOrigin(t *testing.T) {
 	}
 }
 
-func TestFilterGoOSVInRedHatLayers(t *testing.T) {
+func TestFilterRedHatLayerGoOSVVulnerabilities(t *testing.T) {
 	newReport := func() *v4.VulnerabilityReport {
 		packages := map[string]*v4.Package{}
 		environments := map[string]*v4.Environment_List{}
@@ -3938,7 +3938,7 @@ func TestFilterGoOSVInRedHatLayers(t *testing.T) {
 			if tc.prepare != nil {
 				tc.prepare(report)
 			}
-			filterGoOSVInRedHatLayers(report, tc.indices)
+			filterRedHatLayerGoOSVVulnerabilities(report, tc.indices)
 			got := report.GetPackageVulnerabilities()
 			assert.Len(t, got, len(tc.want))
 			for pkgID, wantVulns := range tc.want {
@@ -3962,7 +3962,7 @@ func TestImageScanGoOSVInRedHatLayersFlag(t *testing.T) {
 					"package": {Environments: []*v4.Environment{{IntroducedIn: "layer", PackageDb: "go:catalogd"}}},
 				},
 			},
-			Vulnerabilities:        map[string]*v4.VulnerabilityReport_Vulnerability{"osv": {Updater: "osv/go", Name: "GO-TEST-1"}},
+			Vulnerabilities:        map[string]*v4.VulnerabilityReport_Vulnerability{"osv": {Updater: "osv/go", Name: "CVE-TEST-GO-1"}},
 			PackageVulnerabilities: map[string]*v4.StringList{"package": {Values: []string{"osv"}}},
 		}
 	}
@@ -3973,15 +3973,13 @@ func TestImageScanGoOSVInRedHatLayersFlag(t *testing.T) {
 
 	t.Run("flag off - OSV vuln survives", func(t *testing.T) {
 		t.Setenv(features.ScannerV4SuppressGoOSVInRedHatLayers.EnvVar(), "false")
-		report := newReport()
-		imageScan(metadata, report, scannerVersion)
-		assert.Equal(t, []string{"osv"}, report.GetPackageVulnerabilities()["package"].GetValues())
+		scan := imageScan(metadata, newReport(), scannerVersion)
+		assert.True(t, hasCVE(scan, "CVE-TEST-GO-1"), "expected the OSV vuln to survive with the flag disabled")
 	})
 
-	t.Run("flag on - OSV vuln suppressed (also the default)", func(t *testing.T) {
+	t.Run("flag on - OSV vuln suppressed", func(t *testing.T) {
 		t.Setenv(features.ScannerV4SuppressGoOSVInRedHatLayers.EnvVar(), "true")
-		report := newReport()
-		imageScan(metadata, report, scannerVersion)
-		assert.NotContains(t, report.GetPackageVulnerabilities(), "package")
+		scan := imageScan(metadata, newReport(), scannerVersion)
+		assert.False(t, hasCVE(scan, "CVE-TEST-GO-1"), "expected the OSV vuln to be suppressed with the flag enabled")
 	})
 }

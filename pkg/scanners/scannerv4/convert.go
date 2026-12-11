@@ -40,7 +40,8 @@ var digitSegment = regexp.MustCompile(`\d+`)
 
 func imageScan(metadata *storage.ImageMetadata, report *v4.VulnerabilityReport, scannerVersion string) *storage.ImageScan {
 	layerSHAToIndex := clair.BuildSHAToIndexMap(metadata)
-	if features.ScannerV4RedHatLayers.Enabled() {
+	filterRedHatLayerVulns := features.ScannerV4RedHatLayers.Enabled()
+	if filterRedHatLayerVulns {
 		filterRedHatLayerVulnerabilities(report, layerSHAToIndex)
 	}
 	if features.ScannerV4RedHatVEXNotAffected.Enabled() {
@@ -49,8 +50,10 @@ func imageScan(metadata *storage.ImageMetadata, report *v4.VulnerabilityReport, 
 	if features.ScannerV4SuppressOSVWithRedHatVEX.Enabled() {
 		filterOSVSupersededByRedHatVEX(report, layerSHAToIndex)
 	}
-	if features.ScannerV4SuppressGoOSVInRedHatLayers.Enabled() {
-		filterGoOSVInRedHatLayers(report, layerSHAToIndex)
+	// filterRedHatLayerVulnerabilities already drops osv/go findings in these
+	// layers, so skip the dedicated filter when it ran to avoid useless additional processing
+	if !filterRedHatLayerVulns && features.ScannerV4SuppressGoOSVInRedHatLayers.Enabled() {
+		filterRedHatLayerGoOSVVulnerabilities(report, layerSHAToIndex)
 	}
 
 	scan := &storage.ImageScan{
@@ -825,8 +828,8 @@ func filterOSVSupersededByRedHatVEX(report *v4.VulnerabilityReport, layerSHAToIn
 
 // Removes OSV.dev findings for Go packages at or below the
 // highest RHCC-marked ancestry layer. Red Hat backports Go fixes, so OSV data keeps
-// reporting fixed versions. OSIDB-5862 tracks the permanent fix in the VEX feed.
-func filterGoOSVInRedHatLayers(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) {
+// reporting fixed versions.
+func filterRedHatLayerGoOSVVulnerabilities(report *v4.VulnerabilityReport, layerSHAToIndex map[string]int32) {
 	maxLayerIdx, ok := redHatMaxLayerIndex(report, layerSHAToIndex)
 	if !ok {
 		return

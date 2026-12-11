@@ -196,6 +196,6 @@ var (
 	// ScannerV4SuppressOSVWithRedHatVEX suppresses OSV.dev vulnerabilities when a corresponding Red Hat VEX assertion exists.
 	ScannerV4SuppressOSVWithRedHatVEX = registerFeature("Scanner V4 will suppress OSV.dev vulnerabilities when a corresponding Red Hat VEX assertion exists", "ROX_SCANNER_V4_SUPPRESS_OSV_WITH_RED_HAT_VEX", enabled)
 
-	// ScannerV4SuppressGoOSVInRedHatLayers suppresses OSV.dev vulnerabilities for Go packages in Red Hat image layers (can be considered for removal after the completion of OSIDB-5862).
+	// ScannerV4SuppressGoOSVInRedHatLayers suppresses OSV.dev vulnerabilities for Go packages in Red Hat image layers.
 	ScannerV4SuppressGoOSVInRedHatLayers = registerFeature("Scanner V4 will suppress OSV.dev vulnerabilities for Go packages found in Red Hat image layers", "ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS", enabled)
 )
