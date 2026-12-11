@@ -24,7 +24,7 @@ from urllib.request import Request, urlopen
 
 BUMP_FILE = "pkg/version/productstreams/major_version_bumps.yaml"
 SYNC_BRANCH_PREFIX = "automated/sync-version-bumps-"
-RH_API_URL = (
+LIFECYCLE_API_URL = (
     "https://access.redhat.com/product-life-cycles/api/v1/products"
     "?name=Red%20Hat%20Advanced%20Cluster%20Security%20for%20Kubernetes"
 )
@@ -71,7 +71,7 @@ def get_supported_versions(override):
 
     for attempt in range(1, MAX_RETRIES + 1):
         try:
-            req = Request(url=RH_API_URL, headers={"User-Agent": "Mozilla/5.0"})
+            req = Request(url=LIFECYCLE_API_URL, headers={"User-Agent": "Mozilla/5.0"})
             with urlopen(req, timeout=30) as response:
                 data = json.loads(response.read().decode("utf-8"))
 
