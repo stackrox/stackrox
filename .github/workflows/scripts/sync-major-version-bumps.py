@@ -72,6 +72,10 @@ def get_supported_versions(override):
 
     for attempt in range(1, LIFECYCLE_API_MAX_RETRIES + 1):
         try:
+            # access.redhat.com is fronted by bot protection (Akamai) that rejects
+            # requests with Python's default "Python-urllib/x" user agent (HTTP 403).
+            # Any non-Python UA works; Mozilla/5.0 matches the convention used by
+            # .openshift-ci/get_latest_helm_chart_versions.py for the same API.
             req = Request(url=LIFECYCLE_API_URL, headers={"User-Agent": "Mozilla/5.0"})
             with urlopen(req, timeout=LIFECYCLE_API_TIMEOUT) as response:
                 data = json.loads(response.read().decode("utf-8"))
