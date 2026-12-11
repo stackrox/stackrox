@@ -233,6 +233,15 @@ func TestClientPolicyValidationErrorOmitsSubject(t *testing.T) {
 	assert.NotContains(t, err.Error(), "custom-client[", "validation errors must not quote subject patterns")
 }
 
+func TestClientPolicyAllowsCaseDistinctScopePaths(t *testing.T) {
+	doc := testClientPolicyDocument(t)
+	doc.Clients[0].Access[0].HTTPScopes = tokens.HTTPRequestScopes{
+		"/v1/Example": {http.MethodGet}, "/v1/example": {http.MethodGet},
+	}
+	_, err := parseClientPolicy(policyConfigMap(t, doc))
+	require.NoError(t, err, "scope paths differing only in case are distinct")
+}
+
 func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
 	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
 	t.Run("wildcard bearer client", func(t *testing.T) {
