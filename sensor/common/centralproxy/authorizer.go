@@ -10,6 +10,7 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/coalescer"
+	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/expiringcache"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
@@ -30,17 +31,22 @@ const (
 )
 
 // authzCacheKey uniquely identifies an authorization check for caching.
-// It includes UID and groups to avoid over-permissive cache hits when different
-// tokens for the same username have different group memberships.
+// It includes username, UID, and groups to avoid over-permissive cache hits when
+// different tokens for the same username have different group memberships.
+// Kubernetes permits an empty UID, so the username is required to keep users with
+// identical groups from sharing an authorization decision.
 type authzCacheKey struct {
+	username   string
 	uid        string
 	userGroups string // Joined group names
 	namespace  string
 }
 
 // String returns a string representation of the cache key for use with singleflight.
+// Each field is quoted so an identity containing the '+' separator cannot
+// render the same key as different field values.
 func (k authzCacheKey) String() string {
-	return fmt.Sprintf("%s+%s+%s", k.uid, k.userGroups, k.namespace)
+	return fmt.Sprintf("%q+%q+%q+%q", k.username, k.uid, k.userGroups, k.namespace)
 }
 
 // authzResult wraps the authorization result for caching.
@@ -83,7 +89,7 @@ type k8sAuthorizer struct {
 // newK8sAuthorizer creates a new Kubernetes-based authorizer with TokenReview and
 // SubjectAccessReview caching.
 func newK8sAuthorizer(client kubernetes.Interface) *k8sAuthorizer {
-	return &k8sAuthorizer{
+	authorizer := &k8sAuthorizer{
 		client:           client,
 		tokenCache:       expiringcache.NewExpiringCache[string, *authenticationv1.UserInfo](defaultCacheTTL),
 		authzCache:       expiringcache.NewExpiringCache[authzCacheKey, authzResult](defaultCacheTTL),
@@ -99,9 +105,13 @@ func newK8sAuthorizer(client kubernetes.Interface) *k8sAuthorizer {
 			{Resource: "statefulsets", Group: "apps"},
 			{Resource: "cronjobs", Group: "batch"},
 			{Resource: "jobs", Group: "batch"},
-			{Resource: "deploymentconfigs", Group: "apps.openshift.io"},
 		},
 	}
+	if env.OpenshiftAPI.BooleanSetting() {
+		authorizer.resourcesToCheck = append(authorizer.resourcesToCheck,
+			k8sResource{Resource: "deploymentconfigs", Group: "apps.openshift.io"})
+	}
+	return authorizer
 }
 
 // formatForbiddenErr creates a consistent forbidden error message for authorization failures.
@@ -264,6 +274,7 @@ func (a *k8sAuthorizer) buildAuthzCacheKey(userInfo *authenticationv1.UserInfo, 
 	slices.Sort(sortedGroups)
 
 	return authzCacheKey{
+		username:   userInfo.Username,
 		uid:        userInfo.UID,
 		userGroups: strings.Join(sortedGroups, "|"),
 		namespace:  namespace,

@@ -1725,6 +1725,22 @@ spec:
               sensor:
                 description: Settings for the Sensor component.
                 properties:
+                  centralProxy:
+                    description: Settings for the Sensor Central API proxy.
+                    properties:
+                      enabled:
+                        description: |-
+                          Enables the Sensor Central API proxy for configured clients.
+                          Clients also need ingress access to the sensor-proxy Service and an entry in the
+                          sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+                          When unset, the operator enables the proxy on OpenShift clusters and
+                          disables it on non-OpenShift clusters.
+                          On OpenShift, the service CA creates and rotates the sensor-proxy-tls Secret
+                          automatically, via the sensor-proxy Service, as soon as the proxy is enabled.
+                          On non-OpenShift clusters, create that Secret yourself with a serving
+                          certificate (tls.crt) and key (tls.key) before enabling the proxy.
+                        type: boolean
+                    type: object
                   hostAliases:
                     description: HostAliases allows configuring additional hostnames
                       to resolve in the pod's hosts file.

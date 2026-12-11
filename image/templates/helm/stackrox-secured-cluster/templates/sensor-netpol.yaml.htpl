@@ -86,8 +86,7 @@ spec:
   policyTypes:
     - Ingress
 {{- end }}
-[<- if .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION >]
-{{- if ._rox.env.openshift }}
+{{- if ._rox._consolePluginEnabled }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -116,5 +115,4 @@ spec:
   policyTypes:
     - Ingress
 {{- end }}
-[<- end >]
 {{- end }}

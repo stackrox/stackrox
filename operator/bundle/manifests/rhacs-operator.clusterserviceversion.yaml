@@ -1592,6 +1592,11 @@ spec:
               inbound connections to the port.
             displayName: Expose Endpoint
             path: scannerV4.monitoring.exposeEndpoint
+          - description: Settings for the Sensor Central API proxy.
+            displayName: Sensor Central API Proxy
+            path: sensor.centralProxy
+            x-descriptors:
+              - urn:alm:descriptor:com.tectonic.ui:advanced
           - description: |-
               Allows overriding the default resource settings for this component. Please consult the documentation
               for an overview of default resource requirements and a sizing guide.
@@ -1614,6 +1619,18 @@ spec:
           - description: HostAliases allows configuring additional hostnames to resolve in the pod's hosts file.
             displayName: Host Aliases
             path: sensor.hostAliases
+          - description: |-
+              Enables the Sensor Central API proxy for configured clients.
+              Clients also need ingress access to the sensor-proxy Service and an entry in the
+              sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+              When unset, the operator enables the proxy on OpenShift clusters and
+              disables it on non-OpenShift clusters.
+              On OpenShift, the service CA creates and rotates the sensor-proxy-tls Secret
+              automatically, via the sensor-proxy Service, as soon as the proxy is enabled.
+              On non-OpenShift clusters, create that Secret yourself with a serving
+              certificate (tls.crt) and key (tls.key) before enabling the proxy.
+            displayName: Enabled
+            path: sensor.centralProxy.enabled
           - description: Allows you to specify additional trusted Root CAs.
             displayName: Additional CAs
             path: tls.additionalCAs

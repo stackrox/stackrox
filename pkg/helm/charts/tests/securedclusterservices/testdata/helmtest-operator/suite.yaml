@@ -1,0 +1,53 @@
+server:
+  visibleSchemas:
+  - kubernetes-1.20.2
+  availableSchemas:
+  - openshift-4.18
+  - com.coreos
+  objects:
+    # Apparently, for the `lookup` function in the Helm chart to be able to list the objects of a certain kind
+    # at least one such object needs to exist. Therefore, we create a StorageClass here solely
+    # for enabling lookups in the charts under test.
+    - apiVersion: storage.k8s.io/v1
+      kind: StorageClass
+      metadata:
+        name: some-sc
+        annotations:
+          storageclass.kubernetes.io/is-default-class: false
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        namespace: stackrox
+        name: just-some-dummy-pvc
+      spec:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: "314159Mi"
+values:
+  clusterName: "testcluster"
+  imagePullSecrets:
+    allowNone: true
+  createSecrets: false
+  ca:
+    cert: "DUMMY CA CERTIFICATE"
+  consolePlugin:
+    enabled: true
+  # The operator resolves the proxy setting; the chart itself has no default.
+  sensor:
+    centralProxy:
+      enabled: true
+  monitoring:
+    openshift:
+      enabled: false
+# The console plugin is only deployed on OpenShift 4.19+ (Kubernetes 1.32+).
+capabilities:
+  kubeVersion:
+    version: v1.32.0
+    major: "1"
+    minor: "32"
+defs: |
+  def sensorEnv(name):
+    [.deployments.sensor.spec.template.spec.containers[0].env[]
+      | select(.name == name) | .value] | .[0];

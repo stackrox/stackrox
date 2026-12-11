@@ -1,0 +1,24 @@
+tests:
+- name: "Console plugin is deployed on OpenShift with the proxy enabled by default"
+  set:
+    env.openshift: 4
+  expect: |
+    .consoleplugins["advanced-cluster-security"].spec.backend.service.name | assertThat(. == "sensor-proxy")
+    .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == "sensor-proxy-tls")
+    sensorEnv("ROX_CENTRAL_PROXY_ENABLED") | assertThat(. == "true")
+    .networkpolicys["sensor-proxy"].spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"] | assertThat(. == "openshift-console")
+- name: "Console plugin is not deployed when the Central proxy is disabled"
+  set:
+    env.openshift: 4
+    sensor.centralProxy.enabled: false
+  expect: |
+    .consoleplugins["advanced-cluster-security"] | assertThat(. == null)
+    .services["sensor-proxy"] | assertThat(. == null)
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
+    sensorEnv("ROX_CENTRAL_PROXY_ENABLED") | assertThat(. == "false")
+- name: "Console plugin is not deployed when it is disabled"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+  expect: |
+    .consoleplugins["advanced-cluster-security"] | assertThat(. == null)
