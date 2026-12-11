@@ -35,7 +35,7 @@ defaults:
 
 jobs:
   sync:
-    if: ${{ github.repository_owner == 'stackrox' }}
+    if: github.repository == 'stackrox/stackrox'
     name: Sync version bumps
     runs-on: ubuntu-latest
     steps:
