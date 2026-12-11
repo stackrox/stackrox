@@ -979,6 +979,12 @@ func manyRequirements(count int) []clientPolicyK8sRequirement {
 func TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews(t *testing.T) {
 	client := &blockingSARClient{Interface: fake.NewClientset(), release: make(chan struct{})}
 	authorizer := newK8sAuthorizer(client)
+	// The in-flight reviews ignore their context and block until release, so
+	// every exit — including a failed scheduling assertion that never reaches
+	// the explicit release — must free them.
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(client.release) }) }
+	t.Cleanup(release)
 
 	request := httptest.NewRequest(http.MethodGet, "/test", nil)
 	request.Header.Set(stackroxNamespaceHeader, "test-namespace")
@@ -998,7 +1004,7 @@ func TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews(t *testing.T) {
 		return client.inflight.Load() > maxConcurrentAuthzChecks
 	}, 100*time.Millisecond, time.Millisecond, "the concurrency limit must hold")
 
-	close(client.release)
+	release()
 	require.NoError(t, <-errCh)
 	assert.EqualValues(t, 2*maxConcurrentAuthzChecks, client.totalCalls.Load(), "every check must still run")
 	assert.EqualValues(t, maxConcurrentAuthzChecks, client.maxInflight.Load())
