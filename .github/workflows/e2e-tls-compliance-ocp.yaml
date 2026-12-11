@@ -90,7 +90,7 @@ jobs:
             worker-node-type=e2-standard-8
             worker-node-count=3
             ssd-storage-class=true
-            feature-gates='["TLSGroupPreferences=true","TLSAdherence=true"]'
+            feature-gates=["TLSGroupPreferences=true","TLSAdherence=true"]
           wait: false
 
       - name: Checkout tls-scanner
