@@ -377,6 +377,42 @@ Node:
 	 - Cluster: ` + fixtureconsts.ClusterName1 + `
 	 - ClusterId: ` + fixtureconsts.Cluster1 + `
 `
+	expectedFormattedNodeAlertWithFileAccessUsernameOnly = `Alert ID: ` + fixtureconsts.Alert1 + `
+Alert URL: https://localhost:8080/main/violations/` + fixtureconsts.Alert1 + `
+Time (UTC): 2021-01-20 22:42:02
+Severity: Low
+
+Violations:
+	 - '/etc/passwd' opened (writable)
+		 - Effective Path: /etc/passwd
+		 - Actual Path: /etc/passwd
+		 - Process Name: cp
+		 - Process Executable: /bin/cp
+		 - Username: root
+
+Policy Definition:
+
+	Description:
+	 - Alert on access to sensitive files on nodes
+
+	Rationale:
+	 - This is the rationale
+
+	Remediation:
+	 - This is the remediation
+
+	Policy Criteria:
+
+		Section Unnamed :
+
+			- Actual Path: /etc/passwd
+
+Node:
+	 - Name: ` + fixtureconsts.Node1 + `
+	 - Id: ` + fixtureconsts.Node1 + `
+	 - Cluster: ` + fixtureconsts.ClusterName1 + `
+	 - ClusterId: ` + fixtureconsts.Cluster1 + `
+`
 	expectedFormattedDeploymentAlertWithFileAccess = `Alert ID: ` + fixtureconsts.Alert1 + `
 Alert URL: https://localhost:8080/main/violations/` + fixtureconsts.Alert1 + `
 Time (UTC): 2021-01-20 22:42:02
@@ -393,6 +429,196 @@ Violations:
 		 - Actual Path: /etc/passwd
 		 - Process Name: cp
 		 - Process Executable: /bin/cp
+	 - This is a process violation
+
+Policy Definition:
+
+	Description:
+	 - Alert if the container contains vulnerabilities
+
+	Rationale:
+	 - This is the rationale
+
+	Remediation:
+	 - This is the remediation
+
+	Policy Criteria:
+
+		Section Unnamed :
+
+			- Image Registry: docker.io
+			- Image Remote: r/.*stackrox/nginx.*
+			- Image Tag: 1.10
+			- Image Age: 30
+			- Dockerfile Line: VOLUME=/etc/*
+			- CVE: CVE-1234
+			- Image Component: berkeley*=.*
+			- Image Scan Age: 10
+			- Environment Variable: UNSET=key=value
+			- Volume Name: name
+			- Volume Type: nfs
+			- Volume Destination: /etc/network
+			- Volume Source: 10.0.0.1/export
+			- Writable Mounted Volume: false
+			- Port: 8080
+			- Protocol: tcp
+			- Privileged: true
+			- CVSS: >= 5.000000
+			- Drop Capabilities: DROP1 OR DROP2
+			- Add Capabilities: ADD1 OR ADD2
+
+Deployment:
+	 - ID: ` + fixtureconsts.Deployment1 + `
+	 - Name: nginx_server
+	 - Cluster: prod cluster
+	 - ClusterId: ` + fixtureconsts.Cluster1 + `
+	 - Namespace: stackrox
+	 - Images: docker.io/library/nginx:1.10
+`
+	expectedFormattedDeploymentAlertWithFileAccessAndUserInfo = `Alert ID: ` + fixtureconsts.Alert1 + `
+Alert URL: https://localhost:8080/main/violations/` + fixtureconsts.Alert1 + `
+Time (UTC): 2021-01-20 22:42:02
+Severity: Low
+
+Violations:
+	 - Deployment is affected by 'CVE-2017-15804'
+	 - Deployment is affected by 'CVE-2017-15670'
+	 - This is a kube event violation
+		 - pod : nginx
+		 - container : nginx
+	 - '/etc/passwd' opened (writable)
+		 - Effective Path: /etc/passwd
+		 - Actual Path: /etc/passwd
+		 - Process Name: cp
+		 - Process Executable: /bin/cp
+		 - Username: root
+		 - K8S Uid: ` + fixtureconsts.PodUID1 + `
+	 - This is a process violation
+
+Policy Definition:
+
+	Description:
+	 - Alert if the container contains vulnerabilities
+
+	Rationale:
+	 - This is the rationale
+
+	Remediation:
+	 - This is the remediation
+
+	Policy Criteria:
+
+		Section Unnamed :
+
+			- Image Registry: docker.io
+			- Image Remote: r/.*stackrox/nginx.*
+			- Image Tag: 1.10
+			- Image Age: 30
+			- Dockerfile Line: VOLUME=/etc/*
+			- CVE: CVE-1234
+			- Image Component: berkeley*=.*
+			- Image Scan Age: 10
+			- Environment Variable: UNSET=key=value
+			- Volume Name: name
+			- Volume Type: nfs
+			- Volume Destination: /etc/network
+			- Volume Source: 10.0.0.1/export
+			- Writable Mounted Volume: false
+			- Port: 8080
+			- Protocol: tcp
+			- Privileged: true
+			- CVSS: >= 5.000000
+			- Drop Capabilities: DROP1 OR DROP2
+			- Add Capabilities: ADD1 OR ADD2
+
+Deployment:
+	 - ID: ` + fixtureconsts.Deployment1 + `
+	 - Name: nginx_server
+	 - Cluster: prod cluster
+	 - ClusterId: ` + fixtureconsts.Cluster1 + `
+	 - Namespace: stackrox
+	 - Images: docker.io/library/nginx:1.10
+`
+	expectedFormattedDeploymentAlertWithFileAccessUsernameOnly = `Alert ID: ` + fixtureconsts.Alert1 + `
+Alert URL: https://localhost:8080/main/violations/` + fixtureconsts.Alert1 + `
+Time (UTC): 2021-01-20 22:42:02
+Severity: Low
+
+Violations:
+	 - Deployment is affected by 'CVE-2017-15804'
+	 - Deployment is affected by 'CVE-2017-15670'
+	 - This is a kube event violation
+		 - pod : nginx
+		 - container : nginx
+	 - '/etc/passwd' opened (writable)
+		 - Effective Path: /etc/passwd
+		 - Actual Path: /etc/passwd
+		 - Process Name: cp
+		 - Process Executable: /bin/cp
+		 - Username: root
+	 - This is a process violation
+
+Policy Definition:
+
+	Description:
+	 - Alert if the container contains vulnerabilities
+
+	Rationale:
+	 - This is the rationale
+
+	Remediation:
+	 - This is the remediation
+
+	Policy Criteria:
+
+		Section Unnamed :
+
+			- Image Registry: docker.io
+			- Image Remote: r/.*stackrox/nginx.*
+			- Image Tag: 1.10
+			- Image Age: 30
+			- Dockerfile Line: VOLUME=/etc/*
+			- CVE: CVE-1234
+			- Image Component: berkeley*=.*
+			- Image Scan Age: 10
+			- Environment Variable: UNSET=key=value
+			- Volume Name: name
+			- Volume Type: nfs
+			- Volume Destination: /etc/network
+			- Volume Source: 10.0.0.1/export
+			- Writable Mounted Volume: false
+			- Port: 8080
+			- Protocol: tcp
+			- Privileged: true
+			- CVSS: >= 5.000000
+			- Drop Capabilities: DROP1 OR DROP2
+			- Add Capabilities: ADD1 OR ADD2
+
+Deployment:
+	 - ID: ` + fixtureconsts.Deployment1 + `
+	 - Name: nginx_server
+	 - Cluster: prod cluster
+	 - ClusterId: ` + fixtureconsts.Cluster1 + `
+	 - Namespace: stackrox
+	 - Images: docker.io/library/nginx:1.10
+`
+	expectedFormattedDeploymentAlertWithFileAccessUidOnly = `Alert ID: ` + fixtureconsts.Alert1 + `
+Alert URL: https://localhost:8080/main/violations/` + fixtureconsts.Alert1 + `
+Time (UTC): 2021-01-20 22:42:02
+Severity: Low
+
+Violations:
+	 - Deployment is affected by 'CVE-2017-15804'
+	 - Deployment is affected by 'CVE-2017-15670'
+	 - This is a kube event violation
+		 - pod : nginx
+		 - container : nginx
+	 - '/etc/passwd' opened (writable)
+		 - Effective Path: /etc/passwd
+		 - Actual Path: /etc/passwd
+		 - Process Name: cp
+		 - Process Executable: /bin/cp
+		 - K8S Uid: ` + fixtureconsts.PodUID1 + `
 	 - This is a process violation
 
 Policy Definition:
@@ -533,6 +759,50 @@ func TestNodeFileAccessEmptyActualPath(t *testing.T) {
 	alert := fixtures.GetNodeFileAccessAlert()
 	alert.Violations[0].GetFileAccess().GetFile().ActualPath = ""
 	runFormatTest(t, alert, expectedFormattedNodeAlertWithFileAccessEmptyActualPath)
+}
+
+func setUserInfo(t *testing.T, alert *storage.Alert, info *storage.ProcessIndicator_UserInfo) {
+	t.Helper()
+	for _, v := range alert.GetViolations() {
+		if v.GetType() == storage.Alert_Violation_FILE_ACCESS {
+			v.GetFileAccess().GetProcess().UserInfo = info
+			return
+		}
+	}
+	t.Fatal("no file access violation found")
+}
+
+func TestNodeFileAccessWithUsername(t *testing.T) {
+	alert := fixtures.GetNodeFileAccessAlert()
+	setUserInfo(t, alert, &storage.ProcessIndicator_UserInfo{
+		Username: "root",
+	})
+	runFormatTest(t, alert, expectedFormattedNodeAlertWithFileAccessUsernameOnly)
+}
+
+func TestDeploymentFileAccessWithUsernameOnly(t *testing.T) {
+	alert := fixtures.GetDeploymentFileAccessAlert()
+	setUserInfo(t, alert, &storage.ProcessIndicator_UserInfo{
+		Username: "root",
+	})
+	runFormatTest(t, alert, expectedFormattedDeploymentAlertWithFileAccessUsernameOnly)
+}
+
+func TestDeploymentFileAccessWithUserInfo(t *testing.T) {
+	alert := fixtures.GetDeploymentFileAccessAlert()
+	setUserInfo(t, alert, &storage.ProcessIndicator_UserInfo{
+		Username: "root",
+		Uid:      fixtureconsts.PodUID1,
+	})
+	runFormatTest(t, alert, expectedFormattedDeploymentAlertWithFileAccessAndUserInfo)
+}
+
+func TestDeploymentFileAccessWithUidOnly(t *testing.T) {
+	alert := fixtures.GetDeploymentFileAccessAlert()
+	setUserInfo(t, alert, &storage.ProcessIndicator_UserInfo{
+		Uid: fixtureconsts.PodUID1,
+	})
+	runFormatTest(t, alert, expectedFormattedDeploymentAlertWithFileAccessUidOnly)
 }
 
 func runFormatTest(t *testing.T, alert *storage.Alert, expectedFormattedAlert string) {
