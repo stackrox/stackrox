@@ -365,6 +365,14 @@ func (p *ClientPolicy) configureTLS(config *tls.Config) {
 	config.ClientCAs = nil
 }
 
+// isReady reports whether the policy finished initializing; requests fail
+// closed with 503 until then. The proxy handler checks it ahead of bearer
+// authentication, whose TokenReview could not succeed against the same
+// unavailable API anyway.
+func (p *ClientPolicy) isReady() bool {
+	return p != nil && p.ready.Load()
+}
+
 // Authorize matches a certificate or TokenReview-validated user to one client.
 // Candidate entries are ordered in tiers: entries whose metacharacter-free
 // subject equals the observed subject, and only when none does, entries whose
