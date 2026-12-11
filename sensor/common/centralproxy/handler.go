@@ -221,6 +221,14 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		if h.authorizer == nil {
 			return pkghttputil.NewError(http.StatusInternalServerError, "authorizer not configured")
 		}
+		// A permission-set grant cannot mint a scoped token without the
+		// namespace header. Reporting that as a denial lets the evaluation
+		// fall through to later entries instead of selecting one the handler
+		// must refuse afterwards.
+		if request.Header.Get(stackroxNamespaceHeader) == "" && len(grant.AllowedPermissionSets) > 0 &&
+			!isPermissionDiscoveryRequest(request) {
+			return pkghttputil.NewError(http.StatusForbidden, "namespace scope is required for requests with permission grants")
+		}
 		return h.authorizer.authorize(request.Context(), userInfo, request, grant.K8sRequirements)
 	})
 	if err != nil {
@@ -249,11 +257,6 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		profile.clusterScope = FullClusterAccessScope
 	} else {
 		profile.clusterScope = request.Header.Get(stackroxNamespaceHeader)
-		if profile.clusterScope == "" && len(grant.AllowedPermissionSets) > 0 && !isPermissionDiscoveryRequest(request) {
-			result = requestResultAuthzError
-			http.Error(writer, "namespace scope is required for requests with permission grants", http.StatusForbidden)
-			return
-		}
 	}
 	request = request.WithContext(withProxyTokenProfile(request.Context(), profile))
 

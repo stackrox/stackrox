@@ -252,8 +252,9 @@ with `\` to match them literally. Among the remaining matching entries, evaluati
 order, custom entries before defaults entries. The first entry whose grants
 admit the request and whose certificate verification or Kubernetes checks pass
 wins. Order capability tiers from most to least privileged. Kubernetes
-permission denials fall through to later matching entries; evaluation errors
-fail closed.
+permission denials, and permission-set grants that require a namespace header
+the request did not carry, fall through to later matching entries; evaluation
+errors fail closed.
 
 A presented
 certificate prevents bearer fallback. Each request verifies the certificate against **only
@@ -276,7 +277,8 @@ authentication-only grant.
 Administrators can configure different maps for any permission set.
 
 Bearer requests with any allowed permission-set grant require the
-`ACS-AUTH-NAMESPACE-SCOPE` header. The union of `k8sRequirements` from the
+`ACS-AUTH-NAMESPACE-SCOPE` header; a request without the header falls
+through to later matching entries before failing. The union of `k8sRequirements` from the
 grants admitting the request must pass SubjectAccessReview; grants declared
 `"any"` contribute no checks. Namespace-scoped
 requirements are reviewed in the header's namespace, or cluster-wide when the
