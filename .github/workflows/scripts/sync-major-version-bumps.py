@@ -9,7 +9,7 @@ For each supported version, the script:
 2. Compares the file content with master
 3. Creates or updates a sync PR if they differ
 
-Supported versions are resolved from the RH Product Lifecycles API or
+Supported versions are resolved from the RH Product Lifecycle API or
 from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
 """
 
@@ -83,17 +83,20 @@ def get_supported_versions(override):
                 for v in data["data"][0]["versions"]
                 if v.get("type") != "End of life"
             ]
-            logging.info(f"RH API: supported versions are {versions}")
+            logging.info(f"Fetched supported versions from RH Product Lifecycle API: {versions}")
             return versions
-        except (URLError, KeyError, IndexError, json.JSONDecodeError) as e:
+        except (URLError, KeyError, IndexError, json.JSONDecodeError):
             logging.warning(
-                f"RH API attempt {attempt}/{LIFECYCLE_API_MAX_RETRIES} failed: {e}"
+                f"Fetching supported versions from RH Product Lifecycle API "
+                f"attempt {attempt}/{LIFECYCLE_API_MAX_RETRIES} failed",
+                exc_info=True,
             )
             if attempt < LIFECYCLE_API_MAX_RETRIES:
                 time.sleep(LIFECYCLE_API_RETRY_DELAY)
 
     logging.error(
-        f"RH Product Lifecycles API is unreachable after {LIFECYCLE_API_MAX_RETRIES} attempts. "
+        f"Fetching supported versions from RH Product Lifecycle API failed after "
+        f"{LIFECYCLE_API_MAX_RETRIES} attempts. "
         "Trigger a manual run with the 'supported-versions' input to override."
     )
     sys.exit(1)
@@ -123,7 +126,7 @@ def create_or_update_pr(branch, master_content):
 
     try:
         existing_pr = find_open_pr(sync_branch, branch)
-    except subprocess.CalledProcessError as e:
+    except subprocess.CalledProcessError:
         return ":x: Failed to query open PRs", False
 
     if existing_pr:
@@ -135,7 +138,7 @@ def create_or_update_pr(branch, master_content):
         try:
             update_sync_branch(sync_branch, master_content)
             return f":arrows_counterclockwise: PR #{pr_number} updated with new commit", True
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             return f":x: Failed to update PR #{pr_number}", False
     else:
         try:
@@ -143,7 +146,7 @@ def create_or_update_pr(branch, master_content):
             create_sync_branch(sync_branch, branch, master_content)
             pr_number = open_pr(sync_branch, branch)
             return f":arrow_right: PR #{pr_number} created", True
-        except subprocess.CalledProcessError as e:
+        except subprocess.CalledProcessError:
             return ":x: Failed to create PR", False
 
 
