@@ -77,7 +77,7 @@ func TestK8sCVEEnvImpact(t *testing.T) {
 	require.NoError(t, err)
 
 	clusterDataStore.EXPECT().GetClusters(gomock.Any()).Return(clusters, nil).AnyTimes()
-	nsDataStore.EXPECT().Search(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
+	nsDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, nil).AnyTimes()
 	clusterDataStore.EXPECT().GetClusters(gomock.Any()).Return(clusters, nil).AnyTimes()
 
 	resolver := &Resolver{
