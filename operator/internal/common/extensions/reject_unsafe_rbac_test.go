@@ -84,14 +84,13 @@ func TestRejectUnsafeRBACExtension(t *testing.T) {
 		wantTainted  bool
 		wantEvent    bool
 	}{
-		"new Central CR with unsafe OLM aggregation labels is tainted and rejected with TerminalError": {
-			resource:     common.ResourceCentrals,
-			target:       makeCR(platform.CentralGVK, "", false, false),
-			objects:      []ctrlClient.Object{unsafeCentralRole},
-			wantErr:      true,
-			wantTerminal: true,
-			wantTainted:  true,
-			wantEvent:    true,
+		"new Central CR with unsafe OLM aggregation labels queues taint and returns retryable error until persisted": {
+			resource:    common.ResourceCentrals,
+			target:      makeCR(platform.CentralGVK, "", false, false),
+			objects:     []ctrlClient.Object{unsafeCentralRole},
+			wantErr:     true,
+			wantTainted: true,
+			wantEvent:   true,
 		},
 		"new Central CR is not blocked when only SecuredCluster aggregation is active": {
 			resource: common.ResourceCentrals,
@@ -102,13 +101,12 @@ func TestRejectUnsafeRBACExtension(t *testing.T) {
 			target:  makeCR(platform.SecuredClusterGVK, "", false, false),
 			objects: []ctrlClient.Object{patchedSCRole},
 		},
-		"new CR with unsafe OLM aggregation labels is tainted and rejected with TerminalError": {
-			target:       makeCR(platform.SecuredClusterGVK, "", false, false),
-			objects:      []ctrlClient.Object{unsafeSCRole},
-			wantErr:      true,
-			wantTerminal: true,
-			wantTainted:  true,
-			wantEvent:    true,
+		"new CR with unsafe OLM aggregation labels queues taint and returns retryable error until persisted": {
+			target:      makeCR(platform.SecuredClusterGVK, "", false, false),
+			objects:     []ctrlClient.Object{unsafeSCRole},
+			wantErr:     true,
+			wantTainted: true,
+			wantEvent:   true,
 		},
 		"already tainted CR stays blocked even after OLM aggregation is disabled (upgrade-race)": {
 			target:       makeCR(platform.SecuredClusterGVK, "", true, false),

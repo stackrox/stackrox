@@ -22,6 +22,11 @@ import (
 
 var ignoreUnsafeRBAC = env.RegisterBooleanSetting("IGNORE_UNSAFE_RBAC", false)
 
+// IsUnsafeRBACIgnored reports whether IGNORE_UNSAFE_RBAC=true is configured.
+func IsUnsafeRBACIgnored() bool {
+	return ignoreUnsafeRBAC.BooleanSetting()
+}
+
 // RejectUnsafeRBACExtension returns a pre-extension that refuses reconciliation of brand-new
 // Central or SecuredCluster CRs when OLMv0 role aggregation labels are active for resource.
 // Rejected CRs are stamped with ConditionTainted=True in status so they cannot auto-reconcile
@@ -89,6 +94,8 @@ func RejectUnsafeRBACExtension(direct ctrlClient.Reader, recorder events.EventRe
 			"Refusing and tainting new custom resource",
 			"resource", resource, "namespace", u.GetNamespace(), "name", u.GetName(), "offendingClusterRoles", offending,
 		)
-		return reconcile.TerminalError(errors.New(msg))
+		// Return a retryable error on the fresh-taint pass so a failed status write is retried;
+		// once ConditionTainted is persisted, the next pass hits the already-tainted TerminalError return above.
+		return errors.New(msg)
 	}
 }

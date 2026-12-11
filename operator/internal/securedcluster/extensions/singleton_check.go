@@ -1,6 +1,7 @@
 package extensions
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/pkg/errors"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	"github.com/stackrox/rox/operator/internal/common"
+	commonExtensions "github.com/stackrox/rox/operator/internal/common/extensions"
 	"github.com/stackrox/rox/operator/internal/utils"
 	"github.com/stackrox/rox/pkg/env"
 	corev1 "k8s.io/api/core/v1"
@@ -52,6 +54,9 @@ func VerifySingletonSecuredCluster(direct ctrlClient.Reader, recorder events.Eve
 				((u.GetUID() == "" || item.GetUID() == "") && u.GetNamespace() == item.GetNamespace() && u.GetName() == item.GetName()) {
 				continue
 			}
+			if !preemptsUnreconciled(item, u) {
+				continue
+			}
 			conflicts = append(conflicts, fmt.Sprintf("%s/%s", item.GetNamespace(), item.GetName()))
 		}
 
@@ -81,6 +86,34 @@ func VerifySingletonSecuredCluster(direct ctrlClient.Reader, recorder events.Eve
 		)
 		return errors.New(msg)
 	}
+}
+
+// preemptsUnreconciled reports whether other holds priority over unreconciled CR u.
+// Any already-reconciled SecuredCluster always wins; when only unreconciled SecuredClusters
+// exist, the earliest eligible CR wins (breaking same-second ties by namespace/name) so a
+// later duplicate cannot deadlock an earlier install retrying its initial reconcile.
+func preemptsUnreconciled(other *platform.SecuredCluster, u *unstructured.Unstructured) bool {
+	if other.Status.ProductVersion != "" {
+		return true
+	}
+	if other.DeletionTimestamp != nil {
+		return false
+	}
+	if !commonExtensions.IsUnsafeRBACIgnored() {
+		if cond := other.GetCondition(platform.ConditionTainted); cond != nil &&
+			cond.Status == platform.StatusTrue && cond.Reason == platform.ReasonUnsafeRBAC {
+			return false
+		}
+	}
+	uCreated := u.GetCreationTimestamp().Time
+	otherCreated := other.CreationTimestamp.Time
+	if !otherCreated.Equal(uCreated) {
+		return otherCreated.Before(uCreated)
+	}
+	return cmp.Or(
+		strings.Compare(other.Namespace, u.GetNamespace()),
+		strings.Compare(other.Name, u.GetName()),
+	) < 0
 }
 
 func clearSingletonViolation(u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc)) {

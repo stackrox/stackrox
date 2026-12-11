@@ -3,6 +3,7 @@ package extensions
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
@@ -102,6 +103,59 @@ func TestVerifySingletonSecuredCluster(t *testing.T) {
 			},
 			allowMultiple:  true,
 			wantCondStatus: metav1.ConditionFalse,
+		},
+		"already-reconciled SecuredCluster preempts newer-or-older unreconciled duplicate": {
+			target: makeUnstructuredSC("a-tenant", "rogue-sc", "uid-2", "", false, false),
+			existing: []ctrlClient.Object{
+				func() *platform.SecuredCluster {
+					sc := makeTypedSC("stackrox", "stackrox-secured-cluster-services", "uid-1")
+					sc.CreationTimestamp = metav1.NewTime(time.Unix(200, 0))
+					sc.Status.ProductVersion = "4.10.0"
+					return sc
+				}(),
+				makeTypedSC("a-tenant", "rogue-sc", "uid-2"),
+			},
+			wantErr:        true,
+			wantEvent:      true,
+			wantCondStatus: metav1.ConditionTrue,
+		},
+		"earlier unreconciled SecuredCluster is not blocked by later unreconciled duplicate": {
+			target: func() *unstructured.Unstructured {
+				u := makeUnstructuredSC("z-stackrox", "stackrox-secured-cluster-services", "uid-1", "", false, false)
+				u.SetCreationTimestamp(metav1.NewTime(time.Unix(100, 0)))
+				return u
+			}(),
+			existing: []ctrlClient.Object{
+				func() *platform.SecuredCluster {
+					sc := makeTypedSC("z-stackrox", "stackrox-secured-cluster-services", "uid-1")
+					sc.CreationTimestamp = metav1.NewTime(time.Unix(100, 0))
+					return sc
+				}(),
+				func() *platform.SecuredCluster {
+					sc := makeTypedSC("a-tenant", "later-duplicate", "uid-2")
+					sc.CreationTimestamp = metav1.NewTime(time.Unix(105, 0))
+					return sc
+				}(),
+			},
+		},
+		"tainted unreconciled SecuredCluster does not block clean unreconciled SecuredCluster": {
+			target: func() *unstructured.Unstructured {
+				u := makeUnstructuredSC("stackrox", "stackrox-secured-cluster-services", "uid-2", "", false, false)
+				u.SetCreationTimestamp(metav1.NewTime(time.Unix(200, 0)))
+				return u
+			}(),
+			existing: []ctrlClient.Object{
+				func() *platform.SecuredCluster {
+					sc := makeTypedSC("a-tenant", "tainted-rogue", "uid-1")
+					sc.CreationTimestamp = metav1.NewTime(time.Unix(100, 0))
+					sc.SetCondition(platform.StackRoxCondition{
+						Type:   platform.ConditionTainted,
+						Status: platform.StatusTrue,
+						Reason: platform.ReasonUnsafeRBAC,
+					})
+					return sc
+				}(),
+			},
 		},
 	}
 
