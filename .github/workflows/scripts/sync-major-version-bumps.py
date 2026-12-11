@@ -121,19 +121,19 @@ def process_branch(branch, master_content, dry_run):
 
 def create_or_update_pr(branch, master_content):
     sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
+    # Rewriting the sync branch from the current base branch on every run keeps
+    # it free of stale history (old base tips, manual commits) regardless of
+    # whether it was previously updated, orphaned without a PR, or left behind
+    # by a merged PR. Pushing identical content just moves the PR head to a new
+    # commit SHA, which is harmless.
+    rebuild_sync_branch(sync_branch, branch, master_content)
+
+    # gh pr create is not idempotent: it fails if an open PR already exists
+    # for this head/base pair, so check first.
     existing_pr = find_open_pr(sync_branch, branch)
-
     if existing_pr:
-        pr_number = existing_pr["number"]
-        sync_content = git_show_safe(f"origin/{sync_branch}", BUMP_FILE)
-        if sync_content is not None and sync_content.rstrip() == master_content.rstrip():
-            return f":white_check_mark: PR #{pr_number} already has latest content"
+        return f":arrows_counterclockwise: PR #{existing_pr['number']} updated"
 
-        update_sync_branch(sync_branch, master_content)
-        return f":arrows_counterclockwise: PR #{pr_number} updated with new commit"
-
-    cleanup_stale_branch(sync_branch)
-    create_sync_branch(sync_branch, branch, master_content)
     pr_number = open_pr(sync_branch, branch)
     return f":arrow_right: PR #{pr_number} created"
 
@@ -163,35 +163,23 @@ def find_open_pr(head, base):
     return {"number": prs[0]["number"]} if prs else None
 
 
-def cleanup_stale_branch(sync_branch):
-    """Delete a remote sync branch if it exists without an open PR."""
-    if branch_exists(f"origin/{sync_branch}"):
-        logging.info(f"Deleting stale remote branch {sync_branch}")
-        run(["git", "push", "origin", "--delete", sync_branch], check=False)
+def rebuild_sync_branch(sync_branch, base_branch, master_content):
+    """Recreate the sync branch from scratch: current base branch plus one
+    commit with the new file content, then force-push it.
 
-
-def create_sync_branch(sync_branch, base_branch, master_content):
+    The fetch (check=False, as the branch may not exist yet) refreshes the
+    remote-tracking ref so that --force-with-lease can verify it; if the
+    remote branch was created after the fetch, the lease check fails safely
+    with "stale info" instead of silently overwriting it.
+    """
     try:
+        run(["git", "fetch", "origin", sync_branch], check=False)
         run(["git", "checkout", "-B", sync_branch, f"origin/{base_branch}"])
         with open(BUMP_FILE, "w") as f:
             f.write(master_content)
         run(["git", "add", BUMP_FILE])
         run(["git", "commit", "-m", "chore: sync major_version_bumps.yaml from master"])
-        # --force-with-lease in case cleanup_stale_branch failed to delete the remote branch.
         run(["git", "push", "--force-with-lease", "-u", "origin", sync_branch])
-    finally:
-        reset_worktree()
-
-
-def update_sync_branch(sync_branch, master_content):
-    try:
-        run(["git", "fetch", "origin", sync_branch])
-        run(["git", "checkout", "-B", sync_branch, f"origin/{sync_branch}"])
-        with open(BUMP_FILE, "w") as f:
-            f.write(master_content)
-        run(["git", "add", BUMP_FILE])
-        run(["git", "commit", "-m", "chore: sync major_version_bumps.yaml from master"])
-        run(["git", "push", "origin", sync_branch])
     finally:
         reset_worktree()
 
