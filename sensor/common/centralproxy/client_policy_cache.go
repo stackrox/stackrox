@@ -107,6 +107,9 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{
 	if p.policy.Load() == nil {
 		return errors.New("client policy is missing or invalid after watch synchronization")
 	}
+	// Readiness commits with the publication, under the lock Stop holds, so an
+	// attempt cannot report a stopped policy as ready.
+	p.ready.Store(true)
 	// CA watch synchronization is deliberately not awaited: the Sensor service
 	// account cannot watch every referenced CA ConfigMap, for example the
 	// metrics CA on clusters without the monitoring RBAC, and an unavailable CA
