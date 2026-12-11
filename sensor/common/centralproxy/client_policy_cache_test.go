@@ -355,16 +355,22 @@ func shortenInitializationPacing(t *testing.T) {
 func TestClientPolicyRetriesInitialization(t *testing.T) {
 	shortenInitializationPacing(t)
 	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
-	var failures atomic.Int32
+	// The flag holds the GET failures active for the whole initial attempt and
+	// is cleared only once that attempt returned. A counter that fails only
+	// the first calls would let an informer retry inside the widened race
+	// window synchronize halfway and succeed, making the test flaky.
+	var failInitialAttempt atomic.Bool
 	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
-		if failures.Add(1) <= 2 {
+		if failInitialAttempt.Load() {
 			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
 		}
 		return false, nil, nil
 	})
+	failInitialAttempt.Store(true)
 	policy := NewClientPolicy(client)
 	t.Cleanup(policy.Stop)
 	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail")
+	failInitialAttempt.Store(false)
 	errc := make(chan error, 1)
 	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
 	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
@@ -375,16 +381,21 @@ func TestClientPolicyRetriesInitialization(t *testing.T) {
 func TestClientPolicyRetriesWatchInitialization(t *testing.T) {
 	shortenInitializationPacing(t)
 	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
-	var failures atomic.Int32
+	// Held for the whole initial attempt as in TestClientPolicyRetriesInitialization:
+	// the reflector's internal re-LIST near 800ms must fail together with the
+	// first one, not revive the attempt halfway.
+	var failInitialAttempt atomic.Bool
 	client.PrependReactor("list", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
-		if failures.Add(1) == 1 {
+		if failInitialAttempt.Load() {
 			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
 		}
 		return false, nil, nil
 	})
+	failInitialAttempt.Store(true)
 	policy := NewClientPolicy(client)
 	t.Cleanup(policy.Stop)
 	require.Error(t, policy.EnsureDefaults(t.Context()), "watch synchronization must fail")
+	failInitialAttempt.Store(false)
 	errc := make(chan error, 1)
 	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
 	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
