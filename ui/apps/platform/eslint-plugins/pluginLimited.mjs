@@ -1,4 +1,4 @@
-import fs  from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 
 // Adapted from getSrcAliases in vite.config.js file.
