@@ -315,7 +315,11 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	}
 	// Watches started by this attempt stop with the attempt, not with the
 	// whole policy: a retry may launch fresh watches on the same instance.
+	// The watched document state is reset with the attempt, because entries
+	// observed by an earlier attempt can be stale against the API state the
+	// new informers list.
 	watchStop := newAttemptWatchStop(p.stop)
+	p.resetDocumentsForAttempt()
 	if err := p.startPolicyWatch(ctx, watchStop.Done()); err != nil {
 		watchStop.Close()
 		return err
