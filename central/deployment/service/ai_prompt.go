@@ -15,6 +15,10 @@ risk score, container images, and a stat summary bar (policy
 violations, CVE count, image age, component count) in the UI.
 Do NOT restate any of that. Start with the insight.
 
+DEPLOYMENT AND RISK DATA:
+Analyze the attached JSON configuration. It contains the deployment
+configuration and risk analysis results.
+
 Use these exact section labels with no additional text:
 
 WHAT THIS WORKLOAD IS
