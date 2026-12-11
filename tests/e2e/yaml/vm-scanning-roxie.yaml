@@ -1,0 +1,13 @@
+central:
+  spec:
+    customize:
+      envVars:
+        - name: ROX_VIRTUAL_MACHINES
+          value: "true"
+    overlays:
+      - apiVersion: apps/v1
+        kind: Deployment
+        name: scanner-v4-matcher
+        patches:
+          # Let the matcher use available CPU during concurrent VM and node scans.
+          - path: spec.template.spec.containers[name:matcher].resources.limits.cpu

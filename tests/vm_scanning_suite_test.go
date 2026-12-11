@@ -907,7 +907,7 @@ func (s *VMScanningSuite) waitForV2Scan(waitCtx context.Context, vm *VMHandle) (
 	if _, err := vmhelpers.WaitForV2VMLatestScan(waitCtx, s.vmV2Client, baseOpts, present.GetId()); err != nil {
 		return nil, err
 	}
-	s.logf("%s/%s: waiting for all v2 components to be vulnerability-matched (no NOT_SCANNED)", vm.Namespace, vm.Name)
+	s.logf("%s/%s: waiting for the full v2 component list", vm.Namespace, vm.Name)
 	return vmhelpers.WaitForV2ScanReady(waitCtx, s.vmV2Client, baseOpts, present.GetId())
 }
 

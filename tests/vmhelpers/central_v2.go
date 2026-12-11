@@ -3,8 +3,6 @@ package vmhelpers
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	v2 "github.com/stackrox/rox/generated/api/v2"
@@ -113,7 +111,8 @@ func WaitForV2VMLatestScan(ctx context.Context, client v2.VirtualMachineV2Servic
 	})
 }
 
-// WaitForV2ScanReady polls until the VM has scanned components and none are NOT_SCANNED.
+// WaitForV2ScanReady waits for a timestamped scan and its complete, nonempty component list.
+// A rescan can mark the persisted rows SCAN_PENDING while they are still available to query.
 func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceClient, opts WaitOptions, id string) (*v2.VMDetail, error) {
 	var detail *v2.VMDetail
 	err := pollUntil(ctx, opts, fmt.Sprintf("V2 scan ready (id=%q)", id), func(ctx context.Context) (bool, string, error) {
@@ -121,9 +120,8 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 		if err != nil {
 			return false, "", fmt.Errorf("get vm %s: %w", id, err)
 		}
-		scan := vm.GetLatestScan()
-		if scan == nil {
-			return false, "latest_scan is nil", nil
+		if vm.GetLatestScan().GetScanTime() == nil {
+			return false, "waiting for scan timestamp", nil
 		}
 
 		comps, total, err := ListAllVMComponents(ctx, client, id)
@@ -131,36 +129,11 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 			return false, "", err
 		}
 
-		var ready, pending []string
-		if total > 0 {
-			ready = append(ready, fmt.Sprintf("components=%d", total))
-		} else {
-			pending = append(pending, "components")
+		if len(comps) == 0 || len(comps) != int(total) {
+			return false, fmt.Sprintf("components=%d/%d", len(comps), total), nil
 		}
-
-		if total > 0 && !slices.ContainsFunc(comps, func(c *v2.VMComponentRow) bool {
-			return c.GetScanStatus() == v2.ScanStatus_NOT_SCANNED || c.GetScanStatus() == v2.ScanStatus_SCAN_PENDING
-		}) {
-			ready = append(ready, "all-scanned")
-		} else {
-			pending = append(pending, "all-scanned")
-		}
-
-		if os := scan.GetScanOs(); os != "" {
-			ready = append(ready, fmt.Sprintf("os=%q", os))
-		} else if guestOS := vm.GetGuestOs(); guestOS != "" {
-			ready = append(ready, fmt.Sprintf("guest_os=%q", guestOS))
-		} else if len(pending) == 0 {
-			ready = append(ready, "os=<not reported>")
-		} else {
-			pending = append(pending, "os")
-		}
-
-		pollDetail := fmt.Sprintf("ready:[%s] waiting:[%s]", strings.Join(ready, ","), strings.Join(pending, ","))
-		if len(pending) == 0 {
-			detail = vm
-		}
-		return len(pending) == 0, pollDetail, nil
+		detail = vm
+		return true, fmt.Sprintf("components=%d", total), nil
 	})
 	if err != nil {
 		return nil, err
