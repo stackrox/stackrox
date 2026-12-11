@@ -39,6 +39,15 @@ data:
           - source_labels: [__meta_kubernetes_pod_node_name]
             action: replace
             target_label: node_name
+        metric_relabel_configs:
+          - source_labels: [exported_pod]
+            regex: "(.+)"
+            target_label: pod
+            action: replace
+          - source_labels: [exported_namespace]
+            regex: "(.+)"
+            target_label: namespace
+            action: replace
 
       - job_name: "kubernetes-cadvisor"
         scheme: https
