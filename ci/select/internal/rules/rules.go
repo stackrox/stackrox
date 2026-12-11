@@ -129,13 +129,15 @@ func compilePatterns(ruleName string, sources []string) ([]*matcher, error) {
 	return compiled, nil
 }
 
-// matches is prefix-anchored (location[0] == 0): a pattern must match from the
-// start of the path but need not consume it, so '^central/' matches any file
-// under central/.
+// matches evaluates each pattern against the full path; anchoring is the
+// pattern's own job ('^central/' for a prefix, '\.go$' for a suffix). The
+// engine must not impose anchoring of its own: silently requiring a match at
+// position 0 made suffix patterns dead — they compiled, validated, and then
+// never fired.
 func matches(patterns []*matcher, path string) bool {
 	included, excluded := false, false
 	for _, pattern := range patterns {
-		if location := pattern.expression.FindStringIndex(path); location != nil && location[0] == 0 {
+		if pattern.expression.MatchString(path) {
 			if pattern.exclude {
 				excluded = true
 			} else {
