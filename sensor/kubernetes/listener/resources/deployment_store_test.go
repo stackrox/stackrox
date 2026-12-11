@@ -152,8 +152,6 @@ func indexDeploymentsByID(deployments []*storage.Deployment) map[string]*storage
 	return indexed
 }
 
-// Test_GetAllIDs_ParityWithGetAll ensures GetAllIDs returns exactly the IDs of the
-// deployments returned by GetAll, without cloning them.
 func (s *deploymentStoreSuite) Test_GetAllIDs_ParityWithGetAll() {
 	s.Assert().Empty(s.deploymentStore.GetAllIDs())
 

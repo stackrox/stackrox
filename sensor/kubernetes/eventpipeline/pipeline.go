@@ -21,13 +21,13 @@ import (
 	"github.com/stackrox/rox/sensor/kubernetes/listener/resources"
 )
 
-// Pipeline is the event pipeline as a sensor component, plus a way to request a full
-// deployment re-resolution (see ReprocessAllDeployments).
+// Pipeline is the event pipeline as a sensor component.
 type Pipeline interface {
 	common.SensorComponent
 
-	// ReprocessAllDeployments enqueues one coalesced re-resolution of every deployment
-	// in the store; deployments whose derived fields changed are re-emitted to Central.
+	// ReprocessAllDeployments enqueues a re-resolution of every deployment in the
+	// store, without forced detection: only deployments whose dependency hash changed
+	// (e.g. IsClusterLocal after a delegated registry change) are re-emitted to Central.
 	ReprocessAllDeployments()
 }
 
