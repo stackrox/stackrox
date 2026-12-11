@@ -17,6 +17,7 @@ import {
 
 import { getDistanceStrict } from 'utils/dateUtils';
 // import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
+import { getImagePlatformLabel } from './BaseImageAssessmentCard.utils';
 import type { BaseImage } from './ImageDetailBadges';
 
 export type BaseImageAssessmentCardProps = {
@@ -62,6 +63,14 @@ function BaseImageAssessmentCard({ baseImage }: BaseImageAssessmentCardProps) {
                                 </LabelGroup>
                             </DescriptionListDescription>
                         </DescriptionListGroup>
+                        {baseImage.os && (
+                            <DescriptionListGroup>
+                                <DescriptionListTerm>Image platform</DescriptionListTerm>
+                                <DescriptionListDescription>
+                                    {getImagePlatformLabel(baseImage)}
+                                </DescriptionListDescription>
+                            </DescriptionListGroup>
+                        )}
                         <DescriptionListGroup>
                             <DescriptionListTerm>Image digest</DescriptionListTerm>
                             <DescriptionListDescription>
