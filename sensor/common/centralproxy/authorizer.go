@@ -181,8 +181,9 @@ func (a *k8sAuthorizer) validateToken(ctx context.Context, token string) (*authe
 
 // authorize checks that the authenticated user passes the requirements of the
 // grants that admit the request. The namespace header selects the review scope:
-//   - Empty: no SubjectAccessReview, and the request is served with an empty
-//     access scope (permission discovery).
+//   - Empty (permission discovery): cluster-scoped requirements are reviewed
+//     cluster-wide; namespace-scoped requirements cannot bind to a namespace
+//     and contribute no review.
 //   - Specific namespace: namespace-scoped requirements are reviewed in the
 //     namespace.
 //   - FullClusterAccessScope ("*"): all requirements are reviewed cluster-wide.
@@ -195,13 +196,21 @@ func (a *k8sAuthorizer) authorize(ctx context.Context, userInfo *authenticationv
 	requirements []clientPolicyK8sRequirement,
 ) error {
 	namespace := r.Header.Get(stackroxNamespaceHeader)
-	// Skip authorization if the namespace header is empty or not set.
-	if namespace == "" {
-		incrementAuthorization(authzResultSkipped)
+	if len(requirements) == 0 {
+		if namespace == "" {
+			incrementAuthorization(authzResultSkipped)
+		}
 		return nil
 	}
-	if len(requirements) == 0 {
-		return nil
+	if namespace == "" {
+		// Without a namespace header the request is permission discovery, and
+		// only cluster-scoped requirements can still gate it: namespace-scoped
+		// requirements have no namespace to be reviewed in.
+		requirements = clusterScopedRequirements(requirements)
+		if len(requirements) == 0 {
+			incrementAuthorization(authzResultSkipped)
+			return nil
+		}
 	}
 
 	// Fast path: check cache first.
@@ -245,6 +254,18 @@ func (a *k8sAuthorizer) authorize(ctx context.Context, userInfo *authenticationv
 		return err //nolint:wrapcheck
 	}
 	return cached.err
+}
+
+// clusterScopedRequirements drops the requirements that need a namespace to be
+// reviewed in, leaving the ones a scope-less request can still gate on.
+func clusterScopedRequirements(requirements []clientPolicyK8sRequirement) []clientPolicyK8sRequirement {
+	scoped := make([]clientPolicyK8sRequirement, 0, len(requirements))
+	for _, requirement := range requirements {
+		if requirement.Scope == k8sRequirementScopeCluster {
+			scoped = append(scoped, requirement)
+		}
+	}
+	return scoped
 }
 
 // buildAuthzCacheKey creates a cache key for authorization based on user identity,

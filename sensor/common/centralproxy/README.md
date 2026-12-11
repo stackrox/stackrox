@@ -286,11 +286,15 @@ perform no review, so an
 administrator-configured exact subject can be trusted without corresponding
 Kubernetes permissions.
 Requests matched only by authentication-only grants may omit the header:
-SubjectAccessReview is skipped and the minted token carries no permissions and
-no scope. With a header, any configured requirements still apply.
+the minted token carries no permissions and
+no scope. A request without the header still reviews its grants'
+cluster-scoped requirements cluster-wide; namespace-scoped requirements, which
+cannot bind to a namespace without the header, contribute no review.
+With a header, any configured requirements still apply.
 For older console bundles, `GET /v1/mypermissions` also accepts a missing
-namespace header, skips SubjectAccessReview, and uses an empty access scope
-that confines its token to that route.
+namespace header and uses an empty access scope that confines its token to that
+route; it enforces only cluster-scoped requirements, of which the console grant
+declares none.
 
 Certificate clients are not Kubernetes subjects and perform no TokenReview or
 SubjectAccessReview: the certificate authorizes the client, every request
