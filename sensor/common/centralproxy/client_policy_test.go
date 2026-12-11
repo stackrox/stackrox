@@ -135,6 +135,15 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	require.Error(t, err)
 }
 
+// The "any" sentinel is recognized by its decoded JSON value, so escaped
+// spellings such as "\u0061ny" declare an any-grant too.
+func TestParseClientPolicyEscapedAny(t *testing.T) {
+	doc, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","httpRequestScopes":{"/v1/example":["GET"]},"k8sRequirements":"\u0061ny"}]}]}`}})
+	require.NoError(t, err)
+	require.Len(t, doc.Clients, 1)
+	assert.True(t, doc.Clients[0].Access[0].k8sRequirementsAny)
+}
+
 func TestClientPolicyAbsentDocument(t *testing.T) {
 	doc, err := parseClientPolicy(nil)
 	require.NoError(t, err)
@@ -227,23 +236,24 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 		})
 	}
 	for name, data := range map[string]string{
-		"unknown field":           `{"version":1,"clients":[],"other":true}`,
-		"unknown nested field":    `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","other":true}]}`,
-		"duplicate top key":       `{"version":1,"version":1,"clients":[]}`,
-		"duplicate nested key":    `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","subject":"bob","permissionSetName":"Reader"}]}`,
-		"case alias duplicate":    `{"version":1,"Version":1,"clients":[]}`,
-		"duplicate CA key":        `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","namespace":"other","configMap":"ca","key":"ca"}}]}`,
-		"unknown CA field":        `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","configMap":"ca","key":"ca","other":true}}]}`,
-		"requirements as string":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"pods"}]}]}`,
-		"requirements as object":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":{"resource":"pods","verbs":["get"],"scope":"namespace"}}]}]}`,
-		"requirements as boolean": `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":true}]}]}`,
-		"requirements omitted":    `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
-		"requirements empty":      `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":[]}]}]}`,
-		"flat selector rejected":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader"}]}`,
-		"HTTP scopes rejected":    `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","httpRequestScopes":{"/":["GET"]}}]}`,
-		"trailing document":       `{"version":1,"clients":[]} {}`,
-		"null":                    `null`,
-		"malformed":               `{"version":`,
+		"unknown field":                            `{"version":1,"clients":[],"other":true}`,
+		"unknown nested field":                     `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","other":true}]}`,
+		"duplicate top key":                        `{"version":1,"version":1,"clients":[]}`,
+		"duplicate nested key":                     `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","subject":"bob","permissionSetName":"Reader"}]}`,
+		"case alias duplicate":                     `{"version":1,"Version":1,"clients":[]}`,
+		"duplicate CA key":                         `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","namespace":"other","configMap":"ca","key":"ca"}}]}`,
+		"unknown CA field":                         `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","configMap":"ca","key":"ca","other":true}}]}`,
+		"requirements as string":                   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"pods"}]}]}`,
+		"requirements as object":                   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":{"resource":"pods","verbs":["get"],"scope":"namespace"}}]}]}`,
+		"requirements as boolean":                  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":true}]}]}`,
+		"requirements omitted":                     `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
+		"requirements empty":                       `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":[]}]}]}`,
+		"requirements empty on certificate client": `{"version":1,"clients":[{"authType":"mtls","subject":"custom-client","caRef":{"namespace":"ns","configMap":"ca","key":"ca"},"access":[{"permissionSetName":"Reader","k8sRequirements":[]}]}]}`,
+		"flat selector rejected":                   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader"}]}`,
+		"HTTP scopes rejected":                     `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","httpRequestScopes":{"/":["GET"]}}]}`,
+		"trailing document":                        `{"version":1,"clients":[]} {}`,
+		"null":                                     `null`,
+		"malformed":                                `{"version":`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})

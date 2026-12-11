@@ -114,10 +114,16 @@ func (a *clientPolicyAccess) UnmarshalJSON(data []byte) error {
 		PermissionSetName: raw.PermissionSetName,
 		HTTPScopes:        raw.HTTPScopes,
 	}
-	switch string(raw.K8sRequirements) {
-	case "", "null":
+	if string(raw.K8sRequirements) == "" || string(raw.K8sRequirements) == "null" {
 		return nil
-	case `"any"`:
+	}
+	// The string form is decoded before comparison, so escaped spellings such
+	// as "\u0061ny" name "any" as well; the wire bytes alone would miss them.
+	var requirementsString string
+	if err := decodeStrictJSON(raw.K8sRequirements, &requirementsString); err == nil {
+		if requirementsString != "any" {
+			return fmt.Errorf(`invalid kubernetes requirements: only the string "any" is valid, got %q`, requirementsString)
+		}
 		a.k8sRequirementsAny = true
 		return nil
 	}
@@ -646,7 +652,7 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 				}
 				selectors[key] = struct{}{}
 			}
-			if (grant.k8sRequirementsAny || len(grant.K8sRequirements) > 0) && entry.AuthType != clientAuthKubernetesBearer {
+			if (grant.k8sRequirementsAny || grant.K8sRequirements != nil) && entry.AuthType != clientAuthKubernetesBearer {
 				return nil, fmt.Errorf("kubernetes requirements require bearer authentication at entry %d", i)
 			}
 			for k := range grant.K8sRequirements {
