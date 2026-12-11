@@ -20,7 +20,6 @@ import {
 } from '@patternfly/react-table';
 
 import TbodyUnified from 'Components/TableStateTemplates/TbodyUnified';
-import useFeatureFlags from 'hooks/useFeatureFlags';
 import type { UseURLPaginationResult } from 'hooks/useURLPagination';
 import useURLSearch from 'hooks/useURLSearch';
 import type { UseURLSortResult } from 'hooks/useURLSort';
@@ -59,9 +58,7 @@ function ProfileChecksTable({
     const { searchFilter } = useURLSearch();
     const { page, perPage, setPage, setPerPage } = pagination;
 
-    const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isScanStatusEnabled = isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
-    const colSpan = isScanStatusEnabled ? 8 : 7;
+    const colSpan = 8;
 
     function toggleRow(selectedRowIndex: number) {
         const newExpandedRows = expandedRows.includes(selectedRowIndex)
@@ -118,7 +115,7 @@ function ProfileChecksTable({
                                 Check
                             </Th>
                             <Th modifier="fitContent">Controls</Th>
-                            {isScanStatusEnabled && <Th modifier="fitContent">Data freshness</Th>}
+                            <Th modifier="fitContent">Data freshness</Th>
                             <Th modifier="fitContent">Pass status</Th>
                             <Th modifier="fitContent">Fail status</Th>
                             <Th modifier="fitContent">Manual status</Th>
@@ -219,11 +216,10 @@ function ProfileChecksTable({
                                                         '-'
                                                     )}
                                                 </Td>
-                                                {isScanStatusEnabled && (
-                                                    <Td dataLabel="Data freshness">
-                                                        {getAggregateScanStatus(dataFreshness)}
-                                                    </Td>
-                                                )}
+                                                <Td dataLabel="Data freshness">
+                                                    {getAggregateScanStatus(dataFreshness)}
+                                                </Td>
+
                                                 <Td dataLabel="Pass status" modifier="fitContent">
                                                     <StatusCountIcon
                                                         text="cluster"
