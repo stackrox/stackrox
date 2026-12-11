@@ -3,6 +3,7 @@ package centralproxy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -196,15 +197,18 @@ func (r clientPolicyK8sRequirement) key() string {
 		strconv.Quote(r.Scope), strings.Join(verbs, " "))
 }
 
-// k8sRequirementsFingerprint returns a stable identity of a requirement set for
-// authorization cache keys, independent of the requirements' order.
+// k8sRequirementsFingerprint returns a stable identity of a requirement set
+// for authorization cache keys, independent of the requirements' order and
+// fixed in size: policy documents do not cap the number or length of
+// requirements, and the fingerprint is stored verbatim in every cache entry.
 func k8sRequirementsFingerprint(requirements []clientPolicyK8sRequirement) string {
 	keys := make([]string, 0, len(requirements))
 	for _, requirement := range requirements {
 		keys = append(keys, requirement.key())
 	}
 	slices.Sort(keys)
-	return strings.Join(keys, "\n")
+	digest := sha256.Sum256([]byte(strings.Join(keys, "\n")))
+	return string(digest[:])
 }
 
 type clientPolicyCARef struct {
