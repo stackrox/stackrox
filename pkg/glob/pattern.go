@@ -56,10 +56,15 @@ func (p Pattern) Ptr() *Pattern {
 // not make it an identity. A MatchesExactly report of true implies Match(s);
 // the converse does not hold. Invalid UTF-8 never satisfies the predicate:
 // gobwas/glob rejects it at compile time, so even a pattern whose decoded
-// text compares equal cannot be an identity.
+// text compares equal cannot be an identity. The pattern's own bytes are
+// validated before decoding, because unescaping can splice bytes into a
+// sequence that itself validates although the pattern never compiles.
 func (p Pattern) MatchesExactly(s string) bool {
+	if !utf8.ValidString(string(p)) {
+		return false
+	}
 	text, isLiteral := p.literalText()
-	return isLiteral && text == s && utf8.ValidString(text)
+	return isLiteral && text == s
 }
 
 // literalText decodes a pattern whose specials are all escaped into the
