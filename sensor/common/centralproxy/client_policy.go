@@ -114,8 +114,13 @@ func (a *clientPolicyAccess) UnmarshalJSON(data []byte) error {
 		PermissionSetName: raw.PermissionSetName,
 		HTTPScopes:        raw.HTTPScopes,
 	}
-	if string(raw.K8sRequirements) == "" || string(raw.K8sRequirements) == "null" {
+	switch string(raw.K8sRequirements) {
+	case "":
 		return nil
+	case "null":
+		// An explicit null decodes to the same nil slice as an omitted field,
+		// hiding a certificate grant's declaration from its validation guard.
+		return errors.New(`kubernetes requirements must be an array or "any", not null`)
 	}
 	// The string form is decoded before comparison, so escaped spellings such
 	// as "\u0061ny" name "any" as well; the wire bytes alone would miss them.
