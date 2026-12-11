@@ -418,3 +418,60 @@ func TestClientPolicyInitializationRetryStopsWithPolicy(t *testing.T) {
 	}
 	assert.False(t, policy.ready.Load())
 }
+
+// An invalid defaults document makes an attempt store nil and fail. When its
+// ConfigMap is deleted before the next attempt, nothing ever observes the
+// deletion, so the nil entry must not survive into that attempt's state —
+// otherwise every retry fails forever and the proxy stays unavailable.
+func TestClientPolicyRetryDropsDeletedInvalidDocument(t *testing.T) {
+	shortenInitializationPacing(t)
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
+	custom := bearerPolicyFixture("custom")
+	defaults := bearerPolicyFixture("default")
+	defaults.Version++
+	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail on the invalid document")
+	require.NoError(t, client.CoreV1().ConfigMaps(pods.GetPodNamespace()).
+		Delete(t.Context(), ClientPolicyDefaultsConfigMapName, metav1.DeleteOptions{}))
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a deleted invalid document must not keep the retries failing")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retries never recovered from the deleted invalid document")
+	}
+	waitForClientPolicy(t, policy, clientPolicyDocument{Version: clientPolicyVersion, Clients: custom.Clients})
+}
+
+// A valid custom document stored by a failed attempt must not outlive its
+// ConfigMap either: carried into a successful attempt it would authorize the
+// deleted client again, with no watch ever having re-observed it.
+func TestClientPolicyRetryDropsDeletedValidDocument(t *testing.T) {
+	shortenInitializationPacing(t)
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
+	custom := bearerPolicyFixture("custom")
+	defaults := bearerPolicyFixture("default")
+	defaults.Version++
+	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail on the invalid document")
+	maps := client.CoreV1().ConfigMaps(pods.GetPodNamespace())
+	require.NoError(t, maps.Delete(t.Context(), ClientPolicyDefaultsConfigMapName, metav1.DeleteOptions{}))
+	require.NoError(t, maps.Delete(t.Context(), ClientPolicyConfigMapName, metav1.DeleteOptions{}))
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retries never recovered from the deleted documents")
+	}
+	require.Eventually(t, func() bool {
+		snapshot := policy.policy.Load()
+		return snapshot != nil && len(snapshot.document.Clients) == 0
+	}, 5*time.Second, 10*time.Millisecond, "the recovered policy must not contain the deleted custom client")
+}
