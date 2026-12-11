@@ -430,6 +430,25 @@ func TestClientPolicyInitializationRetryStopsWithPolicy(t *testing.T) {
 	assert.False(t, policy.ready.Load())
 }
 
+// An attempt that synchronized its informers during teardown must not publish
+// after Stop: the published snapshot and replacement CA watches would outlive
+// the stopped handler, and ready would report a stopped policy as available.
+func TestClientPolicyStopDuringAttemptDoesNotPublish(t *testing.T) {
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	policy.Stop()
+	err := policy.EnsureDefaults(t.Context())
+	require.Error(t, err, "an attempt that lost the race with Stop must fail")
+	assert.False(t, policy.ready.Load())
+	assert.Nil(t, policy.policy.Load())
+	policy.watchMu.Lock()
+	assert.Empty(t, policy.caWatches)
+	policy.watchMu.Unlock()
+	require.Error(t, policy.EnsureDefaultsUntilReady(t.Context()), "a stopped policy must not serve a recovered attempt")
+	assert.False(t, policy.ready.Load())
+}
+
 // An invalid defaults document makes an attempt store nil and fail. When its
 // ConfigMap is deleted before the next attempt, nothing ever observes the
 // deletion, so the nil entry must not survive into that attempt's state —

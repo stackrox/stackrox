@@ -93,6 +93,16 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{
 	}
 	p.watchMu.Lock()
 	defer p.watchMu.Unlock()
+	// Stop holds watchMu while it releases the state, so by the time this
+	// critical section runs, a closed stop channel means Stop completed:
+	// publishing after it would resurrect the policy and leave replacement CA
+	// watches running with no teardown left to stop them. Failing the attempt
+	// lets the retry loop observe Stop without republishing.
+	select {
+	case <-p.stop:
+		return errors.New("client policy stopped during initialization")
+	default:
+	}
 	p.publishPolicy()
 	if p.policy.Load() == nil {
 		return errors.New("client policy is missing or invalid after watch synchronization")
