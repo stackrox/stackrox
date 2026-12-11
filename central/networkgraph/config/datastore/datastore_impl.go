@@ -52,7 +52,7 @@ func GetTestPostgresDataStore(_ testing.TB, pool postgres.DB) DataStore {
 }
 
 func (d *datastoreImpl) initDefaultConfig(ctx context.Context) error {
-	_, found, err := d.store.Get(ctx, networkGraphConfigKey)
+	found, err := d.store.Exists(ctx, networkGraphConfigKey)
 	if err != nil {
 		return err
 	}

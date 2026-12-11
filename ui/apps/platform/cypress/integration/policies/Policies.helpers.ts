@@ -71,7 +71,9 @@ export function deletePolicyInTable({ policyName, actionText }) {
 
     cy.intercept('DELETE', api.policies.policy).as('DELETE_policies/id');
     doPolicyRowAction(trSelector, actionText);
-    cy.get('[role="dialog"][aria-label="Confirm delete"] button:contains("Delete")').click();
+    cy.get(
+        '[role="dialog"][aria-labelledby="confirm-delete-title"] button:contains("Delete")'
+    ).click();
     cy.wait('@DELETE_policies/id');
     cy.wait(`@${policiesAlias}`); // assume visitPolicies as a prerequisite
 }

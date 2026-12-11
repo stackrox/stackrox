@@ -208,8 +208,8 @@ function CollectionsTable({
             </Table>
             {collectionToDelete && (
                 <ConfirmationModal
-                    ariaLabel="Confirm delete"
-                    confirmText="Delete collection"
+                    title="Delete collection?"
+                    confirmText="Delete"
                     isLoading={isDeleting}
                     isOpen
                     onConfirm={() => onConfirmDeleteCollection(collectionToDelete)}

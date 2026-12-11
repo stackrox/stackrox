@@ -49,7 +49,7 @@ Not everything needs a dedicated test file. Use the "What Belongs Here" and "Wha
 
 ### testing-library in Vitest
 
-Avoid `@testing-library/react` (`render`, `screen`, `userEvent`) in new Vitest test files. Component rendering and interaction testing belongs in Cypress component tests. Vitest tests should only cover pure logic. Some existing `.test.jsx`/`.test.tsx` files still use testing-library — follow this rule for new tests and migrate existing ones opportunistically.
+Lint prevents Vitest tests from rendering components. Existing files that still do are on an exemption list in `eslint.config.mjs`; migrate them opportunistically.
 
 ### Hardcoded waits
 

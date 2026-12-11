@@ -1,10 +1,11 @@
 # Working with helm
 
-The currently maintained helm charts consists of the `stackrox-central-services`
-and `stackrox-secured-cluster-services` charts.
+This directory contains the `stackrox-central-services` and `stackrox-secured-cluster-services` charts.
 
-Helm charts are distributed by `https://mirror.openshift.com/pub/rhacs/charts/`, `https://charts.stackrox.io` and [stackrox/helm-charts](https://github.com/stackrox/helm-charts).
-The [stackrox/release-artifacts](https://github.com/stackrox/release-artifacts) repository takes care of the publishing automation.
+These charts are **not a user-facing installation method**. Helm-based and manifest-based installation
+have been removed; the operator is the only supported installation method. The charts are embedded in the
+operator image and rendered by the operator from the `Central` / `SecuredCluster` custom resources, which are
+the public API. See [operator/ARCHITECTURE.md](../../operator/ARCHITECTURE.md).
 
 ## StackRox central services
 
@@ -62,7 +63,7 @@ Example:
 
 Chart templates are instantiated by the StackRox Operator, which renders the charts embedded
 in the operator image. To deploy a development instance of Central, use `roxie deploy`
-(see `deploy/AGENTS.md`).
+(see `deploy/README.md`).
 
 To access central, forward port 443:
 ```

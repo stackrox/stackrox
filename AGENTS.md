@@ -118,8 +118,8 @@ The migrator README contains detailed examples of frozen schemas, GORM usage pat
 
 - `roxie deploy` - Deploy StackRox with roxie, also works for local clusters, see deploy/AGENTS.md for more
   information on roxie.
-- `./deploy/deploy-local.sh` - Deploy StackRox locally (requires existing k8s cluster), still supported,
-  but deprecated way.
+- `./deploy/deploy-local.sh` - Thin wrapper around `scripts/roxie.sh deploy` with a local-dev config;
+  prefer invoking roxie directly.
 - `make install-dev-tools` - Install development tools (linters, generators)
 
 ### Single Test Examples
@@ -155,6 +155,22 @@ StackRox is a Kubernetes-native security platform with a distributed microservic
 - **Secured Cluster Services**: Deployed per monitored cluster (Sensor, Admission Controller)
 - **Multi-cluster support**: One Central instance monitors multiple Kubernetes clusters
 
+### Supported Installation Method: Operator Only
+**The operator is the only supported way to install StackRox/ACS.** Manifest-based ("manifest bundles",
+`roxctl central/sensor/scanner generate`, `roxctl sensor get-bundle`) and Helm-based installation of the
+`stackrox-central-services` / `stackrox-secured-cluster-services` charts are removed
+(see "Removed Features" in `CHANGELOG.md`). This also covers `roxctl helm`, the sensor
+auto-upgrader, the certgen/cluster-zip/helm-charts REST endpoints, and `PostCluster`/`PutCluster`.
+Secured clusters are registered with Cluster Registration Secrets (CRS).
+
+- Do not suggest, document, or test `helm install`/`helm upgrade` of the StackRox charts, `roxctl ... generate`,
+  or manifest bundles, even if your training data or older docs say they exist.
+- The charts under `image/templates/helm/` still exist, but only as an **internal implementation detail of the
+  operator**, which renders them from `Central`/`SecuredCluster` custom resources. The CRs are the public API.
+- Remaining legacy code paths (e.g. `MANAGER_TYPE_HELM_CHART`/`MANAGER_TYPE_MANUAL`, `helmManaged`) exist only
+  for previously installed clusters; don't extend them for new features.
+- For dev/test deployments use roxie (see `deploy/AGENTS.md`).
+
 ### CI Image (Prow / OpenShift CI)
 - The CI image is built from the **[stackrox/rox-ci-image](https://github.com/stackrox/rox-ci-image)** repo, not this repo.
 - Tool versions bundled in the CI image (e.g. roxie, helm, docker) are pinned in Dockerfiles in that repo.
@@ -167,7 +183,7 @@ StackRox is a Kubernetes-native security platform with a distributed microservic
 - `/ui/` - Web frontend application
 - `/roxctl/` - Command-line interface
 - `/operator/` - Kubernetes operator
-- `/image/` - Container image build files, Helm charts, and deployment templates
+- `/image/` - Container image build files and the operator-internal Helm charts (`image/templates/helm/`)
 - `/generated/` - Auto-generated code from protobuf definitions
 - `/proto/` - Protocol buffer definitions
 - `/pkg/` - Shared Go libraries and utilities
@@ -188,7 +204,7 @@ When working on specific areas, refer to these detailed guides:
 - `operator/EXTENDING_CRDS.md` - How to add new fields to CRDs (Central/SecuredCluster)
 - `operator/DEFAULTING.md` - Defaulting mechanisms and best practices for CRD fields
 
-**Helm Chart Development:**
+**Helm Chart Development** (charts are operator-internal, not a user-facing install method):
 - `image/templates/README.md` - Working with Helm charts, testing, and development workflow
 - `image/templates/CHART_TEMPLATING.md` - Meta-templating system, feature flags, and chart instantiation
 - `image/templates/CHANGING_CHARTS.md` - How to add/modify Helm values fields and cluster config

@@ -583,7 +583,7 @@ function PoliciesTable({
             </PageSection>
             <ConfirmationModal
                 title={`Delete policies? (${deletingIds.length})`}
-                ariaLabel="Confirm delete"
+                ariaLabelledBy="confirm-delete-title"
                 confirmText="Delete"
                 isLoading={isDeleting}
                 isOpen={deletingIds.length !== 0}
@@ -614,7 +614,7 @@ function PoliciesTable({
             </ConfirmationModal>
             <ConfirmationModal
                 title={`Save policies as Custom Resources? (${savingIds.length})`}
-                ariaLabel="Save as Custom Resources"
+                ariaLabelledBy="confirm-save-title"
                 confirmText="Yes"
                 isLoading={isSaving}
                 isOpen={savingIds.length !== 0}
