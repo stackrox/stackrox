@@ -377,7 +377,11 @@ spec:
       {{- if ._rox.sensor.centralProxy.enabled }}
       - name: proxy-tls-volume
         secret:
+          # Optional: on OpenShift the service CA provisions it, and a broken or
+          # attacker-perturbed controller must not wedge the core Sensor
+          # workload; Sensor starts without the secret and keeps the proxy off.
           secretName: sensor-proxy-tls
+          optional: true
       {{- end }}
 ---
 apiVersion: v1
