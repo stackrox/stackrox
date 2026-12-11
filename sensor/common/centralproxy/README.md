@@ -13,9 +13,9 @@ must trust the issuing CA. For example:
 kubectl -n stackrox create secret tls sensor-proxy-tls --cert=server.crt --key=server.key
 ```
 
-The proxy is enabled by default on OpenShift, where the service CA issues the
-serving certificate, and disabled by default on non-OpenShift clusters. On such
-clusters, create the Secret above and enable
+The operator enables the proxy by default on OpenShift, where the service CA
+issues the serving certificate, and disables it on non-OpenShift clusters. On
+such clusters, create the Secret above and enable
 `sensor.centralProxy.enabled=true` in Helm or `spec.sensor.centralProxy.enabled:
 true` in the SecuredCluster resource. Setting either to `false` disables the
 proxy, and with it the OpenShift console plugin, whose backend the proxy

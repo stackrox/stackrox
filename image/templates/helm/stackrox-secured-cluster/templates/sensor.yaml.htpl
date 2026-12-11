@@ -248,7 +248,7 @@ spec:
           value: "true"
         {{- end }}
         - name: ROX_CENTRAL_PROXY_ENABLED
-          value: {{ quote ._rox.sensor.centralProxy.enabled }}
+          value: {{ quote (default false ._rox.sensor.centralProxy.enabled) }}
         {{- include "srox.envVars" (list . "deployment" "sensor" "sensor") | nindent 8 }}
         volumeMounts:
         - name: varlog

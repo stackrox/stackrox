@@ -34,6 +34,10 @@ values:
     cert: "DUMMY CA CERTIFICATE"
   consolePlugin:
     enabled: true
+  # The operator resolves the proxy setting; the chart itself has no default.
+  sensor:
+    centralProxy:
+      enabled: true
   monitoring:
     openshift:
       enabled: false
