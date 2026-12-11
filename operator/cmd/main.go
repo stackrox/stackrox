@@ -35,6 +35,7 @@ import (
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	centralReconciler "github.com/stackrox/rox/operator/internal/central/reconciler"
 	commonLabels "github.com/stackrox/rox/operator/internal/common/labels"
+	"github.com/stackrox/rox/operator/internal/common/olmmonitor"
 	status "github.com/stackrox/rox/operator/internal/common/status"
 	securedClusterReconciler "github.com/stackrox/rox/operator/internal/securedcluster/reconciler"
 	"github.com/stackrox/rox/operator/internal/tlsprofile"
@@ -263,6 +264,16 @@ func runWithLogger(setupLog logr.Logger, config runtimeConfig) error {
 		}
 	} else {
 		setupLog.Info("skip registering secured cluster reconciler because " + envSecuredClusterReconcilerEnabled + "==false")
+	}
+
+	if err = mgr.Add(olmmonitor.NewMonitor(
+		mgr.GetClient(),
+		mgr.GetAPIReader(),
+		mgr.GetEventRecorder("olm-security-monitor"),
+		mgr.GetLogger().WithName("olm-monitor"),
+		olmmonitor.DefaultCheckInterval,
+	)); err != nil {
+		return errors.Wrap(err, "unable to set up OLM security monitor")
 	}
 
 	if err = mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {

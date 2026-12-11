@@ -1,7 +1,9 @@
 package status
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
 	"github.com/go-logr/logr"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
@@ -77,6 +79,8 @@ func reducedObjectsEqual(oldObj, newObj platform.ObjectForStatusController) bool
 		oldObj.SetCondition(platform.StackRoxCondition{Type: conditionType})
 		newObj.SetCondition(platform.StackRoxCondition{Type: conditionType})
 	}
+	sortConditions(oldObj)
+	sortConditions(newObj)
 
 	oldObj.SetManagedFields(nil)
 	newObj.SetManagedFields(nil)
@@ -85,6 +89,18 @@ func reducedObjectsEqual(oldObj, newObj platform.ObjectForStatusController) bool
 	newObj.SetResourceVersion("")
 
 	return equality.Semantic.DeepEqual(oldObj, newObj)
+}
+
+func sortConditions(obj platform.ObjectForStatusController) {
+	cmpCond := func(a, b platform.StackRoxCondition) int {
+		return cmp.Compare(a.Type, b.Type)
+	}
+	switch typed := obj.(type) {
+	case *platform.Central:
+		slices.SortFunc(typed.Status.Conditions, cmpCond)
+	case *platform.SecuredCluster:
+		slices.SortFunc(typed.Status.Conditions, cmpCond)
+	}
 }
 
 // toObjectForStatusController converts an interface to ObjectForStatusController,

@@ -227,6 +227,35 @@ func TestCentralStatusControllerUpdatePredicate(t *testing.T) {
 		},
 
 		{
+			name: "UnsafeOLMRoleAggregation added before Available/Progressing should skip reconciliation",
+			old:  &platform.Central{},
+			new: &platform.Central{
+				Status: platform.CentralStatus{
+					Conditions: []platform.StackRoxCondition{{
+						Type:    platform.ConditionUnsafeOLMRoleAggregation,
+						Status:  platform.StatusTrue,
+						Reason:  platform.ReasonUnsafeOLMRoleAggregationDetected,
+						Message: "OLMv0 role aggregation is active",
+					}},
+				},
+			},
+			shallReconcile: false,
+		},
+		{
+			name: "Tainted condition change should allow reconciliation",
+			old:  &platform.Central{},
+			new: &platform.Central{
+				Status: platform.CentralStatus{
+					Conditions: []platform.StackRoxCondition{{
+						Type:   platform.ConditionTainted,
+						Status: platform.StatusTrue,
+						Reason: platform.ReasonUnsafeRBAC,
+					}},
+				},
+			},
+			shallReconcile: true,
+		},
+		{
 			name: "no status controller owned conditions should allow reconciliation",
 			old: &platform.Central{
 				Status: platform.CentralStatus{

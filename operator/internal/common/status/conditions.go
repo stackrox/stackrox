@@ -8,5 +8,6 @@ var (
 	statusControllerConditionTypes = []platform.ConditionType{
 		platform.ConditionAvailable,
 		platform.ConditionProgressing,
+		platform.ConditionUnsafeOLMRoleAggregation,
 	}
 )
