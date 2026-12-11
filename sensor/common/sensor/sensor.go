@@ -72,6 +72,7 @@ type Sensor struct {
 	server          pkgGRPC.API
 	webhookServer   pkgGRPC.API
 	profilingServer *http.Server
+	proxyServerLock sync.Mutex
 	proxyServer     *http.Server
 	proxyHandler    *centralproxy.Handler
 
@@ -265,10 +266,26 @@ func (s *Sensor) Start() {
 			handler.SetCentralGRPCClient(s.centralConnection)
 			s.AddNotifiable(handler)
 			s.proxyHandler = handler
-			s.proxyServer, err = centralproxy.StartProxyServer(handler)
-			if err != nil {
-				utils.Should(errors.Wrap(err, "starting proxy server"))
-			}
+			go func() {
+				// The serving certificate can be absent when Sensor starts,
+				// because the sensor-proxy-tls mount is optional and the
+				// OpenShift service CA may provision the Secret only after the
+				// pod is up. Retrying keeps the default-enabled proxy from
+				// staying down until a restart.
+				server := centralproxy.StartProxyServerUntilReady(handler, s.stoppedSig.Done())
+				if server == nil {
+					return
+				}
+				s.proxyServerLock.Lock()
+				defer s.proxyServerLock.Unlock()
+				if s.stoppedSig.IsDone() {
+					// Sensor stopped while the server was starting, so Stop has
+					// already passed the field; close the server here.
+					_ = server.Close()
+					return
+				}
+				s.proxyServer = server
+			}()
 		}
 	}
 
@@ -414,13 +431,17 @@ func (s *Sensor) Stop() {
 		}
 	}
 
-	if s.proxyServer != nil {
-		if err := s.proxyServer.Close(); err != nil && err != http.ErrServerClosed {
+	s.proxyServerLock.Lock()
+	proxyServer := s.proxyServer
+	s.proxyServer = nil
+	s.proxyServerLock.Unlock()
+	if proxyServer != nil {
+		if err := proxyServer.Close(); err != nil && err != http.ErrServerClosed {
 			log.Errorf("Error closing proxy server: %v", err)
 		}
 	}
 	// Stop the handler after its server so that no in-flight request meets a torn-down policy.
-	// The handler is stopped even when the proxy server failed to start, as the
+	// The handler is stopped even when the proxy server never started, as the
 	// client policy watches run independently of the listener.
 	if s.proxyHandler != nil {
 		s.proxyHandler.Stop()

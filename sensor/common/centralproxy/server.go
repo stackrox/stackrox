@@ -14,6 +14,36 @@ import (
 	"github.com/stackrox/rox/pkg/mtls/verifier"
 )
 
+// proxyServerStartRetryInterval is the pause between proxy server start
+// attempts while the serving certificate cannot be loaded yet. On OpenShift
+// the service CA can create the sensor-proxy-tls Secret only after Sensor
+// started — the volume mount is optional, so a pending certificate does not
+// block core Sensor — and these retries then bring the proxy up without a
+// Sensor restart once the certificate appears.
+var proxyServerStartRetryInterval = 10 * time.Second
+
+// StartProxyServerUntilReady starts the proxy server and keeps retrying while
+// the serving certificate cannot be loaded, so a certificate that arrives
+// after Sensor startup still brings the proxy up without a restart. It returns
+// the running server, or nil when stop closed first. An unreadable certificate
+// is the only error StartProxyServer reports, so retrying every error is
+// exact.
+func StartProxyServerUntilReady(h http.Handler, stop <-chan struct{}) *http.Server {
+	for {
+		server, err := StartProxyServer(h)
+		if err == nil {
+			return server
+		}
+		log.Errorf("Starting proxy server failed, retrying in %s: %v", proxyServerStartRetryInterval, err)
+		select {
+		case <-stop:
+			log.Info("Proxy server start retries stopped with Sensor")
+			return nil
+		case <-time.After(proxyServerStartRetryInterval):
+		}
+	}
+}
+
 // StartProxyServer starts a dedicated HTTP server for the /proxy/central endpoint
 // using the configured serving certificate. Returns the server instance for
 // lifecycle management (e.g., graceful shutdown).

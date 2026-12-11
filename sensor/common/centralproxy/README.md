@@ -28,9 +28,11 @@ this serving certificate.
 The chart and operator pass the resolved proxy enablement value as
 `ROX_CENTRAL_PROXY_ENABLED`. The serving-certificate mount is optional: when
 the Secret is missing at startup, Sensor still starts and monitoring
-continues, and the proxy fails to start with an error until the Secret exists
-and Sensor restarts — a missing or broken serving certificate must not wedge
-the core Sensor workload.
+continues. The proxy then retries its start until the serving certificate
+becomes readable — on OpenShift the service CA provisions the Secret shortly
+after the sensor-proxy Service exists — and comes up without a Sensor
+restart; retries stop when Sensor stops. A missing or broken serving
+certificate must not wedge the core Sensor workload.
 
 ## Two watched policy documents
 
