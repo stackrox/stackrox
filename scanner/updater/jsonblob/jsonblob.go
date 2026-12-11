@@ -12,6 +12,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 	"github.com/pkg/errors"
 	"github.com/quay/claircore"
@@ -36,7 +37,14 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 	var de diskEntry
 
 	d := json.NewDecoder(r)
-	err = d.Decode(&de)
+	var raw json.RawMessage
+	read := func() {
+		err = d.Decode(&raw)
+		if err == nil {
+			err = sonic.ConfigStd.Unmarshal(raw, &de)
+		}
+	}
+	read()
 
 	it := func(yield func(*driver.UpdateOperation, RecordIter) bool) {
 		for err == nil {
@@ -55,14 +63,14 @@ func Iterate(r io.Reader) (OperationIter, func() error) {
 					if err != nil || !yield(vuln, en) {
 						break
 					}
-					err = d.Decode(&de)
+					read()
 				}
 			}
 			if !yield(op, it) {
 				break
 			}
 			for err == nil && op.Ref == de.Ref {
-				err = d.Decode(&de)
+				read()
 			}
 		}
 	}
@@ -103,13 +111,19 @@ type diskEntry struct {
 func (de *diskEntry) Unmarshal() (v *claircore.Vulnerability, e *driver.EnrichmentRecord, err error) {
 	switch de.Kind {
 	case driver.VulnerabilityKind:
+		if de.Vuln == nil {
+			return nil, nil, errors.New("missing vulnerability payload")
+		}
 		v = &claircore.Vulnerability{}
-		if err = json.Unmarshal(de.Vuln.buf, v); err != nil {
+		if err = sonic.ConfigStd.Unmarshal(de.Vuln.buf, v); err != nil {
 			return
 		}
 	case driver.EnrichmentKind:
+		if de.Enrichment == nil {
+			return nil, nil, errors.New("missing enrichment payload")
+		}
 		e = &driver.EnrichmentRecord{}
-		err = json.Unmarshal(de.Enrichment.buf, e)
+		err = sonic.ConfigStd.Unmarshal(de.Enrichment.buf, e)
 		if err != nil {
 			return
 		}
