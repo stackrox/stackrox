@@ -33,7 +33,6 @@ const dataFreshnessSearchFilterAttribute: SelectSearchFilterAttribute = {
             { label: 'Unknown', value: 'UNKNOWN' },
         ],
     },
-    featureFlagDependency: ['ROX_COMPLIANCE_SURFACE_STALE_DATA'],
 };
 
 export const profileCheckSearchFilterConfig: CompoundSearchFilterEntity = {

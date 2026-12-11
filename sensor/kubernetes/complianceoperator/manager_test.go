@@ -12,7 +12,6 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/pkg/complianceoperator"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/sensor/common"
 	"github.com/stackrox/rox/sensor/common/events"
@@ -83,15 +82,11 @@ func (f *fakeStatusInfo) GetNamespace() string {
 
 func (s *ManagerTestSuite) TestGetRolesDefaultsToMasterWorker() {
 	roles, ok := s.manager.getRoles()
-	s.True(ok)
+	s.False(ok)
 	s.ElementsMatch([]string{masterRole, workerRole}, roles)
 }
 
-func (s *ManagerTestSuite) TestGetRolesFromMCPStoreWhenFFEnabled() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
+func (s *ManagerTestSuite) TestGetRolesFromMCPStore() {
 
 	s.mcpStore.Upsert("infra", set.NewStringSet("infra"))
 	s.mcpStore.Upsert("gpu", set.NewStringSet("gpu"))
@@ -102,32 +97,13 @@ func (s *ManagerTestSuite) TestGetRolesFromMCPStoreWhenFFEnabled() {
 }
 
 func (s *ManagerTestSuite) TestGetRolesFallsBackWhenMCPStoreEmpty() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	roles, ok := s.manager.getRoles()
 	s.False(ok)
 	s.ElementsMatch([]string{masterRole, workerRole}, roles)
 }
 
-func (s *ManagerTestSuite) TestGetRolesIgnoresMCPStoreWhenFFDisabled() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "false")
-
-	s.mcpStore.Upsert("infra", set.NewStringSet("infra"))
-	s.mcpStore.Upsert("gpu", set.NewStringSet("gpu"))
-
-	roles, ok := s.manager.getRoles()
-	s.True(ok)
-	s.ElementsMatch([]string{masterRole, workerRole}, roles)
-}
-
 func (s *ManagerTestSuite) TestGetRolesNilMCPStore() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	s.manager.mcpStore = nil
 	roles, ok := s.manager.getRoles()
@@ -327,10 +303,6 @@ func (s *ManagerTestSuite) TestProcessApplyWithEmptyNamespace() {
 }
 
 func (s *ManagerTestSuite) TestReconcileMCPRolesUpdatesExistingScanSettings() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	request := &central.ApplyComplianceScanConfigRequest_BaseScanSettings{
 		ScanName:       "role-scan",
@@ -355,36 +327,7 @@ func (s *ManagerTestSuite) TestReconcileMCPRolesUpdatesExistingScanSettings() {
 	s.ElementsMatch([]string{"infra", "gpu"}, scanSetting.Roles)
 }
 
-func (s *ManagerTestSuite) TestReconcileMCPRolesNoOpWhenFFDisabled() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "false")
-
-	request := &central.ApplyComplianceScanConfigRequest_BaseScanSettings{
-		ScanName:       "noop-scan",
-		StrictNodeScan: true,
-		Profiles:       []string{"ocp4-cis"},
-	}
-	err := s.manager.writer.createScanResources(context.Background(), testNS, request, "0 0 * * *")
-	s.Require().NoError(err)
-
-	s.mcpStore.Upsert("custom-role", set.NewStringSet("custom-role"))
-
-	s.Require().NoError(s.manager.reconcileMCPRoles())
-
-	ss, err := s.client.Resource(complianceoperator.ScanSetting.GroupVersionResource()).
-		Namespace(testNS).Get(context.Background(), "noop-scan", v1.GetOptions{})
-	s.Require().NoError(err)
-
-	var scanSetting v1alpha1.ScanSetting
-	err = runtime.DefaultUnstructuredConverter.FromUnstructured(ss.Object, &scanSetting)
-	s.Require().NoError(err)
-	s.ElementsMatch([]string{masterRole, workerRole}, scanSetting.Roles)
-}
-
 func (s *ManagerTestSuite) TestReconcileMCPRolesNoOpWithEmptyNamespace() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	s.manager.complianceOperatorInfo = &fakeStatusInfo{namespace: ""}
 	s.mcpStore.Upsert("infra", set.NewStringSet("infra"))
@@ -394,10 +337,6 @@ func (s *ManagerTestSuite) TestReconcileMCPRolesNoOpWithEmptyNamespace() {
 }
 
 func (s *ManagerTestSuite) TestReconcileMCPRolesNilMCPStore() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	s.manager.mcpStore = nil
 
@@ -418,10 +357,6 @@ func getScanSettingRoles(client *fake.FakeDynamicClient, name string) ([]string,
 }
 
 func (s *ManagerTestSuite) TestMCPEventTriggersReconciliation() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	request := &central.ApplyComplianceScanConfigRequest_BaseScanSettings{
 		ScanName:       "mcp-event-scan",
@@ -509,10 +444,6 @@ func (s *ManagerTestSuite) TestMCPRetryInterval() {
 }
 
 func (s *ManagerTestSuite) TestMCPRoleReconciliationRetriesOnFailure() {
-	s.T().Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceCustomNodeRoles.EnvVar())
-	}
 
 	request := &central.ApplyComplianceScanConfigRequest_BaseScanSettings{
 		ScanName:       "retry-scan",

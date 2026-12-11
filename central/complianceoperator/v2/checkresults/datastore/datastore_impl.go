@@ -11,7 +11,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -55,10 +54,6 @@ func (d *datastoreImpl) UpsertResult(ctx context.Context, result *storage.Compli
 	// one time on insert and not everytime we pull the results.
 
 	return d.keyFence.DoStatusWithLock(concurrency.DiscreteKeySet([]byte(result.GetId())), func() error {
-		if !features.ComplianceSurfaceStaleData.Enabled() {
-			return d.store.Upsert(ctx, result)
-		}
-
 		existing, _, err := d.store.Get(ctx, result.GetId())
 		if err != nil {
 			return errors.Wrap(err, "looking up existing compliance check result to evaluate freshness")

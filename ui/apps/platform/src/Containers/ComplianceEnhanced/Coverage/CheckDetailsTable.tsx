@@ -69,12 +69,11 @@ function CheckDetailsTable({
     const { page, perPage, setPage, setPerPage } = pagination;
 
     const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isScanStatusEnabled = isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
     const searchFilterConfigWithFeatureFlags = getSearchFilterConfigWithFeatureFlagDependency(
         isFeatureFlagEnabled,
         searchFilterConfig
     ).filter(({ attributes }) => attributes.length !== 0);
-    const colSpan = isScanStatusEnabled ? 4 : 3;
+    const colSpan = 4;
 
     return (
         <div id={tabContentIdForResults}>
@@ -117,7 +116,7 @@ function CheckDetailsTable({
                     <Tr>
                         <Th sort={getSortParams('Cluster')}>Cluster</Th>
                         <Th>Last scanned</Th>
-                        {isScanStatusEnabled && <Th modifier="fitContent">Data freshness</Th>}
+                        <Th modifier="fitContent">Data freshness</Th>
                         <Th>Compliance status</Th>
                     </Tr>
                 </Thead>
@@ -163,11 +162,10 @@ function CheckDetailsTable({
                                             </Link>
                                         </Td>
                                         <Td dataLabel="Last scanned">{lastScanTimeAsPhrase}</Td>
-                                        {isScanStatusEnabled && (
-                                            <Td dataLabel="Data freshness">
-                                                {getCheckScanStatus(dataFreshness)}
-                                            </Td>
-                                        )}
+                                        <Td dataLabel="Data freshness">
+                                            {getCheckScanStatus(dataFreshness)}
+                                        </Td>
+
                                         <Td dataLabel="Compliance status">
                                             <StatusIcon clusterStatusObject={clusterStatusObject} />
                                         </Td>

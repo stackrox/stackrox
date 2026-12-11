@@ -20,7 +20,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -617,6 +616,9 @@ func (m *ManagerTestSuite) TestHandleReadyScanDeleteOldResultsGate() {
 		"ErrScanTimeout should NOT call DeleteOldResults": {
 			err: watcher.ErrScanTimeout,
 			expectFn: func(done chan struct{}, checkResultDS *checkResultsMocks.MockDataStore, scanConfigDS *scanConfigurationDS.MockDataStore) {
+				checkResultDS.EXPECT().
+					MarkScanChecksStale(gomock.Any(), gomock.Eq(scan.GetScanRefId()), gomock.Eq(scan.GetLastStartedTime().AsTime())).
+					Times(1).Return(int64(0), nil)
 				scanConfigDS.EXPECT().
 					GetScanConfigurationByName(gomock.Any(), gomock.Eq(scan.GetScanConfigName())).
 					Times(1).
@@ -629,6 +631,9 @@ func (m *ManagerTestSuite) TestHandleReadyScanDeleteOldResultsGate() {
 		"ErrScanContextCancelled should NOT call DeleteOldResults": {
 			err: watcher.ErrScanContextCancelled,
 			expectFn: func(done chan struct{}, checkResultDS *checkResultsMocks.MockDataStore, scanConfigDS *scanConfigurationDS.MockDataStore) {
+				checkResultDS.EXPECT().
+					MarkScanChecksStale(gomock.Any(), gomock.Eq(scan.GetScanRefId()), gomock.Eq(scan.GetLastStartedTime().AsTime())).
+					Times(1).Return(int64(0), nil)
 				scanConfigDS.EXPECT().
 					GetScanConfigurationByName(gomock.Any(), gomock.Eq(scan.GetScanConfigName())).
 					Times(1).
@@ -692,7 +697,6 @@ func (m *ManagerTestSuite) TestHandleReadyScanDeleteOldResultsGate() {
 }
 
 func (m *ManagerTestSuite) TestHandleReadyScanMarkStaleOnError() {
-	m.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := protocompat.TimestampNow()
 	scan := &storage.ComplianceOperatorScanV2{
 		Id:              "scan-1",
@@ -805,7 +809,6 @@ func (m *ManagerTestSuite) TestHandleReadyScanMarkStaleOnError() {
 // results stale: no scope at all, a result-derived scope with no Scan, and a recorded scope that
 // overrides a stale Scan's older start time.
 func (m *ManagerTestSuite) TestHandleReadyScanStaleMarkingScope() {
-	m.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 
 	resultOnlyTime := protocompat.TimestampNow()
 	staleScanStart := protocompat.TimestampNow()

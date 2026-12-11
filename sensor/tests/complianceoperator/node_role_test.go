@@ -10,7 +10,6 @@ import (
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/complianceoperator"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/utils"
 	"github.com/stackrox/rox/sensor/tests/helper"
 	"github.com/stretchr/testify/require"
@@ -49,7 +48,6 @@ var (
 //  2. Adding a new MCP triggers debounced reconciliation that updates
 //     existing scan settings.
 func Test_NodeRoleConfiguration(t *testing.T) {
-	t.Setenv(features.ComplianceCustomNodeRoles.EnvVar(), "true")
 	t.Setenv(env.ConnectionRetryInitialInterval.EnvVar(), "1s")
 	t.Setenv(env.ConnectionRetryMaxInterval.EnvVar(), "2s")
 
