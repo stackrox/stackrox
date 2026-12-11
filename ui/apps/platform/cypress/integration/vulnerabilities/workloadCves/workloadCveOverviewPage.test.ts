@@ -156,11 +156,20 @@ describe('Workload CVE overview page tests', () => {
 
             // Test the 'Inactive images' view
             visitFromHorizontalNavExpandable('All vulnerable images')('Inactive images');
-            waitAndYieldRequestBodyVariables(['getImageCVEList']).then(({ query }) => {
-                const requestQuery = query.toLowerCase();
-                expect(requestQuery).to.contain('vulnerability state:observed');
-                expect(requestQuery).to.contain('platform component:-');
-                expect(requestQuery).not.to.contain('image cve count');
+            waitAndYieldRequestBodyVariables(['getImageCVEList']).then(
+                ({ query, inactiveImages }) => {
+                    const requestQuery = query.toLowerCase();
+                    expect(requestQuery).to.contain('vulnerability state:observed');
+                    expect(inactiveImages).to.equal(true);
+                    expect(requestQuery).not.to.contain('platform component');
+                    expect(requestQuery).not.to.contain('image cve count');
+                }
+            );
+
+            selectEntityTab('Image');
+            waitAndYieldRequestBodyVariables(['getImageList']).then(({ query, inactiveImages }) => {
+                expect(inactiveImages).to.equal(true);
+                expect(query.toLowerCase()).not.to.contain('platform component');
             });
 
             // Test the 'Images without CVEs' view

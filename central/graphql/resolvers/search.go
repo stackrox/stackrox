@@ -36,9 +36,10 @@ func init() {
 
 // PaginatedQuery represents a query with pagination info
 type PaginatedQuery struct {
-	Query      *string
-	ScopeQuery *string
-	Pagination *inputtypes.Pagination
+	Query          *string
+	ScopeQuery     *string
+	InactiveImages *bool
+	Pagination     *inputtypes.Pagination
 }
 
 // PaginationWrapper represents pagination without any query
@@ -48,13 +49,10 @@ type PaginationWrapper struct {
 
 // AsV1QueryOrEmpty returns a proto query or empty proto query if pagination query is empty
 func (r *PaginatedQuery) AsV1QueryOrEmpty() (*v1.Query, error) {
-	var q *v1.Query
-	if r == nil || r.Query == nil {
-		q := search.EmptyQuery()
-		paginated.FillPagination(q, r.Pagination.AsV1Pagination(), math.MaxInt32)
-		return q, nil
+	if r == nil {
+		r = &PaginatedQuery{}
 	}
-	q, err := search.ParseQuery(*r.Query, search.MatchAllIfEmpty())
+	q, err := (RawQuery{Query: r.Query, InactiveImages: r.InactiveImages}).AsV1QueryOrEmpty()
 	if err != nil {
 		return nil, err
 	}
@@ -91,17 +89,25 @@ func (r *PaginatedQuery) IsEmpty() bool {
 
 // RawQuery represents a raw query
 type RawQuery struct {
-	Query      *string
-	ScopeQuery *string
+	Query          *string
+	ScopeQuery     *string
+	InactiveImages *bool
 }
 
 // AsV1QueryOrEmpty returns a proto query or empty proto query if raw query is empty
 func (r RawQuery) AsV1QueryOrEmpty(opts ...search.ParseQueryOption) (*v1.Query, error) {
-	if r.Query == nil {
-		return search.EmptyQuery(), nil
+	q := search.EmptyQuery()
+	if r.Query != nil {
+		var err error
+		q, err = search.ParseQuery(*r.Query, append(opts, search.MatchAllIfEmpty())...)
+		if err != nil {
+			return nil, err
+		}
 	}
-	opts = append(opts, search.MatchAllIfEmpty())
-	return search.ParseQuery(*r.Query, opts...)
+	if r.InactiveImages != nil && *r.InactiveImages {
+		q = search.ConjunctionQuery(q, search.NewQueryBuilder().AddBools(search.InactiveImage, true).ProtoQuery())
+	}
+	return q, nil
 }
 
 // AsV1ScopeQueryOrEmpty returns a proto query or empty proto query if pagination query is empty

@@ -24,8 +24,8 @@ export type ImageResources = {
 
 export const imageResourcesFragment = gql`
     fragment ImageResources on Deployment {
-        imageCount(query: $query)
-        images(query: $query, pagination: $pagination) {
+        imageCount(query: $query, inactiveImages: $inactiveImages)
+        images(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             id
             digest
             name {

@@ -4,6 +4,7 @@ import type { QueryHookOptions } from '@apollo/client';
 import { getPaginationParams } from 'utils/searchUtils';
 import type { ApiSortOption } from 'types/search';
 import type useURLPagination from 'hooks/useURLPagination';
+import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { deploymentListQuery } from '../Tables/DeploymentOverviewTable';
 import type { Deployment } from '../Tables/DeploymentOverviewTable';
 
@@ -18,6 +19,7 @@ export function useDeployments({
     sortOption: ApiSortOption | undefined;
     options?: Omit<QueryHookOptions<{ deployments: Deployment[] }>, 'variables'>;
 }) {
+    const { inactiveImages } = useWorkloadCveViewContext();
     const { page, perPage } = pagination;
 
     return useQuery<{
@@ -25,6 +27,7 @@ export function useDeployments({
     }>(deploymentListQuery, {
         variables: {
             query,
+            inactiveImages,
             pagination: getPaginationParams({ page, perPage, sortOption }),
         },
         ...options,

@@ -73,6 +73,7 @@ export const imageV2VulnerabilitiesQuery = gql`
     ${resourceCountByCveSeverityAndStatusFragment}
     ${imageVulnerabilitiesFragment}
     query getCVEsForImage(
+        $inactiveImages: Boolean
         $id: ID!
         $query: String!
         $pagination: Pagination!
@@ -80,11 +81,15 @@ export const imageV2VulnerabilitiesQuery = gql`
     ) {
         imageV2(id: $id) {
             ...ImageV2MetadataContext
-            imageVulnerabilityCount(query: $query)
-            imageCVECountBySeverity(query: $query) {
+            imageVulnerabilityCount(query: $query, inactiveImages: $inactiveImages)
+            imageCVECountBySeverity(query: $query, inactiveImages: $inactiveImages) {
                 ...ResourceCountsByCVESeverityAndStatus
             }
-            imageVulnerabilities(query: $query, pagination: $pagination) {
+            imageVulnerabilities(
+                query: $query
+                inactiveImages: $inactiveImages
+                pagination: $pagination
+            ) {
                 ...ImageVulnerabilityFields
             }
         }
@@ -127,7 +132,7 @@ function ImagePageVulnerabilities({
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
 
-    const { baseSearchFilter } = useWorkloadCveViewContext();
+    const { rawQueryBaseFilter, baseSearchFilter, inactiveImages } = useWorkloadCveViewContext();
 
     const hasRequestExceptionsAbility = useHasRequestExceptionsAbility();
 
@@ -154,12 +159,14 @@ function ImagePageVulnerabilities({
         {
             id: string;
             query: string;
+            inactiveImages?: boolean;
             pagination: PaginationParam;
             statusesForExceptionCount: string[];
         }
     >(imageV2VulnerabilitiesQuery, {
         variables: {
             id: imageId,
+            inactiveImages,
             query: getVulnStateScopedQueryString(
                 { ...baseSearchFilter, ...querySearchFilter },
                 vulnerabilityState
@@ -288,7 +295,7 @@ function ImagePageVulnerabilities({
                     }}
                     additionalContextFilter={{
                         'Image ID': imageId,
-                        ...baseSearchFilter,
+                        ...rawQueryBaseFilter,
                     }}
                 >
                     {additionalToolbarItems}

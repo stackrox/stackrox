@@ -1,6 +1,7 @@
 import { useQuery } from '@apollo/client';
 import type { QueryHookOptions } from '@apollo/client';
 
+import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { getPaginationParams } from 'utils/searchUtils';
 import type useURLPagination from 'hooks/useURLPagination';
 import type { ApiSortOption } from 'types/search';
@@ -23,6 +24,7 @@ export function useImageCves({
     sortOption: ApiSortOption | undefined;
     options?: Omit<QueryHookOptions<{ imageCVEs: ImageCVE[] }>, 'variables'>;
 }) {
+    const { inactiveImages } = useWorkloadCveViewContext();
     const { page, perPage } = pagination;
 
     return useQuery<{
@@ -30,6 +32,7 @@ export function useImageCves({
     }>(cveListQuery, {
         variables: {
             query,
+            inactiveImages,
             pagination: getPaginationParams({ page, perPage, sortOption }),
             statusesForExceptionCount: getStatusesForExceptionCount(vulnerabilityState),
         },

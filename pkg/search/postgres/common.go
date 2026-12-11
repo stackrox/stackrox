@@ -758,18 +758,7 @@ func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Qu
 				Values: []interface{}{subBQ.DocIdQuery.GetIds()},
 			}}, nil
 		case *v1.BaseQuery_MatchFieldQuery:
-			queryFieldMetadata := queryFields[subBQ.MatchFieldQuery.GetField()]
-			qe, err := pgsearch.MatchFieldQuery(
-				queryFieldMetadata.baseField,
-				queryFieldMetadata.derivedMetadata,
-				subBQ.MatchFieldQuery.GetValue(),
-				subBQ.MatchFieldQuery.GetHighlight(),
-				nowForQuery,
-			)
-			if err != nil {
-				return nil, err
-			}
-			return qe, nil
+			return queryFields[subBQ.MatchFieldQuery.GetField()].match(subBQ.MatchFieldQuery, nowForQuery)
 		case *v1.BaseQuery_MatchNoneQuery:
 			return pgsearch.NewFalseQuery(), nil
 		case *v1.BaseQuery_MatchFieldSubQuery:
@@ -777,8 +766,7 @@ func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Qu
 		case *v1.BaseQuery_MatchLinkedFieldsQuery:
 			var entries []*pgsearch.QueryEntry
 			for _, q := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
-				queryFieldMetadata := queryFields[q.GetField()]
-				qe, err := pgsearch.MatchFieldQuery(queryFieldMetadata.baseField, queryFieldMetadata.derivedMetadata, q.GetValue(), q.GetHighlight(), nowForQuery)
+				qe, err := queryFields[q.GetField()].match(q, nowForQuery)
 				if err != nil {
 					return nil, err
 				}

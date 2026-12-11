@@ -49,12 +49,12 @@ export const defaultColumns = {
 } as const;
 
 export const deploymentListQuery = gql`
-    query getDeploymentList($query: String, $pagination: Pagination) {
-        deployments(query: $query, pagination: $pagination) {
+    query getDeploymentList($inactiveImages: Boolean, $query: String, $pagination: Pagination) {
+        deployments(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             id
             name
             type
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity(query: $query, inactiveImages: $inactiveImages) {
                 critical {
                     total
                 }
@@ -73,7 +73,7 @@ export const deploymentListQuery = gql`
             }
             clusterName
             namespace
-            imageCount(query: $query)
+            imageCount(query: $query, inactiveImages: $inactiveImages)
             created
         }
     }

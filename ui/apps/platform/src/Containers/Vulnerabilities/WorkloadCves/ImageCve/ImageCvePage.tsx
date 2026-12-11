@@ -98,11 +98,11 @@ export const imageCveMetadataQuery = gql`
 
 export const imageCveSummaryQuery = gql`
     ${resourceCountByCveSeverityAndStatusFragment}
-    query getImageCveSummaryData($cve: String!, $query: String!) {
+    query getImageCveSummaryData($inactiveImages: Boolean, $cve: String!, $query: String!) {
         totalImageCount: imageCount
-        imageCount(query: $query)
-        deploymentCount(query: $query)
-        imageCVE(cve: $cve, subfieldScopeQuery: $query) {
+        imageCount(query: $query, inactiveImages: $inactiveImages)
+        deploymentCount(query: $query, inactiveImages: $inactiveImages)
+        imageCVE(cve: $cve, subfieldScopeQuery: $query, inactiveImages: $inactiveImages) {
             cve
             affectedImageCount
             affectedImageCountBySeverity {
@@ -116,11 +116,12 @@ export const imageCveAffectedImagesQuery = gql`
     ${imagesForCveFragment}
     # by default, query must include the CVE id
     query getImagesForCVE(
+        $inactiveImages: Boolean
         $query: String
         $pagination: Pagination
         $statusesForExceptionCount: [String!]
     ) {
-        images(query: $query, pagination: $pagination) {
+        images(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             ...ImagesForCVE
         }
     }
@@ -130,6 +131,7 @@ export const imageCveAffectedDeploymentsQuery = gql`
     ${deploymentsForCveFragment}
     # by default, query must include the CVE id
     query getDeploymentsForCVE(
+        $inactiveImages: Boolean
         $query: String
         $pagination: Pagination
         $unknownImageCountQuery: String
@@ -139,7 +141,7 @@ export const imageCveAffectedDeploymentsQuery = gql`
         $criticalImageCountQuery: String
         $statusesForExceptionCount: [String!]
     ) {
-        deployments(query: $query, pagination: $pagination) {
+        deployments(query: $query, inactiveImages: $inactiveImages, pagination: $pagination) {
             ...DeploymentsForCVE
         }
     }
@@ -193,7 +195,8 @@ function ImageCvePage({
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
 
-    const { urlBuilder, pageTitle, baseSearchFilter } = useWorkloadCveViewContext();
+    const { urlBuilder, pageTitle, rawQueryBaseFilter, baseSearchFilter, inactiveImages } =
+        useWorkloadCveViewContext();
 
     const urlParams = useParams();
     const cveId = urlParams.cveId ?? '';
@@ -233,11 +236,12 @@ function ImageCvePage({
                 affectedImageCount: number;
             };
         },
-        { cve: string; query: string }
+        { cve: string; query: string; inactiveImages?: boolean }
     >(imageCveSummaryQuery, {
         variables: {
             cve: cveId,
             query,
+            inactiveImages,
         },
     });
 
@@ -245,12 +249,14 @@ function ImageCvePage({
         { images: ImageForCve[] },
         {
             query: string;
+            inactiveImages?: boolean;
             pagination: PaginationParam;
             statusesForExceptionCount: string[];
         }
     >(imageCveAffectedImagesQuery, {
         variables: {
             query,
+            inactiveImages,
             pagination: getPaginationParams({ page, perPage, sortOption }),
             statusesForExceptionCount: getStatusesForExceptionCount(vulnerabilityState),
         },
@@ -258,7 +264,11 @@ function ImageCvePage({
     });
 
     function getDeploymentSearchQuery(severity?: VulnerabilitySeverity) {
-        const filters = { CVE: [exactCveIdSearchRegex], ...baseSearchFilter, ...querySearchFilter };
+        const filters = {
+            CVE: [exactCveIdSearchRegex],
+            ...baseSearchFilter,
+            ...querySearchFilter,
+        };
         if (severity) {
             filters.Severity = [severity];
         }
@@ -269,6 +279,7 @@ function ImageCvePage({
         { deploymentCount: number; deployments: DeploymentForCve[] },
         {
             query: string;
+            inactiveImages?: boolean;
             unknownImageCountQuery: string;
             lowImageCountQuery: string;
             moderateImageCountQuery: string;
@@ -280,6 +291,7 @@ function ImageCvePage({
     >(imageCveAffectedDeploymentsQuery, {
         variables: {
             query: getDeploymentSearchQuery(),
+            inactiveImages,
             unknownImageCountQuery: getDeploymentSearchQuery('UNKNOWN_VULNERABILITY_SEVERITY'),
             lowImageCountQuery: getDeploymentSearchQuery('LOW_VULNERABILITY_SEVERITY'),
             moderateImageCountQuery: getDeploymentSearchQuery('MODERATE_VULNERABILITY_SEVERITY'),
@@ -437,7 +449,7 @@ function ImageCvePage({
                         // Only allow exact match for CVE ID using quotes, the autocomplete API does not
                         // support regex for exact matching
                         CVE: `"${cveId}"`,
-                        ...baseSearchFilter,
+                        ...rawQueryBaseFilter,
                     }}
                 />
                 <SummaryCardLayout error={summaryRequest.error} isLoading={summaryRequest.loading}>
