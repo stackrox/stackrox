@@ -103,7 +103,7 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 			},
 		),
 	))
-	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetClient(), "securedclusters")))
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetAPIReader(), "securedclusters")))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeSecuredCluster(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)

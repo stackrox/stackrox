@@ -28,7 +28,7 @@ var (
 	ignoreUnsafeRBAC = env.RegisterBooleanSetting(envIgnoreUnsafeRBAC, false)
 )
 
-func RejectUnsafeRBAC(client ctrlClient.Client, resource string) extensions.ReconcileExtension {
+func RejectUnsafeRBAC(client ctrlClient.Reader, resource string) extensions.ReconcileExtension {
 	if ignoreUnsafeRBAC.BooleanSetting() {
 		return func(ctx context.Context, u *unstructured.Unstructured, f func(extensions.UpdateStatusFunc), logger logr.Logger) error {
 			return nil
@@ -39,7 +39,7 @@ func RejectUnsafeRBAC(client ctrlClient.Client, resource string) extensions.Reco
 	}
 }
 
-func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Client, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
+func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
 	logger = logger.WithName("extension-reject-unsafe-rbac")
 
 	if tainted, message := isTainted(u); tainted {
@@ -54,7 +54,11 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Client, u *unstruct
 		return nil
 	}
 
-	if err := common.FindUnsafeRBAC(ctx, client, resource); err != nil {
+	unsafe, err := common.FindUnsafeRBAC(ctx, client, resource)
+	if err == nil && unsafe {
+		err = errors.New("default edit or admin ClusterRole allows creating " + resource)
+	}
+	if err != nil {
 		// Covers both transient lookup errors and evidence of unsafe RBAC.
 		logger.Info("Unsafe RBAC check failed", "error", err)
 		statusUpdater(utils.UpdateStatusCondition(
