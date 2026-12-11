@@ -366,12 +366,12 @@ func (p *ClientPolicy) configureTLS(config *tls.Config) {
 }
 
 // Authorize matches a certificate or TokenReview-validated user to one client.
-// Candidate entries are ordered in tiers: entries whose subject equals the
-// observed subject, and only when none does, entries whose subject pattern
-// matches, each tier in document order with custom clients before installation
-// defaults. Subjects are glob patterns that match literally without
-// metacharacters, so an exact entry can restrict a subject that a broad
-// patterned entry would otherwise admit. The first candidate whose grants
+// Candidate entries are ordered in tiers: entries whose metacharacter-free
+// subject equals the observed subject, and only when none does, entries whose
+// subject pattern matches, each tier in document order with custom clients
+// before installation defaults. Subjects are glob patterns that match
+// literally without metacharacters, so an exact entry can restrict a subject
+// that a broad patterned entry would otherwise admit. The first candidate whose grants
 // admit the request and whose checks pass wins; permission denials fall
 // through to later candidates and the first is reported when none succeeds,
 // evaluation errors fail closed. The returned grant lists every configured
@@ -455,13 +455,15 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 }
 
 // clientPolicyCandidates returns the entries that may serve the identity, in
-// evaluation order: entries whose subject equals the observed subject and
-// matches it as a glob, in document order, then, only when no exact entry
+// evaluation order: entries whose subject is metacharacter-free and equals
+// the observed subject, in document order, then, only when no exact entry
 // exists, entries whose subject pattern matches in document order. Exact
 // entries shadow patterned entries so a subject-specific entry can restrict a
-// client below a broad entry instead of falling back to it. Requiring the glob
-// match keeps a subject with unescaped metacharacters a pattern: a client
-// presenting that literal text is not an exact match.
+// client below a broad entry instead of falling back to it. A subject with
+// unescaped metacharacters is a pattern even when its text equals the
+// observed subject: a client presenting that literal text matches only by
+// pattern, and an exact entry for such a subject must escape its
+// metacharacters per the README section "Subjects".
 func clientPolicyCandidates(document *clientPolicyDocument, authType, subject string) []*clientPolicyEntry {
 	var exact, patterned []*clientPolicyEntry
 	for i := range document.Clients {
@@ -469,8 +471,9 @@ func clientPolicyCandidates(document *clientPolicyDocument, authType, subject st
 		if entry.AuthType != authType {
 			continue
 		}
+		text, isLiteral := literalSubjectText(entry.Subject)
 		switch {
-		case entry.Subject == subject && subjectMatches(entry.Subject, subject):
+		case isLiteral && text == subject:
 			exact = append(exact, entry)
 		case subjectMatches(entry.Subject, subject):
 			patterned = append(patterned, entry)
@@ -480,6 +483,30 @@ func clientPolicyCandidates(document *clientPolicyDocument, authType, subject st
 		return exact
 	}
 	return patterned
+}
+
+// literalSubjectText decodes an entry subject with every metacharacter
+// escaped into the identity it names; isLiteral is false when the subject
+// contains an unescaped metacharacter or a trailing escape, making it a
+// pattern rather than an identity.
+func literalSubjectText(subject string) (text string, isLiteral bool) {
+	var decoded strings.Builder
+	for i := 0; i < len(subject); i++ {
+		switch subject[i] {
+		case '\\':
+			// gobwas/glob, which compiles the subjects, escapes via backslash.
+			if i+1 >= len(subject) {
+				return "", false
+			}
+			i++
+			decoded.WriteByte(subject[i])
+		case '*', '?', '[', '{':
+			return "", false
+		default:
+			decoded.WriteByte(subject[i])
+		}
+	}
+	return decoded.String(), true
 }
 
 // allowedGrants returns the entry's grants whose HTTP scope admits the request,
