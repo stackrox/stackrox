@@ -228,7 +228,7 @@ spec:
       - name: name
         value: init
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-init:0.4.3@sha256:32890ec046e6f95d21a9feeb6b31279e89aa40631a50e7b95ef6f6ee01b29389
+        value: quay.io/konflux-ci/tekton-catalog/task-init:0.4.4@sha256:9abd14a09b1dc5e08a7e7377837b34d8b7562a8ce11900bdd057ab052f0f0707
       - name: kind
         value: task
       resolver: bundles
@@ -444,7 +444,7 @@ spec:
       - name: name
         value: buildah-oci-ta
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.1@sha256:96ca0d6abad87d3800141592e5f872c50b8836cb2d33f2e1dd12e2ffa964a12c
+        value: quay.io/konflux-ci/tekton-catalog/task-buildah-oci-ta:0.16.2@sha256:fba6efa3e7b75a0fa4dce0a13954104a1354d01ac7b2f27fa43d592dc7ed0bf0
       - name: kind
         value: task
       resolver: bundles
@@ -523,7 +523,7 @@ spec:
       - name: name
         value: roxctl-scan
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-roxctl-scan:0.2.1@sha256:d6169759533dfcbc01fe236be66a77162fda7ac2dabe79439815f7bf6a6c6193
+        value: quay.io/konflux-ci/tekton-catalog/task-roxctl-scan:0.2.1@sha256:6b900b7e61ee6b0ec95a172a839ec43c4937c00d02dc3e7799257ede7808df4b
       - name: kind
         value: task
       resolver: bundles
@@ -565,7 +565,7 @@ spec:
       - name: name
         value: fips-operator-bundle-check-oci-ta
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-fips-operator-bundle-check-oci-ta:0.1@sha256:3a7f80d40bf4da7bc61c2a5c6ebcf5a0d3269a73bb830679a0dd42b5e79d02f2
+        value: quay.io/konflux-ci/tekton-catalog/task-fips-operator-bundle-check-oci-ta:0.1@sha256:0593a9f6a2da044b3306dd323b1e6cd2207a1cc7b0f2e9fa78be0c5da034370e
       - name: kind
         value: task
       resolver: bundles
@@ -683,7 +683,7 @@ spec:
       - name: name
         value: rpms-signature-scan
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-rpms-signature-scan:0.2.2@sha256:86d08b008db56df1ec944872969f0e61812731ec600f4c997177b491b4cade02
+        value: quay.io/konflux-ci/tekton-catalog/task-rpms-signature-scan:0.2.2@sha256:3979bf9b11b672a89b21b542ad50401596d36a544c466ca8fb261cc88b298cc7
       - name: kind
         value: task
       resolver: bundles
