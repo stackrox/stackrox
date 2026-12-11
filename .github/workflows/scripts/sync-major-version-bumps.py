@@ -94,12 +94,12 @@ def get_supported_versions(override):
             if attempt < LIFECYCLE_API_MAX_RETRIES:
                 time.sleep(LIFECYCLE_API_RETRY_DELAY)
 
-    logging.error(
-        f"Fetching supported versions from RH Product Lifecycle API failed after "
-        f"{LIFECYCLE_API_MAX_RETRIES} attempts. "
+    raise RuntimeError(
+        f"Failed to fetch supported versions from RH Product Lifecycle API after "
+        f"{LIFECYCLE_API_MAX_RETRIES} attempts; the API may be unreachable or "
+        "may have returned unexpected data. "
         "Trigger a manual run with the 'supported-versions' input to override."
     )
-    sys.exit(1)
 
 
 def process_branch(branch, master_content, dry_run):
