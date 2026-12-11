@@ -262,7 +262,6 @@ func NewClientPolicy(client kubernetes.Interface) *ClientPolicy {
 func (p *ClientPolicy) EnsureDefaults(ctx context.Context) error {
 	p.once.Do(func() {
 		p.err = p.ensureDefaults(ctx)
-		p.ready.Store(p.err == nil)
 	})
 	return p.err
 }
@@ -283,7 +282,6 @@ func (p *ClientPolicy) EnsureDefaultsUntilReady(ctx context.Context) error {
 		err = p.ensureDefaults(ctx)
 		if err == nil {
 			p.err = nil
-			p.ready.Store(true)
 			return nil
 		}
 		log.Warnf("Retrying Sensor proxy client policy initialization in %v: %v", delay, err)
