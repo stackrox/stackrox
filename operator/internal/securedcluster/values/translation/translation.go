@@ -10,6 +10,7 @@ import (
 	_ "embed"
 
 	"github.com/hashicorp/go-multierror"
+	configv1 "github.com/openshift/api/config/v1"
 	consolev1 "github.com/openshift/api/console/v1"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
@@ -145,7 +146,7 @@ func (t Translator) translate(ctx context.Context, sc platform.SecuredCluster) (
 		return nil, err
 	}
 
-	v.AddChild("sensor", t.getSensorValues(sc.Spec.Sensor, scannerV4AutoSenseConfig, deploymentDefaults))
+	v.AddChild("sensor", t.getSensorValues(ctx, sc.Spec.Sensor, scannerV4AutoSenseConfig, deploymentDefaults))
 	v.AddChild("admissionControl", t.getAdmissionControlValues(sc.Spec.AdmissionControl, deploymentDefaults))
 
 	if sc.Spec.AuditLogs != nil {
@@ -314,11 +315,25 @@ func (t Translator) checkInitBundleSecret(ctx context.Context, sc platform.Secur
 	return nil
 }
 
-func (t Translator) getSensorValues(sensor *platform.SensorComponentSpec, scannerV4Autosense scanner.AutoSenseResult, defaults translation.SchedulingConstraints) *translation.ValuesBuilder {
+func (t Translator) getSensorValues(ctx context.Context, sensor *platform.SensorComponentSpec, scannerV4Autosense scanner.AutoSenseResult, defaults translation.SchedulingConstraints) *translation.ValuesBuilder {
 	sv := translation.NewValuesBuilder()
 
 	if scannerV4Autosense.EnableLocalImageScanning {
 		sv.SetPathValue("localImageScanning.enabled", strconv.FormatBool(true))
+	}
+
+	// The operator resolves centralProxy enablement even when nothing else in
+	// the sensor section is set, so the chart stays a dumb interpolator of the
+	// value: unset in the CR enables the proxy exactly where the service CA
+	// can issue its serving certificate.
+	if sensor != nil && sensor.CentralProxy != nil && sensor.CentralProxy.Enabled != nil {
+		sv.SetPathValue("centralProxy.enabled", *sensor.CentralProxy.Enabled)
+	} else {
+		openShift, err := t.isClusterOpenShift(ctx)
+		if err != nil {
+			return sv.SetError(err)
+		}
+		sv.SetPathValue("centralProxy.enabled", openShift)
 	}
 
 	if sensor == nil && !defaults.IsSet() {
@@ -326,9 +341,6 @@ func (t Translator) getSensorValues(sensor *platform.SensorComponentSpec, scanne
 	}
 	if sensor == nil {
 		sensor = &platform.SensorComponentSpec{}
-	}
-	if sensor.CentralProxy != nil && sensor.CentralProxy.Enabled != nil {
-		sv.SetPathValue("centralProxy.enabled", *sensor.CentralProxy.Enabled)
 	}
 
 	sv.AddChild(translation.ResourcesKey, translation.GetResources(sensor.Resources))
@@ -577,6 +589,8 @@ func (t Translator) getConsolePluginValues(ctx context.Context) *translation.Val
 	return &v
 }
 
+// isConsolePluginAPIAvailable reports whether the cluster serves the
+// console.openshift.io/v1 API group, by listing ConsolePlugin resources.
 func (t Translator) isConsolePluginAPIAvailable(ctx context.Context) (bool, error) {
 	list := &consolev1.ConsolePluginList{}
 	if err := t.direct.List(ctx, list); err != nil {
@@ -584,6 +598,24 @@ func (t Translator) isConsolePluginAPIAvailable(ctx context.Context) (bool, erro
 			return false, nil
 		}
 		return false, errors.Wrap(err, "listing ConsolePlugin resources")
+	}
+	return true, nil
+}
+
+// isClusterOpenShift reports whether the cluster serves the config.openshift.io
+// API group, like every OpenShift 4 cluster. A detection failure other than a
+// NoMatch fails the translation, so a transient API outage retries the
+// reconcile rather than disabling the proxy silently. A client whose scheme
+// cannot decode the config.openshift.io types counts as non-OpenShift: the
+// production reader registers the types, and simple fake clients express an
+// absent API group exactly this way.
+func (t Translator) isClusterOpenShift(ctx context.Context) (bool, error) {
+	list := &configv1.APIServerList{}
+	if err := t.direct.List(ctx, list); err != nil {
+		if meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err) {
+			return false, nil
+		}
+		return false, errors.Wrap(err, "listing OpenShift APIServer resources")
 	}
 	return true, nil
 }
