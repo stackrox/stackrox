@@ -105,7 +105,7 @@ jobs:
           infra-args: ${{ inputs.infra-args }}
           infra-lifespan: ${{ inputs.infra-lifespan }}
           cluster-wait-timeout-minutes: ${{ inputs.cluster-wait-timeout-minutes }}
-          gke-machine-type: e2-standard-16
+          gke-machine-type: e2-standard-8
           gke-num-nodes: "1"
           extra-env-vars: ${{ inputs.extra-env-vars }}
           artifact-dir: ${{ env.ARTIFACT_DIR }}
