@@ -89,14 +89,9 @@ def main():
 
         write('jobs', json.dumps(jobs))
 
-        # Find out when we can complete the workflow early by not even waiting for GHA-built images.
-        wait_for_gha_images = inputs.event_name != 'pull_request' or inputs.is_draft != 'true' or any(jobs.values())
-        write('wait-for-gha-images', str(wait_for_gha_images).lower())
-
         # Waiting for konflux-built images in PR request context requires the 'konflux-build' PR label.
         wait_for_konflux_images = inputs.event_name != 'pull_request' or ('konflux-build' in inputs.pr_labels and any(jobs.values()))
         write('wait-for-konflux-images', str(wait_for_konflux_images).lower())
-
 
 if __name__ == '__main__':
     main()

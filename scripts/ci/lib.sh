@@ -637,6 +637,41 @@ push_matching_collector_scanner_images() {
     _retag "${registry}/fact:${fact_version}" "${registry}/fact:${main_tag}"
 }
 
+# Best-effort early abort while waiting for images: if the workflow building
+# the images (build.yaml) has already failed for this commit, stop waiting
+# instead of burning the rest of the timeout (and a running cluster) on images
+# that will never be pushed. Any problem with the API check just means we keep
+# polling as before.
+abort_wait_if_build_failed() {
+    if [[ "${USE_KONFLUX_IMAGES:-}" == "true" ]]; then
+        # The images are built by Konflux, not by the build workflow.
+        return
+    fi
+    if [[ "${GITHUB_EVENT_NAME:-}" == "workflow_dispatch" ]]; then
+        # A human dispatched this with an explicit image tag; let the timeout decide.
+        return
+    fi
+    if [[ -z "${GH_TOKEN:-}" || -z "${GITHUB_REPOSITORY:-}" ]]; then
+        return
+    fi
+
+    local commit_sha
+    commit_sha="$(get_commit_sha 2>/dev/null)" || return
+
+    local conclusion
+    conclusion="$(
+        gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${commit_sha}&per_page=100" \
+            --jq '[.workflow_runs[] | select(.path == ".github/workflows/build.yaml")] | max_by(.created_at) | select(.status == "completed") | .conclusion' 2>/dev/null
+    )" || return
+    [[ -n "${conclusion}" ]] || return
+
+    if [[ "${conclusion}" == "failure" || "${conclusion}" == "cancelled" ]]; then
+        save_junit_failure "Image_Availability" "The build failed; the images will never be pushed." \
+            "build.yaml for commit ${commit_sha} was ${conclusion}."
+        die "ERROR: build workflow ${conclusion} for commit ${commit_sha}; images will not be pushed. Aborting instead of waiting further."
+    fi
+}
+
 poll_for_system_test_images() {
     info "Polling for images required for system tests"
 
@@ -671,6 +706,7 @@ poll_for_system_test_images() {
                 success="false"
                 break 2
             fi
+            abort_wait_if_build_failed
             sleep 60
         done
     done < "$image_list"
