@@ -242,6 +242,34 @@ func TestClientPolicyAllowsCaseDistinctScopePaths(t *testing.T) {
 	require.NoError(t, err, "scope paths differing only in case are distinct")
 }
 
+func TestClientPolicyScopeKeyChecksAcceptFieldSpellingVariants(t *testing.T) {
+	access := func(field string) string {
+		return fmt.Sprintf(`{"permissionSetName":"Reader",%q:{"/v1/Example":["GET"],"/v1/example":["GET"]}}`, field)
+	}
+	for name, scopesField := range map[string]string{
+		"json tag":       "httpRequestScopes",
+		"go field name":  "HTTPRequestScopes",
+		"uppercased tag": "HTTPREQUESTSCOPES",
+	} {
+		t.Run(name, func(t *testing.T) {
+			data := fmt.Sprintf(`{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[%s]}]}`, access(scopesField))
+			_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
+			require.NoError(t, err, "encoding/json accepts this field spelling, so its scope paths keep map-key semantics")
+		})
+	}
+	t.Run("duplicate scope path under an alternate spelling", func(t *testing.T) {
+		data := fmt.Sprintf(`{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[%s]}]}`,
+			`{"permissionSetName":"Reader","HTTPRequestScopes":{"/v1/example":["GET"],"/v1/example":["POST"]}}`)
+		_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
+		require.Error(t, err, "an exact scope path duplicate must be rejected under any accepted field spelling")
+	})
+	t.Run("field spelling duplicates are rejected", func(t *testing.T) {
+		data := `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","httpRequestScopes":{"/v1/example":["GET"]},"HTTPRequestScopes":{"/v1/images":["GET"]}}]}]}`
+		_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
+		require.Error(t, err, "field spellings that fold to the same member must be rejected like struct keys")
+	})
+}
+
 func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
 	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
 	t.Run("wildcard bearer client", func(t *testing.T) {

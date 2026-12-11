@@ -566,9 +566,11 @@ func rejectDuplicateJSONKeys(data []byte) error {
 
 // checkJSONValue checks one decoded JSON value for duplicate object keys.
 // Keys of objects that encoding/json decodes into structs are folded before
-// comparison, matching the case-insensitive struct field lookup. Keys of
-// httpRequestScopes objects decode into a map and are compared exactly, like
-// the request paths they name.
+// comparison, matching the case-insensitive struct field lookup. The
+// httpRequestScopes field name is matched with the same fold, so every
+// spelling encoding/json accepts gets the map-key treatment; keys inside that
+// field decode into a map and are compared exactly, like the request paths
+// they name.
 func checkJSONValue(decoder *json.Decoder, mapKeys bool) error {
 	token, err := decoder.Token()
 	if err != nil {
@@ -599,7 +601,7 @@ func checkJSONValue(decoder *json.Decoder, mapKeys bool) error {
 				return fmt.Errorf("duplicate JSON key %q", key)
 			}
 			keys[canonicalKey] = struct{}{}
-			if err := checkJSONValue(decoder, key == httpRequestScopesJSONKey); err != nil {
+			if err := checkJSONValue(decoder, strings.EqualFold(key, httpRequestScopesJSONKey)); err != nil {
 				return err
 			}
 		}
