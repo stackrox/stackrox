@@ -19,6 +19,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-37580: Authenticated clients can scrape Central custom metrics without View(Administration) when granted read access to the resources needed for the desired metrics. Metrics for global resources still require corresponding global read permissions.
 - ROX-37597: The compliance CSV report now includes a "Node Role" column showing which node role (for example `master`, `worker`, or a custom MachineConfigPool-derived role) a check result applies to. The column reads "N/A" for results that don't target a specific node role (platform scans, or node scans using the Compliance Operator's `@all` role selector).
 - ROX-34293: Policies can exclude all workloads of kind CronJob and Job.
+- ROX-32382: Fixed issues with multi-arch base-image CVE matching and reporting - Now base image tags with multiple architectures can be matched against images of multiple architectures. When images are scanned, the baseImageInfo will now also report the `os`, `architecture`, and `variant` (if applicable). This is also now reported in the Base Image Assessment in the WebUI.
 
 ### Removed Features
 
@@ -122,7 +123,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-33673: A new default policy has been added to detect missing egress NetworkPolicy associated with deployments. The policy is disabled by default.
 - ROX-33336: The Operator now reads the cluster-wide TLS profile from `apiserver.config.openshift.io/cluster` on OpenShift and propagates it to all managed ACS components via environment variables. The Operator's own metrics server always honors the cluster TLS profile when running on OpenShift.
 - ROX-26033: Compliance now tracks tailored profiles and custom rules from the Compliance Operator. Tailored profiles can be included in scan configurations, and their check results are shown in the Coverage page and CSV reports.
-- ROX-34407: Deprecated fields to select optional columns NVD CVSS, EPSS Probability and Advisory from Vulnerability Reporting. These columns will be included by default next to similar columns. This change also affects column order in reports. 
+- ROX-34407: Deprecated fields to select optional columns NVD CVSS, EPSS Probability and Advisory from Vulnerability Reporting. These columns will be included by default next to similar columns. This change also affects column order in reports.
 - ROX-33108: Added Component Version Column in Vulnerability Reporting.
 - ROX-32865: Images are now uniquely identified by the combination of name and digest, rather
   than by digest alone. This new data model resolves several long-standing issues when multiple

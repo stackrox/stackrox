@@ -239,6 +239,9 @@ func testImages() []*storage.Image {
 					BaseImageDigest:   "sha256:alpine312",
 					Created:           t3,
 					MaxLayerIndex:     10,
+					Os:                "linux",
+					Architecture:      "arm",
+					Variant:           "v7",
 				},
 				{
 					BaseImageId:       "base-sha3",

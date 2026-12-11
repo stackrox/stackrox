@@ -95,6 +95,9 @@ func init() {
 			"imageSha: String!",
 			"names: [String!]!",
 			"created: Time",
+			"os: String!",
+			"architecture: String!",
+			"variant: String!",
 		}),
 		// NOTE: This list is and should remain alphabetically ordered
 		schema.AddExtraResolvers("Image", []string{
@@ -542,9 +545,12 @@ type baseImageResolver struct {
 }
 
 type baseImageData struct {
-	imageSha string
-	names    []string
-	created  *graphql.Time
+	imageSha     string
+	names        []string
+	created      *graphql.Time
+	os           string
+	architecture string
+	variant      string
 }
 
 func (resolver *Resolver) wrapBaseImage(baseImageInfos []*storage.BaseImageInfo) (*baseImageResolver, error) {
@@ -552,8 +558,13 @@ func (resolver *Resolver) wrapBaseImage(baseImageInfos []*storage.BaseImageInfo)
 		return nil, nil
 	}
 
-	// All entries should have the same digest and create time, take the first one
+	// All entries should have the same digest, create time, and platform
+	// (they're matched by exact layer-content digest, which is inherently
+	// platform-specific), so take the first one.
 	imageSha := baseImageInfos[0].GetBaseImageDigest()
+	os := baseImageInfos[0].GetOs()
+	architecture := baseImageInfos[0].GetArchitecture()
+	variant := baseImageInfos[0].GetVariant()
 	createTimestamp := baseImageInfos[0].GetCreated()
 	created, err := protocompat.ConvertTimestampToGraphqlTimeOrError(createTimestamp)
 	if err != nil {
@@ -569,9 +580,12 @@ func (resolver *Resolver) wrapBaseImage(baseImageInfos []*storage.BaseImageInfo)
 	// Stablize the names
 	slices.Sort(names)
 	data := &baseImageData{
-		imageSha: imageSha,
-		names:    names,
-		created:  created,
+		imageSha:     imageSha,
+		names:        names,
+		created:      created,
+		os:           os,
+		architecture: architecture,
+		variant:      variant,
 	}
 
 	return &baseImageResolver{
@@ -590,4 +604,16 @@ func (resolver *baseImageResolver) Names(_ context.Context) []string {
 
 func (resolver *baseImageResolver) Created(_ context.Context) (*graphql.Time, error) {
 	return resolver.data.created, nil
+}
+
+func (resolver *baseImageResolver) Os(_ context.Context) string {
+	return resolver.data.os
+}
+
+func (resolver *baseImageResolver) Architecture(_ context.Context) string {
+	return resolver.data.architecture
+}
+
+func (resolver *baseImageResolver) Variant(_ context.Context) string {
+	return resolver.data.variant
 }

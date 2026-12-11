@@ -1973,8 +1973,14 @@ type BaseImageInfo struct {
 	//
 	//	*BaseImageInfo_MaxHistoryIndex
 	SetMaxHistoryIndex isBaseImageInfo_SetMaxHistoryIndex `protobuf_oneof:"set_max_history_index"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Platform of the matched base image. variant distinguishes platforms
+	// sharing an os/architecture (e.g. arm v6/v7/v8), so os/architecture alone
+	// is not unique. See storage.BaseImage for the source of these fields.
+	Os            string `protobuf:"bytes,7,opt,name=os,proto3" json:"os,omitempty"`
+	Architecture  string `protobuf:"bytes,8,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	Variant       string `protobuf:"bytes,9,opt,name=variant,proto3" json:"variant,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *BaseImageInfo) Reset() {
@@ -2056,6 +2062,27 @@ func (x *BaseImageInfo) GetMaxHistoryIndex() int32 {
 		}
 	}
 	return 0
+}
+
+func (x *BaseImageInfo) GetOs() string {
+	if x != nil {
+		return x.Os
+	}
+	return ""
+}
+
+func (x *BaseImageInfo) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+func (x *BaseImageInfo) GetVariant() string {
+	if x != nil {
+		return x.Variant
+	}
+	return ""
 }
 
 type isBaseImageInfo_SetMaxHistoryIndex interface {
@@ -2304,14 +2331,17 @@ const file_storage_image_proto_rawDesc = "" +
 	"\vset_fixableJ\x04\b\t\x10\n" +
 	"\"\"\n" +
 	"\fWatchedImage\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\"\xb5\x02\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\"\x83\x03\n" +
 	"\rBaseImageInfo\x12\"\n" +
 	"\rbase_image_id\x18\x01 \x01(\tR\vbaseImageId\x12/\n" +
 	"\x14base_image_full_name\x18\x02 \x01(\tR\x11baseImageFullName\x12*\n" +
 	"\x11base_image_digest\x18\x03 \x01(\tR\x0fbaseImageDigest\x124\n" +
 	"\acreated\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x12&\n" +
 	"\x0fmax_layer_index\x18\x05 \x01(\x05R\rmaxLayerIndex\x12,\n" +
-	"\x11max_history_index\x18\x06 \x01(\x05H\x00R\x0fmaxHistoryIndexB\x17\n" +
+	"\x11max_history_index\x18\x06 \x01(\x05H\x00R\x0fmaxHistoryIndex\x12\x0e\n" +
+	"\x02os\x18\a \x01(\tR\x02os\x12\"\n" +
+	"\farchitecture\x18\b \x01(\tR\farchitecture\x12\x18\n" +
+	"\avariant\x18\t \x01(\tR\avariantB\x17\n" +
 	"\x15set_max_history_index*s\n" +
 	"\n" +
 	"SourceType\x12\x06\n" +
