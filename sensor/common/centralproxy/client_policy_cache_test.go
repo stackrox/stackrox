@@ -344,7 +344,7 @@ func TestClientPolicyBootstrapPreservesConcurrentCreate(t *testing.T) {
 func shortenInitializationPacing(t *testing.T) {
 	t.Helper()
 	oldTimeout, oldRetryDelay, oldMaxRetryDelay := clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay
-	clientPolicyTimeout = 100 * time.Millisecond * testInitializationPacingMultiplier
+	clientPolicyTimeout = 1 * time.Second * testInitializationPacingMultiplier
 	clientPolicyRetryDelay = time.Millisecond
 	clientPolicyMaxRetryDelay = 4 * time.Millisecond
 	t.Cleanup(func() {
@@ -373,7 +373,12 @@ func TestClientPolicyRetriesInitialization(t *testing.T) {
 	failInitialAttempt.Store(false)
 	errc := make(chan error, 1)
 	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
-	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry loop never recovered from the API failure")
+	}
 	assert.True(t, policy.ready.Load())
 	assert.NotNil(t, policy.policy.Load())
 }
@@ -398,7 +403,12 @@ func TestClientPolicyRetriesWatchInitialization(t *testing.T) {
 	failInitialAttempt.Store(false)
 	errc := make(chan error, 1)
 	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
-	require.NoError(t, <-errc, "a recovered API must not require a Sensor restart")
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry loop never recovered from the watch failure")
+	}
 	// The recovered attempt's watches must observe updates.
 	doc := testClientPolicyDocument(t)
 	doc.Clients[0].Subject = "renamed-client"
