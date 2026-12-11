@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"github.com/stackrox/rox/pkg/pods"
+	"github.com/stackrox/rox/pkg/sync"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -21,6 +22,38 @@ import (
 type clientPolicySnapshot struct {
 	document *clientPolicyDocument
 	caRoots  map[clientPolicyCARef]*clientCAWatch
+}
+
+// attemptWatchStop scopes the policy document watches of one initialization
+// attempt. Close stops that attempt's watches without stopping the
+// ClientPolicy, so a retry can launch fresh watches; when the policy stops at
+// Sensor teardown, Close is called on the attempt's behalf, releasing a
+// successful attempt's watches together with the policy.
+type attemptWatchStop struct {
+	stop   chan struct{}
+	closed sync.Once
+}
+
+func newAttemptWatchStop(policyStop <-chan struct{}) *attemptWatchStop {
+	watchStop := &attemptWatchStop{stop: make(chan struct{})}
+	go func() {
+		select {
+		case <-policyStop:
+		case <-watchStop.stop:
+		}
+		watchStop.Close()
+	}()
+	return watchStop
+}
+
+// Done exposes the stop channel the attempt's watches run under.
+func (w *attemptWatchStop) Done() <-chan struct{} {
+	return w.stop
+}
+
+// Close stops the attempt's watches at most once.
+func (w *attemptWatchStop) Close() {
+	w.closed.Do(func() { close(w.stop) })
 }
 
 type clientCAWatch struct {
@@ -37,19 +70,22 @@ func (p *ClientPolicy) configMapInformer(namespace, name string) cache.SharedInd
 	return factory.Core().V1().ConfigMaps().Informer()
 }
 
-func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
+// startPolicyWatch starts the document watches for one initialization attempt;
+// the handlers it registers are gated on stop, the attempt's channel, so a
+// retired attempt cannot write the document state of a later one.
+func (p *ClientPolicy) startPolicyWatch(ctx context.Context, stop <-chan struct{}) error {
 	var synced []cache.InformerSynced
 	for _, name := range []string{ClientPolicyConfigMapName, ClientPolicyDefaultsConfigMapName} {
 		informer := p.configMapInformer(pods.GetPodNamespace(), name)
 		registration, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
-			AddFunc:    func(obj any) { p.updatePolicy(obj, name, false) },
-			UpdateFunc: func(_, obj any) { p.updatePolicy(obj, name, false) },
-			DeleteFunc: func(obj any) { p.updatePolicy(obj, name, true) },
+			AddFunc:    func(obj any) { p.updatePolicy(obj, name, false, stop) },
+			UpdateFunc: func(_, obj any) { p.updatePolicy(obj, name, false, stop) },
+			DeleteFunc: func(obj any) { p.updatePolicy(obj, name, true, stop) },
 		})
 		if err != nil {
 			return fmt.Errorf("watching client policy: %w", err)
 		}
-		go informer.Run(p.stop)
+		go informer.Run(stop)
 		synced = append(synced, informer.HasSynced, registration.HasSynced)
 	}
 	if !cache.WaitForCacheSync(ctx.Done(), synced...) {
@@ -57,10 +93,23 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
 	}
 	p.watchMu.Lock()
 	defer p.watchMu.Unlock()
+	// Stop holds watchMu while it releases the state, so by the time this
+	// critical section runs, a closed stop channel means Stop completed:
+	// publishing after it would resurrect the policy and leave replacement CA
+	// watches running with no teardown left to stop them. Failing the attempt
+	// lets the retry loop observe Stop without republishing.
+	select {
+	case <-p.stop:
+		return errors.New("client policy stopped during initialization")
+	default:
+	}
 	p.publishPolicy()
 	if p.policy.Load() == nil {
 		return errors.New("client policy is missing or invalid after watch synchronization")
 	}
+	// Readiness commits with the publication, under the lock Stop holds, so an
+	// attempt cannot report a stopped policy as ready.
+	p.ready.Store(true)
 	// CA watch synchronization is deliberately not awaited: the Sensor service
 	// account cannot watch every referenced CA ConfigMap, for example the
 	// metrics CA on clusters without the monitoring RBAC, and an unavailable CA
@@ -69,7 +118,20 @@ func (p *ClientPolicy) startPolicyWatch(ctx context.Context) error {
 	return nil
 }
 
-func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool) {
+// resetDocumentsForAttempt scopes the watched document state to a fresh
+// attempt: documents observed by earlier attempts are dropped. The attempt's
+// informers reconcile against the current API state, and entries carried over
+// from a failed attempt can never be re-observed from there — an invalid
+// document whose ConfigMap was since deleted would fail every retry, and a
+// valid document that outlived its ConfigMap would keep authorizing deleted
+// clients once the proxy comes up.
+func (p *ClientPolicy) resetDocumentsForAttempt() {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	p.documents = make(map[string]*clientPolicyDocument)
+}
+
+func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool, attemptStop <-chan struct{}) {
 	cm := watchedConfigMap(obj, pods.GetPodNamespace(), name)
 	if cm == nil {
 		return
@@ -78,6 +140,10 @@ func (p *ClientPolicy) updatePolicy(obj any, name string, deleted bool) {
 	defer p.watchMu.Unlock()
 	select {
 	case <-p.stop:
+		return
+	case <-attemptStop:
+		// The attempt that registered this handler was retired; its late
+		// events must not write the newer attempt's document state.
 		return
 	default:
 	}
@@ -201,6 +267,21 @@ func (w *clientCAWatch) update(obj any, ref clientPolicyCARef) {
 		return
 	}
 	w.roots.Store(roots)
+}
+
+// releaseAttemptWatches drops the snapshot and the CA watches an attempt
+// started before its synchronization failed. Every open CA watch belonged to
+// that attempt — its publications replaced earlier ones — and would otherwise
+// keep polling the API with no later attempt guaranteed to replace or stop
+// them; the interim snapshot must not outlive the attempt either.
+func (p *ClientPolicy) releaseAttemptWatches() {
+	p.watchMu.Lock()
+	defer p.watchMu.Unlock()
+	for _, watch := range p.caWatches {
+		close(watch.stop)
+	}
+	p.caWatches = nil
+	p.policy.Store(nil)
 }
 
 // Stop releases all policy and CA watches.

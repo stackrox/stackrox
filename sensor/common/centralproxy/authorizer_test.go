@@ -2,46 +2,130 @@ package centralproxy
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pkg/errors"
-	"github.com/stackrox/rox/pkg/env"
 	pkghttputil "github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authv1 "k8s.io/api/authorization/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	typedauthv1 "k8s.io/client-go/kubernetes/typed/authorization/v1"
 	k8sTesting "k8s.io/client-go/testing"
 )
 
-func TestK8sAuthorizerPlatformResources(t *testing.T) {
-	for name, openshift := range map[string]string{"Kubernetes": "false", "OpenShift": "true"} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(env.OpenshiftAPI.EnvVar(), openshift)
-			client := fake.NewClientset()
-			client.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
-				sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
-				return true, &authv1.SubjectAccessReview{
-					Status: authv1.SubjectAccessReviewStatus{Allowed: sar.Spec.ResourceAttributes.Group != "apps.openshift.io"},
-				}, nil
-			})
-			request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
-			request.Header.Set(stackroxNamespaceHeader, "payments")
-			err := newK8sAuthorizer(client).authorize(t.Context(),
-				&authenticationv1.UserInfo{Username: "inventory"}, request)
-			if openshift == "true" {
-				require.ErrorContains(t, err, "deploymentconfigs.apps.openshift.io")
-			} else {
-				require.NoError(t, err)
-			}
-		})
-	}
+// TestK8sAuthorizer_ClusterScopedRequirement verifies that cluster-scoped
+// requirements review cluster-wide regardless of the namespace header,
+// mirroring access to cluster-scoped resources such as nodes.
+func TestK8sAuthorizer_ClusterScopedRequirement(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		assert.Empty(t, sar.Spec.ResourceAttributes.Namespace, "cluster-scoped requirements must review cluster-wide")
+		assert.Equal(t, "nodes", sar.Spec.ResourceAttributes.Resource)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: false},
+		}, nil
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/nodes", nil)
+	request.Header.Set(stackroxNamespaceHeader, "payments")
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "node-reader"}, request,
+		[]clientPolicyK8sRequirement{{Resource: "nodes", Verbs: []string{"get"}, Scope: k8sRequirementScopeCluster}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `lacks cluster-wide GET permission for resource "nodes.core"`)
+}
+
+// TestK8sAuthorizer_ClusterScopedRequirementWithoutNamespace verifies that a
+// permission-discovery request without a namespace header still runs the
+// cluster-scoped reviews its grants declare.
+func TestK8sAuthorizer_ClusterScopedRequirementWithoutNamespace(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		assert.Empty(t, sar.Spec.ResourceAttributes.Namespace, "a scope-less request reviews cluster-scoped requirements cluster-wide")
+		assert.Equal(t, "nodes", sar.Spec.ResourceAttributes.Resource)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: false},
+		}, nil
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/mypermissions", nil)
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "node-reader"}, request,
+		[]clientPolicyK8sRequirement{{Resource: "nodes", Verbs: []string{"get"}, Scope: k8sRequirementScopeCluster}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `lacks cluster-wide GET permission for resource "nodes.core"`)
+}
+
+// TestK8sAuthorizer_NamespacedRequirementWithoutNamespacePerformsNoReview
+// verifies that namespace-scoped requirements cannot gate a scope-less
+// permission-discovery request and, unlike cluster-scoped ones, skip review.
+func TestK8sAuthorizer_NamespacedRequirementWithoutNamespacePerformsNoReview(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		t.Error("namespace-scoped requirements must not run SubjectAccessReview without a namespace header")
+		return true, nil, errors.New("unexpected SubjectAccessReview")
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/mypermissions", nil)
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "viewer"}, request,
+		[]clientPolicyK8sRequirement{{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}})
+	require.NoError(t, err)
+}
+
+// TestK8sAuthorizer_NoRequirementsPerformsNoReview verifies that grants without
+// requirements skip SubjectAccessReview entirely.
+func TestK8sAuthorizer_NoRequirementsPerformsNoReview(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		t.Error("grants without requirements must not run SubjectAccessReview")
+		return true, nil, errors.New("unexpected SubjectAccessReview")
+	})
+	request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
+	request.Header.Set(stackroxNamespaceHeader, "payments")
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "viewer"}, request, nil)
+	require.NoError(t, err)
+}
+
+// TestK8sAuthorizer_CacheKeyIncludesRequirements verifies that different
+// requirement sets for the same user and namespace produce separate reviews.
+func TestK8sAuthorizer_CacheKeyIncludesRequirements(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	sarCalls := 0
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sarCalls++
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: true},
+		}, nil
+	})
+	authorizer := newK8sAuthorizer(fakeClient)
+	pods := []clientPolicyK8sRequirement{{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
+	nodes := []clientPolicyK8sRequirement{{Resource: "nodes", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
+	// A literal "core" group builds a different SubjectAccessReview than the empty group.
+	literalCoreGroup := []clientPolicyK8sRequirement{{Resource: "pods", Group: "core", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}}
+	request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
+	request.Header.Set(stackroxNamespaceHeader, "payments")
+	user := &authenticationv1.UserInfo{Username: "viewer"}
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, pods))
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, nodes))
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, literalCoreGroup))
+	assert.Equal(t, 3, sarCalls)
+	// Repeated checks of the same requirement set hit the cache.
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, pods))
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, nodes))
+	require.NoError(t, authorizer.authorize(context.Background(), user, request, literalCoreGroup))
+	assert.Equal(t, 3, sarCalls)
 }
 
 func TestK8sAuthorizer_MissingToken(t *testing.T) {
@@ -160,7 +244,7 @@ func TestK8sAuthorizer_AllPermissionsGranted_Namespace(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
 	req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.NoError(t, err)
 }
@@ -188,7 +272,7 @@ func TestK8sAuthorizer_AllPermissionsGranted_ClusterWide(t *testing.T) {
 	// Set cluster-wide scope header to trigger cluster-wide authorization check
 	req.Header.Set(stackroxNamespaceHeader, FullClusterAccessScope)
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.NoError(t, err)
 }
@@ -221,7 +305,7 @@ func TestK8sAuthorizer_MissingPermission_Namespace(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
 	req.Header.Set(stackroxNamespaceHeader, "my-namespace")
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.Error(t, err)
 	// With parallel execution, any resource could fail first - check for the general pattern.
@@ -257,7 +341,7 @@ func TestK8sAuthorizer_MissingPermission_ClusterWide(t *testing.T) {
 	// Set cluster-wide scope header to trigger cluster-wide authorization check
 	req.Header.Set(stackroxNamespaceHeader, FullClusterAccessScope)
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.Error(t, err)
 	// With parallel execution, any resource could fail first - check for the general pattern.
@@ -281,7 +365,7 @@ func TestK8sAuthorizer_SubjectAccessReviewError(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
 	req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "API server unavailable")
@@ -311,7 +395,7 @@ func TestK8sAuthorizer_SubjectAccessReviewEvaluationError(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/test", nil)
 	req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 
-	err := authorizer.authorize(context.Background(), userInfo, req)
+	err := authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "authorization evaluation error")
@@ -363,7 +447,7 @@ func TestK8sAuthorizer_CachingBehavior(t *testing.T) {
 	// First request - should perform TokenReview and SAR checks
 	userInfo, err := authorizer.authenticate(context.Background(), req)
 	assert.NoError(t, err)
-	err = authorizer.authorize(context.Background(), userInfo, req)
+	err = authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 	assert.NoError(t, err)
 
 	firstSARCallCount := sarCallCount
@@ -375,7 +459,7 @@ func TestK8sAuthorizer_CachingBehavior(t *testing.T) {
 	// Second request with same token and namespace - should use cache
 	userInfo, err = authorizer.authenticate(context.Background(), req)
 	assert.NoError(t, err)
-	err = authorizer.authorize(context.Background(), userInfo, req)
+	err = authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 	assert.NoError(t, err)
 
 	// Both SAR and TokenReview calls should NOT increase (all cached)
@@ -423,7 +507,7 @@ func TestK8sAuthorizer_CachingBehavior_Denied(t *testing.T) {
 	// First request - should perform TokenReview and SAR checks, then be denied
 	userInfo, err := authorizer.authenticate(context.Background(), req)
 	assert.NoError(t, err)
-	err = authorizer.authorize(context.Background(), userInfo, req)
+	err = authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "lacks")
 
@@ -436,7 +520,7 @@ func TestK8sAuthorizer_CachingBehavior_Denied(t *testing.T) {
 	// Second request with same token and namespace - should use cached denial
 	userInfo, err = authorizer.authenticate(context.Background(), req)
 	assert.NoError(t, err)
-	err = authorizer.authorize(context.Background(), userInfo, req)
+	err = authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "lacks")
 
@@ -481,7 +565,7 @@ func TestK8sAuthorizer_CacheKeyIncludesUsername(t *testing.T) {
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
 		userInfo, err := authorizer.authenticate(context.Background(), req)
 		require.NoError(t, err)
-		return authorizer.authorize(context.Background(), userInfo, req)
+		return authorizer.authorize(context.Background(), userInfo, req, testK8sRequirements)
 	}
 
 	// Alice is allowed and cached under her identity; bob must not reuse her decision.
@@ -648,12 +732,11 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 			}, nil
 		})
 
-		// Create authorizer with only one resource to check for simpler test
-		authorizer := newK8sAuthorizer(fakeClient)
-		authorizer.verbsToCheck = []string{"get"}
-		authorizer.resourcesToCheck = []k8sResource{
-			{Resource: "pods", Group: ""},
+		// A single requirement keeps the expected SAR call count at one.
+		requirements := []clientPolicyK8sRequirement{
+			{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace},
 		}
+		authorizer := newK8sAuthorizer(fakeClient)
 
 		userInfo := &authenticationv1.UserInfo{
 			Username: "test-user",
@@ -676,7 +759,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 				startWg.Done() // Signal this goroutine has started
 				req := httptest.NewRequest(http.MethodGet, "/test", nil)
 				req.Header.Set(stackroxNamespaceHeader, "test-namespace")
-				errs[idx] = authorizer.authorize(context.Background(), userInfo, req)
+				errs[idx] = authorizer.authorize(context.Background(), userInfo, req, requirements)
 			}(i)
 		}
 
@@ -717,12 +800,11 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 			}, nil
 		})
 
-		// Create authorizer with only one resource to check for simpler test
-		authorizer := newK8sAuthorizer(fakeClient)
-		authorizer.verbsToCheck = []string{"get"}
-		authorizer.resourcesToCheck = []k8sResource{
-			{Resource: "pods", Group: ""},
+		// A single requirement keeps the expected SAR call count at one.
+		requirements := []clientPolicyK8sRequirement{
+			{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace},
 		}
+		authorizer := newK8sAuthorizer(fakeClient)
 
 		userInfo := &authenticationv1.UserInfo{
 			Username: "test-user",
@@ -743,7 +825,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 				startWg.Done()
 				req := httptest.NewRequest(http.MethodGet, "/test", nil)
 				req.Header.Set(stackroxNamespaceHeader, "test-namespace")
-				errs[idx] = authorizer.authorize(context.Background(), userInfo, req)
+				errs[idx] = authorizer.authorize(context.Background(), userInfo, req, requirements)
 			}(i)
 		}
 
@@ -763,7 +845,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 		// Call authorize again for the same user/namespace - should use cached forbidden result
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
-		err := authorizer.authorize(context.Background(), userInfo, req)
+		err := authorizer.authorize(context.Background(), userInfo, req, requirements)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "lacks")
 		assert.Equal(t, int32(1), sarCallCount.Load(), "forbidden results should be cached; expected no new SAR calls")
@@ -787,12 +869,11 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 			}, nil
 		})
 
-		// Create authorizer with only one resource to check for simpler test
-		authorizer := newK8sAuthorizer(fakeClient)
-		authorizer.verbsToCheck = []string{"get"}
-		authorizer.resourcesToCheck = []k8sResource{
-			{Resource: "pods", Group: ""},
+		// A single requirement keeps the expected SAR call count at one.
+		requirements := []clientPolicyK8sRequirement{
+			{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace},
 		}
+		authorizer := newK8sAuthorizer(fakeClient)
 
 		userInfo := &authenticationv1.UserInfo{
 			Username: "test-user",
@@ -803,7 +884,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 		// First request fails with transient error
 		req := httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
-		err := authorizer.authorize(context.Background(), userInfo, req)
+		err := authorizer.authorize(context.Background(), userInfo, req, requirements)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "transient authz backend error")
 
@@ -816,7 +897,7 @@ func TestK8sAuthorizer_AuthorizationCoalescing(t *testing.T) {
 
 		req = httptest.NewRequest(http.MethodGet, "/test", nil)
 		req.Header.Set(stackroxNamespaceHeader, "test-namespace")
-		err = authorizer.authorize(context.Background(), userInfo, req)
+		err = authorizer.authorize(context.Background(), userInfo, req, requirements)
 		require.NoError(t, err, "expected success after transient error was resolved")
 
 		// We should have observed at least one more SAR call, proving errors were not cached
@@ -830,4 +911,129 @@ func TestAuthzCacheKeyStringDistinguishesIdentityFields(t *testing.T) {
 	plusInGroups := authzCacheKey{username: "alice", userGroups: "+devs", namespace: "payments"}
 	require.NotEqual(t, plusInName.String(), plusInGroups.String(),
 		"distinct identities must not share a singleflight key")
+}
+
+// blockingSARClient blocks every SubjectAccessReview until released, tracking
+// how many run concurrently. Overriding the typed interface is required because
+// the fake clientset runs its reactors under a lock, which would serialize the
+// checks and let a blocking reactor deadlock.
+type blockingSARClient struct {
+	kubernetes.Interface
+
+	inflight    atomic.Int32
+	maxInflight atomic.Int32
+	totalCalls  atomic.Int32
+	release     chan struct{}
+}
+
+func (c *blockingSARClient) AuthorizationV1() typedauthv1.AuthorizationV1Interface {
+	return &blockingSARAuth{AuthorizationV1Interface: c.Interface.AuthorizationV1(), client: c}
+}
+
+type blockingSARAuth struct {
+	typedauthv1.AuthorizationV1Interface
+	client *blockingSARClient
+}
+
+func (a *blockingSARAuth) SubjectAccessReviews() typedauthv1.SubjectAccessReviewInterface {
+	return &blockingSARs{SubjectAccessReviewInterface: a.AuthorizationV1Interface.SubjectAccessReviews(), client: a.client}
+}
+
+type blockingSARs struct {
+	typedauthv1.SubjectAccessReviewInterface
+	client *blockingSARClient
+}
+
+func (s *blockingSARs) Create(context.Context, *authv1.SubjectAccessReview, metav1.CreateOptions) (*authv1.SubjectAccessReview, error) {
+	c := s.client
+	c.totalCalls.Add(1)
+	current := c.inflight.Add(1)
+	for {
+		observed := c.maxInflight.Load()
+		if current <= observed || c.maxInflight.CompareAndSwap(observed, current) {
+			break
+		}
+	}
+	<-c.release
+	c.inflight.Add(-1)
+	return &authv1.SubjectAccessReview{
+		Status: authv1.SubjectAccessReviewStatus{Allowed: true},
+	}, nil
+}
+
+// manyRequirements builds a requirement set with count checks, exceeding the
+// concurrency limit of checkAllPermissions.
+func manyRequirements(count int) []clientPolicyK8sRequirement {
+	requirements := make([]clientPolicyK8sRequirement, 0, count)
+	for i := range count {
+		requirements = append(requirements, clientPolicyK8sRequirement{
+			Resource: fmt.Sprintf("resource%d", i), Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+		})
+	}
+	return requirements
+}
+
+// TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews verifies that
+// checkAllPermissions keeps at most maxConcurrentAuthzChecks reviews in flight
+// while still running every check.
+func TestK8sAuthorizer_BoundedConcurrentSubjectAccessReviews(t *testing.T) {
+	client := &blockingSARClient{Interface: fake.NewClientset(), release: make(chan struct{})}
+	authorizer := newK8sAuthorizer(client)
+	// The in-flight reviews ignore their context and block until release, so
+	// every exit — including a failed scheduling assertion that never reaches
+	// the explicit release — must free them.
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(client.release) }) }
+	t.Cleanup(release)
+
+	request := httptest.NewRequest(http.MethodGet, "/test", nil)
+	request.Header.Set(stackroxNamespaceHeader, "test-namespace")
+
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- authorizer.authorize(context.Background(), &authenticationv1.UserInfo{Username: "test-user"},
+			request, manyRequirements(2*maxConcurrentAuthzChecks))
+	}()
+
+	// Blocked reviews accumulate up to the limit while the scheduler holds back
+	// the rest.
+	require.Eventually(t, func() bool {
+		return client.inflight.Load() == maxConcurrentAuthzChecks
+	}, 10*time.Second, 10*time.Millisecond, "the checks must reach the concurrency limit")
+	require.Never(t, func() bool {
+		return client.inflight.Load() > maxConcurrentAuthzChecks
+	}, 100*time.Millisecond, time.Millisecond, "the concurrency limit must hold")
+
+	release()
+	require.NoError(t, <-errCh)
+	assert.EqualValues(t, 2*maxConcurrentAuthzChecks, client.totalCalls.Load(), "every check must still run")
+	assert.EqualValues(t, maxConcurrentAuthzChecks, client.maxInflight.Load())
+}
+
+// TestK8sAuthorizer_DenialShortCircuitsRemainingChecks verifies that a denial
+// stops scheduling the remaining checks and remains the reported error, instead
+// of being replaced by the context cancellation of the skipped checks.
+func TestK8sAuthorizer_DenialShortCircuitsRemainingChecks(t *testing.T) {
+	fakeClient := fake.NewClientset()
+	sarCalls := &atomic.Int32{}
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sarCalls.Add(1)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: false},
+		}, nil
+	})
+
+	request := httptest.NewRequest(http.MethodGet, "/test", nil)
+	request.Header.Set(stackroxNamespaceHeader, "test-namespace")
+
+	err := newK8sAuthorizer(fakeClient).authorize(context.Background(),
+		&authenticationv1.UserInfo{Username: "denied-user"}, request, manyRequirements(2*maxConcurrentAuthzChecks))
+
+	require.Error(t, err)
+	assert.Equal(t, http.StatusForbidden, pkghttputil.StatusFromError(err))
+	assert.Contains(t, err.Error(), `user "denied-user" lacks GET permission for resource`)
+	// Scheduling stops once a denial is recorded, and errgroup cancels the group
+	// context before freeing a scheduler slot, so the in-flight batch bounds the
+	// total number of SubjectAccessReviews.
+	assert.LessOrEqual(t, int(sarCalls.Load()), maxConcurrentAuthzChecks)
 }

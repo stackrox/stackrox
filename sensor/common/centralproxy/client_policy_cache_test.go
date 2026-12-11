@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,7 +34,7 @@ func defaultsPolicyConfigMap(t testing.TB, doc clientPolicyDocument) *corev1.Con
 func bearerPolicyFixture(subject string) clientPolicyDocument {
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: subject,
-		Access: []clientPolicyAccess{{PermissionSetName: subject + " Reader"}},
+		Access: []clientPolicyAccess{{PermissionSetName: subject + " Reader", k8sRequirementsAny: true}},
 	}}}
 }
 
@@ -173,7 +175,7 @@ func TestClientPolicyInvalidDocumentFailsEntireUnion(t *testing.T) {
 			for _, subject := range []string{"custom", "default"} {
 				request := httptest.NewRequest(http.MethodGet, "/custom", nil)
 				request.Header.Set("Authorization", "Bearer reviewed")
-				_, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: subject})
+				_, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: subject}, nil)
 				require.Error(t, err)
 				assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err))
 			}
@@ -220,25 +222,64 @@ func TestClientPolicyRejectsInvalidInitialUnion(t *testing.T) {
 	}
 }
 
-// TestClientPolicyCustomDuplicateShadowsDefaults covers an administrator entry
-// whose identity collides with an installation-rendered entry: the combined
-// policy stays valid, and the custom entry takes precedence by entry order.
-func TestClientPolicyCustomDuplicateShadowsDefaults(t *testing.T) {
+func TestClientPolicyUnionDuplicateIdentitiesUseCustomFirst(t *testing.T) {
 	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
-	custom := bearerPolicyFixture("same")
-	defaults := bearerPolicyFixture("same")
-	defaults.Clients[0].Access[0].PermissionSetName = "Defaults Reader"
-	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
-	policy := NewClientPolicy(client)
-	t.Cleanup(policy.Stop)
-	require.NoError(t, policy.EnsureDefaults(t.Context()), "a duplicate identity across documents must not invalidate the policy")
-	union := clientPolicyDocument{Version: clientPolicyVersion, Clients: append(custom.Clients, defaults.Clients...)}
-	waitForClientPolicy(t, policy, union)
-	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
-	request.Header.Set("Authorization", "Bearer reviewed")
-	grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "same"})
-	require.NoError(t, err)
-	assert.Equal(t, "same Reader", grant.PermissionSets[0].GetName(), "the custom entry must shadow the matching defaults entry")
+	for name, subject := range map[string]string{"exact identity": "alice", "wildcard identity": "*"} {
+		t.Run(name, func(t *testing.T) {
+			custom := bearerPolicyFixture(subject)
+			custom.Clients[0].Access[0].PermissionSetName = "Custom Reader"
+			custom.Clients[0].Access[0].K8sRequirements = []clientPolicyK8sRequirement{{
+				Resource: "secrets", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+			}}
+			defaults := bearerPolicyFixture(subject)
+			defaults.Clients[0].Access[0].PermissionSetName = "Default Reader"
+			defaults.Clients[0].Access[0].K8sRequirements = []clientPolicyK8sRequirement{{
+				Resource: "configmaps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+			}}
+			client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+			policy := NewClientPolicy(client)
+			t.Cleanup(policy.Stop)
+			require.NoError(t, policy.EnsureDefaults(t.Context()))
+			waitForClientPolicy(t, policy, clientPolicyDocument{
+				Version: clientPolicyVersion, Clients: append(custom.Clients, defaults.Clients...),
+			})
+			request := httptest.NewRequest(http.MethodGet, "/custom", nil)
+			request.Header.Set("Authorization", "Bearer reviewed")
+			user := &authenticationv1.UserInfo{Username: "alice"}
+			for scenario, tc := range map[string]struct {
+				denyCustom bool
+				wantSet    string
+				wantChecks []string
+			}{
+				"custom takes priority": {wantSet: "Custom Reader", wantChecks: []string{"secrets"}},
+				"denial falls through":  {denyCustom: true, wantSet: "Default Reader", wantChecks: []string{"secrets", "configmaps"}},
+			} {
+				t.Run(scenario, func(t *testing.T) {
+					var checked []string
+					grant, err := policy.Authorize(t.Context(), request, user, func(grant *ClientPolicyGrant) error {
+						require.Len(t, grant.K8sRequirements, 1)
+						resource := grant.K8sRequirements[0].Resource
+						checked = append(checked, resource)
+						if tc.denyCustom && resource == "secrets" {
+							return pkghttputil.NewError(http.StatusForbidden, "custom requirements denied")
+						}
+						return nil
+					})
+					require.NoError(t, err)
+					require.Len(t, grant.AllowedPermissionSets, 1)
+					assert.Equal(t, tc.wantSet, grant.AllowedPermissionSets[0].GetName())
+					assert.Equal(t, tc.wantChecks, checked)
+				})
+			}
+			require.NoError(t, client.CoreV1().ConfigMaps(pods.GetPodNamespace()).Delete(
+				t.Context(), ClientPolicyConfigMapName, metav1.DeleteOptions{}))
+			waitForClientPolicy(t, policy, defaults)
+			grant, err := policy.Authorize(t.Context(), request, user, nil)
+			require.NoError(t, err)
+			require.Len(t, grant.AllowedPermissionSets, 1)
+			assert.Equal(t, "Default Reader", grant.AllowedPermissionSets[0].GetName())
+		})
+	}
 }
 
 func TestClientPolicyUnionValidationOnUpdate(t *testing.T) {
@@ -297,4 +338,209 @@ func TestClientPolicyBootstrapPreservesConcurrentCreate(t *testing.T) {
 	got, err := client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, cm.Data, got.Data)
+}
+
+// shortenInitializationPacing shortens the initialization pacing variables for
+// the test and restores them afterwards.
+func shortenInitializationPacing(t *testing.T) {
+	t.Helper()
+	oldTimeout, oldRetryDelay, oldMaxRetryDelay := clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay
+	clientPolicyTimeout = 1 * time.Second * testInitializationPacingMultiplier
+	clientPolicyRetryDelay = time.Millisecond
+	clientPolicyMaxRetryDelay = 4 * time.Millisecond
+	t.Cleanup(func() {
+		clientPolicyTimeout, clientPolicyRetryDelay, clientPolicyMaxRetryDelay = oldTimeout, oldRetryDelay, oldMaxRetryDelay
+	})
+}
+
+func TestClientPolicyRetriesInitialization(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	// The flag holds the GET failures active for the whole initial attempt and
+	// is cleared only once that attempt returned. A counter that fails only
+	// the first calls would let an informer retry inside the widened race
+	// window synchronize halfway and succeed, making the test flaky.
+	var failInitialAttempt atomic.Bool
+	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		if failInitialAttempt.Load() {
+			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+		}
+		return false, nil, nil
+	})
+	failInitialAttempt.Store(true)
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail")
+	failInitialAttempt.Store(false)
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry loop never recovered from the API failure")
+	}
+	assert.True(t, policy.ready.Load())
+	assert.NotNil(t, policy.policy.Load())
+}
+
+func TestClientPolicyRetriesWatchInitialization(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	// Held for the whole initial attempt as in TestClientPolicyRetriesInitialization:
+	// the reflector's internal re-LIST near 800ms must fail together with the
+	// first one, not revive the attempt halfway.
+	var failInitialAttempt atomic.Bool
+	client.PrependReactor("list", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		if failInitialAttempt.Load() {
+			return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+		}
+		return false, nil, nil
+	})
+	failInitialAttempt.Store(true)
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "watch synchronization must fail")
+	failInitialAttempt.Store(false)
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retry loop never recovered from the watch failure")
+	}
+	// The recovered attempt's watches must observe updates.
+	doc := testClientPolicyDocument(t)
+	doc.Clients[0].Subject = "renamed-client"
+	updateClientPolicy(t, client, doc)
+	waitForClientPolicy(t, policy, doc)
+}
+
+func TestClientPolicyInitializationRetryStopsWithPolicy(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset()
+	var attempts atomic.Int32
+	client.PrependReactor("get", "configmaps", func(k8sTesting.Action) (bool, runtime.Object, error) {
+		attempts.Add(1)
+		return true, nil, apierrors.NewServiceUnavailable("API unavailable")
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	require.Eventually(t, func() bool { return attempts.Load() >= 2 },
+		5*time.Second, time.Millisecond, "the retry loop must keep attempting")
+	policy.Stop()
+	select {
+	case err := <-errc:
+		require.Error(t, err, "a stopped policy must stop retrying")
+	case <-time.After(5 * time.Second):
+		t.Fatal("the retry loop kept running after Stop")
+	}
+	assert.False(t, policy.ready.Load())
+}
+
+// An attempt that synchronized its informers during teardown must not publish
+// after Stop: the published snapshot and replacement CA watches would outlive
+// the stopped handler, and ready would report a stopped policy as available.
+func TestClientPolicyStopDuringAttemptDoesNotPublish(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	policy.Stop()
+	err := policy.EnsureDefaults(t.Context())
+	require.Error(t, err, "an attempt that lost the race with Stop must fail")
+	assert.False(t, policy.ready.Load())
+	assert.Nil(t, policy.policy.Load())
+	policy.watchMu.Lock()
+	assert.Empty(t, policy.caWatches)
+	policy.watchMu.Unlock()
+	require.Error(t, policy.EnsureDefaultsUntilReady(t.Context()), "a stopped policy must not serve a recovered attempt")
+	assert.False(t, policy.ready.Load())
+}
+
+// An attempt whose watches only partially synchronized still published an
+// interim snapshot, starting the CA watches its document references. The
+// failure cleanup must release those watches and the snapshot: no later
+// attempt is guaranteed to replace them, so they would keep polling the API
+// with no owner left to stop them.
+func TestClientPolicyFailedAttemptReleasesCAWatches(t *testing.T) {
+	shortenInitializationPacing(t)
+	client := fake.NewClientset(policyConfigMap(t, testClientPolicyDocument(t)))
+	// The custom document list succeeds, so the attempt publishes an interim
+	// snapshot with a CA watch before synchronization completes; the defaults
+	// list fails until the attempt budget expires.
+	client.PrependReactor("list", "configmaps", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		fields := action.(k8sTesting.ListAction).GetListRestrictions().Fields.String()
+		if strings.Contains(fields, ClientPolicyDefaultsConfigMapName) {
+			return true, nil, apierrors.NewServiceUnavailable("defaults unavailable")
+		}
+		return false, nil, nil
+	})
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the defaults watch must never synchronize")
+	policy.watchMu.Lock()
+	assert.Empty(t, policy.caWatches, "a failed attempt must release the CA watches it started")
+	policy.watchMu.Unlock()
+	assert.Nil(t, policy.policy.Load(), "the interim snapshot must not outlive the failed attempt")
+}
+
+// An invalid defaults document makes an attempt store nil and fail. When its
+// ConfigMap is deleted before the next attempt, nothing ever observes the
+// deletion, so the nil entry must not survive into that attempt's state —
+// otherwise every retry fails forever and the proxy stays unavailable.
+func TestClientPolicyRetryDropsDeletedInvalidDocument(t *testing.T) {
+	shortenInitializationPacing(t)
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
+	custom := bearerPolicyFixture("custom")
+	defaults := bearerPolicyFixture("default")
+	defaults.Version++
+	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail on the invalid document")
+	require.NoError(t, client.CoreV1().ConfigMaps(pods.GetPodNamespace()).
+		Delete(t.Context(), ClientPolicyDefaultsConfigMapName, metav1.DeleteOptions{}))
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a deleted invalid document must not keep the retries failing")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retries never recovered from the deleted invalid document")
+	}
+	waitForClientPolicy(t, policy, clientPolicyDocument{Version: clientPolicyVersion, Clients: custom.Clients})
+}
+
+// A valid custom document stored by a failed attempt must not outlive its
+// ConfigMap either: carried into a successful attempt it would authorize the
+// deleted client again, with no watch ever having re-observed it.
+func TestClientPolicyRetryDropsDeletedValidDocument(t *testing.T) {
+	shortenInitializationPacing(t)
+	t.Setenv(env.OpenshiftAPI.EnvVar(), "false")
+	custom := bearerPolicyFixture("custom")
+	defaults := bearerPolicyFixture("default")
+	defaults.Version++
+	client := fake.NewClientset(policyConfigMap(t, custom), defaultsPolicyConfigMap(t, defaults))
+	policy := NewClientPolicy(client)
+	t.Cleanup(policy.Stop)
+	require.Error(t, policy.EnsureDefaults(t.Context()), "the initial attempt must fail on the invalid document")
+	maps := client.CoreV1().ConfigMaps(pods.GetPodNamespace())
+	require.NoError(t, maps.Delete(t.Context(), ClientPolicyDefaultsConfigMapName, metav1.DeleteOptions{}))
+	require.NoError(t, maps.Delete(t.Context(), ClientPolicyConfigMapName, metav1.DeleteOptions{}))
+	errc := make(chan error, 1)
+	go func() { errc <- policy.EnsureDefaultsUntilReady(t.Context()) }()
+	select {
+	case err := <-errc:
+		require.NoError(t, err, "a recovered API must not require a Sensor restart")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the retries never recovered from the deleted documents")
+	}
+	require.Eventually(t, func() bool {
+		snapshot := policy.policy.Load()
+		return snapshot != nil && len(snapshot.document.Clients) == 0
+	}, 5*time.Second, 10*time.Millisecond, "the recovered policy must not contain the deleted custom client")
 }

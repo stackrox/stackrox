@@ -168,6 +168,35 @@ func TestClientPolicyRejectsMalformedVariableTokens(t *testing.T) {
 	}
 }
 
+func TestClientPolicyRejectsVariablesInK8sRequirements(t *testing.T) {
+	t.Setenv("CLIENT_POLICY_TEST_VALUE", "pods")
+	for name, change := range map[string]func(*clientPolicyK8sRequirement){
+		"resource": func(requirement *clientPolicyK8sRequirement) {
+			requirement.Resource = "${CLIENT_POLICY_TEST_VALUE}"
+		},
+		"group": func(requirement *clientPolicyK8sRequirement) {
+			requirement.Group = "${CLIENT_POLICY_TEST_VALUE}"
+		},
+		"scope": func(requirement *clientPolicyK8sRequirement) {
+			requirement.Scope = "${CLIENT_POLICY_TEST_VALUE}"
+		},
+		"verbs": func(requirement *clientPolicyK8sRequirement) {
+			requirement.Verbs = []string{"get", "${CLIENT_POLICY_TEST_VALUE}"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := bearerPolicyFixture("alice")
+			requirement := clientPolicyK8sRequirement{
+				Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+			}
+			change(&requirement)
+			doc.Clients[0].Access[0].K8sRequirements = []clientPolicyK8sRequirement{requirement}
+			_, err := parseClientPolicy(policyConfigMap(t, doc))
+			require.ErrorContains(t, err, "non-expandable")
+		})
+	}
+}
+
 func expandablePolicyTestFields() map[string]func(*testing.T, *clientPolicyEntry, string) {
 	caField := func(field string) func(*testing.T, *clientPolicyEntry, string) {
 		return func(t *testing.T, entry *clientPolicyEntry, value string) {
@@ -244,6 +273,11 @@ func TestClientPolicyAcceptsWildcardGrants(t *testing.T) {
 		"authentication only": {HTTPScopes: tokens.HTTPRequestScopes{"/metrics": {http.MethodGet}}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if grant.PermissionSetName != "" || grant.PermissionSetID != "" {
+				grant.K8sRequirements = []clientPolicyK8sRequirement{{
+					Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace,
+				}}
+			}
 			doc := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 				AuthType: clientAuthKubernetesBearer, Subject: "*", Access: []clientPolicyAccess{grant},
 			}}}

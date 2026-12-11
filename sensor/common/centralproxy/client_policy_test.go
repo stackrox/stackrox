@@ -4,10 +4,12 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +49,10 @@ func testClientPolicyDocument(t *testing.T) clientPolicyDocument {
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{
 		{AuthType: clientAuthMTLS, Subject: "custom-client", CARef: testClientCARef(t), Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}},
 		{AuthType: clientAuthKubernetesBearer, Subject: "*",
-			Access: []clientPolicyAccess{{PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]}}},
+			Access: []clientPolicyAccess{{
+				PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
+				K8sRequirements: defaultConsoleK8sRequirements(),
+			}}},
 	}}
 }
 
@@ -82,10 +87,10 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
 	request.Header.Set("Authorization", "Bearer reviewed-token")
 	user := &authenticationv1.UserInfo{Username: "alice"}
-	_, err := policy.Authorize(t.Context(), request, user)
+	_, err := policy.Authorize(t.Context(), request, user, nil)
 	require.Error(t, err)
 	require.NoError(t, policy.EnsureDefaults(t.Context()))
-	grant, err := policy.Authorize(t.Context(), request, user)
+	grant, err := policy.Authorize(t.Context(), request, user, nil)
 	require.NoError(t, err)
 	require.Len(t, grant.PermissionSets, 1)
 	assert.Empty(t, grant.AllowedPermissionSets, "metadata routes are served by the authentication-only grant")
@@ -93,21 +98,21 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	// First-match ordering applies, so the specific entry must precede the
 	// wildcard entry it is meant to shadow.
 	doc.Clients = append([]clientPolicyEntry{{
-		AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Alice Reader"}},
+		AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Alice Reader", k8sRequirementsAny: true}},
 	}}, doc.Clients...)
 	updateClientPolicy(t, client, doc)
 	waitForClientPolicy(t, policy, doc)
-	grant, err = policy.Authorize(t.Context(), request, user)
+	grant, err = policy.Authorize(t.Context(), request, user, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Alice Reader", grant.PermissionSets[0].GetName())
-	grant, err = policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "bob"})
+	grant, err = policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "bob"}, nil)
 	require.NoError(t, err)
 	assert.Empty(t, grant.AllowedPermissionSets, "metadata routes are served by the authentication-only grant")
 
 	doc.Version++
 	updateClientPolicy(t, client, doc)
 	require.Eventually(t, func() bool { return policy.policy.Load() == nil }, 5*time.Second, 10*time.Millisecond)
-	_, err = policy.Authorize(t.Context(), request, user)
+	_, err = policy.Authorize(t.Context(), request, user, nil)
 	require.Error(t, err)
 	doc.Version--
 	updateClientPolicy(t, client, doc)
@@ -116,7 +121,7 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	doc.Clients = []clientPolicyEntry{}
 	updateClientPolicy(t, client, doc)
 	waitForClientPolicy(t, policy, doc)
-	_, err = policy.Authorize(t.Context(), request, user)
+	_, err = policy.Authorize(t.Context(), request, user, nil)
 	require.Error(t, err)
 	require.NoError(t, client.CoreV1().ConfigMaps(cm.Namespace).Delete(t.Context(), cm.Name, metav1.DeleteOptions{}))
 	require.Eventually(t, func() bool {
@@ -126,8 +131,17 @@ func TestClientPolicyUpdatesAndDeletion(t *testing.T) {
 	require.NoError(t, policy.EnsureDefaults(t.Context()))
 	_, err = client.CoreV1().ConfigMaps(cm.Namespace).Get(t.Context(), cm.Name, metav1.GetOptions{})
 	require.True(t, apierrors.IsNotFound(err), "deletion must not recreate the custom document")
-	_, err = policy.Authorize(t.Context(), request, user)
+	_, err = policy.Authorize(t.Context(), request, user, nil)
 	require.Error(t, err)
+}
+
+// The "any" sentinel is recognized by its decoded JSON value, so escaped
+// spellings such as "\u0061ny" declare an any-grant too.
+func TestParseClientPolicyEscapedAny(t *testing.T) {
+	doc, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","httpRequestScopes":{"/v1/example":["GET"]},"k8sRequirements":"\u0061ny"}]}]}`}})
+	require.NoError(t, err)
+	require.Len(t, doc.Clients, 1)
+	assert.True(t, doc.Clients[0].Access[0].k8sRequirementsAny)
 }
 
 func TestClientPolicyAbsentDocument(t *testing.T) {
@@ -143,7 +157,7 @@ func TestClientPolicyPreservesExistingConfig(t *testing.T) {
 	t.Setenv(env.CentralProxyEnabled.EnvVar(), "true")
 	for name, data := range map[string]string{
 		"valid":   `{"version":1,"clients":[]}`,
-		"edited":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
+		"edited":  `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"any"}]}]}`,
 		"invalid": `{"version":2,"clients":[]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -181,7 +195,6 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 		"invalid ID":                func(p *clientPolicyDocument) { p.Clients[1].Access[0].PermissionSetID = "invalid" },
 		"whitespace name":           func(p *clientPolicyDocument) { p.Clients[0].Access[0].PermissionSetName = " Reader " },
 		"unsupported version":       func(p *clientPolicyDocument) { p.Version++ },
-		"duplicate identity":        func(p *clientPolicyDocument) { p.Clients = append(p.Clients, p.Clients[0]) },
 		"unknown auth":              func(p *clientPolicyDocument) { p.Clients[0].AuthType = "other" },
 		"missing CA":                func(p *clientPolicyDocument) { p.Clients[0].CARef = nil },
 		"null CA":                   func(p *clientPolicyDocument) { p.Clients[0].CARef = json.RawMessage(`null`) },
@@ -190,6 +203,24 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 		"empty subject":             func(p *clientPolicyDocument) { p.Clients[0].Subject = "" },
 		"subject whitespace":        func(p *clientPolicyDocument) { p.Clients[0].Subject = " alice " },
 		"malformed subject pattern": func(p *clientPolicyDocument) { p.Clients[0].Subject = "[" },
+		"permission-set grant without requirements": func(p *clientPolicyDocument) {
+			p.Clients[1].Access[0].K8sRequirements = nil
+		},
+		`"any" on certificate client`: func(p *clientPolicyDocument) {
+			p.Clients[0].Access[0].k8sRequirementsAny = true
+		},
+		"requirements on certificate client": func(p *clientPolicyDocument) {
+			p.Clients[0].Access[0].K8sRequirements = defaultConsoleK8sRequirements()
+		},
+		"invalid requirement scope": func(p *clientPolicyDocument) {
+			p.Clients[1].Access[0].K8sRequirements[0].Scope = "everywhere"
+		},
+		"requirements without verbs": func(p *clientPolicyDocument) {
+			p.Clients[1].Access[0].K8sRequirements[0].Verbs = nil
+		},
+		"whitespace requirement resource": func(p *clientPolicyDocument) {
+			p.Clients[1].Access[0].K8sRequirements[0].Resource = " pods "
+		},
 		"too many clients": func(p *clientPolicyDocument) {
 			p.Clients = nil
 			for i := range maxClientPolicyEntries + 1 {
@@ -205,18 +236,25 @@ func TestClientPolicyRejectsMalformedConfig(t *testing.T) {
 		})
 	}
 	for name, data := range map[string]string{
-		"unknown field":          `{"version":1,"clients":[],"other":true}`,
-		"unknown nested field":   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","other":true}]}`,
-		"duplicate top key":      `{"version":1,"version":1,"clients":[]}`,
-		"duplicate nested key":   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","subject":"bob","permissionSetName":"Reader"}]}`,
-		"case alias duplicate":   `{"version":1,"Version":1,"clients":[]}`,
-		"duplicate CA key":       `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","namespace":"other","configMap":"ca","key":"ca"}}]}`,
-		"unknown CA field":       `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","configMap":"ca","key":"ca","other":true}}]}`,
-		"flat selector rejected": `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader"}]}`,
-		"HTTP scopes rejected":   `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","httpRequestScopes":{"/":["GET"]}}]}`,
-		"trailing document":      `{"version":1,"clients":[]} {}`,
-		"null":                   `null`,
-		"malformed":              `{"version":`,
+		"unknown field":                                    `{"version":1,"clients":[],"other":true}`,
+		"unknown nested field":                             `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","other":true}]}`,
+		"duplicate top key":                                `{"version":1,"version":1,"clients":[]}`,
+		"duplicate nested key":                             `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","subject":"bob","permissionSetName":"Reader"}]}`,
+		"case alias duplicate":                             `{"version":1,"Version":1,"clients":[]}`,
+		"duplicate CA key":                                 `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","namespace":"other","configMap":"ca","key":"ca"}}]}`,
+		"unknown CA field":                                 `{"version":1,"clients":[{"authType":"mtls","subject":"alice","permissionSetName":"Reader","caRef":{"namespace":"ns","configMap":"ca","key":"ca","other":true}}]}`,
+		"requirements as string":                           `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"pods"}]}]}`,
+		"requirements as object":                           `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":{"resource":"pods","verbs":["get"],"scope":"namespace"}}]}]}`,
+		"requirements as boolean":                          `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":true}]}]}`,
+		"requirements omitted":                             `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader"}]}]}`,
+		"requirements empty":                               `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":[]}]}]}`,
+		"requirements empty on certificate client":         `{"version":1,"clients":[{"authType":"mtls","subject":"custom-client","caRef":{"namespace":"ns","configMap":"ca","key":"ca"},"access":[{"permissionSetName":"Reader","k8sRequirements":[]}]}]}`,
+		"explicit null requirements on certificate client": `{"version":1,"clients":[{"authType":"mtls","subject":"custom-client","caRef":{"namespace":"ns","configMap":"ca","key":"ca"},"access":[{"permissionSetName":"Reader","k8sRequirements":null}]}]}`,
+		"flat selector rejected":                           `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader"}]}`,
+		"HTTP scopes rejected":                             `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","permissionSetName":"Reader","httpRequestScopes":{"/":["GET"]}}]}`,
+		"trailing document":                                `{"version":1,"clients":[]} {}`,
+		"null":                                             `null`,
+		"malformed":                                        `{"version":`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
@@ -244,7 +282,7 @@ func TestClientPolicyAllowsCaseDistinctScopePaths(t *testing.T) {
 
 func TestClientPolicyScopeKeyChecksAcceptFieldSpellingVariants(t *testing.T) {
 	access := func(field string) string {
-		return fmt.Sprintf(`{"permissionSetName":"Reader",%q:{"/v1/Example":["GET"],"/v1/example":["GET"]}}`, field)
+		return fmt.Sprintf(`{"permissionSetName":"Reader","k8sRequirements":"any",%q:{"/v1/Example":["GET"],"/v1/example":["GET"]}}`, field)
 	}
 	for name, scopesField := range map[string]string{
 		"json tag":       "httpRequestScopes",
@@ -259,15 +297,40 @@ func TestClientPolicyScopeKeyChecksAcceptFieldSpellingVariants(t *testing.T) {
 	}
 	t.Run("duplicate scope path under an alternate spelling", func(t *testing.T) {
 		data := fmt.Sprintf(`{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[%s]}]}`,
-			`{"permissionSetName":"Reader","HTTPRequestScopes":{"/v1/example":["GET"],"/v1/example":["POST"]}}`)
+			`{"permissionSetName":"Reader","k8sRequirements":"any","HTTPRequestScopes":{"/v1/example":["GET"],"/v1/example":["POST"]}}`)
 		_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
 		require.Error(t, err, "an exact scope path duplicate must be rejected under any accepted field spelling")
 	})
 	t.Run("field spelling duplicates are rejected", func(t *testing.T) {
-		data := `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","httpRequestScopes":{"/v1/example":["GET"]},"HTTPRequestScopes":{"/v1/images":["GET"]}}]}]}`
+		data := `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"any","httpRequestScopes":{"/v1/example":["GET"]},"HTTPRequestScopes":{"/v1/images":["GET"]}}]}]}`
 		_, err := parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: data}})
 		require.Error(t, err, "field spellings that fold to the same member must be rejected like struct keys")
 	})
+}
+
+func TestClientPolicyAcceptsExplicitAnyRequirements(t *testing.T) {
+	// A permission-set grant declared "any" is reviewed like a grant without
+	// requirements: no SubjectAccessReview runs for it, and explicitness is
+	// its only distinction.
+	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
+		AuthType: clientAuthKubernetesBearer, Subject: "alice",
+		Access: []clientPolicyAccess{{
+			PermissionSetName: "Custom Reader", k8sRequirementsAny: true,
+			HTTPScopes: tokens.HTTPRequestScopes{"/custom/route": {http.MethodGet}},
+		}},
+	}}})
+	req := httptest.NewRequest(http.MethodGet, "/custom/route", nil)
+	req.Header.Set("Authorization", "Bearer reviewed")
+	grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"},
+		func(grant *ClientPolicyGrant) error {
+			require.Empty(t, grant.K8sRequirements, "declared \"any\" grants must run no checks")
+			return nil
+		})
+	require.NoError(t, err)
+	assert.Equal(t, "Custom Reader", grant.PermissionSets[0].GetName())
+
+	_, err = parseClientPolicy(&corev1.ConfigMap{Data: map[string]string{ClientPolicyDataKey: `{"version":1,"clients":[{"authType":"kubernetesBearer","subject":"alice","access":[{"permissionSetName":"Reader","k8sRequirements":"any"}]}]}`}})
+	require.NoError(t, err, "the raw string form must parse")
 }
 
 func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
@@ -276,19 +339,20 @@ func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
 		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 			AuthType: clientAuthKubernetesBearer, Subject: "*",
 			Access: []clientPolicyAccess{
-				{PermissionSetID: consoleID, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
+				{PermissionSetID: consoleID, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}},
+					K8sRequirements: defaultConsoleK8sRequirements()},
 				{HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}},
 			},
 		}}})
 		request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
 		request.Header.Set("Authorization", "Bearer reviewed")
-		grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"})
+		grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"}, nil)
 		require.NoError(t, err)
 		assert.Empty(t, grant.AllowedPermissionSets, "the authentication-only grant serves metadata routes")
 		require.Len(t, grant.PermissionSets, 1, "the console grant remains configured")
 		request = httptest.NewRequest(http.MethodPost, "/api/graphql", nil)
 		request.Header.Set("Authorization", "Bearer reviewed")
-		grant, err = policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "bob"})
+		grant, err = policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "bob"}, nil)
 		require.NoError(t, err)
 		require.Len(t, grant.AllowedPermissionSets, 1)
 		assert.Equal(t, consoleID, grant.AllowedPermissionSets[0].GetId())
@@ -297,13 +361,13 @@ func TestClientPolicyAcceptsAuthOnlyGrants(t *testing.T) {
 		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 			AuthType: clientAuthKubernetesBearer, Subject: "alice",
 			Access: []clientPolicyAccess{
-				{PermissionSetName: "Cluster Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+				{PermissionSetName: "Cluster Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 				{HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}},
 			},
 		}}})
 		request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
 		request.Header.Set("Authorization", "Bearer reviewed")
-		grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"})
+		grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"}, nil)
 		require.NoError(t, err)
 		assert.Empty(t, grant.AllowedPermissionSets)
 	})
@@ -322,7 +386,7 @@ func TestClientPolicyCanonicalizesWildcardPermissionSetIDs(t *testing.T) {
 			policy := newStaticClientPolicy(t, doc)
 			request := httptest.NewRequest(http.MethodGet, "/v1/metadata", nil)
 			request.Header.Set("Authorization", "Bearer reviewed")
-			grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"})
+			grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"}, nil)
 			require.NoError(t, err)
 			require.Len(t, grant.PermissionSets, 1)
 			assert.Equal(t, consoleID, grant.PermissionSets[0].GetId())
@@ -340,7 +404,7 @@ func TestClientPolicyRejectsEquivalentPermissionSetIDs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			doc := clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
 				AuthType: clientAuthKubernetesBearer, Subject: "alice",
-				Access: []clientPolicyAccess{{PermissionSetID: consoleID}, {PermissionSetID: id}},
+				Access: []clientPolicyAccess{{PermissionSetID: consoleID, k8sRequirementsAny: true}, {PermissionSetID: id, k8sRequirementsAny: true}},
 			}}}
 			_, err := parseClientPolicy(policyConfigMap(t, doc))
 			require.ErrorContains(t, err, "duplicate permission set")
@@ -348,37 +412,216 @@ func TestClientPolicyRejectsEquivalentPermissionSetIDs(t *testing.T) {
 	}
 }
 
-func TestClientPolicyFirstMatchingEntryApplies(t *testing.T) {
-	consoleID := accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy]
-	exact := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}}}
-	wildcard := consoleClientPolicyFixture().Clients[0]
-	for name, clients := range map[string][]clientPolicyEntry{
-		"exact before wildcard": {exact, wildcard},
-		"wildcard before exact": {wildcard, exact},
-	} {
+// TestDefaultConsoleK8sRequirements verifies the default console grant's
+// Kubernetes mirror: the workload resources its data routes surface, with the
+// OpenShift-only resource present on OpenShift alone.
+func TestDefaultConsoleK8sRequirements(t *testing.T) {
+	for name, openshift := range map[string]bool{"Kubernetes": false, "OpenShift": true} {
 		t.Run(name, func(t *testing.T) {
-			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: clients})
+			t.Setenv(env.OpenshiftAPI.EnvVar(), strconv.FormatBool(openshift))
+			requirements := defaultConsoleK8sRequirements()
+			resources := make([]string, 0, len(requirements))
+			for _, requirement := range requirements {
+				assert.Equal(t, []string{"get", "list"}, requirement.Verbs)
+				assert.Equal(t, k8sRequirementScopeNamespace, requirement.Scope)
+				resources = append(resources, requirement.String())
+			}
+			expected := []string{
+				"pods.core", "replicationcontrollers.core", "daemonsets.apps", "deployments.apps",
+				"replicasets.apps", "statefulsets.apps", "cronjobs.batch", "jobs.batch",
+			}
+			if openshift {
+				expected = append(expected, "deploymentconfigs.apps.openshift.io")
+			}
+			assert.ElementsMatch(t, expected, resources)
+		})
+	}
+}
+
+// TestClientPolicyDuplicateEntriesFallThrough verifies that duplicate client
+// entries form capability tiers: entries are evaluated in document order and
+// the first one whose grants admit the request and whose requirements the user
+// passes wins, with only permission denials falling through.
+func TestClientPolicyDuplicateEntriesFallThrough(t *testing.T) {
+	requirement := func(resource string) clientPolicyK8sRequirement {
+		return clientPolicyK8sRequirement{Resource: resource, Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	}
+	broad := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{
+		PermissionSetName: "Broad Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}},
+		K8sRequirements: []clientPolicyK8sRequirement{requirement("secrets")},
+	}}}
+	narrow := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{
+		PermissionSetName: "Narrow Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}},
+		K8sRequirements: []clientPolicyK8sRequirement{requirement("configmaps")},
+	}}}
+	authorizeAs := func(t *testing.T, doc clientPolicyDocument, allowedResource string) (*ClientPolicyGrant, error) {
+		t.Helper()
+		policy := newStaticClientPolicy(t, doc)
+		request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
+		request.Header.Set("Authorization", "Bearer reviewed")
+		return policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "test-user"},
+			func(grant *ClientPolicyGrant) error {
+				for _, requirement := range grant.K8sRequirements {
+					if requirement.Resource == allowedResource {
+						return nil
+					}
+				}
+				return pkghttputil.NewError(http.StatusForbidden, "user lacks requirements")
+			})
+	}
+	tiered := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{broad, narrow}}
+
+	t.Run("capable user matches the first entry", func(t *testing.T) {
+		grant, err := authorizeAs(t, tiered, "secrets")
+		require.NoError(t, err)
+		assert.Equal(t, "Broad Reader", grant.PermissionSets[0].GetName())
+	})
+	t.Run("less capable user falls through to the narrower entry", func(t *testing.T) {
+		grant, err := authorizeAs(t, tiered, "configmaps")
+		require.NoError(t, err)
+		assert.Equal(t, "Narrow Reader", grant.PermissionSets[0].GetName())
+	})
+	t.Run("denial of every tier rejects with the first denial", func(t *testing.T) {
+		_, err := authorizeAs(t, tiered, "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "user lacks requirements")
+	})
+	t.Run("evaluation errors fail closed", func(t *testing.T) {
+		policy := newStaticClientPolicy(t, tiered)
+		request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
+		request.Header.Set("Authorization", "Bearer reviewed")
+		_, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "test-user"},
+			func(grant *ClientPolicyGrant) error {
+				return errors.New("SubjectAccessReview unavailable")
+			})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "SubjectAccessReview unavailable")
+	})
+	t.Run("exact entries shadow the wildcard", func(t *testing.T) {
+		// The wildcard precedes the exact entry and its requirements pass, but a
+		// denying exact entry must not fall back to the wildcard default.
+		wildcard := consoleClientPolicyFixture().Clients[0]
+		_, err := authorizeAs(t, clientPolicyDocument{Version: clientPolicyVersion,
+			Clients: []clientPolicyEntry{wildcard, narrow}}, "pods")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "user lacks requirements")
+	})
+	t.Run("entries that do not admit the route run no requirements", func(t *testing.T) {
+		otherRoute := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{
+			PermissionSetName: "Other Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/secrets": {http.MethodGet}},
+			K8sRequirements: []clientPolicyK8sRequirement{requirement("secrets")},
+		}}}
+		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: clientPolicyVersion,
+			Clients: []clientPolicyEntry{otherRoute, narrow}})
+		request := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
+		request.Header.Set("Authorization", "Bearer reviewed")
+		var checked []string
+		grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "test-user"},
+			func(grant *ClientPolicyGrant) error {
+				for _, requirement := range grant.K8sRequirements {
+					checked = append(checked, requirement.Resource)
+				}
+				return nil
+			})
+		require.NoError(t, err)
+		assert.Equal(t, "Narrow Reader", grant.PermissionSets[0].GetName())
+		assert.Equal(t, []string{"configmaps"}, checked)
+	})
+}
+
+// TestClientPolicyCertificateTierEvaluationErrorsFailClosed pins the
+// certificate counterpart of the tier fall-through semantics: an unavailable
+// CA is an evaluation error, not a permission denial, so it must fail closed
+// instead of falling through to a later entry whose CA would serve the
+// request. Definitive certificate denials keep falling through.
+func TestClientPolicyCertificateTierEvaluationErrorsFailClosed(t *testing.T) {
+	narrowCA, narrowKey := testProxyCA(t)
+	cert := signedTestCertificate(t, narrowCA, narrowKey, "custom-client", x509.ExtKeyUsageClientAuth)
+	narrowRef, err := json.Marshal(clientPolicyCARef{
+		Namespace: env.SecureMetricsClientCANamespace.Setting(),
+		ConfigMap: env.SecureMetricsClientCAConfigMap.Setting() + "-narrow",
+		Key:       env.SecureMetricsClientCAKey.Setting(),
+	})
+	require.NoError(t, err)
+	entry := func(name string, caRef json.RawMessage) clientPolicyEntry {
+		return clientPolicyEntry{AuthType: clientAuthMTLS, Subject: "custom-client", CARef: caRef,
+			Access: []clientPolicyAccess{{PermissionSetName: name}}}
+	}
+	doc := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{
+		entry("Broad Reader", testClientCARef(t)), entry("Narrow Reader", narrowRef),
+	}}
+	narrowCM := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace: env.SecureMetricsClientCANamespace.Setting(),
+			Name:      env.SecureMetricsClientCAConfigMap.Setting() + "-narrow",
+		},
+		Data: map[string]string{env.SecureMetricsClientCAKey.Setting(): string(
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: narrowCA.Raw}))},
+	}
+	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
+	request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
+
+	t.Run("unavailable CA of an earlier tier fails closed", func(t *testing.T) {
+		// The broad tier's CA watch never synchronized while the narrow tier's
+		// synced CA trusts the certificate, so falling through would serve the
+		// request under a grant the evaluation never conclusively allowed.
+		policy := newStaticClientPolicy(t, doc, narrowCM)
+		_, err := policy.Authorize(t.Context(), request, nil, nil)
+		require.Error(t, err)
+		assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err),
+			"the unavailable CA must fail closed instead of falling through to the narrower tier")
+	})
+	t.Run("certificate denial of an earlier tier falls through", func(t *testing.T) {
+		broadCA, _ := testProxyCA(t)
+		policy := newStaticClientPolicy(t, doc, clientCAConfigMap(broadCA), narrowCM)
+		grant, err := policy.Authorize(t.Context(), request, nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Narrow Reader", grant.PermissionSets[0].GetName(),
+			"a certificate the earlier tier's CA rejects must still match the later tier that trusts it")
+	})
+}
+
+// TestK8sRequirementsIdentityIsUnambiguous verifies that structurally distinct
+// requirements never share an identity for deduplication or cache keys.
+func TestK8sRequirementsIdentityIsUnambiguous(t *testing.T) {
+	core := clientPolicyK8sRequirement{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	literalCoreGroup := core
+	literalCoreGroup.Group = "core"
+	dotted := clientPolicyK8sRequirement{Resource: "deployments.apps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	split := clientPolicyK8sRequirement{Resource: "deployments", Group: "apps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace}
+	assert.NotEqual(t, core.key(), literalCoreGroup.key(),
+		`the empty group and a literal "core" group build different SubjectAccessReviews`)
+	assert.NotEqual(t, dotted.key(), split.key(), "a dotted resource must not collide with a resource and group pair")
+	grant := clientPolicyAccess{K8sRequirements: []clientPolicyK8sRequirement{core, literalCoreGroup, core, split, dotted}}
+	assert.Len(t, unionK8sRequirements([]clientPolicyAccess{grant}), 4, "only exact duplicates collapse")
+}
+
+func TestClientPolicyExactBearerOverridesWildcard(t *testing.T) {
+	for name, exactFirst := range map[string]bool{"exact first": true, "wildcard first": false} {
+		t.Run(name, func(t *testing.T) {
+			exact := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "alice", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader", k8sRequirementsAny: true}}}
+			wildcard := consoleClientPolicyFixture().Clients[0]
+			doc := clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{wildcard, exact}}
+			if exactFirst {
+				doc.Clients = []clientPolicyEntry{exact, wildcard}
+			}
+			policy := newStaticClientPolicy(t, doc)
 			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
 			req.Header.Set("Authorization", "Bearer reviewed")
-			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"})
-			if clients[0].Subject == "alice" {
-				require.NoError(t, err)
-				assert.Equal(t, "Custom Reader", grant.PermissionSets[0].GetName())
-			} else {
-				require.Error(t, err, "the earlier wildcard entry must shadow the later exact entry")
-			}
+			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, exact.Access[0].PermissionSetName, grant.PermissionSets[0].GetName())
 			req.Method = http.MethodGet
 			req.URL.Path = "/v1/metadata"
-			grant, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "bob"})
+			grant, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "bob"}, nil)
 			require.NoError(t, err)
 			assert.Empty(t, grant.AllowedPermissionSets, "metadata routes are served by the authentication-only grant")
-			assert.Equal(t, consoleID, grant.PermissionSets[0].GetId(), "unmatched subjects keep falling through to later entries")
-			_, err = policy.Authorize(t.Context(), req, nil)
+			_, err = policy.Authorize(t.Context(), req, nil, nil)
 			require.Error(t, err)
-			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{})
+			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{}, nil)
 			require.Error(t, err)
 			req.Header.Del("Authorization")
-			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"})
+			_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "alice"}, nil)
 			require.Error(t, err)
 		})
 	}
@@ -393,15 +636,20 @@ func TestClientPolicyGlobSubjects(t *testing.T) {
 		"partial glob matches":           {pattern: "system:serviceaccount:ci:*", username: "system:serviceaccount:ci:bot", wantMatch: true},
 		"partial glob rejects outsiders": {pattern: "system:serviceaccount:ci:*", username: "kube:admin"},
 		"metacharacter-free is literal":  {pattern: "system:serviceaccount:ci:bot", username: "system:serviceaccount:ci:other"},
+		"alternation matches a branch":   {pattern: "client-{alice,bob}", username: "client-bob", wantMatch: true},
+		"alternation rejects its text":   {pattern: "client-{alice,bob}", username: "client-{alice,bob}"},
+		"escaped metacharacters are literal": {
+			pattern: `client-\{alice,bob\}`, username: "client-{alice,bob}", wantMatch: true,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
 				AuthType: clientAuthKubernetesBearer, Subject: tc.pattern,
-				Access: []clientPolicyAccess{{PermissionSetName: "CI Reader"}},
+				Access: []clientPolicyAccess{{PermissionSetName: "CI Reader", k8sRequirementsAny: true}},
 			}}})
 			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
 			req.Header.Set("Authorization", "Bearer reviewed")
-			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: tc.username})
+			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: tc.username}, nil)
 			if tc.wantMatch {
 				require.NoError(t, err)
 				assert.Equal(t, "CI Reader", grant.PermissionSets[0].GetName())
@@ -410,6 +658,78 @@ func TestClientPolicyGlobSubjects(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClientPolicyMetacharacterSubjectIsNotAnIdentity verifies that a subject
+// with unescaped metacharacters is a pattern, not an identity: a client
+// presenting the pattern's literal text never exact-matches the entry, so the
+// entry cannot shadow broad entries for that client.
+func TestClientPolicyMetacharacterSubjectIsNotAnIdentity(t *testing.T) {
+	alternation := clientPolicyEntry{
+		AuthType: clientAuthKubernetesBearer, Subject: "client-{alice,bob}",
+		Access: []clientPolicyAccess{{PermissionSetName: "Alternation Reader", k8sRequirementsAny: true}},
+	}
+	fallback := clientPolicyEntry{
+		AuthType: clientAuthKubernetesBearer, Subject: "client-*",
+		Access: []clientPolicyAccess{{PermissionSetName: "Fallback Reader", k8sRequirementsAny: true}},
+	}
+	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{alternation, fallback}})
+	for name, tc := range map[string]struct {
+		username string
+		wantSet  string
+	}{
+		"branch subject gets the alternation entry": {username: "client-alice", wantSet: "Alternation Reader"},
+		"literal pattern text gets the fallback":    {username: "client-{alice,bob}", wantSet: "Fallback Reader"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+			req.Header.Set("Authorization", "Bearer reviewed")
+			grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: tc.username}, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantSet, grant.PermissionSets[0].GetName())
+		})
+	}
+
+	t.Run("glob self-match is not exact identity", func(t *testing.T) {
+		// The second entry's glob matches its own text, but that must not
+		// make it exact: the client named client-* stays with the first
+		// entry in pattern order instead of being shadowed by the text-equal
+		// pattern.
+		first := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: `client-?*`,
+			Access: []clientPolicyAccess{{PermissionSetName: "Question Reader", k8sRequirementsAny: true}},
+		}
+		textEqual := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: "client-*",
+			Access: []clientPolicyAccess{{PermissionSetName: "Fallback Reader", k8sRequirementsAny: true}},
+		}
+		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{first, textEqual}})
+		req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+		req.Header.Set("Authorization", "Bearer reviewed")
+		grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "client-*"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Question Reader", grant.PermissionSets[0].GetName())
+	})
+
+	t.Run("escaped metacharacters grant an exact identity", func(t *testing.T) {
+		// An entry that escapes its metacharacters names a literal identity,
+		// and so shadows a patterned entry for that subject regardless of
+		// document order — the README's escape hatch for such subjects.
+		patterned := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: "client-?*",
+			Access: []clientPolicyAccess{{PermissionSetName: "Question Reader", k8sRequirementsAny: true}},
+		}
+		escaped := clientPolicyEntry{
+			AuthType: clientAuthKubernetesBearer, Subject: `client-\*`,
+			Access: []clientPolicyAccess{{PermissionSetName: "Literal Reader", k8sRequirementsAny: true}},
+		}
+		policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{patterned, escaped}})
+		req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
+		req.Header.Set("Authorization", "Bearer reviewed")
+		grant, err := policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "client-*"}, nil)
+		require.NoError(t, err)
+		assert.Equal(t, "Literal Reader", grant.PermissionSets[0].GetName())
+	})
 }
 
 func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
@@ -422,6 +742,8 @@ func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
 		"globbed common name":               {pattern: "custom-*", cn: "custom-client", wantMatch: true},
 		"wildcard trusts the referenced CA": {pattern: "*", cn: "any-client", wantMatch: true},
 		"unmatched common name":             {pattern: "custom-*", cn: "console-client"},
+		"alternation matches a branch":      {pattern: "custom-{a,b}", cn: "custom-b", wantMatch: true},
+		"alternation rejects its text":      {pattern: "custom-{a,b}", cn: "custom-{a,b}"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
@@ -431,7 +753,7 @@ func TestClientPolicyGlobCertificateSubjects(t *testing.T) {
 			cert := signedTestCertificate(t, ca, key, tc.cn, x509.ExtKeyUsageClientAuth)
 			req := httptest.NewRequest(http.MethodDelete, "/custom/route", nil)
 			req.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
-			grant, err := policy.Authorize(t.Context(), req, nil)
+			grant, err := policy.Authorize(t.Context(), req, nil, nil)
 			if tc.wantMatch {
 				require.NoError(t, err)
 				assert.Equal(t, "Custom Reader", grant.PermissionSets[0].GetName())
@@ -452,24 +774,24 @@ func TestClientPolicyAuthorizeSplitsConfiguredAndAllowedGrants(t *testing.T) {
 	}{
 		"only the route-matching grant is allowed": {
 			access: []clientPolicyAccess{
-				{PermissionSetName: "Deployment Reader", HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
-				{PermissionSetName: "Image Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+				{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
+				{PermissionSetName: "Image Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 			},
 			method: http.MethodPost, path: "/api/graphql",
 			wantAllowed: []string{"Deployment Reader"},
 		},
 		"unrestricted grant stays available on every route": {
 			access: []clientPolicyAccess{
-				{PermissionSetName: "Deployment Reader", HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
-				{PermissionSetName: "Cluster Reader"},
+				{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
+				{PermissionSetName: "Cluster Reader", k8sRequirementsAny: true},
 			},
 			method: http.MethodGet, path: "/v1/namespaces",
 			wantAllowed: []string{"Cluster Reader"},
 		},
 		"console grant is matched by its route alone": {
 			access: []clientPolicyAccess{
-				{PermissionSetName: accesscontrol.ConsoleProxy, HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}},
-				{PermissionSetName: "Image Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+				{PermissionSetName: accesscontrol.ConsoleProxy, k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}},
+				{PermissionSetName: "Image Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 			},
 			method: http.MethodGet, path: "/v1/metadata",
 			wantAllowed: []string{accesscontrol.ConsoleProxy},
@@ -477,7 +799,7 @@ func TestClientPolicyAuthorizeSplitsConfiguredAndAllowedGrants(t *testing.T) {
 		"authentication-only grant carries no permission set": {
 			access: []clientPolicyAccess{
 				{HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}},
-				{PermissionSetName: "Image Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+				{PermissionSetName: "Image Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 			},
 			method: http.MethodGet, path: "/v1/metadata",
 			wantAllowed: []string{},
@@ -489,7 +811,7 @@ func TestClientPolicyAuthorizeSplitsConfiguredAndAllowedGrants(t *testing.T) {
 			}}})
 			request := httptest.NewRequest(tc.method, tc.path, nil)
 			request.Header.Set("Authorization", "Bearer reviewed-token")
-			grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"})
+			grant, err := policy.Authorize(t.Context(), request, &authenticationv1.UserInfo{Username: "alice"}, nil)
 			require.NoError(t, err)
 			configured := 0
 			for _, access := range tc.access {
@@ -555,7 +877,7 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 			grant, err := policy.authorizeRequest(t.Context(), request, func() (*authenticationv1.UserInfo, error) {
 				t.Fatal("certificate must prevent bearer fallback")
 				return nil, nil
-			})
+			}, nil)
 			if name == "other trusted CA" {
 				require.Error(t, err)
 				assert.Nil(t, grant)
@@ -577,10 +899,10 @@ func TestClientPolicyPerEntryCAAndNoRequestAPIReads(t *testing.T) {
 	}
 	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
 	request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{wrongCA.Leaf}}
-	_, err = policy.Authorize(t.Context(), request, nil)
+	_, err = policy.Authorize(t.Context(), request, nil, nil)
 	require.NoError(t, err, "the updated entry must use its newly referenced CA")
 	request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{good.Leaf}}
-	_, err = policy.Authorize(t.Context(), request, nil)
+	_, err = policy.Authorize(t.Context(), request, nil, nil)
 	require.Error(t, err, "the old entry CA must no longer authorize this identity")
 }
 
@@ -646,7 +968,7 @@ func TestUnavailableCADoesNotBlockStartup(t *testing.T) {
 
 	bearer := httptest.NewRequest(http.MethodGet, "/v1/featureflags", nil)
 	bearer.Header.Set("Authorization", "Bearer console-token")
-	grant, err := policy.Authorize(t.Context(), bearer, &authenticationv1.UserInfo{Username: "alice"})
+	grant, err := policy.Authorize(t.Context(), bearer, &authenticationv1.UserInfo{Username: "alice"}, nil)
 	require.NoError(t, err, "unrelated clients must remain available")
 	assert.Equal(t, clientAuthKubernetesBearer, grant.AuthType)
 
@@ -654,7 +976,7 @@ func TestUnavailableCADoesNotBlockStartup(t *testing.T) {
 	cert := signedTestCertificate(t, ca, key, "custom-client", x509.ExtKeyUsageClientAuth)
 	request := httptest.NewRequest(http.MethodGet, "/custom", nil)
 	request.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert.Leaf}}
-	_, err = policy.Authorize(t.Context(), request, nil)
+	_, err = policy.Authorize(t.Context(), request, nil, nil)
 	require.Error(t, err)
 	assert.Equal(t, http.StatusServiceUnavailable, pkghttputil.StatusFromError(err), "the custom client must fail closed")
 }

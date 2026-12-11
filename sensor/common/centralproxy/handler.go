@@ -54,6 +54,9 @@ type Handler struct {
 }
 
 // NewProxyHandler creates a new proxy handler that forwards requests to Central.
+// Client policy initialization failures do not fail construction: the policy
+// retries in the background, and requests fail closed with 503 until a valid
+// policy becomes available.
 func NewProxyHandler(centralEndpoint string, centralCertificates []*x509.Certificate, clusterIDGetter clusterIDGetter) (*Handler, error) {
 	centralBaseURL, err := url.Parse(
 		urlfmt.FormatURL(centralEndpoint, urlfmt.HTTPS, urlfmt.NoTrailingSlash),
@@ -92,7 +95,15 @@ func NewProxyHandler(centralEndpoint string, centralCertificates []*x509.Certifi
 	}
 	policy := NewClientPolicy(k8sClient)
 	if err := policy.EnsureDefaults(context.Background()); err != nil {
-		return nil, errors.Wrap(err, "initializing proxy client policy")
+		// The initial attempt may hit a transient Kubernetes API outage, and a
+		// permanently disabled console proxy must not be its consequence:
+		// initialization retries in the background until it succeeds or
+		// Sensor teardown, and requests fail closed until then.
+		go func() {
+			if err := policy.EnsureDefaultsUntilReady(context.Background()); err != nil {
+				log.Infof("Stopped retrying proxy client policy initialization: %v", err)
+			}
+		}()
 	}
 
 	return &Handler{
@@ -184,6 +195,16 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		http.Error(writer, "proxy policy not configured", http.StatusInternalServerError)
 		return
 	}
+	if !h.policy.isReady() {
+		// Checked before bearer authentication: while the policy is still
+		// initializing, a TokenReview would usually hit the same unavailable
+		// API, answer 500 instead of the promised 503, and spend an API call
+		// on every request. The later check inside authorization still fails
+		// closed when an update turns the policy invalid mid-flight.
+		result = requestResultAuthzError
+		http.Error(writer, "client policy is not initialized", http.StatusServiceUnavailable)
+		return
+	}
 	var userInfo *authenticationv1.UserInfo
 	grant, err := h.policy.authorizeRequest(request.Context(), request, func() (*authenticationv1.UserInfo, error) {
 		if h.authorizer == nil {
@@ -196,6 +217,19 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 			result = requestResultAuthnError
 		}
 		return userInfo, err
+	}, func(grant *ClientPolicyGrant) error {
+		if h.authorizer == nil {
+			return pkghttputil.NewError(http.StatusInternalServerError, "authorizer not configured")
+		}
+		// A permission-set grant cannot mint a scoped token without the
+		// namespace header. Reporting that as a denial lets the evaluation
+		// fall through to later entries instead of selecting one the handler
+		// must refuse afterwards.
+		if request.Header.Get(stackroxNamespaceHeader) == "" && len(grant.AllowedPermissionSets) > 0 &&
+			!isPermissionDiscoveryRequest(request) {
+			return pkghttputil.NewError(http.StatusForbidden, "namespace scope is required for requests with permission grants")
+		}
+		return h.authorizer.authorize(request.Context(), userInfo, request, grant.K8sRequirements)
 	})
 	if err != nil {
 		if result == requestResultSuccess {
@@ -223,16 +257,6 @@ func (h *Handler) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 		profile.clusterScope = FullClusterAccessScope
 	} else {
 		profile.clusterScope = request.Header.Get(stackroxNamespaceHeader)
-		if profile.clusterScope == "" && len(grant.AllowedPermissionSets) > 0 && !isPermissionDiscoveryRequest(request) {
-			result = requestResultAuthzError
-			http.Error(writer, "namespace scope is required for requests with permission grants", http.StatusForbidden)
-			return
-		}
-		if err := h.authorizer.authorize(request.Context(), userInfo, request); err != nil {
-			result = requestResultAuthzError
-			http.Error(writer, err.Error(), pkghttputil.StatusFromError(err))
-			return
-		}
 	}
 	request = request.WithContext(withProxyTokenProfile(request.Context(), profile))
 

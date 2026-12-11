@@ -3,6 +3,7 @@ package centralproxy
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -43,8 +45,16 @@ const (
 	// ClientPolicyDataKey contains the versioned JSON document.
 	ClientPolicyDataKey    = "clients.json"
 	clientPolicyVersion    = 1
-	clientPolicyTimeout    = 10 * time.Second
 	maxClientPolicyEntries = 64
+)
+
+// Initialization pacing. clientPolicyTimeout bounds a single initialization
+// attempt; failed attempts back off from clientPolicyRetryDelay, doubling up
+// to clientPolicyMaxRetryDelay. Package variables so tests can shorten them.
+var (
+	clientPolicyTimeout       = 10 * time.Second
+	clientPolicyRetryDelay    = time.Second
+	clientPolicyMaxRetryDelay = 30 * time.Second
 )
 
 var clientPolicyVariable = regexp.MustCompile(`^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$`)
@@ -70,6 +80,146 @@ type clientPolicyAccess struct {
 	PermissionSetID   string                   `json:"permissionSetId,omitempty"`
 	PermissionSetName string                   `json:"permissionSetName,omitempty"`
 	HTTPScopes        tokens.HTTPRequestScopes `json:"httpRequestScopes"`
+	// K8sRequirements holds the Kubernetes permissions the authenticated user
+	// must hold for this grant's routes, verified with SubjectAccessReview.
+	// Every bearer permission-set grant declares either these or the explicit
+	// "any" form below; absence alone is not a valid declaration.
+	K8sRequirements []clientPolicyK8sRequirement `json:"k8sRequirements,omitempty"`
+	// k8sRequirementsAny holds the explicit "any" declaration, written as the
+	// JSON string "any": a grant reviewed without Kubernetes checks. Runtime
+	// behavior equals an absent declaration; only the shape differs.
+	k8sRequirementsAny bool
+}
+
+// clientPolicyAccessJSON mirrors clientPolicyAccess on the wire, routing
+// k8sRequirements through RawMessage so the requirements array and the
+// explicit "any" string both round-trip.
+type clientPolicyAccessJSON struct {
+	PermissionSetID   string                   `json:"permissionSetId,omitempty"`
+	PermissionSetName string                   `json:"permissionSetName,omitempty"`
+	HTTPScopes        tokens.HTTPRequestScopes `json:"httpRequestScopes"`
+	K8sRequirements   json.RawMessage          `json:"k8sRequirements,omitempty"`
+}
+
+// UnmarshalJSON accepts k8sRequirements as a requirements array, as the string
+// "any", or as absent. Every other shape, unknown field, or trailing data is
+// an error, mirroring the strictness of the document-level decoding.
+func (a *clientPolicyAccess) UnmarshalJSON(data []byte) error {
+	var raw clientPolicyAccessJSON
+	if err := decodeStrictJSON(data, &raw); err != nil {
+		return err
+	}
+	*a = clientPolicyAccess{
+		PermissionSetID:   raw.PermissionSetID,
+		PermissionSetName: raw.PermissionSetName,
+		HTTPScopes:        raw.HTTPScopes,
+	}
+	switch string(raw.K8sRequirements) {
+	case "":
+		return nil
+	case "null":
+		// An explicit null decodes to the same nil slice as an omitted field,
+		// hiding a certificate grant's declaration from its validation guard.
+		return errors.New(`kubernetes requirements must be an array or "any", not null`)
+	}
+	// The string form is decoded before comparison, so escaped spellings such
+	// as "\u0061ny" name "any" as well; the wire bytes alone would miss them.
+	var requirementsString string
+	if err := decodeStrictJSON(raw.K8sRequirements, &requirementsString); err == nil {
+		if requirementsString != "any" {
+			return fmt.Errorf(`invalid kubernetes requirements: only the string "any" is valid, got %q`, requirementsString)
+		}
+		a.k8sRequirementsAny = true
+		return nil
+	}
+	var requirements []clientPolicyK8sRequirement
+	if err := decodeStrictJSON(raw.K8sRequirements, &requirements); err != nil {
+		return fmt.Errorf("invalid kubernetes requirements: %w", err)
+	}
+	a.K8sRequirements = requirements
+	return nil
+}
+
+func (a clientPolicyAccess) MarshalJSON() ([]byte, error) {
+	raw := clientPolicyAccessJSON{
+		PermissionSetID:   a.PermissionSetID,
+		PermissionSetName: a.PermissionSetName,
+		HTTPScopes:        a.HTTPScopes,
+	}
+	switch {
+	case len(a.K8sRequirements) > 0:
+		data, err := json.Marshal(a.K8sRequirements)
+		if err != nil {
+			return nil, fmt.Errorf("encoding kubernetes requirements: %w", err)
+		}
+		raw.K8sRequirements = data
+	case a.k8sRequirementsAny:
+		// A struct carrying both declarations cannot express the mix on the
+		// wire; the requirements take precedence and "any" is dropped.
+		raw.K8sRequirements = json.RawMessage(`"any"`)
+	}
+	data, err := json.Marshal(raw)
+	if err != nil {
+		return nil, fmt.Errorf("encoding access grant: %w", err)
+	}
+	return data, nil
+}
+
+const (
+	// k8sRequirementScopeNamespace reviews the requirement in the namespace named
+	// by the request's namespace header, or cluster-wide for the full-cluster scope.
+	k8sRequirementScopeNamespace = "namespace"
+	// k8sRequirementScopeCluster reviews the requirement cluster-wide, matching
+	// access to cluster-scoped resources such as nodes.
+	k8sRequirementScopeCluster = "cluster"
+)
+
+// clientPolicyK8sRequirement is one Kubernetes permission a grant's routes
+// assume of the authenticated user.
+type clientPolicyK8sRequirement struct {
+	Resource string   `json:"resource"`
+	Group    string   `json:"group,omitempty"`
+	Verbs    []string `json:"verbs"`
+	Scope    string   `json:"scope"`
+}
+
+// String returns the qualified resource name in "resource.group" format.
+// For core API resources (empty group), it returns "resource.core".
+func (r clientPolicyK8sRequirement) String() string {
+	if r.Group == "" {
+		return fmt.Sprintf("%s.core", r.Resource)
+	}
+	return fmt.Sprintf("%s.%s", r.Resource, r.Group)
+}
+
+// key returns an unambiguous identity of the requirement for deduplication
+// and authorization cache keys. Every component is quoted, so no value can
+// cross a field boundary: the empty group stays distinct from a literal
+// "core" group, dotted resource names stay distinct from resource and group
+// pairs, and verbs cannot collide through their separator, matching the
+// SubjectAccessReviews the requirements build. String(), which aliases the
+// empty group to "core" for readability, is for diagnostic messages only.
+func (r clientPolicyK8sRequirement) key() string {
+	verbs := make([]string, 0, len(r.Verbs))
+	for _, verb := range r.Verbs {
+		verbs = append(verbs, strconv.Quote(verb))
+	}
+	return fmt.Sprintf("%s %s %s %s", strconv.Quote(r.Resource), strconv.Quote(r.Group),
+		strconv.Quote(r.Scope), strings.Join(verbs, " "))
+}
+
+// k8sRequirementsFingerprint returns a stable identity of a requirement set
+// for authorization cache keys, independent of the requirements' order and
+// fixed in size: policy documents do not cap the number or length of
+// requirements, and the fingerprint is stored verbatim in every cache entry.
+func k8sRequirementsFingerprint(requirements []clientPolicyK8sRequirement) string {
+	keys := make([]string, 0, len(requirements))
+	for _, requirement := range requirements {
+		keys = append(keys, requirement.key())
+	}
+	slices.Sort(keys)
+	digest := sha256.Sum256([]byte(strings.Join(keys, "\n")))
+	return string(digest[:])
 }
 
 type clientPolicyCARef struct {
@@ -79,7 +229,9 @@ type clientPolicyCARef struct {
 }
 
 // ClientPolicy authenticates clients using watched policy and CA ConfigMaps.
-// Call EnsureDefaults once at startup before accepting requests.
+// The proxy handler initializes the policy with EnsureDefaults at startup and,
+// when that attempt fails, with EnsureDefaultsUntilReady in the background;
+// requests fail closed until initialization succeeds.
 type ClientPolicy struct {
 	client    kubernetes.Interface
 	once      sync.Once
@@ -104,13 +256,44 @@ func NewClientPolicy(client kubernetes.Interface) *ClientPolicy {
 
 // EnsureDefaults seeds custom clients only on OpenShift with the proxy enabled,
 // when their ConfigMap is absent at startup, then watches both policy documents.
-// Invalid existing policy is never repaired. Failed initialization requires restart.
+// It performs a single bounded attempt: invalid existing policy is never
+// repaired, and transient failures are reported to the caller, which may retry
+// with EnsureDefaultsUntilReady.
 func (p *ClientPolicy) EnsureDefaults(ctx context.Context) error {
 	p.once.Do(func() {
 		p.err = p.ensureDefaults(ctx)
-		p.ready.Store(p.err == nil)
 	})
 	return p.err
+}
+
+// EnsureDefaultsUntilReady retries the EnsureDefaults attempt with capped
+// backoff until an attempt succeeds, Stop is called, or ctx is done. A valid
+// policy becomes available as soon as any attempt succeeds, so a transient
+// Kubernetes API failure does not disable the proxy until Sensor restarts:
+// requests fail closed until then. It returns nil after initialization, and
+// the error of the last attempt otherwise.
+func (p *ClientPolicy) EnsureDefaultsUntilReady(ctx context.Context) error {
+	if p.ready.Load() {
+		return nil
+	}
+	delay := clientPolicyRetryDelay
+	var err error
+	for {
+		err = p.ensureDefaults(ctx)
+		if err == nil {
+			p.err = nil
+			return nil
+		}
+		log.Warnf("Retrying Sensor proxy client policy initialization in %v: %v", delay, err)
+		select {
+		case <-p.stop:
+			return err
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, clientPolicyMaxRetryDelay)
+	}
 }
 
 func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
@@ -143,8 +326,16 @@ func (p *ClientPolicy) ensureDefaults(ctx context.Context) error {
 	if _, err := parseClientPolicy(cm); err != nil {
 		return err
 	}
-	if err := p.startPolicyWatch(ctx); err != nil {
-		p.Stop()
+	// Watches started by this attempt stop with the attempt, not with the
+	// whole policy: a retry may launch fresh watches on the same instance.
+	// The watched document state is reset with the attempt, because entries
+	// observed by an earlier attempt can be stale against the API state the
+	// new informers list.
+	watchStop := newAttemptWatchStop(p.stop)
+	p.resetDocumentsForAttempt()
+	if err := p.startPolicyWatch(ctx, watchStop.Done()); err != nil {
+		watchStop.Close()
+		p.releaseAttemptWatches()
 		return err
 	}
 	return nil
@@ -165,6 +356,7 @@ func seedClientPolicy() clientPolicyDocument {
 
 func (p *ClientPolicy) authorizeRequest(ctx context.Context, r *http.Request,
 	authenticate func() (*authenticationv1.UserInfo, error),
+	checkK8s func(*ClientPolicyGrant) error,
 ) (*ClientPolicyGrant, error) {
 	var user *authenticationv1.UserInfo
 	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
@@ -174,7 +366,7 @@ func (p *ClientPolicy) authorizeRequest(ctx context.Context, r *http.Request,
 			return nil, err
 		}
 	}
-	return p.Authorize(ctx, r, user)
+	return p.Authorize(ctx, r, user, checkK8s)
 }
 
 func (p *ClientPolicy) configureTLS(config *tls.Config) {
@@ -183,16 +375,32 @@ func (p *ClientPolicy) configureTLS(config *tls.Config) {
 	config.ClientCAs = nil
 }
 
+// isReady reports whether the policy finished initializing; requests fail
+// closed with 503 until then. The proxy handler checks it ahead of bearer
+// authentication, whose TokenReview could not succeed against the same
+// unavailable API anyway.
+func (p *ClientPolicy) isReady() bool {
+	return p != nil && p.ready.Load()
+}
+
 // Authorize matches a certificate or TokenReview-validated user to one client.
-// Entries are considered in document order, custom clients before installation
-// defaults, and the first entry whose subject matches applies, so an earlier
-// entry shadows any later entry sharing a subject with it. The returned grant
-// lists every configured permission-set grant and, separately,
-// only the grants whose HTTP scope admits this request; tokens are requested for
-// the allowed grants alone, and authentication-only grants contribute no permission
-// set. Namespace SubjectAccessReview remains the handler's responsibility.
-// A presented certificate always prevents fallback to bearer authentication.
-func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authenticationv1.UserInfo) (*ClientPolicyGrant, error) {
+// Candidate entries are ordered in tiers: entries whose metacharacter-free
+// subject equals the observed subject, and only when none does, entries whose
+// subject pattern matches, each tier in document order with custom clients
+// before installation defaults. Subjects are glob patterns that match
+// literally without metacharacters, so an exact entry can restrict a subject
+// that a broad patterned entry would otherwise admit. The first candidate whose grants
+// admit the request and whose checks pass wins; permission denials fall
+// through to later candidates and the first is reported when none succeeds,
+// evaluation errors fail closed. The returned grant lists every configured
+// permission-set grant and, separately, only the grants whose HTTP scope
+// admits this request; tokens are requested for the allowed grants alone, and
+// authentication-only grants contribute no permission set. checkK8s verifies
+// a bearer grant's Kubernetes requirements. A presented certificate always
+// prevents fallback to bearer authentication.
+func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authenticationv1.UserInfo,
+	checkK8s func(*ClientPolicyGrant) error,
+) (*ClientPolicyGrant, error) {
 	if p == nil || !p.ready.Load() {
 		return nil, pkghttputil.NewError(http.StatusServiceUnavailable, "client policy is not initialized")
 	}
@@ -219,52 +427,117 @@ func (p *ClientPolicy) Authorize(_ context.Context, r *http.Request, user *authe
 	} else {
 		return nil, pkghttputil.NewError(http.StatusUnauthorized, "client authentication required")
 	}
-	var matched *clientPolicyEntry
-	for i := range snapshot.document.Clients {
-		entry := &snapshot.document.Clients[i]
-		if entry.AuthType != authType || !subjectMatches(entry.Subject, subject) {
+	var k8sDenied, certDenied error
+	for _, entry := range clientPolicyCandidates(snapshot.document, authType, subject) {
+		allowed := allowedGrants(entry, r)
+		if len(allowed) == 0 {
 			continue
 		}
-		matched = entry
-		break
+		grant := &ClientPolicyGrant{
+			AuthType: entry.AuthType, Subject: subject,
+			PermissionSets:        clientPolicyAccessToProto(entry.Access),
+			AllowedPermissionSets: clientPolicyAccessToProto(allowed),
+			K8sRequirements:       unionK8sRequirements(allowed),
+		}
+		if certificate != nil {
+			if err := verifyClientCertificate(r, snapshot.caRoots[entry.caRef]); err != nil {
+				if pkghttputil.StatusFromError(err) != http.StatusUnauthorized {
+					return nil, err
+				}
+				if certDenied == nil {
+					certDenied = err
+				}
+				continue
+			}
+		} else if checkK8s != nil {
+			if err := checkK8s(grant); err != nil {
+				if pkghttputil.StatusFromError(err) != http.StatusForbidden {
+					return nil, err
+				}
+				if k8sDenied == nil {
+					k8sDenied = err
+				}
+				continue
+			}
+		}
+		return grant, nil
 	}
-	if matched == nil {
+	switch {
+	case k8sDenied != nil:
+		return nil, k8sDenied
+	case certDenied != nil:
+		return nil, certDenied
+	default:
 		return nil, pkghttputil.NewError(http.StatusForbidden, "client policy does not allow request")
 	}
-	groups := make([]tokens.HTTPRequestScopes, 0, len(matched.Access))
-	for _, access := range matched.Access {
+}
+
+// clientPolicyCandidates returns the entries that may serve the identity, in
+// evaluation order: entries whose subject is metacharacter-free and equals
+// the observed subject, in document order, then, only when no exact entry
+// exists, entries whose subject pattern matches in document order. Exact
+// entries shadow patterned entries so a subject-specific entry can restrict a
+// client below a broad entry instead of falling back to it. A subject with
+// unescaped metacharacters is a pattern even when its text equals the
+// observed subject: a client presenting that literal text matches only by
+// pattern, and an exact entry for such a subject must escape its
+// metacharacters per the README section "Subjects".
+func clientPolicyCandidates(document *clientPolicyDocument, authType, subject string) []*clientPolicyEntry {
+	var exact, patterned []*clientPolicyEntry
+	for i := range document.Clients {
+		entry := &document.Clients[i]
+		if entry.AuthType != authType {
+			continue
+		}
+		entryPattern := glob.Pattern(entry.Subject)
+		switch {
+		case entryPattern.MatchesExactly(subject):
+			exact = append(exact, entry)
+		case entryPattern.Match(subject):
+			patterned = append(patterned, entry)
+		}
+	}
+	if len(exact) > 0 {
+		return exact
+	}
+	return patterned
+}
+
+// allowedGrants returns the entry's grants whose HTTP scope admits the request,
+// or an empty list when no grant of the entry admits it.
+func allowedGrants(entry *clientPolicyEntry, r *http.Request) []clientPolicyAccess {
+	groups := make([]tokens.HTTPRequestScopes, 0, len(entry.Access))
+	for _, access := range entry.Access {
 		groups = append(groups, access.HTTPScopes)
 	}
 	path := tokens.MostSpecificHTTPPath(groups, requestinfo.RequestInfo{
 		HTTPRequest: &requestinfo.HTTPRequest{Method: r.Method, URL: r.URL},
 	})
-	allowed := make([]clientPolicyAccess, 0, len(matched.Access))
-	for _, access := range matched.Access {
+	allowed := make([]clientPolicyAccess, 0, len(entry.Access))
+	for _, access := range entry.Access {
 		if access.HTTPScopes == nil || (path != "" && slices.Contains(access.HTTPScopes[path], r.Method)) {
 			allowed = append(allowed, access)
 		}
 	}
-	if len(allowed) == 0 {
-		return nil, pkghttputil.NewError(http.StatusForbidden, "client policy does not allow request")
-	}
-	if certificate != nil {
-		if err := verifyClientCertificate(r, snapshot.caRoots[matched.caRef]); err != nil {
-			return nil, err
-		}
-	}
-	return &ClientPolicyGrant{
-		AuthType: matched.AuthType, Subject: subject,
-		PermissionSets:        clientPolicyAccessToProto(matched.Access),
-		AllowedPermissionSets: clientPolicyAccessToProto(allowed),
-	}, nil
+	return allowed
 }
 
-// subjectMatches reports whether an observed client subject matches a policy
-// entry subject. Subjects are glob patterns, so a metacharacter-free subject
-// matches literally and `*` matches any subject of that authentication type.
-func subjectMatches(pattern, subject string) bool {
-	g := glob.Pattern(pattern)
-	return g.Match(subject)
+// unionK8sRequirements merges the Kubernetes requirements of the given grants,
+// preserving first-seen order and dropping duplicates.
+func unionK8sRequirements(access []clientPolicyAccess) []clientPolicyK8sRequirement {
+	var requirements []clientPolicyK8sRequirement
+	seen := make(map[string]struct{})
+	for _, grant := range access {
+		for _, requirement := range grant.K8sRequirements {
+			key := requirement.key()
+			if _, ok := seen[key]; ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			requirements = append(requirements, requirement)
+		}
+	}
+	return requirements
 }
 
 func clientPolicyAccessToProto(access []clientPolicyAccess) []*centralv1.PermissionSetSelection {
@@ -313,16 +586,6 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 	}
 	if len(policy.Clients) > maxClientPolicyEntries {
 		return nil, errors.New("too many client policy entries")
-	}
-	// Duplicate identities within one document are rejected even though
-	// first-match ordering would make the later entry unreachable.
-	seen := make(map[string]struct{}, len(policy.Clients))
-	for i := range policy.Clients {
-		identity := policy.Clients[i].AuthType + "\x00" + policy.Clients[i].Subject
-		if _, exists := seen[identity]; exists {
-			return nil, fmt.Errorf("duplicate client identity at entry %d", i)
-		}
-		seen[identity] = struct{}{}
 	}
 	for i := range policy.Clients {
 		entry := &policy.Clients[i]
@@ -393,6 +656,39 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 				}
 				selectors[key] = struct{}{}
 			}
+			if (grant.k8sRequirementsAny || grant.K8sRequirements != nil) && entry.AuthType != clientAuthKubernetesBearer {
+				return nil, fmt.Errorf("kubernetes requirements require bearer authentication at entry %d", i)
+			}
+			for k := range grant.K8sRequirements {
+				requirement := &grant.K8sRequirements[k]
+				if requirement.Resource == "" || strings.TrimSpace(requirement.Resource) != requirement.Resource ||
+					strings.TrimSpace(requirement.Group) != requirement.Group {
+					return nil, fmt.Errorf("invalid kubernetes requirement resource at entry %d grant %d", i, j)
+				}
+				switch requirement.Scope {
+				case k8sRequirementScopeNamespace, k8sRequirementScopeCluster:
+				default:
+					return nil, fmt.Errorf("invalid kubernetes requirement scope at entry %d grant %d", i, j)
+				}
+				if len(requirement.Verbs) == 0 {
+					return nil, fmt.Errorf("kubernetes requirements require verbs at entry %d grant %d", i, j)
+				}
+				for _, verb := range requirement.Verbs {
+					if verb == "" || strings.TrimSpace(verb) != verb {
+						return nil, fmt.Errorf("invalid kubernetes requirement verb at entry %d grant %d", i, j)
+					}
+				}
+				slices.Sort(requirement.Verbs)
+				requirement.Verbs = slices.Compact(requirement.Verbs)
+			}
+			if entry.AuthType == clientAuthKubernetesBearer && (name != "" || id != "") &&
+				len(grant.K8sRequirements) == 0 && !grant.k8sRequirementsAny {
+				// A bearer permission-set grant names its Kubernetes trust
+				// explicitly: requirements the user must hold, or "any" for a
+				// grant reviewed without Kubernetes checks. Certificate grants
+				// entrust the entry's CA reference instead.
+				return nil, fmt.Errorf("bearer permission-set grants must declare kubernetes requirements or \"any\" at entry %d grant %d", i, j)
+			}
 			groups = append(groups, grant.HTTPScopes)
 		}
 		if err := tokens.ValidateHTTPRequestScopeGroups(groups); err != nil {
@@ -403,9 +699,10 @@ func validateClientPolicy(policy *clientPolicyDocument) (*clientPolicyDocument, 
 }
 
 // validateClientPolicyUnion validates the combined document. Identity
-// uniqueness is deliberately not rechecked here: documents are combined in
-// custom-then-defaults order and matching applies the first entry, so an
-// identity repeated across documents is shadowed by its first occurrence.
+// uniqueness is deliberately not checked anywhere: tiered evaluation in
+// document order assigns duplicate identities a meaning, within one document
+// and across documents alike, so repeats layer capabilities instead of
+// conflicting.
 func validateClientPolicyUnion(policy *clientPolicyDocument) error {
 	if len(policy.Clients) > maxClientPolicyEntries {
 		return errors.New("too many client policy entries")
@@ -426,6 +723,10 @@ func expandClientPolicy(policy *clientPolicyDocument, custom bool) error {
 			for path, methods := range grant.HTTPScopes {
 				forbidden = append(forbidden, path)
 				forbidden = append(forbidden, methods...)
+			}
+			for _, requirement := range grant.K8sRequirements {
+				forbidden = append(forbidden, requirement.Resource, requirement.Group, requirement.Scope)
+				forbidden = append(forbidden, requirement.Verbs...)
 			}
 		}
 		for _, value := range forbidden {
