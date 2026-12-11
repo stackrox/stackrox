@@ -8,7 +8,6 @@ import (
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac/testconsts"
 	"github.com/stackrox/rox/pkg/sync"
@@ -18,7 +17,6 @@ import (
 // result's LastStartedTime relative to the stored row, under the KeyFence shared with
 // MarkScanChecksStale.
 func (s *complianceCheckResultDataStoreTestSuite) TestUpsertResultDerivesFreshness() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	older := now.Add(-10 * time.Hour)
 	newer := now.Add(-5 * time.Minute)
@@ -197,7 +195,6 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 // other's result with a stale snapshot. The fence makes each side re-read under the lock, so the
 // outcome below is deterministic regardless of which goroutine's critical section runs first.
 func (s *complianceCheckResultDataStoreTestSuite) TestConcurrentUpsertVsStaleMarking() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	pivot := now.Add(-5 * time.Minute)
 	oldTime := now.Add(-10 * time.Hour)
@@ -383,7 +380,6 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfi
 // reverted, and a row the timeout hook already made STALE stays STALE. The net effect is zero
 // changes, and re-running is a no-op.
 func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfigAgreesWithWriteHooks() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	// grace mirrors the freshness sweeper's: the sum of the two scan-watcher timeouts.
 	grace := env.ComplianceScanScheduleWatcherTimeout.DurationSetting() + env.ComplianceScanWatcherTimeout.DurationSetting()

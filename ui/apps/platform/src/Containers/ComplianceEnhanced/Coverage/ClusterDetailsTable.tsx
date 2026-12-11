@@ -66,12 +66,11 @@ function ClusterDetailsTable({
     const [expandedRows, setExpandedRows] = useState<number[]>([]);
 
     const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isScanStatusEnabled = isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
     const searchFilterConfigWithFeatureFlags = getSearchFilterConfigWithFeatureFlagDependency(
         isFeatureFlagEnabled,
         searchFilterConfig
     ).filter(({ attributes }) => attributes.length !== 0);
-    const colSpan = isScanStatusEnabled ? 4 : 3;
+    const colSpan = 4;
 
     function toggleRow(selectedRowIndex: number) {
         const newExpandedRows = expandedRows.includes(selectedRowIndex)
@@ -127,11 +126,10 @@ function ClusterDetailsTable({
                         <Th modifier="fitContent" width={10}>
                             Controls
                         </Th>
-                        {isScanStatusEnabled && (
-                            <Th modifier="fitContent" width={10}>
-                                Data freshness
-                            </Th>
-                        )}
+                        <Th modifier="fitContent" width={10}>
+                            Data freshness
+                        </Th>
+
                         <Th modifier="fitContent" width={10}>
                             Compliance status
                         </Th>
@@ -212,14 +210,10 @@ function ClusterDetailsTable({
                                                     '-'
                                                 )}
                                             </Td>
-                                            {isScanStatusEnabled && (
-                                                <Td
-                                                    dataLabel="Data freshness"
-                                                    modifier="fitContent"
-                                                >
-                                                    {getCheckScanStatus(dataFreshness)}
-                                                </Td>
-                                            )}
+                                            <Td dataLabel="Data freshness" modifier="fitContent">
+                                                {getCheckScanStatus(dataFreshness)}
+                                            </Td>
+
                                             <Td dataLabel="Compliance status" modifier="fitContent">
                                                 <StatusIcon
                                                     clusterStatusObject={clusterStatusObject}
