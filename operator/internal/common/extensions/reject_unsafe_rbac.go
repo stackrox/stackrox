@@ -42,6 +42,11 @@ func RejectUnsafeRBAC(client ctrlClient.Reader, resource string) extensions.Reco
 func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
 	logger = logger.WithName("extension-reject-unsafe-rbac")
 
+	// Let deletion proceed so the uninstall finalizer can be removed. Uninstalling cannot escalate privileges.
+	if u.GetDeletionTimestamp() != nil {
+		return nil
+	}
+
 	if tainted, message := isTainted(u); tainted {
 		logger.Info("Tainted resource", "message", message)
 		return fmt.Errorf("tainted resource: %s", message)

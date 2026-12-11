@@ -1,11 +1,128 @@
 package extensions
 
 import (
+	"context"
 	"testing"
+	"time"
 
+	"github.com/go-logr/logr"
+	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 )
+
+func TestRejectUnsafeRBAC(t *testing.T) {
+	taintedStatus := map[string]interface{}{
+		"conditions": []interface{}{
+			map[string]interface{}{
+				"type":   taintedConditionType,
+				"status": string(metav1.ConditionTrue),
+				"reason": taintedConditionReason,
+			},
+		},
+	}
+	reconciledStatus := map[string]interface{}{
+		"productVersion": "5.0.0",
+	}
+	unsafeEdit := &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{Name: "edit"},
+		Rules: []rbacv1.PolicyRule{{
+			APIGroups: []string{"platform.stackrox.io"},
+			Resources: []string{"securedclusters"},
+			Verbs:     []string{"create"},
+		}},
+	}
+
+	tests := map[string]struct {
+		status      map[string]interface{}
+		deleting    bool
+		roles       []ctrlClient.Object
+		lookupErr   error
+		wantErr     bool
+		wantLookup  bool
+		wantTainted bool
+	}{
+		"deleting tainted resource": {
+			status:   taintedStatus,
+			deleting: true,
+		},
+		"deleting new resource with unsafe RBAC": {
+			deleting: true,
+			roles:    []ctrlClient.Object{unsafeEdit},
+		},
+		"tainted resource": {
+			status:  taintedStatus,
+			wantErr: true,
+		},
+		"already reconciled resource": {
+			status: reconciledStatus,
+			roles:  []ctrlClient.Object{unsafeEdit},
+		},
+		"new resource with safe RBAC": {
+			wantLookup: true,
+		},
+		"new resource with unsafe RBAC": {
+			roles:       []ctrlClient.Object{unsafeEdit},
+			wantErr:     true,
+			wantLookup:  true,
+			wantTainted: true,
+		},
+		"new resource with failed lookup": {
+			lookupErr:   assert.AnError,
+			wantErr:     true,
+			wantLookup:  true,
+			wantTainted: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			u := &unstructured.Unstructured{Object: map[string]interface{}{}}
+			if tt.status != nil {
+				u.Object["status"] = tt.status
+			}
+			if tt.deleting {
+				u.SetDeletionTimestamp(&metav1.Time{Time: time.Now()})
+			}
+
+			lookedUp := false
+			sch := runtime.NewScheme()
+			require.NoError(t, rbacv1.AddToScheme(sch))
+			client := fake.NewClientBuilder().
+				WithScheme(sch).
+				WithObjects(tt.roles...).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Get: func(ctx context.Context, c ctrlClient.WithWatch, key ctrlClient.ObjectKey, obj ctrlClient.Object, opts ...ctrlClient.GetOption) error {
+						lookedUp = true
+						if tt.lookupErr != nil {
+							return tt.lookupErr
+						}
+						return c.Get(ctx, key, obj, opts...)
+					},
+				}).
+				Build()
+
+			status := &unstructured.Unstructured{Object: map[string]interface{}{}}
+			statusUpdater := func(f extensions.UpdateStatusFunc) { f(status) }
+
+			err := rejectUnsafeRBAC(context.Background(), client, u, logr.Discard(), "securedclusters", statusUpdater)
+			if tt.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantLookup, lookedUp, "RBAC lookup")
+			tainted, _ := isTainted(&unstructured.Unstructured{Object: map[string]interface{}{"status": status.Object}})
+			assert.Equal(t, tt.wantTainted, tainted, "taint set")
+		})
+	}
+}
 
 func Test_isTainted(t *testing.T) {
 	tests := map[string]struct {
