@@ -482,6 +482,17 @@
       ],
       "default": "UNSET"
     },
+    "ProcessIndicatorUserInfo": {
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string"
+        },
+        "uid": {
+          "type": "string"
+        }
+      }
+    },
     "ProcessSignalLineageInfo": {
       "type": "object",
       "properties": {
@@ -1550,9 +1561,12 @@
         },
         "imageId": {
           "type": "string"
+        },
+        "userInfo": {
+          "$ref": "#/definitions/ProcessIndicatorUserInfo"
         }
       },
-      "title": "Next available tag: 13"
+      "title": "Next available tag: 14"
     },
     "storageProcessSignal": {
       "type": "object",

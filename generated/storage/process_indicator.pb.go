@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Next available tag: 13
+// Next available tag: 14
 type ProcessIndicator struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// A unique UUID for the Indicator message
@@ -33,11 +33,12 @@ type ProcessIndicator struct {
 	PodId  string `protobuf:"bytes,4,opt,name=pod_id,json=podId,proto3" json:"pod_id,omitempty" search:"Pod ID,hidden"`     // @gotags: search:"Pod ID,hidden"
 	PodUid string `protobuf:"bytes,11,opt,name=pod_uid,json=podUid,proto3" json:"pod_uid,omitempty" search:"Pod UID,hidden" sql:"index,type(uuid)"` // @gotags: search:"Pod UID,hidden" sql:"index,type(uuid)"
 	// A process signal message passed from Collector to Sensor
-	Signal             *ProcessSignal         `protobuf:"bytes,6,opt,name=signal,proto3" json:"signal,omitempty"`
-	ClusterId          string                 `protobuf:"bytes,7,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty" search:"Cluster ID,hidden" policy:",prefer-parent" sql:"type(uuid)"`                              // @gotags: search:"Cluster ID,hidden" policy:",prefer-parent" sql:"type(uuid)"
-	Namespace          string                 `protobuf:"bytes,8,opt,name=namespace,proto3" json:"namespace,omitempty" search:"Namespace,hidden" policy:",prefer-parent"`                                               // @gotags: search:"Namespace,hidden" policy:",prefer-parent"
-	ContainerStartTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=container_start_time,json=containerStartTime,proto3" json:"container_start_time,omitempty" search:"Process Container Start Time"` // @gotags: search:"Process Container Start Time"
-	ImageId            string                 `protobuf:"bytes,12,opt,name=image_id,json=imageId,proto3" json:"image_id,omitempty"`
+	Signal             *ProcessSignal             `protobuf:"bytes,6,opt,name=signal,proto3" json:"signal,omitempty"`
+	ClusterId          string                     `protobuf:"bytes,7,opt,name=cluster_id,json=clusterId,proto3" json:"cluster_id,omitempty" search:"Cluster ID,hidden" policy:",prefer-parent" sql:"type(uuid)"`                              // @gotags: search:"Cluster ID,hidden" policy:",prefer-parent" sql:"type(uuid)"
+	Namespace          string                     `protobuf:"bytes,8,opt,name=namespace,proto3" json:"namespace,omitempty" search:"Namespace,hidden" policy:",prefer-parent"`                                               // @gotags: search:"Namespace,hidden" policy:",prefer-parent"
+	ContainerStartTime *timestamppb.Timestamp     `protobuf:"bytes,9,opt,name=container_start_time,json=containerStartTime,proto3" json:"container_start_time,omitempty" search:"Process Container Start Time"` // @gotags: search:"Process Container Start Time"
+	ImageId            string                     `protobuf:"bytes,12,opt,name=image_id,json=imageId,proto3" json:"image_id,omitempty"`
+	UserInfo           *ProcessIndicator_UserInfo `protobuf:"bytes,13,opt,name=user_info,json=userInfo,proto3" json:"user_info,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -140,6 +141,13 @@ func (x *ProcessIndicator) GetImageId() string {
 		return x.ImageId
 	}
 	return ""
+}
+
+func (x *ProcessIndicator) GetUserInfo() *ProcessIndicator_UserInfo {
+	if x != nil {
+		return x.UserInfo
+	}
+	return nil
 }
 
 // This is the unique key we store process indicators under in Bolt.
@@ -432,6 +440,58 @@ func (x *ProcessSignal) GetLineageInfo() []*ProcessSignal_LineageInfo {
 	return nil
 }
 
+type ProcessIndicator_UserInfo struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	Uid           string                 `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProcessIndicator_UserInfo) Reset() {
+	*x = ProcessIndicator_UserInfo{}
+	mi := &file_storage_process_indicator_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProcessIndicator_UserInfo) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProcessIndicator_UserInfo) ProtoMessage() {}
+
+func (x *ProcessIndicator_UserInfo) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_process_indicator_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProcessIndicator_UserInfo.ProtoReflect.Descriptor instead.
+func (*ProcessIndicator_UserInfo) Descriptor() ([]byte, []int) {
+	return file_storage_process_indicator_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *ProcessIndicator_UserInfo) GetUsername() string {
+	if x != nil {
+		return x.Username
+	}
+	return ""
+}
+
+func (x *ProcessIndicator_UserInfo) GetUid() string {
+	if x != nil {
+		return x.Uid
+	}
+	return ""
+}
+
 type ProcessSignal_LineageInfo struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ParentUid          uint32                 `protobuf:"varint,1,opt,name=parent_uid,json=parentUid,proto3" json:"parent_uid,omitempty"`
@@ -442,7 +502,7 @@ type ProcessSignal_LineageInfo struct {
 
 func (x *ProcessSignal_LineageInfo) Reset() {
 	*x = ProcessSignal_LineageInfo{}
-	mi := &file_storage_process_indicator_proto_msgTypes[4]
+	mi := &file_storage_process_indicator_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -454,7 +514,7 @@ func (x *ProcessSignal_LineageInfo) String() string {
 func (*ProcessSignal_LineageInfo) ProtoMessage() {}
 
 func (x *ProcessSignal_LineageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_storage_process_indicator_proto_msgTypes[4]
+	mi := &file_storage_process_indicator_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -488,7 +548,7 @@ var File_storage_process_indicator_proto protoreflect.FileDescriptor
 
 const file_storage_process_indicator_proto_rawDesc = "" +
 	"\n" +
-	"\x1fstorage/process_indicator.proto\x12\astorage\x1a\x1fgoogle/protobuf/timestamp.proto\"\x80\x03\n" +
+	"\x1fstorage/process_indicator.proto\x12\astorage\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfb\x03\n" +
 	"\x10ProcessIndicator\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12#\n" +
 	"\rdeployment_id\x18\x02 \x01(\tR\fdeploymentId\x12%\n" +
@@ -500,7 +560,11 @@ const file_storage_process_indicator_proto_rawDesc = "" +
 	"cluster_id\x18\a \x01(\tR\tclusterId\x12\x1c\n" +
 	"\tnamespace\x18\b \x01(\tR\tnamespace\x12L\n" +
 	"\x14container_start_time\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\x12containerStartTime\x12\x19\n" +
-	"\bimage_id\x18\f \x01(\tR\aimageIdJ\x04\b\n" +
+	"\bimage_id\x18\f \x01(\tR\aimageId\x12?\n" +
+	"\tuser_info\x18\r \x01(\v2\".storage.ProcessIndicator.UserInfoR\buserInfo\x1a8\n" +
+	"\bUserInfo\x12\x1a\n" +
+	"\busername\x18\x01 \x01(\tR\busername\x12\x10\n" +
+	"\x03uid\x18\x02 \x01(\tR\x03uidJ\x04\b\n" +
 	"\x10\vJ\x04\b\x05\x10\x06\"\xd4\x01\n" +
 	"\x19ProcessIndicatorUniqueKey\x12\x15\n" +
 	"\x06pod_id\x18\x01 \x01(\tR\x05podId\x12%\n" +
@@ -544,25 +608,27 @@ func file_storage_process_indicator_proto_rawDescGZIP() []byte {
 	return file_storage_process_indicator_proto_rawDescData
 }
 
-var file_storage_process_indicator_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_storage_process_indicator_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_storage_process_indicator_proto_goTypes = []any{
 	(*ProcessIndicator)(nil),          // 0: storage.ProcessIndicator
 	(*ProcessIndicatorUniqueKey)(nil), // 1: storage.ProcessIndicatorUniqueKey
 	(*NetworkProcessUniqueKey)(nil),   // 2: storage.NetworkProcessUniqueKey
 	(*ProcessSignal)(nil),             // 3: storage.ProcessSignal
-	(*ProcessSignal_LineageInfo)(nil), // 4: storage.ProcessSignal.LineageInfo
-	(*timestamppb.Timestamp)(nil),     // 5: google.protobuf.Timestamp
+	(*ProcessIndicator_UserInfo)(nil), // 4: storage.ProcessIndicator.UserInfo
+	(*ProcessSignal_LineageInfo)(nil), // 5: storage.ProcessSignal.LineageInfo
+	(*timestamppb.Timestamp)(nil),     // 6: google.protobuf.Timestamp
 }
 var file_storage_process_indicator_proto_depIdxs = []int32{
 	3, // 0: storage.ProcessIndicator.signal:type_name -> storage.ProcessSignal
-	5, // 1: storage.ProcessIndicator.container_start_time:type_name -> google.protobuf.Timestamp
-	5, // 2: storage.ProcessSignal.time:type_name -> google.protobuf.Timestamp
-	4, // 3: storage.ProcessSignal.lineage_info:type_name -> storage.ProcessSignal.LineageInfo
-	4, // [4:4] is the sub-list for method output_type
-	4, // [4:4] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	6, // 1: storage.ProcessIndicator.container_start_time:type_name -> google.protobuf.Timestamp
+	4, // 2: storage.ProcessIndicator.user_info:type_name -> storage.ProcessIndicator.UserInfo
+	6, // 3: storage.ProcessSignal.time:type_name -> google.protobuf.Timestamp
+	5, // 4: storage.ProcessSignal.lineage_info:type_name -> storage.ProcessSignal.LineageInfo
+	5, // [5:5] is the sub-list for method output_type
+	5, // [5:5] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_storage_process_indicator_proto_init() }
@@ -576,7 +642,7 @@ func file_storage_process_indicator_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_storage_process_indicator_proto_rawDesc), len(file_storage_process_indicator_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

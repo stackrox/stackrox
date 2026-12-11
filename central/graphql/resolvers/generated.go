@@ -1070,6 +1070,11 @@ func registerGeneratedTypes(builder generator.SchemaBuilder) {
 		"podId: String!",
 		"podUid: String!",
 		"signal: ProcessSignal",
+		"userInfo: ProcessIndicator_UserInfo",
+	}))
+	utils.Must(builder.AddType("ProcessIndicator_UserInfo", []string{
+		"uid: String!",
+		"username: String!",
 	}))
 	utils.Must(builder.AddType("ProcessNameGroup", []string{
 		"groups: [ProcessGroup]!",
@@ -11653,6 +11658,63 @@ func (resolver *processIndicatorResolver) PodUid(ctx context.Context) string {
 func (resolver *processIndicatorResolver) Signal(ctx context.Context) (*processSignalResolver, error) {
 	value := resolver.data.GetSignal()
 	return resolver.root.wrapProcessSignal(value, true, nil)
+}
+
+func (resolver *processIndicatorResolver) UserInfo(ctx context.Context) (*processIndicator_UserInfoResolver, error) {
+	value := resolver.data.GetUserInfo()
+	return resolver.root.wrapProcessIndicator_UserInfo(value, true, nil)
+}
+
+type processIndicator_UserInfoResolver struct {
+	ctx  context.Context
+	root *Resolver
+	data *storage.ProcessIndicator_UserInfo
+}
+
+func (resolver *Resolver) wrapProcessIndicator_UserInfo(value *storage.ProcessIndicator_UserInfo, ok bool, err error) (*processIndicator_UserInfoResolver, error) {
+	if !ok || err != nil || value == nil {
+		return nil, err
+	}
+	return &processIndicator_UserInfoResolver{root: resolver, data: value}, nil
+}
+
+func (resolver *Resolver) wrapProcessIndicator_UserInfos(values []*storage.ProcessIndicator_UserInfo, err error) ([]*processIndicator_UserInfoResolver, error) {
+	if err != nil || len(values) == 0 {
+		return nil, err
+	}
+	output := make([]*processIndicator_UserInfoResolver, len(values))
+	for i, v := range values {
+		output[i] = &processIndicator_UserInfoResolver{root: resolver, data: v}
+	}
+	return output, nil
+}
+
+func (resolver *Resolver) wrapProcessIndicator_UserInfoWithContext(ctx context.Context, value *storage.ProcessIndicator_UserInfo, ok bool, err error) (*processIndicator_UserInfoResolver, error) {
+	if !ok || err != nil || value == nil {
+		return nil, err
+	}
+	return &processIndicator_UserInfoResolver{ctx: ctx, root: resolver, data: value}, nil
+}
+
+func (resolver *Resolver) wrapProcessIndicator_UserInfosWithContext(ctx context.Context, values []*storage.ProcessIndicator_UserInfo, err error) ([]*processIndicator_UserInfoResolver, error) {
+	if err != nil || len(values) == 0 {
+		return nil, err
+	}
+	output := make([]*processIndicator_UserInfoResolver, len(values))
+	for i, v := range values {
+		output[i] = &processIndicator_UserInfoResolver{ctx: ctx, root: resolver, data: v}
+	}
+	return output, nil
+}
+
+func (resolver *processIndicator_UserInfoResolver) Uid(ctx context.Context) string {
+	value := resolver.data.GetUid()
+	return value
+}
+
+func (resolver *processIndicator_UserInfoResolver) Username(ctx context.Context) string {
+	value := resolver.data.GetUsername()
+	return value
 }
 
 type processNameGroupResolver struct {
