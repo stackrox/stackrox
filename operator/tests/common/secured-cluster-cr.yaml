@@ -24,10 +24,10 @@ spec:
   sensor:
     resources:
       requests:
-        memory: 100Mi
+        memory: 256Mi
         cpu: 80m
       limits:
-        memory: 100Mi
+        memory: 256Mi
   perNode:
     collector:
       resources:
