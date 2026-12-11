@@ -8955,6 +8955,21 @@
                 "name": "max_history_index",
                 "type": "int32",
                 "oneof_parent": "set_max_history_index"
+              },
+              {
+                "id": 7,
+                "name": "os",
+                "type": "string"
+              },
+              {
+                "id": 8,
+                "name": "architecture",
+                "type": "string"
+              },
+              {
+                "id": 9,
+                "name": "variant",
+                "type": "string"
               }
             ]
           }
