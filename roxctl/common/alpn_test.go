@@ -73,7 +73,7 @@ func TestGRPCALPN(t *testing.T) {
 			roots.AddCert(srv.Certificate())
 			conn, err := createGRPCConn(grpcConfig{endpoint: srv.Listener.Addr().String(), useDirectGRPC: tc.direct, opts: clientconn.Options{TLS: clientconn.TLSConfigOptions{RootCAs: roots, ServerName: srv.Certificate().DNSNames[0]}}})
 			require.NoError(t, err)
-			defer conn.Close()
+			defer func() { assert.NoError(t, conn.Close()) }()
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
