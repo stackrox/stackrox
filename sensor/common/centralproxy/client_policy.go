@@ -500,16 +500,27 @@ func verifyClientCertificate(r *http.Request, ca *clientCAWatch) error {
 	return nil
 }
 
+// pemCertificateBeginMarker opens the certificate block at the start of the
+// remaining CA bundle bytes; parsing requires this exact spelling.
+var pemCertificateBeginMarker = []byte("-----BEGIN CERTIFICATE-----")
+
 func parseClientCARoots(data []byte) (*x509.CertPool, error) {
 	pool := x509.NewCertPool()
 	count := 0
 	data = bytes.TrimSpace(data)
 	for len(data) > 0 {
-		if !bytes.HasPrefix(data, []byte("-----BEGIN CERTIFICATE-----")) {
+		if !bytes.HasPrefix(data, pemCertificateBeginMarker) {
 			return nil, errors.New("invalid CA PEM bundle")
 		}
 		block, rest := pem.Decode(data)
 		if block == nil || block.Type != "CERTIFICATE" || len(block.Headers) != 0 {
+			return nil, errors.New("invalid CA PEM bundle")
+		}
+		// pem.Decode skips malformed blocks and can return a later valid one.
+		// The input begins with a certificate marker, so the region the decoder
+		// consumed must contain exactly one; more means a malformed block was
+		// silently skipped.
+		if bytes.Count(data[:len(data)-len(rest)], pemCertificateBeginMarker) != 1 {
 			return nil, errors.New("invalid CA PEM bundle")
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)

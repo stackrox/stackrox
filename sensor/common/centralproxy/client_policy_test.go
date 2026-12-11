@@ -548,14 +548,19 @@ func TestClientCARootsAndWatchInvalidation(t *testing.T) {
 	ref := clientPolicyCARef{Namespace: cm.Namespace, ConfigMap: cm.Name, Key: env.SecureMetricsClientCAKey.Setting()}
 	for name, data := range map[string]string{
 		"empty": "", "malformed": "invalid", "trailing junk": cm.Data[ref.Key] + "junk",
-		"leading junk": "junk" + cm.Data[ref.Key],
-		"wrong block":  strings.ReplaceAll(cm.Data[ref.Key], "CERTIFICATE", "PRIVATE KEY"),
+		"leading junk":            "junk" + cm.Data[ref.Key],
+		"wrong block":             strings.ReplaceAll(cm.Data[ref.Key], "CERTIFICATE", "PRIVATE KEY"),
+		"skipped malformed block": "-----BEGIN CERTIFICATE-----\n!!!\n-----END CERTIFICATE-----\n" + cm.Data[ref.Key],
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := parseClientCARoots([]byte(data))
 			require.Error(t, err)
 		})
 	}
+	// A bundle of several valid CA blocks must remain accepted.
+	bundle, err := parseClientCARoots([]byte(cm.Data[ref.Key] + cm.Data[ref.Key]))
+	require.NoError(t, err)
+	require.NotNil(t, bundle)
 	watch := &clientCAWatch{}
 	watch.update(cm, ref)
 	require.NotNil(t, watch.roots.Load())
