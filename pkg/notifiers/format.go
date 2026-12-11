@@ -55,6 +55,14 @@ const bplPolicyFormat = `
 				{{end}}
 				{{stringify "Process Name:" .MessageAttributes.FileAccess.Process.Signal.Name | nestedList}}
 				{{stringify "Process Executable:" .MessageAttributes.FileAccess.Process.Signal.ExecFilePath | nestedList }}
+				{{if .MessageAttributes.FileAccess.Process.UserInfo}}
+					{{if .MessageAttributes.FileAccess.Process.UserInfo.Username}}
+						{{stringify "Username:" .MessageAttributes.FileAccess.Process.UserInfo.Username | nestedList}}
+					{{end}}
+					{{if .MessageAttributes.FileAccess.Process.UserInfo.Uid}}
+						{{stringify "K8S Uid:" .MessageAttributes.FileAccess.Process.UserInfo.Uid | nestedList}}
+					{{end}}
+				{{end}}
 			{{end}}
 		{{end}}
 	{{end}}
