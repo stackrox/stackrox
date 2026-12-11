@@ -31,6 +31,7 @@ LIFECYCLE_API_URL = (
 LIFECYCLE_API_MAX_RETRIES = 3
 LIFECYCLE_API_RETRY_DELAY = 5  # seconds
 LIFECYCLE_API_TIMEOUT = 30  # seconds
+RUN_TIMEOUT = 120  # seconds
 
 logging.basicConfig(
     stream=sys.stderr, level=logging.DEBUG, format="%(levelname)s: %(message)s"
@@ -126,7 +127,7 @@ def create_or_update_pr(branch, master_content):
 
     try:
         existing_pr = find_open_pr(sync_branch, branch)
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
         return ":x: Failed to query open PRs", False
 
     if existing_pr:
@@ -138,7 +139,7 @@ def create_or_update_pr(branch, master_content):
         try:
             update_sync_branch(sync_branch, master_content)
             return f":arrows_counterclockwise: PR #{pr_number} updated with new commit", True
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             return f":x: Failed to update PR #{pr_number}", False
     else:
         try:
@@ -146,17 +147,18 @@ def create_or_update_pr(branch, master_content):
             create_sync_branch(sync_branch, branch, master_content)
             pr_number = open_pr(sync_branch, branch)
             return f":arrow_right: PR #{pr_number} created", True
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             return ":x: Failed to create PR", False
 
 
 def find_open_pr(head, base):
-    result = run(
+    ok, stdout = run(
         ["gh", "api", "repos/{owner}/{repo}/pulls", "--method", "GET",
          "--raw-field", "state=open", "--raw-field", f"base={base}",
-         "--raw-field", f"head=stackrox:{head}", "--raw-field", "per_page=1"]
+         "--raw-field", f"head=stackrox:{head}", "--raw-field", "per_page=1"],
+        capture_output=True,
     )
-    prs = json.loads(result.stdout)
+    prs = json.loads(stdout)
     return {"number": prs[0]["number"]} if prs else None
 
 
@@ -194,7 +196,7 @@ def update_sync_branch(sync_branch, master_content):
 
 
 def open_pr(sync_branch, base_branch):
-    result = run([
+    ok, stdout = run([
         "gh", "pr", "create",
         "--head", sync_branch,
         "--base", base_branch,
@@ -205,8 +207,8 @@ def open_pr(sync_branch, base_branch):
             "This keeps the major version bump history up to date so that builds "
             "from this release branch compute correct version compatibility ranges."
         ),
-    ])
-    pr_url = result.stdout.strip()
+    ], capture_output=True)
+    pr_url = stdout.strip()
     pr_number = pr_url.rstrip("/").split("/")[-1]
     return pr_number
 
@@ -225,27 +227,36 @@ def reset_worktree():
 
 
 def branch_exists(ref):
-    return run(["git", "rev-parse", "--verify", ref], check=False).returncode == 0
+    # -q suppresses the resolved hash on stdout and errors on stderr.
+    ok, _ = run(["git", "rev-parse", "--verify", "-q", ref], check=False)
+    return ok
 
 
 def git_show_safe(ref, path):
-    result = run(["git", "show", f"{ref}:{path}"], check=False)
-    return result.stdout if result.returncode == 0 else None
+    ok, stdout = run(["git", "show", f"{ref}:{path}"], check=False, capture_output=True)
+    return stdout if ok else None
 
 
-def run(cmd, check=True):
+def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
     logging.debug(f"Running: {' '.join(cmd)}")
     result = subprocess.run(
         cmd,
-        capture_output=True,
+        capture_output=capture_output,
+        stdin=subprocess.DEVNULL,
         text=True,
         check=False,
+        timeout=timeout,
     )
-    if check and result.returncode != 0:
-        stderr = result.stderr.strip() if result.stderr else ""
-        logging.error(f"Command failed: {' '.join(cmd)}\n{stderr}")
-        raise subprocess.CalledProcessError(result.returncode, cmd)
-    return result
+    logging.debug(f"Exit code: {result.returncode}")
+    stderr = (result.stderr or "").strip()
+    stdout = (result.stdout or "").strip()
+    if stderr:
+        logging.debug("stderr: " + stderr)
+    if stdout:
+        logging.debug("stdout: " + stdout)
+    if check:
+        result.check_returncode()
+    return (result.returncode == 0, result.stdout)
 
 
 def write_summary(results, summary_path, dry_run):
