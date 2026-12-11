@@ -55,14 +55,11 @@ def main():
     results = []
     for version in versions:
         branch = f"release-{version}"
-        status, ok = process_branch(branch, master_content, dry_run)
-        results.append((version, branch, status, ok))
+        status = process_branch(branch, master_content, dry_run)
+        results.append((version, branch, status))
         logging.info(f"{branch}: {status}")
 
     write_summary(results, summary_path, dry_run)
-
-    if any(not ok for _, _, _, ok in results):
-        return 1
 
     return 0
 
@@ -107,52 +104,42 @@ def process_branch(branch, master_content, dry_run):
     ref = f"origin/{branch}"
 
     if not branch_exists(ref):
-        return ":grey_question: Branch does not exist", True
+        return ":grey_question: Branch does not exist"
 
     branch_content = git_show_safe(ref, BUMP_FILE)
     if branch_content is None:
-        return ":fast_forward: Branch exists but bump file not present", True
+        return ":fast_forward: Branch exists but bump file not present"
 
     if master_content.rstrip() == branch_content.rstrip():
-        return ":white_check_mark: File matches master", True
+        return ":white_check_mark: File matches master"
 
     if dry_run:
-        return ":fast_forward: File differs (dry-run, no PR created)", True
+        return ":fast_forward: File differs (dry-run, no PR created)"
 
     return create_or_update_pr(branch, master_content)
 
 
 def create_or_update_pr(branch, master_content):
     sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
-
-    try:
-        existing_pr = find_open_pr(sync_branch, branch)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-        return ":x: Failed to query open PRs", False
+    existing_pr = find_open_pr(sync_branch, branch)
 
     if existing_pr:
         pr_number = existing_pr["number"]
         sync_content = git_show_safe(f"origin/{sync_branch}", BUMP_FILE)
         if sync_content is not None and sync_content.rstrip() == master_content.rstrip():
-            return f":white_check_mark: PR #{pr_number} already has latest content", True
+            return f":white_check_mark: PR #{pr_number} already has latest content"
 
-        try:
-            update_sync_branch(sync_branch, master_content)
-            return f":arrows_counterclockwise: PR #{pr_number} updated with new commit", True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            return f":x: Failed to update PR #{pr_number}", False
-    else:
-        try:
-            cleanup_stale_branch(sync_branch)
-            create_sync_branch(sync_branch, branch, master_content)
-            pr_number = open_pr(sync_branch, branch)
-            return f":arrow_right: PR #{pr_number} created", True
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
-            return ":x: Failed to create PR", False
+        update_sync_branch(sync_branch, master_content)
+        return f":arrows_counterclockwise: PR #{pr_number} updated with new commit"
+
+    cleanup_stale_branch(sync_branch)
+    create_sync_branch(sync_branch, branch, master_content)
+    pr_number = open_pr(sync_branch, branch)
+    return f":arrow_right: PR #{pr_number} created"
 
 
 def find_open_pr(head, base):
-    ok, stdout = run(
+    _, stdout = run(
         ["gh", "api", "repos/{owner}/{repo}/pulls", "--method", "GET",
          "--raw-field", "state=open", "--raw-field", f"base={base}",
          "--raw-field", f"head=stackrox:{head}", "--raw-field", "per_page=1"],
@@ -196,7 +183,7 @@ def update_sync_branch(sync_branch, master_content):
 
 
 def open_pr(sync_branch, base_branch):
-    ok, stdout = run([
+    _, stdout = run([
         "gh", "pr", "create",
         "--head", sync_branch,
         "--base", base_branch,
@@ -267,7 +254,7 @@ def write_summary(results, summary_path, dry_run):
 
     lines.append("| Version | Branch | Status |")
     lines.append("|---------|--------|--------|")
-    for version, branch, status, _ in results:
+    for version, branch, status in results:
         lines.append(f"| {version} | {branch} | {status} |")
     lines.append("")
 
