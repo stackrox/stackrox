@@ -289,4 +289,10 @@ message BaseImageInfo {
   oneof set_max_history_index {
     int32 max_history_index = 6;
   }
+  // Platform of the matched base image. variant distinguishes platforms
+  // sharing an os/architecture (e.g. arm v6/v7/v8), so os/architecture alone
+  // is not unique. See storage.BaseImage for the source of these fields.
+  string os = 7;
+  string architecture = 8;
+  string variant = 9;
 }
