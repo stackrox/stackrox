@@ -35,3 +35,5 @@ spec:
     # This feature flag is not yet enabled by default.
     - name: ROX_ADMISSION_CONTROLLER_CONFIG
       value: "true"
+    - name: IGNORE_UNSAFE_RBAC
+      value: "${IGNORE_UNSAFE_RBAC}"

@@ -840,7 +840,7 @@ EOT
 
     # Install old version of the operator & deploy StackRox.
 
-    VERSION="${OPERATOR_VERSION_TAG}" make -C operator deploy-previous-via-olm TEST_NAMESPACE="rhacs-operator-system"
+    VERSION="${OPERATOR_VERSION_TAG}" make -C operator deploy-previous-via-olm TEST_NAMESPACE="rhacs-operator-system" IGNORE_UNSAFE_RBAC=true
     _deploy_stackrox "" "${CUSTOM_CENTRAL_NAMESPACE}" "${CUSTOM_SENSOR_NAMESPACE}" "false"
 
     _begin "verify"
