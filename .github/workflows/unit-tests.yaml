@@ -216,7 +216,12 @@ jobs:
   # sufficient since go-postgres already tests against multiple versions.
   go-bench:
     needs: detect-changes
-    if: ${{ !needs.detect-changes.outputs.ui_only }}
+    # The bench smoke costs ~25m of runner time per run and carries little
+    # per-PR signal, so it runs on branch pushes (master/release, where
+    # regressions are tracked) and on PRs only when explicitly requested.
+    if: >-
+      !needs.detect-changes.outputs.ui_only &&
+      (github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ci-bench'))
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout
