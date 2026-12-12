@@ -21,7 +21,9 @@ const (
 	// Field values for the tainted condition.
 	taintedConditionType    = "Tainted"
 	taintedConditionReason  = "UnsafeRBAC"
-	taintedConditionMessage = "This resource was first observed when unsafe RBAC was in place. Cannot ensure legitimate provenance."
+	taintedConditionMessage = "The operator could not verify that RBAC was safe for this resource. " + unsafeRBACRecovery
+	unsafeRBACRecovery      = "Review this resource and correct unsafe RBAC before deleting and recreating it from a trusted manifest. " +
+		"See https://access.redhat.com/security/vulnerabilities/RHSB-2026-022 for guidance."
 )
 
 var (
@@ -71,7 +73,7 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, u *unstruct
 			metav1.ConditionTrue,
 			taintedConditionReason,
 			taintedConditionMessage))
-		return errors.Wrap(err, "unsafe RBAC check failed")
+		return errors.Wrapf(err, "unsafe RBAC check failed. %s", unsafeRBACRecovery)
 	}
 
 	return nil

@@ -9,12 +9,12 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// VerifyResourceNonExistence checks that a resource identified by 'gvk', and 'key' does not exist already. Returns an error, if it does,
-// or there is a transient error.
+// Verifies that a resource identified by 'gvk', 'namespace' and 'name' does not exist already. Returns an error, if it does.
 // The error returned comes from the apimachinery API errors and (unfortunately) requires a schema.GroupResource to be constructed.
 // Hence we also need 'resource' in this function. This way we can keep it simple and require the resource name to be passed in
 // by the caller instead of implementing dynamic discovery.
-func VerifyResourceNonExistence(ctx context.Context, client ctrlClient.Reader, gvk schema.GroupVersionKind, resource string, key ctrlClient.ObjectKey) error {
+func VerifyResourceNonExistence(ctx context.Context, client ctrlClient.Reader, gvk schema.GroupVersionKind, resource, namespace, name string) error {
+	key := ctrlClient.ObjectKey{Namespace: namespace, Name: name}
 	u := &unstructured.Unstructured{}
 	u.SetGroupVersionKind(gvk)
 	err := client.Get(ctx, key, u)
@@ -29,7 +29,7 @@ func VerifyResourceNonExistence(ctx context.Context, client ctrlClient.Reader, g
 		Group:    gvk.Group,
 		Resource: resource,
 	}
-	return apiErrors.NewAlreadyExists(gr, key.Name)
+	return apiErrors.NewAlreadyExists(gr, name)
 }
 
 // Returns true, if the (unstructured) CR has been reconciled before. To identify this case we check for the existence of 'status.productVersion',

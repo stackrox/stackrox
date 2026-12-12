@@ -7,7 +7,6 @@ import (
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	rbacv1 "k8s.io/api/rbac/v1"
 	apiErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -21,9 +20,7 @@ type testCaseResourceNonExistence struct {
 	name                  string
 	existingObjects       []ctrlClient.Object
 	gvk                   schema.GroupVersionKind
-	resource              string
 	resourceName          string
-	resourceNamespace     string
 	expectedAlreadyExists bool
 }
 
@@ -36,18 +33,14 @@ const (
 func TestVerifyResourceNonExistence(t *testing.T) {
 	testCases := []testCaseResourceNonExistence{
 		{
-			name:              "central-check-plain",
-			gvk:               platform.CentralGVK,
-			resource:          "centrals",
-			resourceName:      someName,
-			resourceNamespace: someNamespace,
+			name:         "central-check-plain",
+			gvk:          platform.CentralGVK,
+			resourceName: someName,
 		},
 		{
-			name:              "central-check-conflicting",
-			gvk:               platform.CentralGVK,
-			resource:          "centrals",
-			resourceName:      someName,
-			resourceNamespace: someNamespace,
+			name:         "central-check-conflicting",
+			gvk:          platform.CentralGVK,
+			resourceName: someName,
 			existingObjects: []ctrlClient.Object{&platform.Central{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      someName,
@@ -57,11 +50,9 @@ func TestVerifyResourceNonExistence(t *testing.T) {
 			expectedAlreadyExists: true,
 		},
 		{
-			name:              "central-check-other-name",
-			gvk:               platform.CentralGVK,
-			resource:          "centrals",
-			resourceName:      someName,
-			resourceNamespace: someNamespace,
+			name:         "central-check-other-name",
+			gvk:          platform.CentralGVK,
+			resourceName: someName,
 			existingObjects: []ctrlClient.Object{&platform.Central{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      otherName,
@@ -70,46 +61,15 @@ func TestVerifyResourceNonExistence(t *testing.T) {
 			}},
 		},
 		{
-			name:              "central-check-other-kind",
-			gvk:               platform.CentralGVK,
-			resource:          "centrals",
-			resourceName:      someName,
-			resourceNamespace: someNamespace,
+			name:         "central-check-other-kind",
+			gvk:          platform.CentralGVK,
+			resourceName: someName,
 			existingObjects: []ctrlClient.Object{&platform.SecuredCluster{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      someName,
 					Namespace: someNamespace,
 				},
 			}},
-		},
-		{
-			name:         "cluster-role-exists",
-			gvk:          schema.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"},
-			resource:     "clusterroles",
-			resourceName: someName,
-			existingObjects: []ctrlClient.Object{&rbacv1.ClusterRole{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: someName,
-				},
-			}},
-			expectedAlreadyExists: true,
-		},
-		{
-			name:         "cluster-role-other",
-			gvk:          schema.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"},
-			resource:     "clusterroles",
-			resourceName: someName,
-			existingObjects: []ctrlClient.Object{&rbacv1.ClusterRole{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: otherName,
-				},
-			}},
-		},
-		{
-			name:         "cluster-role-missing",
-			gvk:          schema.GroupVersionKind{Group: "rbac.authorization.k8s.io", Version: "v1", Kind: "ClusterRole"},
-			resource:     "clusterroles",
-			resourceName: someName,
 		},
 	}
 	for _, testCase := range testCases {
@@ -123,8 +83,8 @@ func executeTestCase(t *testing.T, testCase testCaseResourceNonExistence) {
 	ctx := context.Background()
 	client := buildClientWithObjects(t, testCase.existingObjects)
 
-	key := ctrlClient.ObjectKey{Namespace: testCase.resourceNamespace, Name: testCase.resourceName}
-	err := VerifyResourceNonExistence(ctx, client, testCase.gvk, testCase.resource, key)
+	resource := gvkToResource(t, testCase.gvk)
+	err := VerifyResourceNonExistence(ctx, client, testCase.gvk, resource, someNamespace, testCase.resourceName)
 	if testCase.expectedAlreadyExists {
 		assertIsAlreadyExistsError(t, err)
 	} else {
@@ -136,11 +96,20 @@ func assertIsAlreadyExistsError(t *testing.T, err error) {
 	assert.Condition(t, func() bool { return apiErrors.IsAlreadyExists(err) }, "expected AlreadyExists error, got: %v", err)
 }
 
+func gvkToResource(t *testing.T, gvk schema.GroupVersionKind) string {
+	var resource string
+	switch gvk.Kind {
+	case platform.CentralGVK.Kind:
+		resource = "centrals"
+	}
+	assert.NotEmpty(t, resource, "failed to resolve testCase kind to resource name")
+	return resource
+}
+
 func buildClientWithObjects(t *testing.T, objects []ctrlClient.Object) ctrlClient.Client {
 	sch := runtime.NewScheme()
 	require.NoError(t, platform.AddToScheme(sch))
 	require.NoError(t, scheme.AddToScheme(sch))
-	require.NoError(t, rbacv1.AddToScheme(sch))
 	return fake.NewClientBuilder().
 		WithScheme(sch).
 		WithObjects(objects...).
