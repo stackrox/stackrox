@@ -1,0 +1,121 @@
+package extensions
+
+import (
+	"context"
+
+	"github.com/go-logr/logr"
+	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
+	"github.com/pkg/errors"
+	"github.com/stackrox/rox/operator/internal/common"
+	"github.com/stackrox/rox/operator/internal/utils"
+	"github.com/stackrox/rox/pkg/env"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/tools/events"
+	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+const (
+	// envIgnoreUnsafeRBAC, if set to true, causes the operator to skip the check for unsafe RBAC.
+	envIgnoreUnsafeRBAC = "IGNORE_UNSAFE_RBAC"
+	// Field values for the tainted condition.
+	taintedConditionType    = "Tainted"
+	taintedConditionReason  = "UnsafeRBAC"
+	taintedConditionMessage = "The operator could not verify that RBAC was safe for this resource. " + unsafeRBACRecovery
+	unsafeRBACRecovery      = "Review this resource and correct unsafe RBAC before deleting and recreating it from a trusted manifest. " +
+		"See https://access.redhat.com/security/vulnerabilities/RHSB-2026-022 for guidance."
+)
+
+var (
+	ignoreUnsafeRBAC = env.RegisterBooleanSetting(envIgnoreUnsafeRBAC, false)
+)
+
+func RejectUnsafeRBAC(client ctrlClient.Reader, recorder events.EventRecorder, resource string) extensions.ReconcileExtension {
+	if ignoreUnsafeRBAC.BooleanSetting() {
+		return func(ctx context.Context, u *unstructured.Unstructured, f func(extensions.UpdateStatusFunc), logger logr.Logger) error {
+			return nil
+		}
+	}
+	return func(ctx context.Context, u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc), l logr.Logger) error {
+		return rejectUnsafeRBAC(ctx, client, recorder, u, l, resource, statusUpdater)
+	}
+}
+
+func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder events.EventRecorder, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
+	logger = logger.WithName("extension-reject-unsafe-rbac")
+
+	// Let deletion proceed so the uninstall finalizer can be removed. Uninstalling cannot escalate privileges.
+	if u.GetDeletionTimestamp() != nil {
+		return nil
+	}
+
+	if tainted, message := isTainted(u); tainted {
+		logger.Info("Tainted resource", "message", message)
+		return reconcile.TerminalError(errors.Errorf("tainted resource: %s", message))
+	}
+
+	// We accept pre-existing instances:
+	// - if they are legit, we should avoid breaking them
+	// - if they are rogue, the milk is already spilt
+	if common.CustomResourceAlreadyReconciled(u) {
+		return nil
+	}
+
+	unsafe, err := common.FindUnsafeRBAC(ctx, client, resource)
+	if err == nil && unsafe {
+		err = errors.New("default edit or admin ClusterRole allows creating " + resource)
+	}
+	if err != nil {
+		// Covers both transient lookup errors and evidence of unsafe RBAC.
+		logger.Info("Unsafe RBAC check failed", "error", err)
+		statusUpdater(utils.UpdateStatusCondition(
+			taintedConditionType,
+			metav1.ConditionTrue,
+			taintedConditionReason,
+			taintedConditionMessage))
+		recorder.Eventf(u, nil, corev1.EventTypeWarning, taintedConditionReason, "Reconcile", "%s", taintedConditionMessage)
+		return errors.Wrapf(err, "unsafe RBAC check failed. %s", unsafeRBACRecovery)
+	}
+
+	return nil
+}
+
+func isTainted(u *unstructured.Unstructured) (bool, string) {
+	if u == nil {
+		return false, ""
+	}
+	status, ok := u.Object["status"].(map[string]interface{})
+	if !ok {
+		return false, ""
+	}
+	conditions, ok := status["conditions"].([]interface{})
+	if !ok {
+		return false, ""
+	}
+	for _, condition := range conditions {
+		condMap, ok := condition.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		cType, ok := condMap["type"].(string)
+		if !ok || cType != taintedConditionType {
+			continue
+		}
+		cStatus, ok := condMap["status"].(string)
+		if !ok || cStatus != string(metav1.ConditionTrue) {
+			continue
+		}
+		cReason, ok := condMap["reason"].(string)
+		if !ok || cReason != taintedConditionReason {
+			continue
+		}
+		message, ok := condMap["message"].(string)
+		if !ok || message == "" {
+			message = taintedConditionMessage
+		}
+		return true, message
+	}
+	return false, ""
+}
