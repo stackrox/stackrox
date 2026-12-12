@@ -2,7 +2,6 @@ package extensions
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/go-logr/logr"
 	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
@@ -15,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/tools/events"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 const (
@@ -53,7 +53,7 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder ev
 
 	if tainted, message := isTainted(u); tainted {
 		logger.Info("Tainted resource", "message", message)
-		return fmt.Errorf("tainted resource: %s", message)
+		return reconcile.TerminalError(errors.Errorf("tainted resource: %s", message))
 	}
 
 	// We accept pre-existing instances:

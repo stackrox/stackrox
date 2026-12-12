@@ -17,6 +17,7 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
 func TestRejectUnsafeRBAC(t *testing.T) {
@@ -42,13 +43,14 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 	}
 
 	tests := map[string]struct {
-		status      map[string]interface{}
-		deleting    bool
-		roles       []ctrlClient.Object
-		lookupErr   error
-		wantErr     bool
-		wantLookup  bool
-		wantTainted bool
+		status       map[string]interface{}
+		deleting     bool
+		roles        []ctrlClient.Object
+		lookupErr    error
+		wantErr      bool
+		wantTerminal bool
+		wantLookup   bool
+		wantTainted  bool
 	}{
 		"deleting tainted resource": {
 			status:   taintedStatus,
@@ -59,8 +61,9 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			roles:    []ctrlClient.Object{unsafeEdit},
 		},
 		"tainted resource": {
-			status:  taintedStatus,
-			wantErr: true,
+			status:       taintedStatus,
+			wantErr:      true,
+			wantTerminal: true,
 		},
 		"already reconciled resource": {
 			status: reconciledStatus,
@@ -118,6 +121,11 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 				assert.Error(t, err)
 			} else {
 				assert.NoError(t, err)
+			}
+			if tt.wantTerminal {
+				assert.ErrorIs(t, err, reconcile.TerminalError(nil))
+			} else {
+				assert.NotErrorIs(t, err, reconcile.TerminalError(nil))
 			}
 			assert.Equal(t, tt.wantLookup, lookedUp, "RBAC lookup")
 			tainted, _ := isTainted(&unstructured.Unstructured{Object: map[string]interface{}{"status": status.Object}})
