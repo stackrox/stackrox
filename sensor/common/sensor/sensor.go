@@ -72,7 +72,9 @@ type Sensor struct {
 	server          pkgGRPC.API
 	webhookServer   pkgGRPC.API
 	profilingServer *http.Server
+	proxyServerLock sync.Mutex
 	proxyServer     *http.Server
+	proxyHandler    *centralproxy.Handler
 
 	pubSub           *internalmessage.MessageSubscriber
 	pubSubDispatcher common.PubSubDispatcher
@@ -247,19 +249,43 @@ func (s *Sensor) Start() {
 		}
 	}
 
-	// Enable proxy endpoint for forwarding requests to Central on OpenShift.
-	// The proxy is served on a dedicated HTTPS server with a service CA signed certificate.
-	if features.OCPConsoleIntegration.Enabled() && env.OpenshiftAPI.BooleanSetting() {
+	// The operator resolves sensor.centralProxy.enabled — defaulting it to
+	// true on OpenShift, where the service CA issues the serving certificate,
+	// and to false on non-OpenShift clusters, where the sensor-proxy-tls
+	// Secret is created manually — and always passes ROX_CENTRAL_PROXY_ENABLED
+	// to Sensor. A Sensor image newer than its
+	// deployment render therefore finds no env var and keeps the proxy off
+	// until the deployment catches up; the supported operator installation
+	// rolls the deployment and image in a single upgrade, and a Helm chart
+	// pins the image it renders, so this cannot occur in practice.
+	if env.CentralProxyEnabled.BooleanSetting() {
 		handler, err := centralproxy.NewProxyHandler(s.centralEndpoint, centralCertificates, s.clusterID)
 		if err != nil {
 			utils.Should(errors.Wrap(err, "creating central proxy handler"))
 		} else {
 			handler.SetCentralGRPCClient(s.centralConnection)
 			s.AddNotifiable(handler)
-			s.proxyServer, err = centralproxy.StartProxyServer(handler)
-			if err != nil {
-				utils.Should(errors.Wrap(err, "starting proxy server"))
-			}
+			s.proxyHandler = handler
+			go func() {
+				// The serving certificate can be absent when Sensor starts,
+				// because the sensor-proxy-tls mount is optional and the
+				// OpenShift service CA may provision the Secret only after the
+				// pod is up. Retrying keeps the default-enabled proxy from
+				// staying down until a restart.
+				server := centralproxy.StartProxyServerUntilReady(handler, s.stoppedSig.Done())
+				if server == nil {
+					return
+				}
+				s.proxyServerLock.Lock()
+				defer s.proxyServerLock.Unlock()
+				if s.stoppedSig.IsDone() {
+					// Sensor stopped while the server was starting, so Stop has
+					// already passed the field; close the server here.
+					_ = server.Close()
+					return
+				}
+				s.proxyServer = server
+			}()
 		}
 	}
 
@@ -405,10 +431,21 @@ func (s *Sensor) Stop() {
 		}
 	}
 
-	if s.proxyServer != nil {
-		if err := s.proxyServer.Close(); err != nil && err != http.ErrServerClosed {
+	proxyServer := concurrency.WithLock1(&s.proxyServerLock, func() *http.Server {
+		server := s.proxyServer
+		s.proxyServer = nil
+		return server
+	})
+	if proxyServer != nil {
+		if err := proxyServer.Close(); err != nil && err != http.ErrServerClosed {
 			log.Errorf("Error closing proxy server: %v", err)
 		}
+	}
+	// Stop the handler after its server so that no in-flight request meets a torn-down policy.
+	// The handler is stopped even when the proxy server never started, as the
+	// client policy watches run independently of the listener.
+	if s.proxyHandler != nil {
+		s.proxyHandler.Stop()
 	}
 
 	if s.server != nil && !s.server.Stop() {

@@ -11,6 +11,7 @@ import (
 	"github.com/jeremywohl/flatten"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	"github.com/stackrox/rox/operator/internal/images"
+	"github.com/stackrox/rox/operator/internal/securedcluster/scanner"
 	"github.com/stackrox/rox/operator/internal/utils"
 	"github.com/stackrox/rox/operator/internal/utils/testutils"
 	testingUtils "github.com/stackrox/rox/operator/internal/values/testing"
@@ -150,6 +151,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 					},
 				},
 				"sensor": map[string]interface{}{
+					"centralProxy": map[string]interface{}{"enabled": false},
 					"localImageScanning": map[string]string{
 						"enabled": "true",
 					},
@@ -193,6 +195,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 					},
 				},
 				"sensor": map[string]interface{}{
+					"centralProxy": map[string]interface{}{"enabled": false},
 					"localImageScanning": map[string]string{
 						"enabled": "true",
 					},
@@ -223,6 +226,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -247,6 +251,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -271,6 +276,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":                         map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":                    "test-cluster",
 				"ca":                             map[string]string{"cert": "ca central content"},
 				"createSecrets":                  false,
@@ -299,6 +305,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -341,6 +348,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 					},
 				},
 				"sensor": map[string]interface{}{
+					"centralProxy": map[string]interface{}{"enabled": false},
 					"localImageScanning": map[string]interface{}{
 						"enabled": "true",
 					},
@@ -363,6 +371,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -654,6 +663,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 					"ca2-name": "ca2-content",
 				},
 				"sensor": map[string]interface{}{
+					"centralProxy": map[string]interface{}{"enabled": false},
 					"tolerations": []map[string]interface{}{
 						{
 							"key":      "node.stackrox.io",
@@ -858,6 +868,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -886,6 +897,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -913,6 +925,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -940,6 +953,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -965,6 +979,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -995,6 +1010,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -1030,6 +1046,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				},
 			},
 			want: chartutil.Values{
+				"sensor":        map[string]interface{}{"centralProxy": map[string]interface{}{"enabled": false}},
 				"clusterName":   "test-cluster",
 				"ca":            map[string]string{"cert": "ca central content"},
 				"createSecrets": false,
@@ -1083,6 +1100,44 @@ func TestTranslatePartialMatch(t *testing.T) {
 		args args
 		want chartutil.Values
 	}{
+		"Sensor Central proxy enabled without console or metrics": {
+			args: args{
+				sc: platform.SecuredCluster{
+					ObjectMeta: metav1.ObjectMeta{Namespace: "stackrox"},
+					Spec: platform.SecuredClusterSpec{
+						Sensor: &platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(true)}},
+					},
+				},
+			},
+			want: chartutil.Values{
+				"sensor.centralProxy.enabled": true,
+			},
+		},
+		"Sensor Central proxy explicitly disabled": {
+			args: args{
+				sc: platform.SecuredCluster{
+					ObjectMeta: metav1.ObjectMeta{Namespace: "stackrox"},
+					Spec: platform.SecuredClusterSpec{
+						Sensor: &platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(false)}},
+					},
+				},
+			},
+			want: chartutil.Values{
+				"sensor.centralProxy.enabled": false,
+			},
+		},
+		"unset Sensor Central proxy": {
+			args: args{
+				sc: platform.SecuredCluster{
+					ObjectMeta: metav1.ObjectMeta{Namespace: "stackrox"},
+				},
+			},
+			// The default fake client simulates a non-OpenShift cluster, so the
+			// operator-side defaulting disables the proxy.
+			want: chartutil.Values{
+				"sensor.centralProxy.enabled": false,
+			},
+		},
 		"unset network": {
 			args: args{
 				sc: platform.SecuredCluster{
@@ -1520,6 +1575,51 @@ func TestDeploymentDefaults(t *testing.T) {
 			assert.Nil(t, flatValues["collector.tolerations"], "collector should not have tolerations from deployment defaults")
 		})
 	}
+}
+
+func TestCentralProxyDefault(t *testing.T) {
+	openShiftClient := func(listErr error) ctrlClient.Client {
+		return testutils.NewFakeClientBuilderWithClusterListError(t, listErr,
+			&meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "console.openshift.io", Kind: "ConsolePlugin"}}).
+			Build()
+	}
+
+	getEnabled := func(t *testing.T, translator Translator, sensor *platform.SensorComponentSpec) (any, error) {
+		v := translator.getSensorValues(context.Background(), sensor, scanner.AutoSenseResult{}, translation.SchedulingConstraints{})
+		vals, err := v.Build()
+		if err != nil {
+			return nil, err
+		}
+		return vals.PathValue("centralProxy.enabled")
+	}
+
+	t.Run("enabled on OpenShift when unset", func(t *testing.T) {
+		client := openShiftClient(nil)
+		enabled, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		require.NoError(t, err)
+		assert.Equal(t, true, enabled)
+	})
+
+	t.Run("disabled off OpenShift when unset", func(t *testing.T) {
+		client := openShiftClient(&meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "config.openshift.io", Kind: "APIServer"}})
+		enabled, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		require.NoError(t, err)
+		assert.Equal(t, false, enabled)
+	})
+
+	t.Run("explicit setting overrides the OpenShift default", func(t *testing.T) {
+		client := openShiftClient(nil)
+		enabled, err := getEnabled(t, Translator{client: client, direct: client},
+			&platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(false)}})
+		require.NoError(t, err)
+		assert.Equal(t, false, enabled)
+	})
+
+	t.Run("detection failure fails the translation", func(t *testing.T) {
+		client := openShiftClient(errors.New("RBAC error"))
+		_, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		require.Error(t, err, "a failed OpenShift probe must not silently disable the proxy")
+	})
 }
 
 func TestConsolePluginValues(t *testing.T) {
