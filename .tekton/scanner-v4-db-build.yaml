@@ -86,6 +86,15 @@ spec:
           memory: 512Mi
         requests:
           memory: 512Mi
+  - pipelineTaskName: ecosystem-cert-preflight-checks
+    stepSpecs:
+    - name: introspect
+      computeResources:
+        limits:
+          memory: 1Gi
+        requests:
+          cpu: 100m
+          memory: 1Gi
 
   taskRunTemplate:
     serviceAccountName: build-pipeline-scanner-v4-db-4-10
