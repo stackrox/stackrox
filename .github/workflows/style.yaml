@@ -76,6 +76,15 @@ jobs:
       # Batch files are excluded because they are generated (e.g. gradle wrapper) and use Windows line endings.
       run: git diff --check "${{ github.event.pull_request.base.sha }}"...HEAD ':(exclude)*.md' ':(exclude)*.bat'
 
+    - name: Check CHANGELOG.md entry placement
+      # Skips the start-release PRs that github-actions[bot] opens from automation/changelog-* to add a new release section.
+      if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'automation/changelog-') && github.event.pull_request.user.login == 'github-actions[bot]')
+      env:
+        BASE_REF: ${{ github.event.pull_request.base.ref }}
+      # Compares against the merge base with the fetched base branch. The PR head is checked out,
+      # so the script is missing on branches that predate it.
+      run: if [ -s scripts/ci/check-changelog-placement.sh ]; then scripts/ci/check-changelog-placement.sh "origin/${BASE_REF}" "$BASE_REF"; fi
+
     - name: Check PR fixes
       run: scripts/ci/jobs/check-pr-fixes.sh
 
