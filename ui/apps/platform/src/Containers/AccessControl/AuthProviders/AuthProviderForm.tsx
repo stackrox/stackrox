@@ -26,7 +26,6 @@ import {
     ToolbarGroup,
     ToolbarItem,
     Tooltip,
-    ValidatedOptions,
 } from '@patternfly/react-core';
 import { InfoCircleIcon, PlusCircleIcon, TrashIcon } from '@patternfly/react-icons';
 
@@ -301,7 +300,7 @@ function AuthProviderForm({
     const ruleAttributes = getRuleAttributes(selectedAuthProvider.type, availableProviderTypes);
 
     const isDisabled = isViewing || values.active || getIsAuthProviderImmutable(values);
-    const nameValidated = errors.name && touched.name ? ValidatedOptions.error : 'default';
+    const nameValidated = errors.name && touched.name ? 'error' : 'default';
 
     return (
         <Form>
@@ -444,11 +443,7 @@ function AuthProviderForm({
                                     isDisabled={isDisabled}
                                     isRequired
                                     onBlur={handleBlur}
-                                    validated={
-                                        errors.name && touched.name
-                                            ? ValidatedOptions.error
-                                            : 'default'
-                                    }
+                                    validated={errors.name && touched.name ? 'error' : 'default'}
                                 />
                                 <FormHelperText>
                                     <HelperText>

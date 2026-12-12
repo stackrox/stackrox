@@ -1,4 +1,4 @@
-import { Progress, ProgressMeasureLocation, Tooltip } from '@patternfly/react-core';
+import { Progress, Tooltip } from '@patternfly/react-core';
 
 export type ComplianceProgressBarProps = {
     ariaLabel: string;
@@ -23,7 +23,7 @@ function ComplianceProgressBar({
             <Progress
                 id={progressBarId}
                 value={passPercentage}
-                measureLocation={ProgressMeasureLocation.outside}
+                measureLocation="outside"
                 aria-label={`${ariaLabel} compliance percentage`}
             />
             <Tooltip

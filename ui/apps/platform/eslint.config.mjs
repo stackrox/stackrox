@@ -19,12 +19,13 @@ import pluginVitest from '@vitest/eslint-plugin';
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript';
 
 import globals from 'globals';
-const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = globals;
 
-import pluginAccessibility from './eslint-plugins/pluginAccessibility.js';
-import pluginGeneric from './eslint-plugins/pluginGeneric.js';
-import pluginLimited from './eslint-plugins/pluginLimited.js';
-import pluginPatternFly from './eslint-plugins/pluginPatternFly.js';
+import pluginAccessibility from './eslint-plugins/pluginAccessibility.mjs';
+import pluginGeneric from './eslint-plugins/pluginGeneric.mjs';
+import pluginLimited from './eslint-plugins/pluginLimited.mjs';
+import pluginPatternFly from './eslint-plugins/pluginPatternFly.mjs';
+
+const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = globals;
 
 const parser = parserTypeScriptESLint;
 const parserOptions = {
@@ -119,7 +120,7 @@ export default [
         },
     },
     {
-        files: ['**/*.{js,jsx,ts,tsx}'], // generic configuration
+        files: ['**/*.{js,jsx,mjs,ts,tsx}'], // generic configuration
 
         // ESLint has cascade for rules (that is, last value for a rule wins).
         // ESLint only replaces other properties (that is, does not spread nor merge).

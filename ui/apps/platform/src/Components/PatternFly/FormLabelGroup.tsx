@@ -1,11 +1,5 @@
 import type { ReactElement } from 'react';
-import {
-    FormGroup,
-    FormHelperText,
-    HelperText,
-    HelperTextItem,
-    ValidatedOptions,
-} from '@patternfly/react-core';
+import { FormGroup, FormHelperText, HelperText, HelperTextItem } from '@patternfly/react-core';
 import type { FormGroupProps } from '@patternfly/react-core';
 import type { FormikErrors, FormikTouched } from 'formik';
 import get from 'lodash/get';
@@ -29,7 +23,7 @@ function FormLabelGroup<T>({
     const error = get(errors, fieldId);
     const isTouched = touched && get(touched, fieldId);
     const showError = touched === undefined ? error : isTouched && error;
-    const validated = showError ? ValidatedOptions.error : ValidatedOptions.default;
+    const validated = showError ? 'error' : 'default';
 
     return (
         <FormGroup fieldId={fieldId} {...rest}>
