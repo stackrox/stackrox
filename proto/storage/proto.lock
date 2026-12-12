@@ -9108,6 +9108,86 @@
       }
     },
     {
+      "protopath": "image_deployment_history.proto",
+      "def": {
+        "messages": [
+          {
+            "name": "ImageDeploymentHistory",
+            "fields": [
+              {
+                "id": 1,
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "id": 2,
+                "name": "image_id_v2",
+                "type": "string"
+              },
+              {
+                "id": 3,
+                "name": "deployment_name",
+                "type": "string"
+              },
+              {
+                "id": 4,
+                "name": "deployment_id",
+                "type": "string"
+              },
+              {
+                "id": 5,
+                "name": "deployment_type",
+                "type": "string"
+              },
+              {
+                "id": 6,
+                "name": "namespace",
+                "type": "string"
+              },
+              {
+                "id": 7,
+                "name": "namespace_id",
+                "type": "string"
+              },
+              {
+                "id": 8,
+                "name": "cluster",
+                "type": "string"
+              },
+              {
+                "id": 9,
+                "name": "cluster_id",
+                "type": "string"
+              },
+              {
+                "id": 10,
+                "name": "removed_at",
+                "type": "google.protobuf.Timestamp"
+              }
+            ]
+          }
+        ],
+        "imports": [
+          {
+            "path": "google/protobuf/timestamp.proto"
+          }
+        ],
+        "package": {
+          "name": "storage"
+        },
+        "options": [
+          {
+            "name": "go_package",
+            "value": "./storage;storage"
+          },
+          {
+            "name": "java_package",
+            "value": "io.stackrox.proto.storage"
+          }
+        ]
+      }
+    },
+    {
       "protopath": "image_integration.proto",
       "def": {
         "enums": [
