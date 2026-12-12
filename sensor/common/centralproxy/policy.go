@@ -22,6 +22,10 @@ type ClientPolicyGrant struct {
 	// routes cannot widen the permissions carried by the current request. The list
 	// is empty when the request matched only authentication-only grants.
 	AllowedPermissionSets []*centralv1.PermissionSetSelection
+	// K8sRequirements lists the Kubernetes requirements of the allowed grants:
+	// the SubjectAccessReview checks the authenticated user must pass for the
+	// grants that admit the request.
+	K8sRequirements []clientPolicyK8sRequirement
 }
 
 // legacyEligible reports whether the request can use the token forms of older

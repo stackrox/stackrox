@@ -49,13 +49,18 @@ Sensor watches two ConfigMaps in its namespace, each containing a versioned
 | `sensor-central-proxy-defaults` | Installation (Helm/operator) | Installation-rendered clients, including the console client when OpenShift and console integration are enabled. |
 
 The effective policy combines custom entries followed by defaults entries.
-Entries match in that order and the first matching entry applies, so custom
-entries take precedence over installation defaults. An absent document is valid
-and contributes no clients. An invalid present document, duplicate identity
-(`authType`, `subject`) within one document, or more than 64 clients in total
-invalidates the entire effective policy.
-Invalid policy prevents proxy initialization at startup; invalid updates deny
-all proxy requests once observed.
+Entries match in that order, so custom entries take precedence over
+installation defaults, and duplicate identities (`authType`, `subject`) are
+valid within and across documents; matching entries form capability tiers in
+this combined order. An absent document is valid and contributes no clients.
+An invalid present document or more than 64 clients in total invalidates the
+entire effective policy.
+Startup initialization makes one bounded attempt; when it fails, the policy
+keeps retrying in the background with capped backoff — stopping the watches
+each failed attempt started — and every proxy request fails closed with 503
+until a valid policy becomes available, so a transient Kubernetes API outage
+no longer disables the proxy until Sensor restarts. Invalid updates deny all
+proxy requests once observed.
 
 ### Custom clients
 
@@ -122,7 +127,8 @@ The installation renders `sensor-central-proxy-defaults` using the same
 template for Helm and operator installations. The console entry is gated by
 OpenShift detection and the console-integration value. The operator derives
 that value from its feature flag and live console-plugin API discovery.
-The console entry uses the permission-set name and explicit route scopes:
+The console entry uses the permission-set name, explicit route scopes, and
+Kubernetes workload requirements:
 
 ```json
 {
@@ -138,7 +144,18 @@ The console entry uses the permission-set name and explicit route scopes:
             "/api/graphql": ["POST"],
             "/v1/deployments": ["GET"],
             "/v1/mypermissions": ["GET"]
-          }
+          },
+          "k8sRequirements": [
+            {"resource": "pods", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "replicationcontrollers", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "daemonsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "deployments", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "replicasets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "statefulsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "cronjobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "jobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+            {"resource": "deploymentconfigs", "group": "apps.openshift.io", "verbs": ["get", "list"], "scope": "namespace"}
+          ]
         },
         {
           "httpRequestScopes": {
@@ -169,8 +186,8 @@ Expansion is supported only in the custom document, and only in `subject` and
 the whole string as `${NAME}`, where `NAME` matches
 `[A-Za-z_][A-Za-z0-9_]*`. Interpolation such as `prefix-${NAME}` is invalid.
 `${` in any other string field (including permission-set selectors, HTTP paths,
-and methods), or anywhere in the defaults document's string fields, is a parse
-error.
+methods, and `k8sRequirements` resources, groups, verbs, and scopes), or anywhere
+in the defaults document's string fields, is a parse error.
 
 After strict JSON decoding and before validation, Sensor resolves each name
 using `env.SettingByName(name).Setting()` if registered (the environment value
@@ -203,24 +220,43 @@ Each grant selects exactly one nonempty `permissionSetId`
 or `permissionSetName`, or selects neither to become an authentication-only
 grant whose tokens carry no resource permissions; authentication-only grants
 must specify `httpRequestScopes`. Grants selecting a set may specify
-`httpRequestScopes`. Names are portable but must
+`httpRequestScopes`. Bearer grants may also specify `k8sRequirements`, the
+Kubernetes permissions the authenticated user must hold for the grant's routes;
+each requirement names a `resource`, optional `group` (empty for the core
+group), nonempty `verbs`, and a `scope` of `namespace` or `cluster`. Names are portable but must
 track permission-set renames; IDs bind to a specific set. Unknown or duplicate
-JSON fields, duplicate client identities within one document, malformed
-selectors, malformed subject patterns, malformed CA references,
+JSON fields, malformed selectors, malformed subject patterns, malformed CA
+references or requirements,
 unsupported versions, and more than 64 clients reject the entire policy.
 Each client may have at most 32 grants and 32 HTTP paths and methods in total.
-Duplicate selectors are invalid; Central also rejects aliases that resolve
-multiple grants to the same permission set.
+Duplicate selectors within a client are invalid; Central also rejects aliases
+that resolve multiple grants to the same permission set. Duplicate client
+identities are valid and form capability tiers.
 
-Subjects are glob patterns ([`pkg/glob`](../../../pkg/glob/pattern.go)); a
-metacharacter-free subject matches literally and `*` matches every subject.
-Bearer entries match the TokenReview username, certificate entries the
+Subjects are glob patterns ([`pkg/glob`](../../../pkg/glob/pattern.go)): a
+metacharacter-free subject matches literally, and `*` matches every subject.
+Every bearer permission-set grant declares its Kubernetes trust explicitly, as
+`k8sRequirements`, or as the string `"any"` for a grant reviewed without
+Kubernetes checks; an omitted declaration is invalid, and `"any"` cannot
+combine with a requirements array. Certificate entries match the
 certificate common name, which must additionally chain to the entry's CA
-reference. Because the first matching entry applies, a broad entry such as `*`
-shadows every later entry that shares subjects with it, including entries of
-the defaults document: a custom `*` entry does not conflict with the
-installation-rendered console entry, it replaces its grants, console routes
-included, unless it reproduces them. A presented
+reference, and reject `k8sRequirements`, which have no user to review.
+
+Entries whose subject equals the observed subject and matches it as a glob
+shadow entries matched only by pattern, regardless of document or entry order:
+if any exact match exists, patterned entries are never consulted, even if all
+exact matches deny the request. Glob matching decides, so a subject containing
+unescaped metacharacters is a pattern, not an identity: a client presenting
+that literal text matches only by pattern, and metacharacters must be escaped
+with `\` to match them literally. Among the remaining matching entries, evaluation follows document
+order, custom entries before defaults entries. The first entry whose grants
+admit the request and whose certificate verification or Kubernetes checks pass
+wins. Order capability tiers from most to least privileged. Kubernetes
+permission denials, and permission-set grants that require a namespace header
+the request did not carry, fall through to later matching entries; evaluation
+errors fail closed.
+
+A presented
 certificate prevents bearer fallback. Each request verifies the certificate against **only
 its matched entry's current CA roots**, including on reused TLS connections.
 Missing, deleted, empty, or malformed CA data denies that client's requests.
@@ -241,16 +277,31 @@ authentication-only grant.
 Administrators can configure different maps for any permission set.
 
 Bearer requests with any allowed permission-set grant require the
-`ACS-AUTH-NAMESPACE-SCOPE` header and successful namespace SubjectAccessReview; `*` requires
-cluster-wide review. For older console bundles, `GET /v1/mypermissions` also
-accepts a missing namespace header and uses an empty access scope.
-Requests matched only by authentication-only grants may
-omit the header: SubjectAccessReview is skipped and the minted token carries
-no permissions and no scope. Certificate clients are not Kubernetes subjects
-and perform no TokenReview or SubjectAccessReview: the certificate authorizes
-the client, every request receives cluster-wide scope, and the namespace
-header does not narrow it. Every grant in a client receives the same
-cluster/namespace scope.
+`ACS-AUTH-NAMESPACE-SCOPE` header; a request without the header falls
+through to later matching entries before failing. The union of `k8sRequirements` from the
+grants admitting the request must pass SubjectAccessReview; grants declared
+`"any"` contribute no checks. Namespace-scoped
+requirements are reviewed in the header's namespace, or cluster-wide when the
+header is `*`; cluster-scoped requirements, such as nodes, are always reviewed
+cluster-wide. Grants without requirements, including grants declared `"any"`,
+perform no review, so an
+administrator-configured exact subject can be trusted without corresponding
+Kubernetes permissions.
+Requests matched only by authentication-only grants may omit the header:
+the minted token carries no permissions and
+no scope. A request without the header still reviews its grants'
+cluster-scoped requirements cluster-wide; namespace-scoped requirements, which
+cannot bind to a namespace without the header, contribute no review.
+With a header, any configured requirements still apply.
+For older console bundles, `GET /v1/mypermissions` also accepts a missing
+namespace header and uses an empty access scope that confines its token to that
+route; it enforces only cluster-scoped requirements, of which the console grant
+declares none.
+
+Certificate clients are not Kubernetes subjects and perform no TokenReview or
+SubjectAccessReview: the certificate authorizes the client, every request
+receives cluster-wide scope, and the namespace header does not narrow it. Every
+grant in a client receives the same cluster/namespace scope.
 
 `httpRequestScopes` maps canonical paths to uppercase HTTP methods. A trailing
 slash matches descendants; other paths match exactly. An empty or null method

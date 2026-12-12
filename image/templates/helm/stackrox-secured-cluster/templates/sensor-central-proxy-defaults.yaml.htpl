@@ -26,7 +26,18 @@ data:
                 "/api/graphql": ["POST"],
                 "/v1/deployments": ["GET"],
                 "/v1/mypermissions": ["GET"]
-              }
+              },
+              "k8sRequirements": [
+                {"resource": "pods", "group": "", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "replicationcontrollers", "group": "", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "daemonsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "deployments", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "replicasets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "statefulsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "cronjobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "jobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "deploymentconfigs", "group": "apps.openshift.io", "verbs": ["get", "list"], "scope": "namespace"}
+              ]
             },
             {
               "httpRequestScopes": {

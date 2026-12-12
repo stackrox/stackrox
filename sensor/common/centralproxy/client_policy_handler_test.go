@@ -18,6 +18,7 @@ import (
 	"github.com/stackrox/rox/sensor/common/centralproxy/allowedpaths"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	authv1 "k8s.io/api/authorization/v1"
 )
 
 func policyHandlerFixture(t *testing.T, authorizer *k8sAuthorizer, policy *ClientPolicy) (*proxyTestFixture, *fakeTokenServiceClient) {
@@ -53,7 +54,13 @@ func TestCustomBearerRoutesScopeAndCapabilities(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
-				AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{PermissionSetName: "Custom Reader"}},
+				AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+				Access: []clientPolicyAccess{{
+					PermissionSetName: "Custom Reader",
+					K8sRequirements: []clientPolicyK8sRequirement{
+						{Resource: "pods", Verbs: []string{"get", "list"}, Scope: k8sRequirementScopeNamespace},
+					},
+				}},
 			}}})
 			authorizer := newDenyingAuthorizer(t)
 			if tc.sarAllowed {
@@ -89,8 +96,8 @@ func TestMultiGrantClientsRequestOnlyAllowedGrants(t *testing.T) {
 	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: "test-user",
 		Access: []clientPolicyAccess{
-			{PermissionSetName: "Deployment Reader", HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
-			{PermissionSetName: "Image Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
+			{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/api/graphql": {http.MethodPost}}},
+			{PermissionSetName: "Image Reader", k8sRequirementsAny: true, HTTPScopes: tokens.HTTPRequestScopes{"/v1/images": {http.MethodGet}}},
 		},
 	}}})
 	fixture, client := policyHandlerFixture(t, newAllowingAuthorizer(t), policy)
@@ -113,6 +120,35 @@ func TestMultiGrantClientsRequestOnlyAllowedGrants(t *testing.T) {
 	response = fixture.serveHTTP(t, http.MethodGet, "/v1/secrets", headers)
 	assert.Equal(t, http.StatusForbidden, response.Code)
 	assert.EqualValues(t, 2, calls.Load(), "routes with different allowed grants must request separate tokens")
+}
+
+// A request without the namespace header cannot select the permission-set
+// tier, but stacked entry identities form capability tiers: the evaluation
+// must fall through to the authentication-only tier that serves the same
+// route without one instead of failing on the tier the handler must refuse.
+func TestHeaderlessRequestFallsThroughToAuthenticationOnlyTier(t *testing.T) {
+	policy := newStaticClientPolicy(t, clientPolicyDocument{Version: 1, Clients: []clientPolicyEntry{
+		{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+			Access: []clientPolicyAccess{{PermissionSetName: "Deployment Reader", k8sRequirementsAny: true,
+				HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}, "/v1/metadata": {http.MethodGet}}}}},
+		{AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+			Access: []clientPolicyAccess{{HTTPScopes: tokens.HTTPRequestScopes{"/v1/metadata": {http.MethodGet}}}}},
+	}})
+	fixture, client := policyHandlerFixture(t, newAllowingAuthorizer(t), policy)
+	headers := map[string]string{"Authorization": "Bearer kube-token"}
+
+	response := fixture.serveHTTP(t, http.MethodGet, "/v1/metadata", headers)
+	assert.Equal(t, http.StatusOK, response.Code)
+	require.NotNil(t, client.lastRequest)
+	assert.Empty(t, client.lastRequest.GetPermissionSets(),
+		"the header-less request must serve through the authentication-only tier")
+
+	withScope := map[string]string{"Authorization": "Bearer kube-token", stackroxNamespaceHeader: "prod"}
+	response = fixture.serveHTTP(t, http.MethodGet, "/v1/metadata", withScope)
+	assert.Equal(t, http.StatusOK, response.Code)
+	require.NotNil(t, client.lastRequest)
+	require.Len(t, client.lastRequest.GetPermissionSets(), 1,
+		"the scoped request returns to the permission-set tier")
 }
 
 func TestConsoleSelectedClientsRetainRestrictions(t *testing.T) {
@@ -230,6 +266,73 @@ func TestCustomMTLSRoutesAndConsoleClassification(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestK8sRequirementsTierProxyRequests verifies through the full handler that
+// a bearer request is gated by the matched grant's Kubernetes requirements and
+// that duplicate entries fall through to the entry the user's permissions match.
+func TestK8sRequirementsTierProxyRequests(t *testing.T) {
+	broad := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{
+		PermissionSetName: "Broad Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}},
+		K8sRequirements: []clientPolicyK8sRequirement{
+			{Resource: "pods", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace},
+		},
+	}}}
+	narrow := clientPolicyEntry{AuthType: clientAuthKubernetesBearer, Subject: "test-user", Access: []clientPolicyAccess{{
+		PermissionSetName: "Narrow Reader", HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}},
+		K8sRequirements: []clientPolicyK8sRequirement{
+			{Resource: "configmaps", Verbs: []string{"get"}, Scope: k8sRequirementScopeNamespace},
+		},
+	}}}
+	doc := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{broad, narrow}}
+	headers := map[string]string{"Authorization": "Bearer kube-token", stackroxNamespaceHeader: "prod"}
+
+	t.Run("user passing the first tier is served its grant", func(t *testing.T) {
+		policy := newStaticClientPolicy(t, doc)
+		authorizer := newSelectiveAuthorizer(t, func(sar *authv1.SubjectAccessReview) bool {
+			return sar.Spec.ResourceAttributes.Resource == "pods"
+		})
+		fixture, client := policyHandlerFixture(t, authorizer, policy)
+		response := fixture.serveHTTP(t, http.MethodGet, "/v1/deployments", headers)
+		assert.Equal(t, http.StatusOK, response.Code)
+		require.NotNil(t, client.lastRequest)
+		require.Len(t, client.lastRequest.GetPermissionSets(), 1)
+		assert.Equal(t, "Broad Reader", client.lastRequest.GetPermissionSets()[0].GetName())
+	})
+	t.Run("user failing the first tier falls through to the narrower grant", func(t *testing.T) {
+		policy := newStaticClientPolicy(t, doc)
+		authorizer := newSelectiveAuthorizer(t, func(sar *authv1.SubjectAccessReview) bool {
+			return sar.Spec.ResourceAttributes.Resource == "configmaps"
+		})
+		fixture, client := policyHandlerFixture(t, authorizer, policy)
+		response := fixture.serveHTTP(t, http.MethodGet, "/v1/deployments", headers)
+		assert.Equal(t, http.StatusOK, response.Code)
+		require.NotNil(t, client.lastRequest)
+		require.Len(t, client.lastRequest.GetPermissionSets(), 1)
+		assert.Equal(t, "Narrow Reader", client.lastRequest.GetPermissionSets()[0].GetName())
+	})
+	t.Run("user failing every tier is denied", func(t *testing.T) {
+		policy := newStaticClientPolicy(t, doc)
+		authorizer := newSelectiveAuthorizer(t, func(sar *authv1.SubjectAccessReview) bool { return false })
+		fixture, _ := policyHandlerFixture(t, authorizer, policy)
+		response := fixture.serveHTTP(t, http.MethodGet, "/v1/deployments", headers)
+		assert.Equal(t, http.StatusForbidden, response.Code)
+		assert.False(t, fixture.proxyCalled, "denied requests must not reach Central")
+	})
+	t.Run(`grants declared "any" perform no review`, func(t *testing.T) {
+		declaredAny := clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
+			AuthType: clientAuthKubernetesBearer, Subject: "test-user",
+			Access: []clientPolicyAccess{{PermissionSetName: "Narrow Reader", k8sRequirementsAny: true,
+				HTTPScopes: tokens.HTTPRequestScopes{"/v1/deployments": {http.MethodGet}}}},
+		}}}
+		policy := newStaticClientPolicy(t, declaredAny)
+		authorizer := newSelectiveAuthorizer(t, func(sar *authv1.SubjectAccessReview) bool { return false })
+		fixture, client := policyHandlerFixture(t, authorizer, policy)
+		response := fixture.serveHTTP(t, http.MethodGet, "/v1/deployments", headers)
+		assert.Equal(t, http.StatusOK, response.Code, `operator-configured grants declared "any" trust the subject`)
+		require.NotNil(t, client.lastRequest)
+		assert.Equal(t, "Narrow Reader", client.lastRequest.GetPermissionSets()[0].GetName())
+	})
 }
 
 func TestDefaultMetricsClientStillMetricsOnly(t *testing.T) {

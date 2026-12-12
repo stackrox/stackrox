@@ -153,6 +153,33 @@ func newDenyingAuthorizer(t testing.TB) *k8sAuthorizer {
 	return newK8sAuthorizer(fakeClient)
 }
 
+// testK8sRequirements drives the authorizer tests: one namespaced read pair.
+var testK8sRequirements = []clientPolicyK8sRequirement{
+	{Resource: "pods", Verbs: []string{"get", "list"}, Scope: k8sRequirementScopeNamespace},
+}
+
+// newSelectiveAuthorizer creates an authorizer whose SubjectAccessReview result
+// is decided by the given function. TokenReview authenticates as test-user.
+func newSelectiveAuthorizer(t testing.TB, allow func(sar *authv1.SubjectAccessReview) bool) *k8sAuthorizer {
+	t.Helper()
+	fakeClient := fake.NewClientset()
+	fakeClient.PrependReactor("create", "tokenreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		return true, &authenticationv1.TokenReview{
+			Status: authenticationv1.TokenReviewStatus{
+				Authenticated: true,
+				User:          authenticationv1.UserInfo{Username: "test-user"},
+			},
+		}, nil
+	})
+	fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+		sar := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+		return true, &authv1.SubjectAccessReview{
+			Status: authv1.SubjectAccessReviewStatus{Allowed: allow(sar)},
+		}, nil
+	})
+	return newK8sAuthorizer(fakeClient)
+}
+
 // newUnauthenticatedAuthorizer creates a k8sAuthorizer with a fake client that rejects all tokens.
 // Use this to test authentication failures (token validation fails).
 func newUnauthenticatedAuthorizer(t testing.TB) *k8sAuthorizer {
@@ -232,6 +259,28 @@ func copyHTTPScopes(scopes tokens.HTTPRequestScopes) tokens.HTTPRequestScopes {
 	return result
 }
 
+func defaultConsoleK8sRequirements() []clientPolicyK8sRequirement {
+	readWorkloads := func(resource, group string) clientPolicyK8sRequirement {
+		return clientPolicyK8sRequirement{
+			Resource: resource, Group: group, Verbs: []string{"get", "list"}, Scope: k8sRequirementScopeNamespace,
+		}
+	}
+	requirements := []clientPolicyK8sRequirement{
+		readWorkloads("pods", ""),
+		readWorkloads("replicationcontrollers", ""),
+		readWorkloads("daemonsets", "apps"),
+		readWorkloads("deployments", "apps"),
+		readWorkloads("replicasets", "apps"),
+		readWorkloads("statefulsets", "apps"),
+		readWorkloads("cronjobs", "batch"),
+		readWorkloads("jobs", "batch"),
+	}
+	if env.OpenshiftAPI.BooleanSetting() {
+		requirements = append(requirements, readWorkloads("deploymentconfigs", "apps.openshift.io"))
+	}
+	return requirements
+}
+
 func consoleClientPolicyFixture() clientPolicyDocument {
 	return clientPolicyDocument{Version: clientPolicyVersion, Clients: []clientPolicyEntry{{
 		AuthType: clientAuthKubernetesBearer, Subject: "*",
@@ -239,6 +288,7 @@ func consoleClientPolicyFixture() clientPolicyDocument {
 			{
 				PermissionSetID: accesscontrol.DefaultPermissionSetIDs[accesscontrol.ConsoleProxy],
 				HTTPScopes:      copyHTTPScopes(centralproxy.ConsoleDataHTTPScopes),
+				K8sRequirements: defaultConsoleK8sRequirements(),
 			},
 			{HTTPScopes: copyHTTPScopes(centralproxy.ConsoleAuthOnlyHTTPScopes)},
 		},
@@ -250,6 +300,7 @@ func testConsolePolicyDoc() clientPolicyDocument {
 	// The handler plumbing tests send headerless requests, so their broad
 	// routes are granted to an authentication-only client.
 	doc.Clients[0].Access[0].PermissionSetID = ""
+	doc.Clients[0].Access[0].K8sRequirements = nil
 	doc.Clients[0].Access[0].HTTPScopes = tokens.HTTPRequestScopes{
 		"/v1/": {"GET", "POST", "HEAD", "OPTIONS"}, "/v2/": {"GET"},
 		"/api/graphql": {"GET", "POST"}, "/api/v1/": {"GET"},
