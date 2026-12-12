@@ -60,6 +60,7 @@ jobs:
         # set the CI_E2E_MASTER_SAMPLING repo variable to 'true' to enable.
         input__sampling_enabled: ${{ vars.CI_E2E_MASTER_SAMPLING == 'true' }}
         input__commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+        input__run_id: ${{ github.run_id }}
       run: python3 ci/select/e2e_dispatch.py
 
   # Determines the image tag references WITHOUT waiting for the images to be

@@ -1,6 +1,8 @@
+"""Select E2E jobs to run based on event context, labels and changed paths."""
 import json
 import os
 import subprocess
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from dataclasses import dataclass
 
@@ -45,43 +47,96 @@ class Job:
         return False
 
 
+# Minimum wall-clock gap between runs of heavy e2e suites on master. The value
+# of a suite PASS is proportional to the code change accumulated since its last
+# pass, not to the number of pushes: master pushes arrive in bursts, so a
+# "1 in N pushes" rule cannot bound detection delay. A wall-clock floor does:
+# worst-case added detection delay for a persistent defect is ~T (measured
+# 26.1 days of history: 308 pushes, 11.8/day).
+#
+# T per suite from failure-persistence data (streaks = real-regression proxy,
+# isolated = flake proxy): nongroovy/upgrade nearly always persist (real
+# signal → tight); byodb/qa 50% persist (moderate); ui-gke had 0/7 persistent
+# failures in 26 days (flake profile → loose).
+SAMPLING_INTERVAL_HOURS = {
+    'e2e-qa-tests-gke': 12,
+    'e2e-byodb-tests': 12,
+    'e2e-gke-upgrade-tests': 6,
+    'e2e-nongroovy-tests-gke': 6,
+    'e2e-ui-tests-gke': 24,
+}
+
+
+def _gh_api(inputs, endpoint):
+    out = subprocess.run(
+        ['gh', 'api', endpoint],
+        check=True, encoding='utf-8', stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
+    return json.loads(out.stdout)
+
+
+def _last_master_suite_runs(inputs):
+    """Suite -> push time of the most recent master push whose dispatch-run job
+    for that suite actually ran (not skipped; in-progress counts as ran).
+
+    Stateless: reconstructed from recent runs of this workflow, so sampling
+    needs no writable state (no variables, no artifact fetches)."""
+    runs_data = _gh_api(
+        inputs,
+        f'repos/{inputs.repo}/actions/workflows/e2e-dispatch.yaml/runs?branch=master&per_page=40')
+    unresolved = set(SAMPLING_INTERVAL_HOURS)
+    last = {}
+    for run in runs_data.get('workflow_runs', []):
+        if str(run['id']) == str(getattr(inputs, 'run_id', '')):
+            continue  # this push's own run is not history yet
+        jobs = _gh_api(
+            inputs, f'repos/{inputs.repo}/actions/runs/{run["id"]}/jobs?per_page=50').get('jobs', [])
+        for suite in list(unresolved):
+            ran = any((j['name'] == suite or j['name'].startswith(suite + ' /'))
+                      and j['conclusion'] != 'skipped'
+                      for j in jobs)
+            if ran:
+                last[suite] = run['created_at']
+                unresolved.discard(suite)
+        if not unresolved:
+            break
+    return last
+
+
 def apply_master_sampling(jobs, inputs):
-    """Sample heavy e2e suites on non-PR (branch/tag) events.
+    """Skip heavy e2e suites on master pushes when they ran recently.
 
-    Master takes many pushes per day and every suite runs on every push, so
-    near-identical coverage accrues repeatedly (all suites test the same tree
-    state distribution). A suite with divisor N runs only on pushes for which
-    int(commit_sha, 16) % N == 0 — deterministic per commit, with an expected
-    gap of N pushes (a few hours at current push volume), which is acceptable
-    canary latency for post-merge signals.
-
-    Sampling never applies to PRs, to release-branch pushes or tag pushes
-    (rare and individually significant, unlike master's firehose), or to
-    unlisted suites, and is disabled unless the CI_E2E_MASTER_SAMPLING repo
-    variable is 'true'.
+    Never applies to PRs, release-branch pushes, tag pushes, or unlisted
+    suites, and is disabled unless the CI_E2E_MASTER_SAMPLING repo variable is
+    'true'. Detection delay for persistent defects is bounded by the suite's
+    interval (instead of divisor sampling's measured worst case of 53h).
+    Fail-open: if the last-run lookup fails or finds nothing, the suite runs.
     """
-    sampling_divisors = {
-        'e2e-qa-tests-gke': 4,
-        'e2e-byodb-tests': 4,
-        'e2e-gke-upgrade-tests': 3,
-        'e2e-nongroovy-tests-gke': 2,
-        'e2e-ui-tests-gke': 2,
-    }
     if (inputs.event_name == 'pull_request'
             or getattr(inputs, 'sampling_enabled', '') != 'true'
             or getattr(inputs, 'ref_name', '') != 'master'):
         return
 
-    commit_sha = getattr(inputs, 'commit_sha', '')
-    print('master e2e sampling enabled.')
-    for job_name, divisor in sampling_divisors.items():
-        if job_name not in jobs or divisor <= 1:
+    print('master e2e sampling enabled (time-based intervals).')
+    try:
+        last_runs = _last_master_suite_runs(inputs)
+    except Exception as exc:
+        print(f'sampling: could not determine last suite runs ({exc}); running everything.')
+        return
+
+    now = datetime.now(timezone.utc)
+    for suite, interval_h in SAMPLING_INTERVAL_HOURS.items():
+        if suite not in jobs or not jobs[suite]:
             continue
-        selected = int(commit_sha, 16) % divisor == 0 if commit_sha else True
-        if not selected:
-            print(f'sampling: {job_name} skipped for this push '
-                  f'(runs deterministically 1-in-{divisor} pushes)')
-            jobs[job_name] = False
+        last = last_runs.get(suite)
+        if last is None:
+            print(f'sampling: {suite}: no recent run found; running (fail open).')
+            continue
+        elapsed_h = (now - datetime.fromisoformat(last.replace('Z', '+00:00'))).total_seconds() / 3600
+        if elapsed_h < interval_h:
+            print(f'sampling: {suite} skipped (last ran {elapsed_h:.1f}h ago, interval {interval_h}h).')
+            jobs[suite] = False
+        else:
+            print(f'sampling: {suite} runs (last ran {elapsed_h:.1f}h ago, interval {interval_h}h).')
 
 
 def main():
