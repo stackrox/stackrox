@@ -1,0 +1,166 @@
+name: Create kind-ocp clusters
+description: >
+  Creates N OCP-like kind clusters with kind-ocp (release binary,
+  SHA-256-verified), verifies them, and starts cloud-provider-kind (release
+  tarball, SHA-256-verified) so Service type=LoadBalancer gets a real IP on
+  the shared kind Docker network (reachable from the runner and from every
+  other cluster's pods). Emits KUBECONFIG (colon-joined per-cluster
+  kubeconfig paths), the context list, and the raw clusters JSON as outputs
+  and GITHUB_ENV entries, so follow-up steps can use kubectl/helm/roxie
+  against any cluster.
+
+inputs:
+  count:
+    description: Number of clusters to create
+    default: '2'
+  prefix:
+    description: kind-ocp cluster name prefix (clusters are <prefix>-<i>)
+    default: mc-ci
+  profile:
+    description: kind-ocp layer profile
+    default: full
+  kind-ocp-version:
+    description: kind-ocp release to install
+    default: v0.4.2
+  kind-ocp-sha256:
+    description: SHA-256 of the kind-ocp-linux-amd64 release binary
+    default: 42cb8eb364932773a0a519276ec8993b3f9b06bd624ef730b440e1761e75f8aa
+  cloud-provider-kind-version:
+    description: cloud-provider-kind release to install
+    default: v0.11.1
+  cloud-provider-kind-sha256:
+    description: SHA-256 of the cloud-provider-kind_<ver>_linux_amd64.tar.gz release archive
+    default: 5454ba985c65ee3ab560192b8e4db799417ee646ffd7222e23fb79515926cc6c
+  config:
+    description: >
+      Path to a kind-ocp config file, resolved against the GitHub workspace.
+      Empty disables file lookup entirely (kind-ocp defaults then apply).
+    default: ''
+  state-root:
+    description: kind-ocp state root (empty = kind-ocp's default; create and delete must agree)
+    default: ''
+
+outputs:
+  clusters:
+    description: Raw cluster inventory JSON (name, kubeconfig, context per cluster)
+    value: ${{ steps.inventory.outputs.clusters }}
+  kubeconfig:
+    description: Colon-joined per-cluster kubeconfig paths (same value as the KUBECONFIG env entry)
+    value: ${{ steps.inventory.outputs.kubeconfig }}
+  contexts:
+    description: Space-separated kubectl context list (same value as the contexts env entry)
+    value: ${{ steps.inventory.outputs.contexts }}
+  prefix:
+    description: kind-ocp cluster name prefix
+    value: ${{ steps.inventory.outputs.prefix }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install kind-ocp
+      shell: bash
+      env:
+        KIND_OCP_VERSION: ${{ inputs.kind-ocp-version }}
+        KIND_OCP_SHA256: ${{ inputs.kind-ocp-sha256 }}
+      run: |
+        set -euo pipefail
+        base="https://github.com/guzalv/kind-ocp/releases/download/${KIND_OCP_VERSION}"
+        curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/kind-ocp" "${base}/kind-ocp-linux-amd64"
+        echo "${KIND_OCP_SHA256}  $RUNNER_TEMP/kind-ocp" | sha256sum -c -
+        chmod +x "$RUNNER_TEMP/kind-ocp"
+
+    - name: Create and verify kind-ocp clusters
+      id: create
+      shell: bash
+      env:
+        COUNT: ${{ inputs.count }}
+        PREFIX: ${{ inputs.prefix }}
+        PROFILE: ${{ inputs.profile }}
+        CONFIG: ${{ inputs.config }}
+        STATE_ROOT: ${{ inputs.state-root }}
+      run: |
+        set -euo pipefail
+        args=(--prefix "$PREFIX" --count "$COUNT" --profile "$PROFILE")
+        if [[ -n "$CONFIG" ]]; then
+          args+=(--config "$CONFIG")
+        else
+          args+=(--config '')
+        fi
+        if [[ -n "$STATE_ROOT" ]]; then
+          args+=(--state-root "$STATE_ROOT")
+        fi
+        # Cleanup metadata before creation: a failure midway would orphan
+        # the made clusters with no inventory, and the delete action's
+        # prefix input defaults to empty. The inventory step replaces this
+        # on success.
+        jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
+          '{prefix: $prefix, stateRoot: $state_root, clusters: []}' \
+          >"$RUNNER_TEMP/kind-ocp-inventory.json"
+        "$RUNNER_TEMP/kind-ocp" create "${args[@]}"
+        "$RUNNER_TEMP/kind-ocp" verify "${args[@]}"
+
+    - name: Start cloud-provider-kind and emit cluster inventory
+      id: inventory
+      shell: bash
+      env:
+        CPK_VERSION: ${{ inputs.cloud-provider-kind-version }}
+        CPK_SHA256: ${{ inputs.cloud-provider-kind-sha256 }}
+        COUNT: ${{ inputs.count }}
+        PREFIX: ${{ inputs.prefix }}
+        STATE_ROOT: ${{ inputs.state-root }}
+      run: |
+        set -euo pipefail
+        ver="${CPK_VERSION#v}"
+        curl -fsSL --retry 5 --retry-all-errors \
+          -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
+          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${CPK_VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
+        echo "${CPK_SHA256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
+        sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
+        # Detached (setsid) so it survives across steps for the job's lifetime.
+        setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+
+        state_args=(--config '' --prefix "$PREFIX")
+        if [[ -n "$STATE_ROOT" ]]; then
+          state_args+=(--state-root "$STATE_ROOT")
+        fi
+
+        # kind-ocp has no JSON listing; the <prefix>-<i> names are
+        # deterministic, so one `kubeconfig` call per cluster assembles it.
+        clusters='['
+        first=true
+        for i in $(seq 1 "$COUNT"); do
+          name="${PREFIX}-${i}"
+          kc="$("$RUNNER_TEMP/kind-ocp" kubeconfig "${state_args[@]}" "$name")"
+          "$first" || clusters+=','
+          first=false
+          clusters+=$(jq -nc --arg n "$name" --arg k "$kc" \
+            '{name: $n, kubeconfig: $k, context: ("kind-" + $n)}')
+        done
+        clusters+=']'
+
+        kubeconfig="$(jq -r '[.[].kubeconfig] | join(":")' <<<"$clusters")"
+        contexts="$(jq -r '[.[].context] | join(" ")' <<<"$clusters")"
+        {
+          # The consumer scripts' kind-ocp fallback cannot work on the
+          # runner: the binary lives only in $RUNNER_TEMP, not on PATH.
+          echo "KUBECONFIG=${kubeconfig}"
+          echo "contexts=${contexts}"
+          echo "prefix=${PREFIX}"
+        } >> "$GITHUB_ENV"
+        {
+          # Step outputs feed the top-level `outputs:` mapping; the env
+          # entries serve the follow-up shell steps.
+          echo "clusters=${clusters//'%'/%25}"
+          echo "kubeconfig=${kubeconfig//'%'/%25}"
+          echo "contexts=${contexts//'%'/%25}"
+          echo "prefix=${PREFIX}"
+        } >> "$GITHUB_OUTPUT"
+
+        # Run-owned inventory of exactly the clusters this run created
+        # (replaces the pre-create cleanup metadata). Same job = same
+        # $RUNNER_TEMP, so the delete action reads it and falls back to the
+        # prefix inputs when absent.
+        jq -n --arg prefix "$PREFIX" --arg state_root "$STATE_ROOT" \
+          --argjson clusters "$clusters" \
+          '{prefix: $prefix, stateRoot: $state_root, clusters: $clusters}' \
+          >"$RUNNER_TEMP/kind-ocp-inventory.json"
