@@ -96,6 +96,8 @@ ensure_roxie_on_path() {
     case "$(uname -m)" in
         x86_64) arch="amd64" ;;
         arm64|aarch64) arch="arm64" ;;
+        s390x) arch="s390x" ;;
+        ppc64le) arch="ppc64le" ;;
         *) die "Unsupported architecture: $(uname -m)" ;;
     esac
 

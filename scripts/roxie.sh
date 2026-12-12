@@ -45,6 +45,12 @@ host_arch() {
         aarch64)
             echo "arm64"
             ;;
+        s390x)
+            echo "s390x"
+            ;;
+        ppc64le)
+            echo "ppc64le"
+            ;;
         *)
             echo >&2 "Error: Unsupported architecture"
             exit 1
