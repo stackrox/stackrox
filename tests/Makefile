@@ -5,6 +5,11 @@ TESTFLAGS=-race -p 1 -timeout 45m
 
 TOPLEVEL=$(CURDIR)/..
 
+race_flag := $(lastword $(filter -race -race=%,$(or $(GOFLAGS),$(shell go env GOFLAGS)) $(TESTFLAGS)))
+ifneq ($(filter -race -race=1 -race=t -race=T -race=true -race=TRUE -race=True,$(race_flag)),)
+test-common compatibility-tests vm-scanning-tests: private export CGO_ENABLED = 1
+endif
+
 .PHONY: all
 all: test
 	@echo "+ $@"
