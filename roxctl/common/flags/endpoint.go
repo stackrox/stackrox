@@ -13,30 +13,35 @@ import (
 	"k8s.io/utils/pointer"
 )
 
-var (
-	endpoint        string
-	endpointChanged = pointer.Bool(false)
+	var (
+		endpoint        string
+		endpointChanged = pointer.Bool(false)
 
-	serverName    string
-	serverNameSet = pointer.Bool(false)
-	directGRPC    bool
-	directGRPCSet = pointer.Bool(false)
-	forceHTTP1    bool
-	forceHTTP1Set = pointer.Bool(false)
+		serverName    string
+		serverNameSet = pointer.Bool(false)
+		directGRPC    bool
+		directGRPCSet = pointer.Bool(false)
+		forceHTTP1    bool
+		forceHTTP1Set = pointer.Bool(false)
 
-	plaintext    bool
-	plaintextSet = pointer.Bool(false)
-	insecure     bool
-	insecureSet  = pointer.Bool(false)
+		plaintext    bool
+		plaintextSet = pointer.Bool(false)
+		insecure     bool
+		insecureSet  = pointer.Bool(false)
 
-	insecureSkipTLSVerify    bool
-	insecureSkipTLSVerifySet = pointer.Bool(false)
+		insecureSkipTLSVerify    bool
+		insecureSkipTLSVerifySet = pointer.Bool(false)
 
-	caCertFile    string
-	caCertFileSet = pointer.Bool(false)
+		caCertFile    string
+		caCertFileSet = pointer.Bool(false)
 
-	useKubeContext bool
-)
+		useKubeContext bool
+
+		configFile        string
+		configFileChanged *bool
+
+		configContext string
+	)
 
 const (
 	caCertFileFlagName            = "ca"
@@ -52,6 +57,32 @@ const (
 	// DefaultEndpoint is the default central endpoint when none is specified
 	DefaultEndpoint = "localhost:8443"
 )
+
+// AddConfigFile adds the config-file flag to the base command.
+func AddConfigFile(c *cobra.Command) {
+	c.PersistentFlags().StringVarP(&configFile,
+		"config-file",
+		"",
+		"",
+		"Path to a configuration file with multiple contexts. "+
+			"Alternatively, set the path via the ROX_CONFIG_FILE environment variable.")
+	configFileChanged = &c.PersistentFlags().Lookup("config-file").Changed
+	c.PersistentFlags().StringVar(&configContext,
+		"config-context",
+		"",
+		 "The configuration context to use from the config file. "+
+			"Alternatively, set the context via the ROX_CONFIG_CONTEXT environment variable.")
+}
+
+// ConfigFile returns the path to the configuration file.
+func ConfigFile() string {
+	return flagOrSettingValue(configFile, *configFileChanged, env.ConfigFileEnv)
+}
+
+// ConfigContext returns the configuration context to use from the config file.
+func ConfigContext() string {
+	return configContext
+}
 
 // AddConnectionFlags adds connection-related flags to roxctl.
 func AddConnectionFlags(c *cobra.Command) {
@@ -169,6 +200,11 @@ func CAFile() string {
 	return flagOrSettingValue(caCertFile, *caCertFileSet, env.CACertFileEnv)
 }
 
+// CACertFileSet returns whether the --ca flag was explicitly provided by the user.
+func CACertFileSet() bool {
+	return *caCertFileSet
+}
+
 // CentralURL returns the URL for the central instance based on the endpoint flags.
 func CentralURL() (*url.URL, error) {
 	endpoint, plaintext, err := EndpointAndPlaintextSetting()
@@ -191,6 +227,11 @@ func CentralURL() (*url.URL, error) {
 // UseKubeContext tells whether the connections should go through k8s port forwarding.
 func UseKubeContext() bool {
 	return useKubeContext || env.UseCurrentKubeContext.BooleanSetting()
+}
+
+// EndpointChanged returns whether the --endpoint flag was explicitly provided by the user.
+func EndpointChanged() bool {
+	return *endpointChanged
 }
 
 // EndpointWasExplicitlyProvided returns true if the user explicitly provided an endpoint

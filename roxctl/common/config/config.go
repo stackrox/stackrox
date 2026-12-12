@@ -48,6 +48,37 @@ func NewConfigKey(url *url.URL) CentralURL {
 	return url.Hostname() + ":" + url.Port()
 }
 
+// ParseConfigFile reads and parses a roxctl configuration file with multiple contexts.
+func ParseConfigFile(path string) (*ConfigFile, error) {
+	fileContents, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errors.Wrapf(err, "reading config file %s", path)
+	}
+
+	var cfg ConfigFile
+	if err := yaml.Unmarshal(fileContents, &cfg); err != nil {
+		return nil, errors.Wrap(err, "parsing config file")
+	}
+
+	return &cfg, nil
+}
+
+// GetCurrentContext returns the currently active context, or empty string if not set.
+func (c *ConfigFile) GetCurrentContext() string {
+	if c == nil {
+		return ""
+	}
+	return c.CurrentContext
+}
+
+// GetContext returns the Context for the given name, or nil if not found.
+func (c *ConfigFile) GetContext(name string) *Context {
+	if c == nil {
+		return nil
+	}
+	return c.Contexts[name]
+}
+
 // CentralConfigs is the list of configurations per central.
 type CentralConfigs map[CentralURL]*CentralConfig
 
@@ -70,6 +101,24 @@ func (c CentralConfigs) GetCentralConfig(centralURL CentralURL) *CentralConfig {
 type CentralConfig struct {
 	AccessConfig *CentralAccessConfig `yaml:"access,omitempty"`
 }
+
+// Context represents a configuration context for a central instance,
+// similar to a kubeconfig context. It contains endpoint, token file, and CA cert file.
+type Context struct {
+	Endpoint      string `yaml:"endpoint"`
+	TokenFile     string `yaml:"token-file"`
+	CACertFile    string `yaml:"ca-cert-file"`
+}
+
+// ConfigFile represents a roxctl configuration file with multiple contexts.
+// It allows switching between different StackRox instances.
+type ConfigFile struct {
+	CurrentContext string      `yaml:"current-context"`
+	Contexts       ContextMap  `yaml:"contexts"`
+}
+
+// ContextMap is a map of context names to Context configurations.
+type ContextMap map[string]*Context
 
 // GetAccess retrieves the access configuration for a central.
 func (c *CentralConfig) GetAccess() *CentralAccessConfig {
