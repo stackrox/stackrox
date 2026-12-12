@@ -406,6 +406,7 @@ export_test_environment() {
     ci_export ROX_UI_SECRETS_PAGE_MIGRATION "${ROX_UI_SECRETS_PAGE_MIGRATION:-true}"
     ci_export ROX_AI_INTEGRATIONS "${ROX_AI_INTEGRATIONS:-true}"
     ci_export ROX_LIGHTSPEED_RISK_SUMMARY "${ROX_LIGHTSPEED_RISK_SUMMARY:-true}"
+    ci_export ROX_IMAGE_DEPLOYMENT_HISTORY "${ROX_IMAGE_DEPLOYMENT_HISTORY:-false}"
     ci_export SCANNER_V4_VULN_READINESS "${SCANNER_V4_VULN_READINESS:-true}"
 
     if is_in_PR_context && pr_has_label ci-fail-fast; then
@@ -584,6 +585,8 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "'"${ROX_AI_INTEGRATIONS}"'"'
     customize_envVars+=$'\n      - name: ROX_LIGHTSPEED_RISK_SUMMARY'
     customize_envVars+=$'\n        value: "'"${ROX_LIGHTSPEED_RISK_SUMMARY}"'"'
+    customize_envVars+=$'\n      - name: ROX_IMAGE_DEPLOYMENT_HISTORY'
+    customize_envVars+=$'\n        value: "'"${ROX_IMAGE_DEPLOYMENT_HISTORY:-false}"'"'
     if [[ "${ROX_VIRTUAL_MACHINES:-}" == "true" ]]; then
         customize_envVars+=$'\n      - name: ROX_VIRTUAL_MACHINES'
         customize_envVars+=$'\n        value: "true"'

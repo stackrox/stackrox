@@ -66,6 +66,10 @@ var (
 	// Flattens Image Data Model for improved accuracy and performance
 	FlattenImageData = registerFeature("Uses a flattened Image Data Model for improved accuracy and performance", "ROX_FLATTEN_IMAGE_DATA", enabled)
 
+	// ImageDeploymentHistory enables recording the deployment that last ran an image, so image
+	// provenance survives deployment deletion or image replacement.
+	ImageDeploymentHistory = registerFeature("Record image deployment history", "ROX_IMAGE_DEPLOYMENT_HISTORY")
+
 	// Provides only necessary configuration options for admission controller
 	AdmissionControllerConfig = registerFeature("Provides only necessary configuration options for admission controller", "ROX_ADMISSION_CONTROLLER_CONFIG", enabled)
 

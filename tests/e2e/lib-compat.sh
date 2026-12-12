@@ -259,6 +259,9 @@ collect_feature_flags() {
     env_with_default ROX_AI_INTEGRATIONS "true"
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
 
+    # Backend-only flag, disabled by default.
+    env_with_default ROX_IMAGE_DEPLOYMENT_HISTORY "false"
+
     # Defaults unchanged, but can be modified by test suites.
     env_with_default ROX_SENSITIVE_FILE_ACTIVITY
     env_with_default ROX_BASE_IMAGE_DETECTION
