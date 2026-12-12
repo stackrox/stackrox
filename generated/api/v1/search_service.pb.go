@@ -100,6 +100,7 @@ const (
 	SearchCategory_VIRTUAL_MACHINE_COMPONENTS_V2      SearchCategory = 82
 	SearchCategory_VIRTUAL_MACHINE_VULNERABILITIES_V2 SearchCategory = 83
 	SearchCategory_IMAGE_CVE_INFOS                    SearchCategory = 84
+	SearchCategory_IMAGE_DEPLOYMENT_HISTORY           SearchCategory = 85
 )
 
 // Enum value maps for SearchCategory.
@@ -179,6 +180,7 @@ var (
 		82: "VIRTUAL_MACHINE_COMPONENTS_V2",
 		83: "VIRTUAL_MACHINE_VULNERABILITIES_V2",
 		84: "IMAGE_CVE_INFOS",
+		85: "IMAGE_DEPLOYMENT_HISTORY",
 	}
 	SearchCategory_value = map[string]int32{
 		"SEARCH_UNSET":                       0,
@@ -255,6 +257,7 @@ var (
 		"VIRTUAL_MACHINE_COMPONENTS_V2":      82,
 		"VIRTUAL_MACHINE_VULNERABILITIES_V2": 83,
 		"IMAGE_CVE_INFOS":                    84,
+		"IMAGE_DEPLOYMENT_HISTORY":           85,
 	}
 )
 
@@ -2000,7 +2003,7 @@ const file_api_v1_search_service_proto_rawDesc = "" +
 	"\x12MatchFieldSubQuery\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12.\n" +
 	"\bcategory\x18\x02 \x01(\x0e2\x12.v1.SearchCategoryR\bcategory\x12\x1f\n" +
-	"\x05query\x18\x03 \x01(\v2\t.v1.QueryR\x05query*\xc9\r\n" +
+	"\x05query\x18\x03 \x01(\v2\t.v1.QueryR\x05query*\xe7\r\n" +
 	"\x0eSearchCategory\x12\x10\n" +
 	"\fSEARCH_UNSET\x10\x00\x12\n" +
 	"\n" +
@@ -2079,7 +2082,8 @@ const file_api_v1_search_service_proto_rawDesc = "" +
 	"\x18VIRTUAL_MACHINE_SCANS_V2\x10Q\x12!\n" +
 	"\x1dVIRTUAL_MACHINE_COMPONENTS_V2\x10R\x12&\n" +
 	"\"VIRTUAL_MACHINE_VULNERABILITIES_V2\x10S\x12\x13\n" +
-	"\x0fIMAGE_CVE_INFOS\x10T\"\x04\b\x1e\x10\x1e\"\x04\b\a\x10\a\"\x04\b\v\x10\v\"\x04\b\f\x10\f\"\x04\b\r\x10\r\"\x04\b*\x10*\"\x04\b+\x10+\"\x04\b,\x10,\"\x04\b;\x10;\"\x04\b@\x10@*~\n" +
+	"\x0fIMAGE_CVE_INFOS\x10T\x12\x1c\n" +
+	"\x18IMAGE_DEPLOYMENT_HISTORY\x10U\"\x04\b\x1e\x10\x1e\"\x04\b\a\x10\a\"\x04\b\v\x10\v\"\x04\b\f\x10\f\"\x04\b\r\x10\r\"\x04\b*\x10*\"\x04\b+\x10+\"\x04\b,\x10,\"\x04\b;\x10;\"\x04\b@\x10@*~\n" +
 	"\x0eSearchDataType\x12\x0f\n" +
 	"\vSEARCH_BOOL\x10\x00\x12\x12\n" +
 	"\x0eSEARCH_NUMERIC\x10\x01\x12\x11\n" +

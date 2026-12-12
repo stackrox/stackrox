@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package storage;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "./storage;storage";
+option java_package = "io.stackrox.proto.storage";
+
+// Next tag: 11
+message ImageDeploymentHistory {
+  string id = 1; // @gotags: sql:"pk,type(uuid)"
+
+  string image_id_v2 = 2; // @gotags: search:"History Image ID,hidden" sql:"fk(ImageV2:id),no-fk-constraint,index=name:img_history_image_time;type=btree"
+
+  string deployment_name = 3;
+  string deployment_id = 4; // @gotags: sql:"type(uuid)"
+  string deployment_type = 5;
+
+  string namespace = 6;
+  string namespace_id = 7; // @gotags: sql:"type(uuid)"
+
+  string cluster = 8;
+  string cluster_id = 9; // @gotags: sql:"type(uuid)"
+
+  google.protobuf.Timestamp removed_at = 10; // @gotags: search:"History Removed At,hidden" sql:"index=name:img_history_image_time;type=btree"
+}
