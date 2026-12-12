@@ -26,7 +26,7 @@ class GKENonGroovyEntrypointTest(unittest.TestCase):
                 cluster = runner.call_args.kwargs["cluster"]
                 self.assertIsInstance(cluster, GKECluster)
                 self.assertEqual(cluster.num_nodes, int(expected))
-                self.assertEqual(cluster.machine_type, "e2-standard-8")
+                self.assertEqual(cluster.machine_type, "e2-standard-4")
                 runner.return_value.run.assert_called_once()
 
                 process = Mock()
