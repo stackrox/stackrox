@@ -56,6 +56,11 @@ jobs:
         input__ui_only_change: ${{ needs.detect-changes.outputs.ui_only }}
         input__repo: ${{ github.repository }}
         input__pr_number: ${{ github.event.pull_request.number }}
+        # Opt-in sampling of heavy e2e suites on branch/tag events (never PRs):
+        # set the CI_E2E_MASTER_SAMPLING repo variable to 'true' to enable.
+        input__sampling_enabled: ${{ vars.CI_E2E_MASTER_SAMPLING == 'true' }}
+        input__commit_sha: ${{ github.event.pull_request.head.sha || github.sha }}
+        input__run_id: ${{ github.run_id }}
       run: python3 ci/select/e2e_dispatch.py
 
   # Determines the image tag references WITHOUT waiting for the images to be
@@ -298,3 +303,72 @@ jobs:
     concurrency:
       group: e2e-ui-tests-gke-konflux-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
       cancel-in-progress: true
+
+  # Single decision point for "did the dispatched e2e suites pass": intended
+  # to be the only REQUIRED e2e-class check in branch protection (the
+  # individual suite checks become advisory). It fails if any suite that
+  # actually ran failed, or if the gating jobs (should-dispatch, image
+  # references, konflux gate) did not succeed or skip cleanly — a suite that
+  # never ran (PR without labels) shows up as a success here instead of a
+  # forever-pending required check.
+  e2e-verdict:
+    name: e2e verdict
+    needs:
+    - should-dispatch
+    - determine-image-references
+    - wait-for-konflux-images
+    - e2e-byodb-tests
+    - e2e-db-backup-restore-tests-gke
+    - e2e-db-backup-restore-tests-gke-konflux
+    - e2e-gke-upgrade-tests
+    - e2e-nongroovy-tests-gke
+    - e2e-nongroovy-tests-gke-konflux
+    - e2e-qa-tests-gke
+    - e2e-qa-tests-gke-konflux
+    - e2e-qa-tests-ocp-fips-konflux
+    - e2e-tls-compliance-ocp
+    - e2e-tls-compliance-ocp-konflux
+    - e2e-ui-tests-gke
+    - e2e-ui-tests-gke-konflux
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-slim
+    steps:
+    - name: Compute verdict
+      env:
+        RESULTS: ${{ toJSON(needs) }}
+      run: |
+        set -euo pipefail
+        verdict=success
+
+        summary() {
+          {
+            echo "## e2e verdict"
+            echo "| job | result |"
+            echo "|-----|--------|"
+          } > "$GITHUB_STEP_SUMMARY"
+        }
+
+        summary
+        while IFS=$'\t' read -r name result; do
+          echo "| ${name} | ${result} |" >> "$GITHUB_STEP_SUMMARY"
+          case "${result}" in
+            failure|timed_out)
+              verdict=failure
+              ;;
+          esac
+          case "${name}" in
+            should-dispatch|determine-image-references|wait-for-konflux-images)
+              # Fail closed: a broken gate means we don't know the suites ok.
+              if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
+                verdict=failure
+              fi
+              ;;
+          esac
+        done < <(echo "$RESULTS" | jq -r 'to_entries[] | [.key, .value.result] | @tsv')
+
+        echo "verdict: ${verdict}" >> "$GITHUB_STEP_SUMMARY"
+        echo "verdict: ${verdict}"
+
+        if [[ "${verdict}" != "success" ]]; then
+          exit 1
+        fi
