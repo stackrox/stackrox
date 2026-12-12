@@ -7,6 +7,7 @@ import (
 	"github.com/stackrox/rox/operator/internal/central/common"
 	"github.com/stackrox/rox/operator/internal/central/extensions"
 	centralTranslation "github.com/stackrox/rox/operator/internal/central/values/translation"
+	operatorCommon "github.com/stackrox/rox/operator/internal/common"
 	commonExtensions "github.com/stackrox/rox/operator/internal/common/extensions"
 	"github.com/stackrox/rox/operator/internal/common/rendercache"
 	statusController "github.com/stackrox/rox/operator/internal/common/status"
@@ -59,6 +60,7 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 
 	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+8)
 	opts = append(opts, extraEventWatcher)
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBACExtension(mgr.GetAPIReader(), mgr.GetEventRecorder("central-controller"), operatorCommon.ResourceCentrals)))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeCentral(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)

@@ -7,6 +7,34 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+// FindStatusCondition returns the matching condition from obj at fields
+// (defaulting to "status", "conditions"), or nil if absent.
+func FindStatusCondition(obj map[string]interface{}, conditionType string, fields ...string) *metav1.Condition {
+	if len(fields) == 0 {
+		fields = []string{"status", "conditions"}
+	}
+	conds, found, err := unstructured.NestedSlice(obj, fields...)
+	if err != nil || !found {
+		return nil
+	}
+	for _, c := range conds {
+		condMap, ok := c.(map[string]interface{})
+		if !ok || condMap["type"] != conditionType {
+			continue
+		}
+		status, _ := condMap["status"].(string)
+		reason, _ := condMap["reason"].(string)
+		msg, _ := condMap["message"].(string)
+		return &metav1.Condition{
+			Type:    conditionType,
+			Status:  metav1.ConditionStatus(status),
+			Reason:  reason,
+			Message: msg,
+		}
+	}
+	return nil
+}
+
 // UpdateStatusCondition returns an UpdateStatusFunc that updates the given condition.
 func UpdateStatusCondition(conditionType string, status metav1.ConditionStatus, reason string, message string) extensions.UpdateStatusFunc {
 	return func(uSt *unstructured.Unstructured) bool {

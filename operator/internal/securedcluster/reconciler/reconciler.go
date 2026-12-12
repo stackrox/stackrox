@@ -8,6 +8,7 @@ import (
 	pkgReconciler "github.com/operator-framework/helm-operator-plugins/pkg/reconciler"
 	"github.com/stackrox/rox/image"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
+	"github.com/stackrox/rox/operator/internal/common"
 	commonExtensions "github.com/stackrox/rox/operator/internal/common/extensions"
 	"github.com/stackrox/rox/operator/internal/common/rendercache"
 	statusController "github.com/stackrox/rox/operator/internal/common/status"
@@ -103,6 +104,9 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 			},
 		),
 	))
+	scEventRecorder := mgr.GetEventRecorder("securedcluster-controller")
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBACExtension(mgr.GetAPIReader(), scEventRecorder, common.ResourceSecuredClusters)))
+	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifySingletonSecuredCluster(mgr.GetAPIReader(), scEventRecorder)))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeSecuredCluster(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)

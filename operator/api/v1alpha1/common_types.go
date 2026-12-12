@@ -126,6 +126,11 @@ const (
 	ConditionProgressing ConditionType = "Progressing"
 	ConditionAvailable   ConditionType = "Available"
 
+	// Security and cluster-wide guard conditions.
+	ConditionSingletonViolation       ConditionType = "SingletonViolation"
+	ConditionTainted                  ConditionType = "Tainted"
+	ConditionUnsafeOLMRoleAggregation ConditionType = "UnsafeOLMRoleAggregation"
+
 	StatusTrue    ConditionStatus = "True"
 	StatusFalse   ConditionStatus = "False"
 	StatusUnknown ConditionStatus = "Unknown"
@@ -137,6 +142,11 @@ const (
 	ReasonUpgradeError        ConditionReason = "UpgradeError"
 	ReasonReconcileError      ConditionReason = "ReconcileError"
 	ReasonUninstallError      ConditionReason = "UninstallError"
+
+	ReasonMultipleSecuredClustersNotAllowed ConditionReason = "MultipleSecuredClustersNotAllowed"
+	ReasonUnsafeRBAC                        ConditionReason = "UnsafeRBAC"
+	ReasonUnsafeOLMRoleAggregationDetected  ConditionReason = "UnsafeOLMRoleAggregationDetected"
+	ReasonOLMRoleAggregationDisabled        ConditionReason = "OLMRoleAggregationDisabled"
 )
 
 // StackRoxRelease describes the Helm "release" that was most recently applied.
