@@ -1,6 +1,6 @@
 module github.com/stackrox/rox
 
-go 1.26.10
+go 1.27.4
 
 require (
 	cloud.google.com/go/artifactregistry v1.28.1

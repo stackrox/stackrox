@@ -1,6 +1,6 @@
 module github.com/stackrox/rox/operator/tools/kuttl
 
-go 1.26.10
+go 1.27.4
 
 require github.com/kudobuilder/kuttl v0.29.0
 
