@@ -2,49 +2,10 @@ import { useEffect, useState } from 'react';
 import { Alert, Stack } from '@patternfly/react-core';
 
 import { fetchDeployment } from 'services/DeploymentsService';
-import CollapsibleCard from 'Components/CollapsibleCard';
-import { getDateTime } from 'utils/dateUtils';
-import { portExposureLabels } from 'messages/common';
+import type { Deployment } from 'types/deployment.proto';
+
 import ContainerConfigurations from './ContainerConfigurations';
-import KeyValuePairs from './KeyValuePairs';
-import type { Deployment, PortConfig } from 'types/deployment.proto';
-
-export function formatDeploymentPorts(ports: Deployment['ports']): Deployment['ports'] {
-    return ports.map(({ exposure, exposureInfos, ...rest }) => {
-        const formattedPort: PortConfig = { ...rest, exposure: 'UNSET', exposureInfos: [] };
-        // @ts-expect-error TODO: The type of `portExposureLabels` is not correct based on declared types.
-        formattedPort.exposure = portExposureLabels[exposure] || portExposureLabels.UNSET;
-        // @ts-expect-error TODO: The type of `portExposureLabels` is not correct based on declared types.
-        formattedPort.exposureInfos = exposureInfos.map(({ level, ...restInfo }) => {
-            return { ...restInfo, level: portExposureLabels[level] };
-        });
-        return formattedPort;
-    });
-}
-
-const deploymentDetailsMap = {
-    id: { label: 'Deployment ID' },
-    name: { label: 'Deployment Name' },
-    type: { label: 'Deployment Type' },
-    clusterName: { label: 'Cluster' },
-    namespace: { label: 'Namespace' },
-    replicas: { label: 'Replicas' },
-    created: {
-        label: 'Created',
-        formatValue: (timestamp) => (timestamp ? getDateTime(timestamp) : 'not available'),
-    },
-    labels: { label: 'Labels' },
-    annotations: { label: 'Annotations' },
-    ports: {
-        label: 'Port configuration',
-        formatValue: (v: Deployment['ports']) => formatDeploymentPorts(v),
-    },
-    serviceAccount: { label: 'Service Account' },
-    imagePullSecrets: {
-        label: 'Image Pull Secrets',
-        formatValue: (v: Deployment['imagePullSecrets']) => v.join(', '),
-    },
-};
+import DeploymentOverview from './DeploymentOverview';
 
 type DeploymentDetailsProps = {
     deployment: Deployment;
@@ -61,6 +22,8 @@ function DeploymentDetails({ deployment }: DeploymentDetailsProps) {
         );
     }, [deployment.id, setRelatedDeployment]);
 
+    const resolvedDeployment = relatedDeployment || deployment;
+
     return (
         <Stack hasGutter>
             {!relatedDeployment && (
@@ -71,15 +34,8 @@ function DeploymentDetails({ deployment }: DeploymentDetailsProps) {
                     component="p"
                 />
             )}
-            <CollapsibleCard title="Overview">
-                <div className="h-full px-3 word-break">
-                    <KeyValuePairs
-                        data={relatedDeployment || deployment}
-                        keyValueMap={deploymentDetailsMap}
-                    />
-                </div>
-            </CollapsibleCard>
-            <ContainerConfigurations deployment={relatedDeployment || deployment} />
+            <DeploymentOverview deployment={resolvedDeployment} />
+            <ContainerConfigurations deployment={resolvedDeployment} />
         </Stack>
     );
 }
