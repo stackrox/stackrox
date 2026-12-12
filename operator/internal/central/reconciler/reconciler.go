@@ -59,7 +59,7 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 
 	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+9)
 	opts = append(opts, extraEventWatcher)
-	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetAPIReader(), "centrals")))
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetAPIReader(), mgr.GetEventRecorder("central-controller"), "centrals")))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeCentral(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)

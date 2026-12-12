@@ -10,8 +10,10 @@ import (
 	"github.com/stackrox/rox/operator/internal/common"
 	"github.com/stackrox/rox/operator/internal/utils"
 	"github.com/stackrox/rox/pkg/env"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/tools/events"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
@@ -30,18 +32,18 @@ var (
 	ignoreUnsafeRBAC = env.RegisterBooleanSetting(envIgnoreUnsafeRBAC, false)
 )
 
-func RejectUnsafeRBAC(client ctrlClient.Reader, resource string) extensions.ReconcileExtension {
+func RejectUnsafeRBAC(client ctrlClient.Reader, recorder events.EventRecorder, resource string) extensions.ReconcileExtension {
 	if ignoreUnsafeRBAC.BooleanSetting() {
 		return func(ctx context.Context, u *unstructured.Unstructured, f func(extensions.UpdateStatusFunc), logger logr.Logger) error {
 			return nil
 		}
 	}
 	return func(ctx context.Context, u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc), l logr.Logger) error {
-		return rejectUnsafeRBAC(ctx, client, u, l, resource, statusUpdater)
+		return rejectUnsafeRBAC(ctx, client, recorder, u, l, resource, statusUpdater)
 	}
 }
 
-func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
+func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder events.EventRecorder, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
 	logger = logger.WithName("extension-reject-unsafe-rbac")
 
 	// Let deletion proceed so the uninstall finalizer can be removed. Uninstalling cannot escalate privileges.
@@ -73,6 +75,7 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, u *unstruct
 			metav1.ConditionTrue,
 			taintedConditionReason,
 			taintedConditionMessage))
+		recorder.Eventf(u, nil, corev1.EventTypeWarning, taintedConditionReason, "Reconcile", "%s", taintedConditionMessage)
 		return errors.Wrapf(err, "unsafe RBAC check failed. %s", unsafeRBACRecovery)
 	}
 

@@ -13,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/events"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -111,7 +112,8 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			status := &unstructured.Unstructured{Object: map[string]interface{}{}}
 			statusUpdater := func(f extensions.UpdateStatusFunc) { f(status) }
 
-			err := rejectUnsafeRBAC(context.Background(), client, u, logr.Discard(), "securedclusters", statusUpdater)
+			recorder := events.NewFakeRecorder(1)
+			err := rejectUnsafeRBAC(context.Background(), client, recorder, u, logr.Discard(), "securedclusters", statusUpdater)
 			if tt.wantErr {
 				assert.Error(t, err)
 			} else {
@@ -120,6 +122,12 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			assert.Equal(t, tt.wantLookup, lookedUp, "RBAC lookup")
 			tainted, _ := isTainted(&unstructured.Unstructured{Object: map[string]interface{}{"status": status.Object}})
 			assert.Equal(t, tt.wantTainted, tainted, "taint set")
+			if tt.wantTainted {
+				require.Len(t, recorder.Events, 1)
+				assert.Equal(t, "Warning UnsafeRBAC "+taintedConditionMessage, <-recorder.Events)
+			} else {
+				assert.Empty(t, recorder.Events)
+			}
 		})
 	}
 }
