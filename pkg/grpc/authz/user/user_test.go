@@ -12,6 +12,7 @@ import (
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
+	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stretchr/testify/assert"
@@ -131,6 +132,45 @@ func Test_permissionChecker_Authorized(t *testing.T) {
 				assert.ErrorIs(t, err2, nil)
 			} else {
 				assert.ErrorIs(t, err2, tt.err)
+			}
+		})
+	}
+}
+
+func Test_permissionChecker_EnrichContext(t *testing.T) {
+	type ctxKey struct{}
+
+	tests := map[string]struct {
+		ctx        context.Context
+		methodName string
+	}{
+		"background context": {
+			ctx:        context.Background(),
+			methodName: "/some.Service/Method",
+		},
+		"context with value": {
+			ctx:        context.WithValue(context.Background(), ctxKey{}, "v"),
+			methodName: "/some.Service/Method",
+		},
+		"empty method name": {
+			ctx:        context.Background(),
+			methodName: "",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(it *testing.T) {
+			for name, a := range map[string]authz.Authorizer{
+				"With":          With(),
+				"Authenticated": Authenticated(),
+			} {
+				it.Run(name, func(iit *testing.T) {
+					enriched := a.EnrichContext(tt.ctx, tt.methodName)
+					// The permission checker must not alter the context in any way.
+					assert.Equal(iit, tt.ctx, enriched)
+					if v := tt.ctx.Value(ctxKey{}); v != nil {
+						assert.Equal(iit, v, enriched.Value(ctxKey{}))
+					}
+				})
 			}
 		})
 	}

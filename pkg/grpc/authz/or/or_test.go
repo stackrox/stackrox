@@ -76,6 +76,45 @@ func TestOr_ForwardsContextAndMethod(t *testing.T) {
 	assert.Equal(t, []context.Context{ctx}, rec.CallContexts())
 }
 
+// TestOr_EnrichContext verifies EnrichContext is called on every child
+// authorizer, with the context chained through them in order.
+func TestOr_EnrichContext(t *testing.T) {
+	t.Run("no authorizers returns input context", func(it *testing.T) {
+		ctx := context.WithValue(it.Context(), struct{ key string }{"k"}, "v")
+		assert.Equal(it, ctx, Or().EnrichContext(ctx, "/svc/Method"))
+	})
+
+	t.Run("all authorizers are called with context and method", func(it *testing.T) {
+		ctx := context.WithValue(it.Context(), struct{ key string }{"k"}, "v")
+		const method = "/some.Service/Method"
+		first := testutils.NewRecordingAuthorizer(it)
+		second := testutils.NewRecordingAuthorizer(it)
+
+		Or(first, second).EnrichContext(ctx, method)
+
+		for name, rec := range map[string]testutils.RecordingAuthorizer{"first": first, "second": second} {
+			assert.Equal(it, 1, rec.EnrichmentCallCount(), name+" authorizer must be called exactly once")
+			assert.Equal(it, []context.Context{ctx}, rec.EnrichmentCallContexts())
+			assert.Equal(it, []string{method}, rec.EnrichmentCallMethods())
+		}
+	})
+
+	t.Run("context is chained through authorizers in order", func(it *testing.T) {
+		ctx := context.WithValue(it.Context(), struct{ key string }{"k"}, "v")
+		const method = "/some.Service/Method"
+		rec := testutils.NewRecordingAuthorizer(it)
+
+		enriched := Or(testutils.NewEnrichingAuthorizer(it, struct{ key string }{"k"}, "enriched"), rec).
+			EnrichContext(ctx, method)
+
+		// The second authorizer must receive the context returned by the first,
+		// and that context must be the overall result.
+		assert.Equal(it, 1, rec.EnrichmentCallCount())
+		assert.Equal(it, "enriched", rec.EnrichmentCallContexts()[0].Value(struct{ key string }{"k"}))
+		assert.Equal(it, "enriched", enriched.Value(struct{ key string }{"k"}))
+	})
+}
+
 func TestOr_ReturnsAuthorizer(t *testing.T) {
 	assert.NotNil(t, Or())
 }
