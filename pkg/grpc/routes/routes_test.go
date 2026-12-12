@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/stackrox/rox/pkg/errox"
@@ -19,7 +20,9 @@ func TestCustomRouteHandler(t *testing.T) {
 	testCases := map[string]struct {
 		authorizer authz.Authorizer
 
+		caseEnvironment         map[string]string
 		expectStatus            int
+		expectedEnrichmentCalls int
 		expectAuthorizerCalls   int
 		expectInterceptorCalls  int
 		expectServerHandlerCall bool
@@ -27,6 +30,7 @@ func TestCustomRouteHandler(t *testing.T) {
 		"authorized request passes through the post-auth interceptor to the server handler": {
 			authorizer:              testutils.NewRecordingAuthorizer(t),
 			expectStatus:            http.StatusOK,
+			expectedEnrichmentCalls: 0, // with the feature flag disabled, route authorizers don't enrich the context.
 			expectAuthorizerCalls:   1,
 			expectInterceptorCalls:  1,
 			expectServerHandlerCall: true,
@@ -34,6 +38,7 @@ func TestCustomRouteHandler(t *testing.T) {
 		"unauthorized request is rejected without invoking the post-auth interceptor": {
 			authorizer:              testutils.NewRejectingRecordingAuthorizer(t, errox.NotAuthorized),
 			expectStatus:            http.StatusForbidden,
+			expectedEnrichmentCalls: 0, // with the feature flag disabled, route authorizers don't enrich the context.
 			expectAuthorizerCalls:   1,
 			expectInterceptorCalls:  0,
 			expectServerHandlerCall: false,
@@ -43,6 +48,36 @@ func TestCustomRouteHandler(t *testing.T) {
 		"nil authorizer denies everyone": {
 			authorizer:              nil,
 			expectStatus:            http.StatusNotImplemented,
+			expectedEnrichmentCalls: 0, // with the feature flag disabled, route authorizers don't enrich the context.
+			expectAuthorizerCalls:   0,
+			expectInterceptorCalls:  0,
+			expectServerHandlerCall: false,
+		},
+		"[delegationEnabled] authorized request passes through the post-auth interceptor to the server handler": {
+			caseEnvironment:         map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			authorizer:              testutils.NewRecordingAuthorizer(t),
+			expectStatus:            http.StatusOK,
+			expectedEnrichmentCalls: 1,
+			expectAuthorizerCalls:   1,
+			expectInterceptorCalls:  1,
+			expectServerHandlerCall: true,
+		},
+		"[delegationEnabled] unauthorized request is rejected without invoking the post-auth interceptor": {
+			caseEnvironment:         map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			authorizer:              testutils.NewRejectingRecordingAuthorizer(t, errox.NotAuthorized),
+			expectStatus:            http.StatusForbidden,
+			expectedEnrichmentCalls: 1,
+			expectAuthorizerCalls:   1,
+			expectInterceptorCalls:  0,
+			expectServerHandlerCall: false,
+		},
+		// A nil authorizer falls back to deny.Everyone(), which returns
+		// errox.NoAuthzConfigured; that maps to codes.Unimplemented (HTTP 501).
+		"[delegationEnabled] nil authorizer denies everyone": {
+			caseEnvironment:         map[string]string{features.ACMAccessControlDelegation.EnvVar(): "true"},
+			authorizer:              nil,
+			expectStatus:            http.StatusNotImplemented,
+			expectedEnrichmentCalls: 0,
 			expectAuthorizerCalls:   0,
 			expectInterceptorCalls:  0,
 			expectServerHandlerCall: false,
@@ -51,6 +86,9 @@ func TestCustomRouteHandler(t *testing.T) {
 
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
+			for envVar, val := range tc.caseEnvironment {
+				t.Setenv(envVar, val)
+			}
 			serverHandlerCalled := false
 			handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				serverHandlerCalled = true
@@ -87,6 +125,17 @@ func TestCustomRouteHandler(t *testing.T) {
 			// The comma-ok form guards the "nil authorizer" case, where the
 			// authorizer falls back to deny.Everyone and is never recorded.
 			if authorizer, ok := tc.authorizer.(testutils.RecordingAuthorizer); ok {
+				if tc.expectedEnrichmentCalls > 0 {
+					assert.Equal(t, tc.expectedEnrichmentCalls, authorizer.EnrichmentCallCount())
+					// The authorizer must be exercised with the HTTP-equivalent
+					// RPC name and the context of the incoming request.
+					assert.Equal(t, []string{RPCNameForHTTP(route, http.MethodGet)}, authorizer.EnrichmentCallMethods())
+					assert.Equal(t, []context.Context{reqCtx}, authorizer.EnrichmentCallContexts())
+				} else {
+					assert.Zero(t, authorizer.EnrichmentCallCount())
+					assert.Empty(t, authorizer.EnrichmentCallContexts())
+					assert.Empty(t, authorizer.EnrichmentCallMethods())
+				}
 				if tc.expectAuthorizerCalls > 0 {
 					// The authorizer must be exercised with the HTTP-equivalent
 					// RPC name and the context of the incoming request.
