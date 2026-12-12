@@ -1,0 +1,14 @@
+name: one-job-without-permissions
+on: push
+
+jobs:
+  first:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  second:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
