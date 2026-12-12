@@ -51,13 +51,15 @@ class Job:
 # of a suite PASS is proportional to the code change accumulated since its last
 # pass, not to the number of pushes: master pushes arrive in bursts, so a
 # "1 in N pushes" rule cannot bound detection delay. A wall-clock floor does:
-# worst-case added detection delay for a persistent defect is ~T (measured
-# 26.1 days of history: 308 pushes, 11.8/day).
+# worst-case added delay for a novel failure is ~T plus the push gap.
 #
-# T per suite from failure-persistence data (streaks = real-regression proxy,
-# isolated = flake proxy): nongroovy/upgrade nearly always persist (real
-# signal → tight); byodb/qa 50% persist (moderate); ui-gke had 0/7 persistent
-# failures in 26 days (flake profile → loose).
+# Interval choice: a 26-day triage of all 70 master suite failures showed
+# ~0 clearly code-caused novel detections (novel tickets surfaced on dependabot
+# bumps / test-infra changes; failures are dominated by 5 chronic Jira issues
+# and infra conditions). These intervals are therefore a conservative starting
+# point that bounds novel-first-sighting delay at ~T, NOT a fitted risk model;
+# diff-weighted calibration needs labeled novel-failure data that does not
+# exist yet (see the measurement notes; re-triage quarterly and revisit).
 SAMPLING_INTERVAL_HOURS = {
     'e2e-qa-tests-gke': 12,
     'e2e-byodb-tests': 12,
