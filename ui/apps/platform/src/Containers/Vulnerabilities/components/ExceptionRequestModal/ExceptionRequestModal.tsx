@@ -1,5 +1,4 @@
-import { Alert, pluralize } from '@patternfly/react-core';
-import { Modal, ModalBoxBody } from '@patternfly/react-core/deprecated';
+import { Alert, Flex, Modal, ModalBody, ModalHeader, pluralize } from '@patternfly/react-core';
 import type { FormikHelpers } from 'formik';
 import dateFns from 'date-fns';
 
@@ -48,6 +47,8 @@ function normalizeExpiryForAnalytics(
 
     return { expiryType: expiry.type };
 }
+
+const ariaLabelledBy = 'exception-request-title';
 
 export type ExceptionRequestModalOptions = {
     type: CveExceptionRequestType;
@@ -168,32 +169,28 @@ function ExceptionRequestModal({
     const submissionError = createDeferralMutation.error ?? createFalsePositiveMutation.error;
 
     return (
-        <Modal
-            aria-label={title}
-            title={title}
-            hasNoBodyWrapper
-            onClose={onClose}
-            isOpen
-            variant="medium"
-        >
-            <ModalBoxBody className="pf-v6-u-display-flex pf-v6-u-flex-direction-column">
-                {!!submissionError && (
-                    <Alert
-                        variant="danger"
-                        isInline
-                        title="There was an error submitting the exception request"
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(submissionError)}
-                    </Alert>
-                )}
-                <ExceptionRequestForm
-                    cves={cves}
-                    scopeContext={scopeContext}
-                    onCancel={onClose}
-                    {...formProps}
-                />
-            </ModalBoxBody>
+        <Modal isOpen variant="medium" aria-labelledby={ariaLabelledBy}>
+            <ModalHeader title={title} labelId={ariaLabelledBy} />
+            <ModalBody>
+                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
+                    {!!submissionError && (
+                        <Alert
+                            variant="danger"
+                            isInline
+                            title="There was an error submitting the exception request"
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(submissionError)}
+                        </Alert>
+                    )}
+                    <ExceptionRequestForm
+                        cves={cves}
+                        scopeContext={scopeContext}
+                        onCancel={onClose}
+                        {...formProps}
+                    />
+                </Flex>
+            </ModalBody>
         </Modal>
     );
 }

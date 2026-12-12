@@ -3,14 +3,17 @@ import {
     Alert,
     Bullseye,
     Button,
-    Content,
     Divider,
     Flex,
+    FlexItem,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
     Spinner,
     Title,
     pluralize,
 } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 import noop from 'lodash/noop';
 
 import { getWatchedImages, unwatchImage, watchImage } from 'services/imageService';
@@ -20,6 +23,8 @@ import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
 import WatchedImagesForm from './WatchedImagesForm';
 import WatchedImagesTable from './WatchedImagesTable';
+
+const ariaLabelledBy = 'watched-images-title';
 
 export type WatchedImagesModalProps = {
     defaultWatchedImageName: string;
@@ -58,112 +63,102 @@ function WatchedImagesModal({
 
     return (
         <Modal
-            aria-labelledby="manage-watched-images-modal-title"
-            header={
-                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsXs' }}>
-                    <Title id="manage-watched-images-modal-title" headingLevel="h2" size="2xl">
-                        Manage watched images
-                    </Title>
-                    <Content component="p">
+            isOpen={isOpen}
+            variant="medium"
+            aria-labelledby={ariaLabelledBy}
+            onEscapePress={watchImageMutation.isLoading ? noop : onCloseModal}
+        >
+            <ModalHeader title="Manage watched images" labelId={ariaLabelledBy} />
+            <ModalBody>
+                <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
+                    <FlexItem>
                         Enter an image name to mark it as watched, so that it will continue to be
                         scanned even if no deployments use it.
-                    </Content>
-                </Flex>
-            }
-            isOpen={isOpen}
-            onClose={onCloseModal}
-            variant="medium"
-            showClose={false}
-            onEscapePress={watchImageMutation.isLoading ? noop : onCloseModal}
-            actions={[
-                <Button
-                    key="Close"
-                    onClick={onCloseModal}
-                    isDisabled={watchImageMutation.isLoading}
-                >
-                    Close
-                </Button>,
-            ]}
-        >
-            <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
-                {watchImageMutation.isSuccess && (
-                    <Alert
-                        variant="success"
-                        isInline
-                        title="The image was successfully added to the watch list"
-                        component="p"
-                    >
-                        {watchImageMutation.data ?? ''}
-                    </Alert>
-                )}
-                {watchImageMutation.isError && (
-                    <Alert
-                        variant="danger"
-                        isInline
-                        title="There was an error adding the image to the watch list"
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(watchImageMutation.error)}
-                    </Alert>
-                )}
-                {unwatchImageMutation.isSuccess && (
-                    <Alert
-                        variant="success"
-                        isInline
-                        title="The image was successfully removed from the watch list"
-                        component="p"
-                    />
-                )}
-                {unwatchImageMutation.isError && (
-                    <Alert
-                        variant="danger"
-                        isInline
-                        title="There was an error removing the image from the watch list"
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(unwatchImageMutation.error)}
-                    </Alert>
-                )}
-                {currentWatchedImagesRequest.error && (
-                    <Alert
-                        variant="danger"
-                        isInline
-                        title="There was an error loading the current list of watched images"
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(currentWatchedImagesRequest.error)}
-                    </Alert>
-                )}
-                <WatchedImagesForm
-                    defaultWatchedImageName={defaultWatchedImageName}
-                    watchImage={watchImageMutation.mutate}
-                    watchedImagesRequest={currentWatchedImagesRequest}
-                />
-                <Divider component="div" />
-                {currentWatchedImagesRequest.isLoading && !currentWatchedImagesRequest.data && (
-                    <Bullseye>
-                        <Spinner aria-label="Loading current watched images" />
-                    </Bullseye>
-                )}
-                {currentWatchedImagesRequest.data && (
-                    <>
-                        <Title id="current-watched-images-list" headingLevel="h2">
-                            {pluralize(watchedImages.length, 'watched image')}
-                        </Title>
-                        <WatchedImagesTable
-                            aria-labelledby="current-watched-images-list"
-                            className="pf-v6-u-max-height"
-                            style={{
-                                overflowY: 'auto',
-                                '--pf-v6-u-max-height--MaxHeight': '280px',
-                            }}
-                            watchedImages={watchedImages}
-                            unwatchImage={unwatchImageMutation.mutate}
-                            isUnwatchInProgress={unwatchImageMutation.isLoading}
+                    </FlexItem>
+                    {watchImageMutation.isSuccess && (
+                        <Alert
+                            variant="success"
+                            isInline
+                            title="The image was successfully added to the watch list"
+                            component="p"
+                        >
+                            {watchImageMutation.data ?? ''}
+                        </Alert>
+                    )}
+                    {watchImageMutation.isError && (
+                        <Alert
+                            variant="danger"
+                            isInline
+                            title="There was an error adding the image to the watch list"
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(watchImageMutation.error)}
+                        </Alert>
+                    )}
+                    {unwatchImageMutation.isSuccess && (
+                        <Alert
+                            variant="success"
+                            isInline
+                            title="The image was successfully removed from the watch list"
+                            component="p"
                         />
-                    </>
-                )}
-            </Flex>
+                    )}
+                    {unwatchImageMutation.isError && (
+                        <Alert
+                            variant="danger"
+                            isInline
+                            title="There was an error removing the image from the watch list"
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(unwatchImageMutation.error)}
+                        </Alert>
+                    )}
+                    {currentWatchedImagesRequest.error && (
+                        <Alert
+                            variant="danger"
+                            isInline
+                            title="There was an error loading the current list of watched images"
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(currentWatchedImagesRequest.error)}
+                        </Alert>
+                    )}
+                    <WatchedImagesForm
+                        defaultWatchedImageName={defaultWatchedImageName}
+                        watchImage={watchImageMutation.mutate}
+                        watchedImagesRequest={currentWatchedImagesRequest}
+                    />
+                    <Divider component="div" />
+                    {currentWatchedImagesRequest.isLoading && !currentWatchedImagesRequest.data && (
+                        <Bullseye>
+                            <Spinner aria-label="Loading current watched images" />
+                        </Bullseye>
+                    )}
+                    {currentWatchedImagesRequest.data && (
+                        <>
+                            <Title id="current-watched-images-list" headingLevel="h2">
+                                {pluralize(watchedImages.length, 'watched image')}
+                            </Title>
+                            <WatchedImagesTable
+                                aria-labelledby="current-watched-images-list"
+                                className="pf-v6-u-max-height"
+                                style={{
+                                    overflowY: 'auto',
+                                    '--pf-v6-u-max-height--MaxHeight': '280px',
+                                }}
+                                watchedImages={watchedImages}
+                                unwatchImage={unwatchImageMutation.mutate}
+                                isUnwatchInProgress={unwatchImageMutation.isLoading}
+                            />
+                        </>
+                    )}
+                </Flex>
+            </ModalBody>
+            <ModalFooter>
+                <Button onClick={onCloseModal} isDisabled={watchImageMutation.isLoading}>
+                    Close
+                </Button>
+            </ModalFooter>
         </Modal>
     );
 }
