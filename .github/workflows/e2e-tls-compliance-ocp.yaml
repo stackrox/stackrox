@@ -77,14 +77,20 @@ jobs:
           echo "CLUSTER_NAME=${CLUSTER_NAME_PREFIX}-${hash_truncated}" >> "$GITHUB_ENV"
 
       - name: Trigger cluster creation
-        uses: stackrox/actions/infra/create-cluster@3462c838ec9882349ee5464a184f7596e3793248
+        uses: stackrox/actions/infra/create-cluster@217d887d08a2884b510fca7cced430234a7fd456
         with:
           token: ${{ secrets.INFRA_TOKEN }}
           flavor: openshift-4
           name: ${{ env.CLUSTER_NAME }}
           lifespan: 5h
-          args: openshift-version=${{ env.OPENSHIFT_VERSION }},master-node-type=e2-standard-4,master-node-count=3,worker-node-type=e2-standard-8,worker-node-count=3,ssd-storage-class=true
-          openshift-feature-gates: '["TLSGroupPreferences=true","TLSAdherence=true"]'
+          args-multiline: |
+            openshift-version=${{ env.OPENSHIFT_VERSION }}
+            master-node-type=e2-standard-4
+            master-node-count=3
+            worker-node-type=e2-standard-8
+            worker-node-count=3
+            ssd-storage-class=true
+            feature-gates=["TLSGroupPreferences=true","TLSAdherence=true"]
           wait: false
 
       - name: Checkout tls-scanner
