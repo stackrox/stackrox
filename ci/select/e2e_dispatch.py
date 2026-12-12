@@ -55,8 +55,10 @@ def apply_master_sampling(jobs, inputs):
     gap of N pushes (a few hours at current push volume), which is acceptable
     canary latency for post-merge signals.
 
-    Sampling never applies to PRs or to unlisted suites, and is disabled
-    unless the CI_E2E_MASTER_SAMPLING repo variable is 'true'.
+    Sampling never applies to PRs, to release-branch pushes or tag pushes
+    (rare and individually significant, unlike master's firehose), or to
+    unlisted suites, and is disabled unless the CI_E2E_MASTER_SAMPLING repo
+    variable is 'true'.
     """
     sampling_divisors = {
         'e2e-qa-tests-gke': 4,
@@ -65,7 +67,9 @@ def apply_master_sampling(jobs, inputs):
         'e2e-nongroovy-tests-gke': 2,
         'e2e-ui-tests-gke': 2,
     }
-    if inputs.event_name == 'pull_request' or getattr(inputs, 'sampling_enabled', '') != 'true':
+    if (inputs.event_name == 'pull_request'
+            or getattr(inputs, 'sampling_enabled', '') != 'true'
+            or getattr(inputs, 'ref_name', '') != 'master'):
         return
 
     commit_sha = getattr(inputs, 'commit_sha', '')
