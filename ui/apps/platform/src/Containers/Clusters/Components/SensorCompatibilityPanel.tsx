@@ -6,8 +6,10 @@ import {
     DescriptionListTerm,
     Divider,
     Flex,
+    FlexItem,
     Grid,
     GridItem,
+    Icon,
     Panel,
     PanelHeader,
     PanelMain,
@@ -110,7 +112,11 @@ function SensorCompatibilityPanel({
     sensorVersion,
     centralVersion,
 }: SensorCompatibilityPanelProps) {
-    const { displayValue, Icon, fgColor } = getSensorCompatibilityInfo(compatibility);
+    const {
+        displayValue,
+        Icon: IconElementType,
+        status,
+    } = getSensorCompatibilityInfo(compatibility);
 
     const showGuidance =
         typeof compatibility === 'string' &&
@@ -122,8 +128,10 @@ function SensorCompatibilityPanel({
             <SensorCompatibilitySubPanel
                 header={
                     <Flex alignItems={{ default: 'alignItemsCenter' }} gap={{ default: 'gapSm' }}>
-                        <Icon className={fgColor} />
-                        <span>Sensor status</span>
+                        <Icon status={status}>
+                            <IconElementType />
+                        </Icon>
+                        <FlexItem>Sensor status</FlexItem>
                     </Flex>
                 }
                 bodyItems={{

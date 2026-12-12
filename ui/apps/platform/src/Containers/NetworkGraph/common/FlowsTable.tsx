@@ -116,13 +116,17 @@ function AnomalousIcon({ type }: { type: FlowEntityType }) {
     if (type === 'CIDR_BLOCK' || type === 'EXTERNAL_ENTITIES') {
         return (
             <Tooltip content={<div>Anomalous external flow</div>}>
-                <ExclamationCircleIcon className="pf-v6-u-text-color-status-danger" />
+                <Icon status="danger">
+                    <ExclamationCircleIcon />
+                </Icon>
             </Tooltip>
         );
     }
     return (
         <Tooltip content={<div>Anomalous internal flow</div>}>
-            <ExclamationTriangleIcon className="pf-v6-u-text-color-status-warning" />
+            <Icon status="warning">
+                <ExclamationTriangleIcon />
+            </Icon>
         </Tooltip>
     );
 }
@@ -260,15 +264,15 @@ function FlowsTable({
                                 <Td dataLabel={columnNames.direction}>
                                     {row.baselineSimulationDiffState === 'ADDED' && (
                                         <Tooltip content={<div>Baseline added</div>}>
-                                            <Icon size="sm">
-                                                <PlusIcon className="pf-v6-u-text-color-status-success" />
+                                            <Icon size="sm" status="success">
+                                                <PlusIcon />
                                             </Icon>
                                         </Tooltip>
                                     )}
                                     {row.baselineSimulationDiffState === 'REMOVED' && (
                                         <Tooltip content={<div>Baseline removed</div>}>
-                                            <Icon size="sm">
-                                                <MinusIcon className="pf-v6-u-text-color-status-danger" />
+                                            <Icon size="sm" status="danger">
+                                                <MinusIcon />
                                             </Icon>
                                         </Tooltip>
                                     )}
