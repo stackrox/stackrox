@@ -37,7 +37,7 @@ _EO_KUTTL_HELP_
         junit_wrap deploy-previous-operator \
                    "Deploy previously released version of the operator using OLM." \
                    "${kuttl_help}" \
-                   "make" "-C" "operator" "deploy-previous-via-olm" TEST_NAMESPACE="rhacs-operator-system"
+                   "make" "-C" "operator" "deploy-previous-via-olm" TEST_NAMESPACE="rhacs-operator-system" IGNORE_UNSAFE_RBAC=true
    else
         # TODO(ROX-33128): change to use helm after release 4.11
         junit_wrap deploy-previous-operator \
