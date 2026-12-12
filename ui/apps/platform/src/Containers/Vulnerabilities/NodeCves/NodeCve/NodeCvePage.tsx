@@ -18,7 +18,7 @@ import BreadcrumbItemLink from 'Components/BreadcrumbItemLink';
 import useURLPagination from 'hooks/useURLPagination';
 import useURLSearch from 'hooks/useURLSearch';
 import { getTableUIState } from 'utils/getTableUIState';
-import { getHasSearchApplied } from 'utils/searchUtils';
+import { getHasSearchApplied, wrapInQuotes } from 'utils/searchUtils';
 import { DynamicTableLabel } from 'Components/DynamicIcon';
 
 import useURLSort from 'hooks/useURLSort';
@@ -72,13 +72,13 @@ function NodeCvePage() {
     const { searchFilter, setSearchFilter } = useURLSearch();
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 
-    // We need to scope all queries to the *exact* CVE name so that we don't accidentally get
+    // We need to scope all queries to the exact CVE name so that we don't accidentally get
     // data that matches a prefix of the CVE name in the nested fields
     const { cveId } = useParams() as { cveId: string };
-    const exactCveIdSearchRegex = `^${cveId}$`;
+    const exactCveId = wrapInQuotes(cveId);
     const query = getRegexScopedQueryString({
         ...querySearchFilter,
-        CVE: [exactCveIdSearchRegex],
+        CVE: [exactCveId],
     });
 
     const { page, perPage, setPage, setPerPage } = useURLPagination(DEFAULT_VM_PAGE_SIZE);
