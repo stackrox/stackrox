@@ -3,7 +3,9 @@ package resources
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stackrox/rox/generated/internalapi/central"
@@ -12,6 +14,7 @@ import (
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/openshift"
 	"github.com/stackrox/rox/pkg/registries/types"
+	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stackrox/rox/sensor/common/registry"
 	"github.com/stackrox/rox/sensor/kubernetes/eventpipeline/component"
@@ -452,6 +455,332 @@ metadata:
   name: secret1
 type: kubernetes.io/dockercfg
 `)
+}
+
+// dockerConfigSecretWithAuths returns a dockerconfigjson secret whose `auths` value is
+// the given JSON entry map (registry address -> auth entry).
+func dockerConfigSecretWithAuths(auths string) *v1.Secret {
+	return &v1.Secret{
+		TypeMeta: metav1.TypeMeta{
+			Kind:       "Secret",
+			APIVersion: "v1",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "pull-secret",
+			Namespace: "test-ns",
+			Annotations: map[string]string{
+				"kubernetes.io/service-account.name": "default",
+			},
+		},
+		Data: map[string][]byte{
+			".dockerconfigjson": []byte(`{"auths":` + auths + `}`),
+		},
+		Type: v1.SecretTypeDockerConfigJson,
+	}
+}
+
+// dockerConfigAuth encodes user:password at runtime so secret scanners do not flag
+// hardcoded credential-looking strings; the values are test data only.
+func dockerConfigAuth(user, password string) string {
+	return base64.StdEncoding.EncodeToString([]byte(user + ":" + password))
+}
+
+func registryAuth(registry, user, password string) string {
+	return fmt.Sprintf(`%q:{"auth":%q}`, registry, dockerConfigAuth(user, password))
+}
+
+// dockerConfigMap builds the JSON entry map: the `auths` value of a .dockerconfigjson
+// secret, or the whole .dockercfg payload.
+func dockerConfigMap(registries ...string) string {
+	return `{` + strings.Join(registries, ",") + `}`
+}
+
+// Guards the ROX-40034 fix: an update that cannot change a deployment-derived field
+// (credential rotation: same type, SA annotation, and registry set) must not trigger
+// the per-event ResolveAllDeployments fan-out that OOMKilled Sensor under secret churn.
+func Test_secretDispatcher_deployment_reprocessing(t *testing.T) {
+	exampleCom := registryAuth("example.com", "user1", "password")
+	oneRegistry := dockerConfigMap(exampleCom)
+	oneRegistryRotatedCreds := dockerConfigMap(registryAuth("example.com", "user2", "new-password"))
+	twoRegistries := dockerConfigMap(exampleCom, registryAuth("other.example.com", "user1", "password"))
+
+	secretWithSAAnnotation := dockerConfigSecretWithAuths(oneRegistry)
+	secretWithoutSAAnnotation := dockerConfigSecretWithAuths(oneRegistry)
+	secretWithoutSAAnnotation.Annotations = nil
+
+	dockercfgTypeSecret := dockerConfigSecretWithAuths(oneRegistry)
+	dockercfgTypeSecret.Type = v1.SecretTypeDockercfg
+	dockercfgTypeSecret.Data = map[string][]byte{
+		".dockercfg": []byte(oneRegistry),
+	}
+
+	invalidCredsConfig := `{"example.com":{"auth":"` + base64.StdEncoding.EncodeToString([]byte("user\xc5name:password")) + `"}}`
+	secretWithInvalidCreds := dockerConfigSecretWithAuths(invalidCredsConfig)
+
+	secretWithMalformedData := dockerConfigSecretWithAuths(oneRegistry)
+	secretWithMalformedData.Data[v1.DockerConfigJsonKey] = []byte(`{"auths":`)
+
+	tests := map[string]struct {
+		action      central.ResourceAction
+		secret      *v1.Secret
+		oldSecret   *v1.Secret
+		wantResolve bool
+	}{
+		"create triggers reprocessing": {
+			action:      central.ResourceAction_CREATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"initial sync triggers reprocessing": {
+			action:      central.ResourceAction_SYNC_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"delete triggers reprocessing": {
+			action:      central.ResourceAction_REMOVE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"update with identical config skips reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			oldSecret:   dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: false,
+		},
+		"update with rotated credentials skips reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistryRotatedCreds),
+			oldSecret:   dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: false,
+		},
+		"update with added registry triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(twoRegistries),
+			oldSecret:   dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"update with removed registry triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			oldSecret:   dockerConfigSecretWithAuths(twoRegistries),
+			wantResolve: true,
+		},
+		"update with replaced registry of same count triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("other.example.com", "user1", "password"))),
+			oldSecret:   dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"update with changed service account annotation triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      secretWithoutSAAnnotation,
+			oldSecret:   secretWithSAAnnotation,
+			wantResolve: true,
+		},
+		"update with changed secret type triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockercfgTypeSecret,
+			oldSecret:   dockerConfigSecretWithAuths(oneRegistry),
+			wantResolve: true,
+		},
+		"update repairing previously invalid credentials triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			oldSecret:   secretWithInvalidCreds,
+			wantResolve: true,
+		},
+		"update repairing previously malformed data triggers reprocessing": {
+			action:      central.ResourceAction_UPDATE_RESOURCE,
+			secret:      dockerConfigSecretWithAuths(oneRegistry),
+			oldSecret:   secretWithMalformedData,
+			wantResolve: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			s := newSecretDispatcher(clusterID, registry.NewRegistryStore(alwaysInsecureCheckTLS))
+			got := s.processDockerConfigEvent(tt.secret, tt.oldSecret, tt.action)
+			require.NotNil(t, got, "event must not be nil for valid registries")
+			if tt.wantResolve {
+				assert.NotEmpty(t, got.DeploymentReferences,
+					"deployment reprocessing must be triggered when the registry set changes")
+			} else {
+				assert.Empty(t, got.DeploymentReferences,
+					"deployment reprocessing must be skipped when no deployment-visible field can change")
+			}
+		})
+	}
+}
+
+// A credential-only rotation must still refresh the registry store used for image
+// scanning and still forward the secret event, in both lookup modes.
+func Test_secretDispatcher_rotation_updates_registry_store(t *testing.T) {
+	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
+	// Pin delegated scanning so registry lookups do not depend on the ambient environment.
+	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
+
+	imgName := &storage.ImageName{
+		Registry: "example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "example.com/test-ns/nginx:1.18.0",
+	}
+
+	for _, byName := range []bool{true, false} {
+		t.Run(fmt.Sprintf("byName=%t", byName), func(t *testing.T) {
+			testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, byName)
+
+			regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
+			s := newSecretDispatcher(clusterID, regStore)
+
+			var pullSecretNames []string
+			if byName {
+				pullSecretNames = []string{"pull-secret"}
+			}
+
+			first := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
+			got := s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE)
+			require.NotNil(t, got)
+
+			regs, err := regStore.GetPullSecretRegistries(imgName, "test-ns", pullSecretNames)
+			require.NoError(t, err)
+			require.Len(t, regs, 1)
+			assert.Equal(t, "password", regs[0].Config(context.Background()).Password)
+
+			rotated := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user2", "new-password")))
+			got = s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
+			require.NotNil(t, got)
+			assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess all deployments")
+
+			var forwarded *central.SensorEvent
+			for _, e := range got.ForwardMessages {
+				if e.GetSecret() != nil {
+					forwarded = e
+				}
+			}
+			require.NotNil(t, forwarded, "rotation must still forward the secret event")
+			assert.Equal(t, central.ResourceAction_UPDATE_RESOURCE, forwarded.GetAction())
+			assert.Equal(t, "pull-secret", forwarded.GetSecret().GetName())
+
+			regs, err = regStore.GetPullSecretRegistries(imgName, "test-ns", pullSecretNames)
+			require.NoError(t, err)
+			require.Len(t, regs, 1)
+			assert.Equal(t, "new-password", regs[0].Config(context.Background()).Password,
+				"rotated credentials must be picked up by the registry store")
+		})
+	}
+}
+
+// Asserts the registry-store inputs behind IsClusterLocal: credential rotations must not
+// change image locality, while registry-host and delegated-config changes must.
+// Removing a registry never removes its cluster-local host from the store — a
+// pre-existing reconciliation gap, tracked separately.
+func Test_secretDispatcher_locality_invariants(t *testing.T) {
+	testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, true)
+	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
+	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
+
+	regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
+	s := newSecretDispatcher(clusterID, regStore)
+
+	exampleImg := &storage.ImageName{
+		Registry: "example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "example.com/test-ns/nginx:1.18.0",
+	}
+
+	first := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
+	require.NotNil(t, s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE))
+	assert.True(t, regStore.IsLocal(exampleImg),
+		"a registry of an SA-bound secret must be cluster-local in by-name mode")
+
+	builderBound := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("builder.example.com", "user1", "password")))
+	builderBound.Annotations["kubernetes.io/service-account.name"] = "builder"
+	require.NotNil(t, s.processDockerConfigEvent(builderBound, nil, central.ResourceAction_CREATE_RESOURCE))
+	builderImg := &storage.ImageName{
+		Registry: "builder.example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "builder.example.com/test-ns/nginx:1.18.0",
+	}
+	assert.True(t, regStore.IsLocal(builderImg),
+		"a non-default SA-bound secret must also be cluster-local in by-name mode")
+
+	rotated := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user2", "new-password")))
+	got := s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
+	require.NotNil(t, got)
+	assert.Empty(t, got.DeploymentReferences, "rotation must not reprocess deployments")
+	assert.True(t, regStore.IsLocal(exampleImg), "credential rotation must not change locality")
+
+	withOtherHost := dockerConfigSecretWithAuths(dockerConfigMap(
+		registryAuth("example.com", "user1", "password"),
+		registryAuth("other.example.com", "user1", "password")))
+	got = s.processDockerConfigEvent(withOtherHost, rotated, central.ResourceAction_UPDATE_RESOURCE)
+	require.NotNil(t, got)
+	assert.NotEmpty(t, got.DeploymentReferences, "host set change must reprocess deployments")
+	otherImg := &storage.ImageName{
+		Registry: "other.example.com",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "other.example.com/test-ns/nginx:1.18.0",
+	}
+	assert.True(t, regStore.IsLocal(otherImg), "effective host change must reach locality")
+
+	quayImg := &storage.ImageName{
+		Registry: "quay.io",
+		Remote:   "test-ns/nginx",
+		Tag:      "1.18.0",
+		FullName: "quay.io/test-ns/nginx:1.18.0",
+	}
+	assert.False(t, regStore.IsLocal(quayImg))
+	regStore.SetDelegatedRegistryConfig(&central.DelegatedRegistryConfig{
+		EnabledFor: central.DelegatedRegistryConfig_SPECIFIC,
+		Registries: []*central.DelegatedRegistryConfig_DelegatedRegistry{{Path: "quay.io"}},
+	})
+	assert.True(t, regStore.IsLocal(quayImg), "delegated registry config change must reach locality")
+}
+
+// A secret recreated with the other docker config type (the apiserver rejects in-place
+// type changes, so this happens as delete+recreate across a watch gap) must still clean
+// up the old secret's sourced integrations.
+func Test_secretDispatcher_cross_type_recreate_cleans_up_integrations(t *testing.T) {
+	testutils.MustUpdateFeature(t, features.SourcedAutogeneratedIntegrations, true)
+
+	s := newSecretDispatcher(clusterID, registry.NewRegistryStore(alwaysInsecureCheckTLS))
+
+	oldSecret := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("example.com", "user1", "password")))
+	oldSecret.Annotations = nil // SA-bound secrets do not create sourced integrations
+	oldSecret.UID = "1b6e78c2-9a35-4d1e-8f3a-2c1d5e7b9a01"
+	events := s.processDockerConfigEvent(oldSecret, nil, central.ResourceAction_CREATE_RESOURCE)
+	require.NotNil(t, events)
+	created := getImageIntegrationEvents(events)
+	require.Len(t, created, 1)
+	createdID := created[0].ImageIntegration.GetId()
+
+	newSecret := dockerConfigSecretWithAuths(dockerConfigMap(registryAuth("other.example.com", "user1", "password")))
+	newSecret.Annotations = nil
+	newSecret.Type = v1.SecretTypeDockercfg
+	newSecret.Data = map[string][]byte{
+		".dockercfg": []byte(`{` + registryAuth("other.example.com", "user1", "password") + `}`),
+	}
+	newSecret.UID = "1b6e78c2-9a35-4d1e-8f3a-2c1d5e7b9a02"
+
+	events = s.processDockerConfigEvent(newSecret, oldSecret, central.ResourceAction_UPDATE_RESOURCE)
+	require.NotNil(t, events)
+	assert.NotEmpty(t, events.DeploymentReferences, "a type change must trigger reprocessing")
+
+	removedIDs := set.NewStringSet()
+	for _, e := range events.ForwardMessages {
+		if e.GetAction() != central.ResourceAction_REMOVE_RESOURCE {
+			continue
+		}
+		if ii, ok := e.GetResource().(*central.SensorEvent_ImageIntegration); ok {
+			removedIDs.Add(ii.ImageIntegration.GetId())
+		}
+	}
+	assert.True(t, removedIDs.Contains(createdID),
+		"the old secret's sourced integration must be removed after a cross-type recreate")
 }
 
 func Test_secretDispatcher_processDockerConfigEvent(t *testing.T) {
