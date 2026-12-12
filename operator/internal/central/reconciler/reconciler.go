@@ -56,8 +56,9 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string) error {
 		pkgReconciler.WithPredicate(statusController.NewSkipStatusControllerUpdates(mgr.GetLogger(), platform.CentralGVK.Kind)),
 	}
 
-	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+8)
+	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+9)
 	opts = append(opts, extraEventWatcher)
+	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetAPIReader(), mgr.GetEventRecorder("central-controller"), "centrals")))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeCentral(mgr.GetClient())))
 	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
 	opts = append(opts, otherPreExtensions...)
