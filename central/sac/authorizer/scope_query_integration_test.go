@@ -194,10 +194,9 @@ func TestSQLScopeFreshnessAndCancellation(t *testing.T) {
 	}}}
 	ctx := context.Background()
 	newChecker := func() sac.ScopeCheckerCore {
-		return newScopeChecker(ctx, []permissions.ResolvedRole{role(allResourcesView, &storage.SimpleAccessScope{Id: "label-scope", Rules: rules})}, nil,
-			func(rules *storage.SimpleAccessScope_Rules) (*effectiveaccessscope.ScopeTree, error) {
-				return computeSQLScope(ctx, db, rules)
-			})
+		checker, err := NewBuiltInScopeChecker(ctx, []permissions.ResolvedRole{role(allResourcesView, &storage.SimpleAccessScope{Id: "label-scope", Rules: rules})}, db)
+		require.NoError(t, err)
+		return checker
 	}
 	resource := permissions.ResourceWithAccess{Resource: resources.Deployment, Access: storage.Access_READ_ACCESS}
 	checker := newChecker()
@@ -250,10 +249,8 @@ func TestSQLScopeFiltersDeploymentReads(t *testing.T) {
 		}}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			checker := newScopeChecker(ctx, []permissions.ResolvedRole{role(allResourcesView, &storage.SimpleAccessScope{Id: "scope", Rules: rules})}, nil,
-				func(rules *storage.SimpleAccessScope_Rules) (*effectiveaccessscope.ScopeTree, error) {
-					return computeSQLScope(ctx, db, rules)
-				})
+			checker, checkerErr := NewBuiltInScopeChecker(ctx, []permissions.ResolvedRole{role(allResourcesView, &storage.SimpleAccessScope{Id: "scope", Rules: rules})}, db)
+			require.NoError(t, checkerErr)
 			requestCtx := sac.WithGlobalAccessScopeChecker(ctx, checker)
 			for _, deployment := range []*storage.Deployment{allowed, denied, otherCluster} {
 				_, found, err := deployments.GetDeployment(requestCtx, deployment.GetId())
