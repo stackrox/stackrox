@@ -45,6 +45,41 @@ class Job:
         return False
 
 
+def apply_master_sampling(jobs, inputs):
+    """Sample heavy e2e suites on non-PR (branch/tag) events.
+
+    Master takes many pushes per day and every suite runs on every push, so
+    near-identical coverage accrues repeatedly (all suites test the same tree
+    state distribution). A suite with divisor N runs only on pushes for which
+    int(commit_sha, 16) % N == 0 — deterministic per commit, with an expected
+    gap of N pushes (a few hours at current push volume), which is acceptable
+    canary latency for post-merge signals.
+
+    Sampling never applies to PRs or to unlisted suites, and is disabled
+    unless the CI_E2E_MASTER_SAMPLING repo variable is 'true'.
+    """
+    sampling_divisors = {
+        'e2e-qa-tests-gke': 4,
+        'e2e-byodb-tests': 4,
+        'e2e-gke-upgrade-tests': 3,
+        'e2e-nongroovy-tests-gke': 2,
+        'e2e-ui-tests-gke': 2,
+    }
+    if inputs.event_name == 'pull_request' or getattr(inputs, 'sampling_enabled', '') != 'true':
+        return
+
+    commit_sha = getattr(inputs, 'commit_sha', '')
+    print('master e2e sampling enabled.')
+    for job_name, divisor in sampling_divisors.items():
+        if job_name not in jobs or divisor <= 1:
+            continue
+        selected = int(commit_sha, 16) % divisor == 0 if commit_sha else True
+        if not selected:
+            print(f'sampling: {job_name} skipped for this push '
+                  f'(runs deterministically 1-in-{divisor} pushes)')
+            jobs[job_name] = False
+
+
 def main():
     """Select E2E jobs and append their workflow outputs."""
     inputs = SimpleNamespace(**{
@@ -86,6 +121,7 @@ def main():
             file.write(line + '\n')
 
         jobs = {job.name: job.should_run(inputs) for job in jobs_registry}
+        apply_master_sampling(jobs, inputs)
 
         write('jobs', json.dumps(jobs))
 
