@@ -14,7 +14,6 @@ import (
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/registries"
@@ -293,13 +292,11 @@ func (s *scannerv4) GetVulnerabilities(image *storage.Image, components *types.S
 		imageScanScannerVersion = ""
 	}
 
-	if features.ScannerV4StoreExternalIndexReports.Enabled() {
-		// Store the index report from external scanners. Note that this will use
-		// some time from the scan timeout.
-		err := s.scannerClient.StoreImageIndex(ctx, digest, imageScanScannerVersion, v4Contents)
-		if err != nil {
-			log.Warnf("Failed to store external index report: %v", err)
-		}
+	// Store the index report from external scanners. Note that this will use
+	// some time from the scan timeout.
+	err = s.scannerClient.StoreImageIndex(ctx, digest, imageScanScannerVersion, v4Contents)
+	if err != nil {
+		log.Warnf("Failed to store external index report: %v", err)
 	}
 
 	var scannerVersion pkgscanner.Version
