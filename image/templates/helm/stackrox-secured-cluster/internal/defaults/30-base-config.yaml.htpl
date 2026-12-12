@@ -129,6 +129,13 @@ virtualMachines:
 
 enableOpenShiftMonitoring: false
 
+monitoring:
+  openshift:
+    custom:
+      # Explicit opt-in: OpenShift Prometheus scraping Central custom metrics through
+      # this secured cluster's Sensor proxy, independently of `monitoring.openshift.enabled`.
+      enabled: false
+
 processIndicators:
   noPersistence: false
   excludeOpenshiftNs: false
