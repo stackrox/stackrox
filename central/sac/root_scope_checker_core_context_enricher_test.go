@@ -96,26 +96,29 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) SetupSuite() {
 	s.Require().NoError(namespaceDS.AddNamespace(ctx, namespace2))
 }
 
-// smokeUserIDentity is a plain user identity: neither a service nor a local
+var _ authn.Identity = (*smokeUserIdentity)(nil)
+
+// smokeUserIdentity is a plain user identity: neither a service nor a local
 // admin, with the given resolved roles as its only variable part.
-type smokeUserIDentity struct {
+type smokeUserIdentity struct {
 	roles []permissions.ResolvedRole
 }
 
-func (id *smokeUserIDentity) UID() string          { return "smoke-user" }
-func (id *smokeUserIDentity) FriendlyName() string { return "Smoke User" }
-func (id *smokeUserIDentity) FullName() string     { return "Smoke User" }
-func (id *smokeUserIDentity) User() *storage.UserInfo {
+func (id *smokeUserIdentity) UID() string          { return "smoke-user" }
+func (id *smokeUserIdentity) FriendlyName() string { return "Smoke User" }
+func (id *smokeUserIdentity) FullName() string     { return "Smoke User" }
+func (id *smokeUserIdentity) User() *storage.UserInfo {
 	return &storage.UserInfo{Username: "smoke-user"}
 }
-func (id *smokeUserIDentity) Permissions() map[string]storage.Access { return nil }
-func (id *smokeUserIDentity) Roles() []permissions.ResolvedRole      { return id.roles }
-func (id *smokeUserIDentity) Service() *storage.ServiceIdentity      { return nil }
-func (id *smokeUserIDentity) Attributes() map[string][]string        { return nil }
-func (id *smokeUserIDentity) ValidityPeriod() (time.Time, time.Time) {
+func (id *smokeUserIdentity) UserDescriptor() *permissions.UserDescriptor { return nil }
+func (id *smokeUserIdentity) Permissions() map[string]storage.Access      { return nil }
+func (id *smokeUserIdentity) Roles() []permissions.ResolvedRole           { return id.roles }
+func (id *smokeUserIdentity) Service() *storage.ServiceIdentity           { return nil }
+func (id *smokeUserIdentity) Attributes() map[string][]string             { return nil }
+func (id *smokeUserIdentity) ValidityPeriod() (time.Time, time.Time) {
 	return time.Now(), time.Now().Add(time.Hour)
 }
-func (id *smokeUserIDentity) ExternalAuthProvider() authproviders.Provider { return nil }
+func (id *smokeUserIdentity) ExternalAuthProvider() authproviders.Provider { return nil }
 
 func newServiceIdentity() authn.Identity {
 	return authnService.WrapMTLSIdentity(mtls.Identity{
@@ -233,17 +236,17 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetScopedAccessContro
 			checks: allowAllScopeChecks,
 		},
 		"user identity without roles yields a deny-all scope checker": {
-			ctx:    authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{}, s.T()),
+			ctx:    authn.ContextWithIdentity(context.Background(), &smokeUserIdentity{}, s.T()),
 			checks: denyAllScopeChecks,
 		},
 		"user identity with namespace-scoped role is restricted to the role": {
-			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{
+			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIdentity{
 				roles: []permissions.ResolvedRole{deploymentViewer},
 			}, s.T()),
 			checks: namespaceScopedChecks,
 		},
 		"user identity with unrestricted role can read anywhere but not write": {
-			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIDentity{
+			ctx: authn.ContextWithIdentity(context.Background(), &smokeUserIdentity{
 				roles: []permissions.ResolvedRole{unrestrictedViewer},
 			}, s.T()),
 			checks: readOnlyChecks,

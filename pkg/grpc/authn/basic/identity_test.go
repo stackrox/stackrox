@@ -39,6 +39,10 @@ func TestIdentity(t *testing.T) {
 		Permissions: &storage.UserInfo_ResourceToAccess{ResourceToAccess: testRolePermissions},
 		Roles:       []*storage.UserInfo_Role{{Name: testRoleName, ResourceToAccess: testRolePermissions}},
 	}, id.User())
+	assert.Equal(t, &permissions.UserDescriptor{
+		UserID:     testUsername,
+		Attributes: map[string][]string{},
+	}, id.UserDescriptor())
 	assert.Nil(t, id.Service())
 	assert.Equal(t, map[string][]string{
 		"username": {testUsername},

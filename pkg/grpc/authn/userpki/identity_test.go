@@ -38,9 +38,18 @@ func TestIdentity(t *testing.T) {
 		Permissions:  &storage.UserInfo_ResourceToAccess{ResourceToAccess: testRolePermissions},
 		Roles:        []*storage.UserInfo_Role{{Name: "TestRole", ResourceToAccess: testRolePermissions}},
 	}, id.User())
+	assert.Equal(t, &permissions.UserDescriptor{
+		UserID:     "userpki:" + userFingerprint,
+		Attributes: expectedUserAttributes,
+	}, id.UserDescriptor())
 	assert.Nil(t, id.Service())
 	validFrom, validUntil := id.ValidityPeriod()
 	assert.Zero(t, validFrom)
 	assert.Equal(t, testNotAfter, validUntil)
 	assert.Same(t, authProvider, id.ExternalAuthProvider())
+}
+
+func TestIdentityUserDescriptorNil(t *testing.T) {
+	var id *identity
+	assert.Nil(t, id.UserDescriptor())
 }

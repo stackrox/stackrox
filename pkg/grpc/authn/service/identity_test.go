@@ -45,6 +45,7 @@ func TestWrapMTLSIdentity(t *testing.T) {
 			assert.Equal(it, tc.id.Subject.CN(), id.FullName())
 			// Service identities have no user-facing properties.
 			assert.Nil(it, id.User())
+			assert.Nil(it, id.UserDescriptor())
 			assert.Nil(it, id.Permissions())
 			assert.Nil(it, id.Roles())
 			assert.Nil(it, id.Attributes())
