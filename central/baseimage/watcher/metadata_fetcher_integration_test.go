@@ -60,16 +60,17 @@ func TestMetadataFetcher_DockerHub_Integration(t *testing.T) {
 		if result.Created != nil {
 			t.Logf("  Created: %s", result.Created.Format(time.RFC3339))
 		}
-		t.Logf("  Layers: %d", len(result.LayerDigests))
 		if result.Error != nil {
 			t.Logf("  Error: %v", result.Error)
 			continue
 		}
+		require.NotEmpty(t, result.Platforms, "Expected platforms for tag %s", result.Tag)
+		t.Logf("  Platforms: %d, primary layers: %d", len(result.Platforms), len(result.Platforms[0].LayerDigests))
 
 		successCount++
 		assert.NotEmpty(t, result.ManifestDigest, "Expected manifest digest for tag %s", result.Tag)
 		assert.NotNil(t, result.Created, "Expected creation timestamp for tag %s", result.Tag)
-		assert.NotEmpty(t, result.LayerDigests, "Expected layer digests for tag %s", result.Tag)
+		assert.NotEmpty(t, result.Platforms[0].LayerDigests, "Expected layer digests for tag %s", result.Tag)
 	}
 
 	require.Greater(t, successCount, 0, "Expected at least one successful metadata fetch")
