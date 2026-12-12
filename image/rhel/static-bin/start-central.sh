@@ -6,4 +6,6 @@ set -euo pipefail
 
 /stackrox/bin/migrator || dump_cpu_info
 
-RESTART_EXE="$(readlink -f "$0")" exec /stackrox/central "$@"
+exec /go/bin/dlv exec /stackrox/central \
+  --headless --listen=:2345 --api-version=2 --accept-multiclient -- "$@"
+
