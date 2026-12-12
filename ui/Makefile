@@ -21,6 +21,7 @@ printsrcs:
 lint: deps $(SOURCES)
 	@echo "+ $@"
 	npm run lint
+	npm --prefix apps/platform run lint:unused-files
 	@touch lint
 
 build: deps $(SOURCES)

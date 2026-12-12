@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#
+# Fails when knip finds an unused file that is not listed in unused-files-baseline.txt.
+# The baseline lists files that were already unused when this check was added.
+# Remove a line when its file is deleted or imported again.
+#
+set -euo pipefail
+export LC_ALL=C
+
+cd "$(dirname "$0")/.."
+baseline="unused-files-baseline.txt"
+unused="$(mktemp)"
+trap 'rm -f "$unused"' EXIT
+
+npx --no-install knip --no-progress --no-config-hints --no-exit-code --reporter json |
+    node -e 'for (const i of JSON.parse(require("fs").readFileSync(0, "utf8")).issues) if (i.files.length) console.log(i.file)' |
+    sort >"$unused"
+
+no_longer_unused="$(comm -13 "$unused" "$baseline")"
+if [[ -n "$no_longer_unused" ]]; then
+    echo "These files in $baseline are no longer unused. Remove them from the list:"
+    echo "$no_longer_unused"
+fi
+
+new_unused="$(comm -23 "$unused" "$baseline")"
+if [[ -n "$new_unused" ]]; then
+    echo "Unused files found. Import or delete them, or add an entry point to knip.jsonc:"
+    echo "$new_unused"
+    exit 1
+fi
