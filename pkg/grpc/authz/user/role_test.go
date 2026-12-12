@@ -7,6 +7,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/testutils/roletest"
@@ -62,8 +63,20 @@ func TestWithRole_Authorized(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(it *testing.T) {
-			err := WithRole(requiredRole).Authorized(tt.ctx, "/some.Service/Method")
-			assert.ErrorIs(it, err, tt.wantErr)
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					ctx := tt.ctx
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+						identity := authn.IdentityFromContextOrNil(ctx)
+						if identity != nil {
+							ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+						}
+					}
+					err := WithRole(requiredRole).Authorized(ctx, "/some.Service/Method")
+					assert.ErrorIs(iit, err, tt.wantErr)
+				})
+			}
 		})
 	}
 }
