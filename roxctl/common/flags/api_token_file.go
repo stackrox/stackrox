@@ -53,6 +53,12 @@ func HasExplicitTokenFile() bool {
 	return apiTokenFileChanged != nil && *apiTokenFileChanged && apiTokenFile != ""
 }
 
+// HasEmptyExplicitTokenFile returns whether the --token-file flag was explicitly
+// provided with an empty value (e.g. --token-file=).
+func HasEmptyExplicitTokenFile() bool {
+	return apiTokenFileChanged != nil && *apiTokenFileChanged && apiTokenFile == ""
+}
+
 // SetAPITokenFile sets the config-file token-file value, e.g. when applying a config file context.
 // It does not mark the explicit token-file flag as changed.
 func SetAPITokenFile(value string) {

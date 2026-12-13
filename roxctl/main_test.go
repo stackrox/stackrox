@@ -262,12 +262,38 @@ func TestPatchPersistentPreRunHooksEErrorAbortsRun(t *testing.T) {
 }
 
 func TestApplyConfigFileSettingsEmptyExplicitCredentials(t *testing.T) {
-	configContent := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+	noTokenFileContext := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+	tokenFileContext := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n    token-file: \"a-token\"\n"
 	tests := map[string]struct {
-		flag string
+		configContent string
+		flags         map[string]string
+		expectError   string
 	}{
-		"empty token file flag": {flag: "token-file"},
-		"empty password flag":   {flag: "password"},
+		"empty token file flag without context token file": {
+			configContent: noTokenFileContext,
+			flags:         map[string]string{"token-file": ""},
+			expectError:   "--token-file was provided with an empty value",
+		},
+		"empty password flag without context token file": {
+			configContent: noTokenFileContext,
+			flags:         map[string]string{"password": ""},
+			expectError:   "--password was provided with an empty value",
+		},
+		"empty token file flag with context token file": {
+			configContent: tokenFileContext,
+			flags:         map[string]string{"token-file": ""},
+			expectError:   "--token-file was provided with an empty value",
+		},
+		"empty password flag with context token file": {
+			configContent: tokenFileContext,
+			flags:         map[string]string{"password": ""},
+			expectError:   "--password was provided with an empty value",
+		},
+		"empty token file flag with explicit password": {
+			configContent: noTokenFileContext,
+			flags:         map[string]string{"token-file": "", "password": "secret"},
+			expectError:   "--token-file was provided with an empty value",
+		},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -277,13 +303,15 @@ func TestApplyConfigFileSettingsEmptyExplicitCredentials(t *testing.T) {
 			t.Setenv(env.TokenFileEnv.EnvVar(), "")
 			t.Setenv(env.PasswordEnv.EnvVar(), "")
 			path := filepath.Join(t.TempDir(), "contexts.yaml")
-			require.NoError(t, os.WriteFile(path, []byte(configContent), 0600))
+			require.NoError(t, os.WriteFile(path, []byte(test.configContent), 0600))
 			require.NoError(t, cmd.PersistentFlags().Set("config-file", path))
-			require.NoError(t, cmd.PersistentFlags().Set(test.flag, ""))
+			for flag, value := range test.flags {
+				require.NoError(t, cmd.PersistentFlags().Set(flag, value))
+			}
 
 			err := applyConfigFileSettings(cmd)
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "does not specify a token file")
+			assert.Contains(t, err.Error(), test.expectError)
 		})
 	}
 }

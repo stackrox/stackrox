@@ -32,3 +32,9 @@ func PasswordChanged() bool {
 func HasExplicitPassword() bool {
 	return passwordChanged != nil && *passwordChanged && password != ""
 }
+
+// HasEmptyExplicitPassword returns whether the --password flag was explicitly
+// provided with an empty value (e.g. --password=).
+func HasEmptyExplicitPassword() bool {
+	return passwordChanged != nil && *passwordChanged && password == ""
+}

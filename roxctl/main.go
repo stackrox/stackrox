@@ -81,10 +81,20 @@ func applyConfigFileSettings(cmd *cobra.Command) error {
 		return errors.Errorf("context %q not found in config file %s", contextName, cfgFile)
 	}
 
+	// An explicit credential flag with an empty value (e.g. --password= or
+	// --token-file=) is not a credential. Authentication would otherwise
+	// return no method for it and fall back to the cached login for the
+	// endpoint, bypassing both the context's token file and this guard.
+	// Fail closed regardless of any other credential source.
+	if flags.HasEmptyExplicitTokenFile() {
+		return errors.New("--token-file was provided with an empty value: provide a token file path or omit the flag")
+	}
+	if flags.HasEmptyExplicitPassword() {
+		return errors.New("--password was provided with an empty value: provide a password or omit the flag")
+	}
+
 	// Without credentials in the context, authentication would silently fall back to
 	// ambient credentials (e.g. ROX_API_TOKEN) that may belong to a different Central.
-	// Explicit flags with empty values do not count as credentials: they must not
-	// bypass this check.
 	if context.TokenFile == "" && !flags.HasExplicitTokenFile() && !flags.HasExplicitPassword() {
 		return errors.Errorf("context %q in config file %s does not specify a token file: add one to the context or provide credentials explicitly", contextName, cfgFile)
 	}
