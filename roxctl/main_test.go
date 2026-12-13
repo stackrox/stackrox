@@ -80,6 +80,7 @@ func setupConfigFlagCmd(t *testing.T) *cobra.Command {
 	flags.AddConfigFile(cmd)
 	flags.AddConnectionFlags(cmd)
 	flags.AddAPITokenFile(cmd)
+	flags.AddPassword(cmd)
 	flags.SetEndpoint("")
 	flags.SetAPITokenFile("")
 	flags.SetCAFile("")
@@ -91,18 +92,21 @@ func setupConfigFlagCmd(t *testing.T) *cobra.Command {
 		flags.AddConfigFile(cleanup)
 		flags.AddConnectionFlags(cleanup)
 		flags.AddAPITokenFile(cleanup)
+		flags.AddPassword(cleanup)
 	})
 	return cmd
 }
 
 func TestApplyConfigFileSettings(t *testing.T) {
-	validConfig := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n    token-file: \"a-token\"\n    ca-cert-file: \"a-ca.pem\"\n  b:\n    endpoint: \"b.example.com:8443\"\n"
+	validConfig := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n    token-file: \"a-token\"\n    ca-cert-file: \"a-ca.pem\"\n  b:\n    endpoint: \"b.example.com:8443\"\n    token-file: \"b-token\"\n"
 
 	tests := map[string]struct {
 		configContent    *string
 		useMissingFile   bool
 		setConfigFile    bool
 		configContext    string
+		tokenFileFlag    string
+		passwordFlag     string
 		expectError      string
 		expectedEndpoint string
 	}{
@@ -141,6 +145,32 @@ func TestApplyConfigFileSettings(t *testing.T) {
 			configContext:    "b",
 			expectedEndpoint: "b.example.com:8443",
 		},
+		"context without token file": {
+			configContent: func() *string {
+				s := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+				return &s
+			}(),
+			setConfigFile: true,
+			expectError:   "does not specify a token file",
+		},
+		"context without token file but explicit token file flag": {
+			configContent: func() *string {
+				s := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+				return &s
+			}(),
+			setConfigFile:    true,
+			tokenFileFlag:    "explicit-token",
+			expectedEndpoint: "a.example.com:8443",
+		},
+		"context without token file but explicit password flag": {
+			configContent: func() *string {
+				s := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+				return &s
+			}(),
+			setConfigFile:    true,
+			passwordFlag:     "secret",
+			expectedEndpoint: "a.example.com:8443",
+		},
 	}
 
 	for name, test := range tests {
@@ -162,6 +192,12 @@ func TestApplyConfigFileSettings(t *testing.T) {
 			}
 			if test.configContext != "" {
 				require.NoError(t, cmd.PersistentFlags().Set("config-context", test.configContext))
+			}
+			if test.tokenFileFlag != "" {
+				require.NoError(t, cmd.PersistentFlags().Set("token-file", test.tokenFileFlag))
+			}
+			if test.passwordFlag != "" {
+				require.NoError(t, cmd.PersistentFlags().Set("password", test.passwordFlag))
 			}
 
 			err := applyConfigFileSettings(cmd)

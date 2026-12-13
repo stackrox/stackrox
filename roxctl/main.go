@@ -81,6 +81,12 @@ func applyConfigFileSettings(cmd *cobra.Command) error {
 		return errors.Errorf("context %q not found in config file %s", contextName, cfgFile)
 	}
 
+	// Without credentials in the context, authentication would silently fall back to
+	// ambient credentials (e.g. ROX_API_TOKEN) that may belong to a different Central.
+	if context.TokenFile == "" && !flags.APITokenFileChanged() && !flags.PasswordChanged() {
+		return errors.Errorf("context %q in config file %s does not specify a token file: add one to the context or provide credentials explicitly", contextName, cfgFile)
+	}
+
 	// Apply endpoint if not explicitly provided by the user
 	if context.Endpoint != "" && !flags.EndpointChanged() {
 		flags.SetEndpoint(context.Endpoint)
