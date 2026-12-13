@@ -13,35 +13,35 @@ import (
 	"k8s.io/utils/pointer"
 )
 
-	var (
-		endpoint        string
-		endpointChanged = pointer.Bool(false)
+var (
+	endpoint        string
+	endpointChanged = pointer.Bool(false)
 
-		serverName    string
-		serverNameSet = pointer.Bool(false)
-		directGRPC    bool
-		directGRPCSet = pointer.Bool(false)
-		forceHTTP1    bool
-		forceHTTP1Set = pointer.Bool(false)
+	serverName    string
+	serverNameSet = pointer.Bool(false)
+	directGRPC    bool
+	directGRPCSet = pointer.Bool(false)
+	forceHTTP1    bool
+	forceHTTP1Set = pointer.Bool(false)
 
-		plaintext    bool
-		plaintextSet = pointer.Bool(false)
-		insecure     bool
-		insecureSet  = pointer.Bool(false)
+	plaintext    bool
+	plaintextSet = pointer.Bool(false)
+	insecure     bool
+	insecureSet  = pointer.Bool(false)
 
-		insecureSkipTLSVerify    bool
-		insecureSkipTLSVerifySet = pointer.Bool(false)
+	insecureSkipTLSVerify    bool
+	insecureSkipTLSVerifySet = pointer.Bool(false)
 
-		caCertFile    string
-		caCertFileSet = pointer.Bool(false)
+	caCertFile    string
+	caCertFileSet = pointer.Bool(false)
 
-		useKubeContext bool
+	useKubeContext bool
 
-		configFile        string
-		configFileChanged *bool
+	configFile        string
+	configFileChanged = pointer.Bool(false)
 
-		configContext string
-	)
+	configContext string
+)
 
 const (
 	caCertFileFlagName            = "ca"
@@ -70,7 +70,7 @@ func AddConfigFile(c *cobra.Command) {
 	c.PersistentFlags().StringVar(&configContext,
 		"config-context",
 		"",
-		 "The configuration context to use from the config file. "+
+		"The configuration context to use from the config file. "+
 			"Alternatively, set the context via the ROX_CONFIG_CONTEXT environment variable.")
 }
 
@@ -81,7 +81,20 @@ func ConfigFile() string {
 
 // ConfigContext returns the configuration context to use from the config file.
 func ConfigContext() string {
-	return configContext
+	if configContext != "" {
+		return configContext
+	}
+	return env.ConfigContextEnv.Setting()
+}
+
+// SetEndpoint sets the endpoint flag value, e.g. when applying a config file context.
+func SetEndpoint(value string) {
+	endpoint = value
+}
+
+// SetCAFile sets the CA certificate file flag value, e.g. when applying a config file context.
+func SetCAFile(value string) {
+	caCertFile = value
 }
 
 // AddConnectionFlags adds connection-related flags to roxctl.

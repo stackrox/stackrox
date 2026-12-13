@@ -8,6 +8,7 @@ import (
 	"github.com/stackrox/rox/pkg/clientconn"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/roxctl/common"
+	"github.com/stackrox/rox/roxctl/common/config"
 	"github.com/stackrox/rox/roxctl/common/flags"
 	"github.com/stackrox/rox/roxctl/maincommand"
 	"github.com/stackrox/rox/roxctl/utils"
@@ -27,7 +28,7 @@ func main() {
 		once.Do(func() {
 			common.RoxctlCommand = getCommandPath(cmd)
 		})
-		if ConfigFile() != "" {
+		if flags.ConfigFile() != "" {
 			applyConfigFileSettings(cmd)
 		}
 	})
@@ -73,21 +74,17 @@ func applyConfigFileSettings(cmd *cobra.Command) {
 
 	// Apply endpoint if not explicitly provided by the user
 	if context.Endpoint != "" && !flags.EndpointChanged() {
-		flags.Endpoint = context.Endpoint
+		flags.SetEndpoint(context.Endpoint)
 	}
 
 	// Apply token-file if not explicitly provided by the user
 	if context.TokenFile != "" && !flags.APITokenFileChanged() {
-		// Check if token-file flag was explicitly provided
-		tokenFileFlag := cmd.Flags().Lookup("token-file")
-		if tokenFileFlag != nil && !tokenFileFlag.Changed {
-			flags.APITokenFile = context.TokenFile
-		}
+		flags.SetAPITokenFile(context.TokenFile)
 	}
 
 	// Apply CA cert file if not explicitly provided by the user
 	if context.CACertFile != "" && !flags.CACertFileSet() {
-		flags.CAFile = context.CACertFile
+		flags.SetCAFile(context.CACertFile)
 	}
 }
 

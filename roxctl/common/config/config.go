@@ -105,16 +105,16 @@ type CentralConfig struct {
 // Context represents a configuration context for a central instance,
 // similar to a kubeconfig context. It contains endpoint, token file, and CA cert file.
 type Context struct {
-	Endpoint      string `yaml:"endpoint"`
-	TokenFile     string `yaml:"token-file"`
-	CACertFile    string `yaml:"ca-cert-file"`
+	Endpoint   string `yaml:"endpoint"`
+	TokenFile  string `yaml:"token-file"`
+	CACertFile string `yaml:"ca-cert-file"`
 }
 
 // ConfigFile represents a roxctl configuration file with multiple contexts.
 // It allows switching between different StackRox instances.
 type ConfigFile struct {
-	CurrentContext string      `yaml:"current-context"`
-	Contexts       ContextMap  `yaml:"contexts"`
+	CurrentContext string     `yaml:"current-context"`
+	Contexts       ContextMap `yaml:"contexts"`
 }
 
 // ContextMap is a map of context names to Context configurations.

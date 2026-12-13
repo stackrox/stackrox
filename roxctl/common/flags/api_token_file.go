@@ -37,6 +37,11 @@ func APITokenFileChanged() bool {
 	return apiTokenFileChanged != nil && *apiTokenFileChanged
 }
 
+// SetAPITokenFile sets the token-file flag value, e.g. when applying a config file context.
+func SetAPITokenFile(value string) {
+	apiTokenFile = value
+}
+
 // ReadTokenFromFile attempts to retrieve a token from the currently specified file.
 func ReadTokenFromFile(fileName string) (string, error) {
 	content, err := os.ReadFile(fileName)
