@@ -3,6 +3,7 @@ package flags
 import (
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -11,6 +12,8 @@ import (
 func TestEndpointAndPlaintextSetting(t *testing.T) {
 	endpointChanged = new(false)
 	plaintextSet = new(false)
+	configEndpoint = ""
+	t.Cleanup(func() { configEndpoint = "" })
 
 	testCases := []struct {
 		givenEndpoint    string
@@ -166,6 +169,7 @@ func TestEndpointWasExplicitlyProvided(t *testing.T) {
 			// Reset state
 			endpointChanged = new(tc.endpointFlag)
 			useKubeContext = tc.kubeContextFlag
+			configEndpoint = ""
 
 			// Clear and optionally set environment variables
 			t.Setenv(env.EndpointEnv.EnvVar(), tc.envVarValue)
@@ -180,4 +184,90 @@ func TestEndpointWasExplicitlyProvided(t *testing.T) {
 				"EndpointWasExplicitlyProvided() returned %v, expected %v", result, tc.expectedExplicit)
 		})
 	}
+}
+
+func TestConfigPrecedenceInGetters(t *testing.T) {
+	newCmd := func() *cobra.Command {
+		cmd := &cobra.Command{}
+		AddConnectionFlags(cmd)
+		AddAPITokenFile(cmd)
+		configEndpoint = ""
+		configCAFile = ""
+		configTokenFile = ""
+		return cmd
+	}
+	t.Cleanup(func() {
+		configEndpoint = ""
+		configCAFile = ""
+		configTokenFile = ""
+	})
+
+	t.Run("endpoint: explicit flag beats config and environment", func(t *testing.T) {
+		cmd := newCmd()
+		require.NoError(t, cmd.PersistentFlags().Set("endpoint", "flag.example.com:8443"))
+		SetEndpoint("config.example.com:8443")
+		t.Setenv(env.EndpointEnv.EnvVar(), "env.example.com:8443")
+
+		host, _, err := EndpointAndPlaintextSetting()
+		require.NoError(t, err)
+		assert.Equal(t, "flag.example.com:8443", host)
+	})
+
+	t.Run("endpoint: config beats environment", func(t *testing.T) {
+		newCmd()
+		SetEndpoint("config.example.com:8443")
+		t.Setenv(env.EndpointEnv.EnvVar(), "env.example.com:8443")
+
+		host, _, err := EndpointAndPlaintextSetting()
+		require.NoError(t, err)
+		assert.Equal(t, "config.example.com:8443", host)
+		assert.True(t, EndpointWasExplicitlyProvided())
+	})
+
+	t.Run("endpoint: environment fallback when config absent", func(t *testing.T) {
+		newCmd()
+		t.Setenv(env.EndpointEnv.EnvVar(), "env.example.com:8443")
+
+		host, _, err := EndpointAndPlaintextSetting()
+		require.NoError(t, err)
+		assert.Equal(t, "env.example.com:8443", host)
+	})
+
+	t.Run("ca file: flag, then config, then environment", func(t *testing.T) {
+		cmd := newCmd()
+		require.NoError(t, cmd.PersistentFlags().Set("ca", "flag-ca.pem"))
+		SetCAFile("config-ca.pem")
+		t.Setenv(env.CACertFileEnv.EnvVar(), "env-ca.pem")
+		assert.Equal(t, "flag-ca.pem", CAFile())
+
+		newCmd()
+		SetCAFile("config-ca.pem")
+		t.Setenv(env.CACertFileEnv.EnvVar(), "env-ca.pem")
+		assert.Equal(t, "config-ca.pem", CAFile())
+
+		newCmd()
+		t.Setenv(env.CACertFileEnv.EnvVar(), "env-ca.pem")
+		assert.Equal(t, "env-ca.pem", CAFile())
+	})
+
+	t.Run("token file: flag, then config, then environment", func(t *testing.T) {
+		cmd := newCmd()
+		require.NoError(t, cmd.PersistentFlags().Set("token-file", "flag-token"))
+		SetAPITokenFile("config-token")
+		t.Setenv(env.TokenFileEnv.EnvVar(), "env-token")
+		assert.Equal(t, "flag-token", APITokenFile())
+		assert.False(t, APITokenFileFromConfig())
+
+		newCmd()
+		SetAPITokenFile("config-token")
+		t.Setenv(env.TokenFileEnv.EnvVar(), "env-token")
+		assert.Equal(t, "config-token", APITokenFile())
+		assert.True(t, APITokenFileFromConfig())
+		assert.False(t, APITokenFileChanged())
+
+		newCmd()
+		t.Setenv(env.TokenFileEnv.EnvVar(), "env-token")
+		assert.Equal(t, "env-token", APITokenFile())
+		assert.False(t, APITokenFileFromConfig())
+	})
 }

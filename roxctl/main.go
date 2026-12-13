@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 	"github.com/stackrox/rox/pkg/clientconn"
 	"github.com/stackrox/rox/pkg/sync"
@@ -24,13 +25,14 @@ func main() {
 
 	once := sync.Once{}
 	// Peak only the deepest command path. The hooks are added to all commands.
-	common.PatchPersistentPreRunHooks(c, func(cmd *cobra.Command, args []string) {
+	common.PatchPersistentPreRunHooksE(c, func(cmd *cobra.Command, args []string) error {
 		once.Do(func() {
 			common.RoxctlCommand = getCommandPath(cmd)
 		})
-		if flags.ConfigFile() != "" {
-			applyConfigFileSettings(cmd)
+		if flags.ConfigFile() != "" || flags.ConfigContext() != "" {
+			return applyConfigFileSettings(cmd)
 		}
+		return nil
 	})
 
 	clientconn.SetUserAgent(clientconn.Roxctl)
@@ -44,32 +46,39 @@ func main() {
 // settings (endpoint, token file, CA cert file) to the roxctl flags.
 // These settings take precedence over environment variables if the corresponding
 // flags were not explicitly provided by the user.
-func applyConfigFileSettings(cmd *cobra.Command) {
+//
+// An error is returned when an explicit configuration selection cannot be honoured
+// (missing/unparseable file, no context selected, or unknown context), so the
+// pre-run hook aborts the command instead of silently falling back to ambient
+// credentials for a possibly different Central instance. Invocations without
+// any config-file/context selection are unaffected.
+func applyConfigFileSettings(cmd *cobra.Command) error {
 	cfgFile := flags.ConfigFile()
+	contextName := flags.ConfigContext()
 	if cfgFile == "" {
-		return
+		if contextName != "" {
+			return errors.Errorf("config context %q was selected but no config file was specified (set --config-file or ROX_CONFIG_FILE)", contextName)
+		}
+		return nil
 	}
 
 	cfg, err := config.ParseConfigFile(cfgFile)
 	if err != nil {
-		cmd.Printf("Warning: could not parse config file %s: %v\n", cfgFile, err)
-		return
+		return errors.Wrapf(err, "could not parse config file %s", cfgFile)
 	}
 
 	// Determine which context to use: --config-context flag, or current-context from config file
-	contextName := flags.ConfigContext()
 	if contextName == "" {
 		contextName = cfg.GetCurrentContext()
 	}
 
 	if contextName == "" {
-		return
+		return errors.Errorf("no context selected in config file %s: set current-context in the file or pass --config-context", cfgFile)
 	}
 
 	context := cfg.GetContext(contextName)
 	if context == nil {
-		cmd.Printf("Warning: context %q not found in config file %s\n", contextName, cfgFile)
-		return
+		return errors.Errorf("context %q not found in config file %s", contextName, cfgFile)
 	}
 
 	// Apply endpoint if not explicitly provided by the user
@@ -86,6 +95,7 @@ func applyConfigFileSettings(cmd *cobra.Command) {
 	if context.CACertFile != "" && !flags.CACertFileSet() {
 		flags.SetCAFile(context.CACertFile)
 	}
+	return nil
 }
 
 func getCommandPath(cmd *cobra.Command) string {

@@ -144,8 +144,8 @@ func (w colorWriter) Write(p []byte) (int, error) {
 }
 
 func determineAuthMethod(cliEnv Environment) (auth.Method, error) {
-	if method, err := determineAuthMethodExt(
-		flags.APITokenFileChanged(), flags.PasswordChanged(),
+	if method, err := determineAuthMethodExtWithConfig(
+		flags.APITokenFileChanged(), flags.PasswordChanged(), flags.APITokenFileFromConfig(),
 		flags.APITokenFile() == "", flags.Password() == "", env.TokenEnv.Setting() == ""); method != nil || err != nil {
 		return method, err
 	}
@@ -153,6 +153,23 @@ func determineAuthMethod(cliEnv Environment) (auth.Method, error) {
 }
 
 func determineAuthMethodExt(tokenFileChanged, passwordChanged, tokenFileNameEmpty, passwordEmpty, tokenEmpty bool) (auth.Method, error) {
+	return determineAuthMethodExtWithConfig(tokenFileChanged, passwordChanged, false, tokenFileNameEmpty, passwordEmpty, tokenEmpty)
+}
+
+// determineAuthMethodExtWithConfig extends determineAuthMethodExt with a token-file
+// supplied by the selected config-file context. Precedence across credential
+// sources is: explicit flags, then config-file credentials, then ambient
+// (environment) credentials. In particular, a config token-file beats an ambient
+// ROX_ADMIN_PASSWORD (which otherwise conflicts), while an explicit password
+// flag still beats a config token-file. Supplying both the explicit token-file
+// flag and the explicit password flag remains an error via the logic below.
+func determineAuthMethodExtWithConfig(tokenFileChanged, passwordChanged, tokenFileFromConfig, tokenFileNameEmpty, passwordEmpty, tokenEmpty bool) (auth.Method, error) {
+	if passwordChanged && !tokenFileChanged && !passwordEmpty {
+		return auth.BasicAuth(), nil
+	}
+	if tokenFileFromConfig && !passwordChanged && !tokenFileNameEmpty {
+		return auth.TokenAuth(), nil
+	}
 	// Prefer command line arguments over environment variables.
 	switch {
 	case tokenFileChanged && tokenFileNameEmpty || passwordChanged && passwordEmpty:

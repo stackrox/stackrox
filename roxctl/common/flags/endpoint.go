@@ -35,6 +35,9 @@ var (
 	caCertFile    string
 	caCertFileSet = pointer.Bool(false)
 
+	configEndpoint string
+	configCAFile   string
+
 	useKubeContext bool
 
 	configFile        string
@@ -76,7 +79,7 @@ func AddConfigFile(c *cobra.Command) {
 
 // ConfigFile returns the path to the configuration file.
 func ConfigFile() string {
-	return flagOrSettingValue(configFile, *configFileChanged, env.ConfigFileEnv)
+	return flagOrSettingValue(configFile, configFileChanged != nil && *configFileChanged, env.ConfigFileEnv)
 }
 
 // ConfigContext returns the configuration context to use from the config file.
@@ -87,14 +90,17 @@ func ConfigContext() string {
 	return env.ConfigContextEnv.Setting()
 }
 
-// SetEndpoint sets the endpoint flag value, e.g. when applying a config file context.
+// SetEndpoint sets the config-file endpoint value, e.g. when applying a config file context.
+// It does not mark the explicit --endpoint flag as changed; effective-value getters
+// resolve explicit flag, then this config value, then the environment.
 func SetEndpoint(value string) {
-	endpoint = value
+	configEndpoint = value
 }
 
-// SetCAFile sets the CA certificate file flag value, e.g. when applying a config file context.
+// SetCAFile sets the config-file CA certificate file value, e.g. when applying a config file context.
+// It does not mark the explicit --ca flag as changed.
 func SetCAFile(value string) {
-	caCertFile = value
+	configCAFile = value
 }
 
 // AddConnectionFlags adds connection-related flags to roxctl.
@@ -137,15 +143,15 @@ func AddConnectionFlags(c *cobra.Command) {
 // connect in plaintext mode. As connection requires a port it deduces it from provided schema. If schema is not provided
 // the givenEndpoint must contain port or error is returned.
 func EndpointAndPlaintextSetting() (string, bool, error) {
-	endpoint = flagOrSettingValue(endpoint, *endpointChanged, env.EndpointEnv)
-	if !strings.Contains(endpoint, "://") {
-		if _, _, err := net.SplitHostPort(endpoint); err != nil {
+	effectiveEndpoint := flagConfigOrSettingValue(endpoint, EndpointChanged(), configEndpoint, env.EndpointEnv)
+	if !strings.Contains(effectiveEndpoint, "://") {
+		if _, _, err := net.SplitHostPort(effectiveEndpoint); err != nil {
 			return "", false, errox.InvalidArgs.CausedBy(err)
 		}
-		return endpoint, plaintext, nil
+		return effectiveEndpoint, plaintext, nil
 	}
 
-	u, err := url.Parse(endpoint)
+	u, err := url.Parse(effectiveEndpoint)
 	if err != nil {
 		return "", false, errox.InvalidArgs.CausedBy(err)
 	}
@@ -209,13 +215,14 @@ func SkipTLSValidation() bool {
 }
 
 // CAFile returns the file for custom CA certificates.
+// Precedence: explicit --ca flag, selected config-file context, then environment.
 func CAFile() string {
-	return flagOrSettingValue(caCertFile, *caCertFileSet, env.CACertFileEnv)
+	return flagConfigOrSettingValue(caCertFile, CACertFileSet(), configCAFile, env.CACertFileEnv)
 }
 
 // CACertFileSet returns whether the --ca flag was explicitly provided by the user.
 func CACertFileSet() bool {
-	return *caCertFileSet
+	return caCertFileSet != nil && *caCertFileSet
 }
 
 // CentralURL returns the URL for the central instance based on the endpoint flags.
@@ -244,17 +251,17 @@ func UseKubeContext() bool {
 
 // EndpointChanged returns whether the --endpoint flag was explicitly provided by the user.
 func EndpointChanged() bool {
-	return *endpointChanged
+	return endpointChanged != nil && *endpointChanged
 }
 
 // EndpointWasExplicitlyProvided returns true if the user explicitly provided an endpoint
-// via the -e/--endpoint flag, the ROX_ENDPOINT environment variable, or is using
-// port-forwarding via kubeconfig context.
+// via the -e/--endpoint flag, the selected config-file context, the ROX_ENDPOINT
+// environment variable, or is using port-forwarding via kubeconfig context.
 // Returns false when the implicit default endpoint is being used (i.e., when no endpoint
 // configuration was explicitly provided by the user).
 func EndpointWasExplicitlyProvided() bool {
 	// Defensively handle nil pointer (shouldn't happen in normal execution but prevents panic)
 	flagChanged := endpointChanged != nil && *endpointChanged
 	endpointVal := strings.TrimSpace(env.EndpointEnv.Setting())
-	return flagChanged || endpointVal != "" || UseKubeContext()
+	return flagChanged || strings.TrimSpace(configEndpoint) != "" || endpointVal != "" || UseKubeContext()
 }

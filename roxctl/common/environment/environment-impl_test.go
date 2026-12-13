@@ -129,3 +129,43 @@ func Test_determineAuthMethodEx(t *testing.T) {
 		})
 	}
 }
+
+func Test_determineAuthMethodExtWithConfig(t *testing.T) {
+	const missing = false
+	const changed = true
+	const empty = true
+	const value = false
+
+	tests := map[string]struct {
+		tokenFileChanged    bool
+		passwordChanged     bool
+		tokenFileFromConfig bool
+		tokenFileNameEmpty  bool
+		passwordEmpty       bool
+		tokenEmpty          bool
+
+		expectedError  error
+		expectedMethod string
+	}{
+		"config token beats ambient password":           {missing, missing, changed, value, value, empty, nil, "token based auth"},
+		"config token beats ambient password and token": {missing, missing, changed, value, value, value, nil, "token based auth"},
+		"config token without ambient credentials":      {missing, missing, changed, value, empty, empty, nil, "token based auth"},
+		"explicit password beats config token":          {missing, changed, changed, value, value, empty, nil, "basic auth"},
+		"explicit password and token still conflict":    {changed, changed, missing, value, value, empty, errox.InvalidArgs, ""},
+		"no config token keeps ambient conflict":        {missing, missing, missing, value, value, empty, errox.InvalidArgs, ""},
+		"explicit token beats ambient password":         {changed, missing, missing, value, value, empty, nil, "token based auth"},
+		"explicit password beats ambient token":         {missing, changed, missing, value, value, value, nil, "basic auth"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			method, err := determineAuthMethodExtWithConfig(test.tokenFileChanged, test.passwordChanged, test.tokenFileFromConfig, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+			require.ErrorIs(t, err, test.expectedError, err)
+			if test.expectedMethod != "" {
+				require.NotNil(t, method)
+				assert.Equal(t, test.expectedMethod, method.Type())
+			} else {
+				assert.Nil(t, method)
+			}
+		})
+	}
+}
