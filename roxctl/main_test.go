@@ -260,3 +260,30 @@ func TestPatchPersistentPreRunHooksEErrorAbortsRun(t *testing.T) {
 		})
 	}
 }
+
+func TestApplyConfigFileSettingsEmptyExplicitCredentials(t *testing.T) {
+	configContent := "current-context: a\ncontexts:\n  a:\n    endpoint: \"a.example.com:8443\"\n"
+	tests := map[string]struct {
+		flag string
+	}{
+		"empty token file flag": {flag: "token-file"},
+		"empty password flag":   {flag: "password"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			cmd := setupConfigFlagCmd(t)
+			t.Setenv(env.ConfigFileEnv.EnvVar(), "")
+			t.Setenv(env.ConfigContextEnv.EnvVar(), "")
+			t.Setenv(env.TokenFileEnv.EnvVar(), "")
+			t.Setenv(env.PasswordEnv.EnvVar(), "")
+			path := filepath.Join(t.TempDir(), "contexts.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(configContent), 0600))
+			require.NoError(t, cmd.PersistentFlags().Set("config-file", path))
+			require.NoError(t, cmd.PersistentFlags().Set(test.flag, ""))
+
+			err := applyConfigFileSettings(cmd)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "does not specify a token file")
+		})
+	}
+}

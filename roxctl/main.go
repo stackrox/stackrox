@@ -83,7 +83,9 @@ func applyConfigFileSettings(cmd *cobra.Command) error {
 
 	// Without credentials in the context, authentication would silently fall back to
 	// ambient credentials (e.g. ROX_API_TOKEN) that may belong to a different Central.
-	if context.TokenFile == "" && !flags.APITokenFileChanged() && !flags.PasswordChanged() {
+	// Explicit flags with empty values do not count as credentials: they must not
+	// bypass this check.
+	if context.TokenFile == "" && !flags.HasExplicitTokenFile() && !flags.HasExplicitPassword() {
 		return errors.Errorf("context %q in config file %s does not specify a token file: add one to the context or provide credentials explicitly", contextName, cfgFile)
 	}
 
