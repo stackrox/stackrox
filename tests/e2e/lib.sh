@@ -1875,9 +1875,18 @@ record_progress_step() {
     elif [[ -f "${previous_step_file}" ]]; then
         save_junit_failure "${junit_class}" "${junit_step_description}" "See build.log for error details."
     elif [[ -f "${this_step_file}" ]]; then
-        die "ERROR: This step file exists but the previous step does not. " \
-            "This indicates a change in the order of test execution that needs to be resolved " \
-            "against the record steps. " \
+        # This step's state file exists but its prerequisite's does not. This
+        # used to die, which aborted post-test processing before the usually
+        # more informative StackRox_Deployment failure record (with roxie
+        # deploy-wait details) could be saved: when a prerequisite step such as
+        # the deploy of the earlier central fails, its state file is touched but
+        # STATE_DEPLOYED never appears, and the die caused all these runs to be
+        # reported as undifferentiated infrastructure failures. Record the
+        # inconsistency as a junit failure instead and keep processing.
+        save_junit_failure "${junit_class}" "${junit_step_description}" \
+            "This step's state file exists but its prerequisite's does not: " \
+            "either a prerequisite step failed (see the StackRox_Deployment report) " \
+            "or the order of test execution changed. " \
             "this: ${this_step_file}, previous: ${previous_step_file}"
     else
         save_junit_skipped "${junit_class}" "${junit_step_description}"
