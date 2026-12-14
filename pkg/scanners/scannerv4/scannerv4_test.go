@@ -85,6 +85,31 @@ func TestGetVulnDefinitionsInfo(t *testing.T) {
 
 }
 
+func TestGetVulnDefinitionsInfo_SourcesWithoutAggregate(t *testing.T) {
+	now := protocompat.TimestampNow()
+
+	ctrl := gomock.NewController(t)
+	scannerClient := s4ClientMocks.NewMockScanner(ctrl)
+	scannerClient.EXPECT().GetMatcherMetadata(gomock.Any()).Return(&v4.Metadata{
+		// Epoch: the oldest source time is unknown, e.g. after a timestamp reset.
+		LastVulnerabilityUpdate: protocompat.GetProtoTimestampZero(),
+		VulnerabilityBundleUpdates: []*v4.VulnerabilityBundleUpdate{
+			{Name: "nvd", LastUpdate: protocompat.GetProtoTimestampZero()},
+			{Name: "rhel-vex", LastUpdate: now},
+		},
+	}, nil)
+	s := scannerv4{scannerClient: scannerClient}
+
+	vdi, err := s.GetVulnDefinitionsInfo()
+	require.NoError(t, err)
+	protoassert.Equal(t, &v1.VulnDefinitionsInfo{
+		Sources: []*v1.VulnDefinitionsInfo_Source{
+			{Name: "nvd"},
+			{Name: "rhel-vex", LastUpdatedTimestamp: now},
+		},
+	}, vdi)
+}
+
 func TestGetVulnDefinitionsInfo_Sources(t *testing.T) {
 	now := protocompat.TimestampNow()
 	olderTime := now.AsTime().Add(-time.Hour)
