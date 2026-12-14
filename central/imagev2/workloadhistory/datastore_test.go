@@ -28,7 +28,7 @@ func TestDataStore(t *testing.T) {
 	ctx := sac.WithAllAccess(context.Background())
 
 	now := time.Now()
-	entries := []*storage.ImageDeploymentHistory{
+	entries := []*storage.ImageWorkloadHistory{
 		newHistoryEntry("image-1", "deployment-old", now.Add(-time.Hour)),
 		newHistoryEntry("image-1", "deployment-new", now),
 		newHistoryEntry("image-2", "deployment-other", now.Add(-2*time.Hour)),
@@ -40,21 +40,21 @@ func TestDataStore(t *testing.T) {
 	require.Len(t, byImageIDs["image-1"], 2)
 	require.Len(t, byImageIDs["image-2"], 1)
 	assert.Empty(t, byImageIDs["image-missing"])
-	assert.Equal(t, "deployment-new", byImageIDs["image-1"][0].GetDeploymentName())
-	assert.Equal(t, "deployment-old", byImageIDs["image-1"][1].GetDeploymentName())
+	assert.Equal(t, "deployment-new", byImageIDs["image-1"][0].GetWorkloadName())
+	assert.Equal(t, "deployment-old", byImageIDs["image-1"][1].GetWorkloadName())
 
 	history, err := ds.GetByImageID(ctx, "image-1")
 	require.NoError(t, err)
 	require.Len(t, history, 2)
-	assert.Equal(t, "deployment-new", history[0].GetDeploymentName())
-	assert.Equal(t, "deployment-old", history[1].GetDeploymentName())
+	assert.Equal(t, "deployment-new", history[0].GetWorkloadName())
+	assert.Equal(t, "deployment-old", history[1].GetWorkloadName())
 }
 
-func newHistoryEntry(imageID, deploymentName string, removedAt time.Time) *storage.ImageDeploymentHistory {
-	return &storage.ImageDeploymentHistory{
-		Id:             uuid.NewV4().String(),
-		ImageIdV2:      imageID,
-		DeploymentName: deploymentName,
-		RemovedAt:      protocompat.GetProtoTimestampFromSeconds(removedAt.Unix()),
+func newHistoryEntry(imageID, workloadName string, removedAt time.Time) *storage.ImageWorkloadHistory {
+	return &storage.ImageWorkloadHistory{
+		Id:           uuid.NewV4().String(),
+		ImageIdV2:    imageID,
+		WorkloadName: workloadName,
+		RemovedAt:    protocompat.GetProtoTimestampFromSeconds(removedAt.Unix()),
 	}
 }

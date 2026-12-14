@@ -42,10 +42,10 @@ func (m *MockDataStore) EXPECT() *MockDataStoreMockRecorder {
 }
 
 // GetByImageID mocks base method.
-func (m *MockDataStore) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
+func (m *MockDataStore) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageWorkloadHistory, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetByImageID", ctx, imageID)
-	ret0, _ := ret[0].([]*storage.ImageDeploymentHistory)
+	ret0, _ := ret[0].([]*storage.ImageWorkloadHistory)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -57,10 +57,10 @@ func (mr *MockDataStoreMockRecorder) GetByImageID(ctx, imageID any) *gomock.Call
 }
 
 // GetByImageIDs mocks base method.
-func (m *MockDataStore) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error) {
+func (m *MockDataStore) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageWorkloadHistory, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "GetByImageIDs", ctx, imageIDs)
-	ret0, _ := ret[0].(map[string][]*storage.ImageDeploymentHistory)
+	ret0, _ := ret[0].(map[string][]*storage.ImageWorkloadHistory)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
@@ -72,7 +72,7 @@ func (mr *MockDataStoreMockRecorder) GetByImageIDs(ctx, imageIDs any) *gomock.Ca
 }
 
 // Insert mocks base method.
-func (m *MockDataStore) Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error {
+func (m *MockDataStore) Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
 	m.ctrl.T.Helper()
 	varargs := []any{ctx}
 	for _, a := range entries {

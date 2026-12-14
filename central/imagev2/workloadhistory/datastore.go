@@ -11,13 +11,13 @@ import (
 //
 //go:generate mockgen-wrapper
 type DataStore interface {
-	Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error
+	Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error
 
 	// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted by RemovedAt timestamp
-	GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error)
+	GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageWorkloadHistory, error)
 
 	// GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted by RemovedAt timestamp
-	GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error)
+	GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageWorkloadHistory, error)
 }
 
 // New returns a new, ready-to-use DataStore.
