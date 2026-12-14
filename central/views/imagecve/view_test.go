@@ -1516,7 +1516,7 @@ func assertResponsesAreEqual(t *testing.T, expected []CveCore, actual []CveCore,
 		})
 	}
 	for i, flatCVE := range actual {
-		assert.Equal(t, expected[i].GetCVEIDs(), flatCVE.GetCVEIDs())
+		// The core Get response no longer aggregates the per-occurrence CVE ID list.
 		assert.Equal(t, expected[i].GetCVE(), flatCVE.GetCVE())
 		assert.Equal(t, expected[i].GetTopCVSS(), flatCVE.GetTopCVSS())
 		assert.Equal(t, expected[i].GetTopNVDCVSS(), flatCVE.GetTopNVDCVSS())
