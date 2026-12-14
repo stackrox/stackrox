@@ -1,28 +1,16 @@
-values:
-  imagePullSecrets:
-    allowNone: true
 tests:
 - name: "with default settings"
   expect: |
     .deployments.central.spec.template.spec.nodeSelector | assertThat(. == null)
     .deployments["config-controller"].spec.template.spec.nodeSelector | assertThat(. == null)
 
-- name: "with empty string settings"
-  values:
-    central:
-      nodeSelector: ""
-    configController:
-      nodeSelector: ""
-  expect: |
-    .deployments.central.spec.template.spec.nodeSelector | assertThat(. == null)
-    .deployments["config-controller"].spec.template.spec.nodeSelector | assertThat(. == null)
-
 - name: "with empty dict settings"
-  values:
-    central:
-      nodeSelector: {}
-    configController:
-      nodeSelector: {}
+  cr:
+    spec:
+      central:
+        nodeSelector: {}
+      configAsCode:
+        nodeSelector: {}
   expect: |
     .deployments.central.spec.template.spec.nodeSelector | assertThat(length == 0)
     .deployments["config-controller"].spec.template.spec.nodeSelector | assertThat(length == 0)
@@ -36,22 +24,13 @@ tests:
 
   tests:
   - name: "via dictionary"
-    values:
-      central:
-        nodeSelector:
-          foo: bar
-          role: central
-      configController:
-        nodeSelector:
-          foo: bar
-          role: "config-controller"
-  - name: "via strings"
-    values:
-      central:
-        nodeSelector: |
-          foo: bar
-          role: central
-      configController:
-        nodeSelector: |
-          foo: bar
-          role: "config-controller"
+    cr:
+      spec:
+        central:
+          nodeSelector:
+            foo: bar
+            role: central
+        configAsCode:
+          nodeSelector:
+            foo: bar
+            role: "config-controller"

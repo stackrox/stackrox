@@ -1,0 +1,13 @@
+defs: |
+  def container(obj; name):
+    obj.spec.template.spec.containers[] | select(.name == name);
+
+cr:
+  apiVersion: platform.stackrox.io/v1alpha1
+  kind: Central
+  metadata:
+    name: stackrox-central-services
+
+cluster:
+  visibleSchemas:
+  - kubernetes-1.20.2

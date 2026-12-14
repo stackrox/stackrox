@@ -1,0 +1,10 @@
+tests:
+  # Converted from helmtest with changed expectations: the operator generates the certificates in a
+  # pre-extension, which stores them in `data`, not in `stringData` as the chart does. The original
+  # assertions on `stringData` would hold vacuously.
+  - name: "central should generate certificates"
+    expect: |
+      .secrets["central-tls"] | assertThat(.data["ca.pem"] | length > 0)
+      .secrets["central-tls"] | assertThat(.data["ca-key.pem"] | length > 0)
+      .secrets["central-tls"] | assertThat(.data["key.pem"] | length > 0)
+      .secrets["central-tls"] | assertThat(.data["jwt-key.pem"] | length > 0)

@@ -1,0 +1,25 @@
+tests:
+- name: "Should create central-db PVC"
+  cr:
+    spec:
+      central:
+        db:
+          persistence:
+            persistentVolumeClaim:
+              claimName: "central-db-test"
+              size: "1000Gi"
+              storageClassName: "testStorageClass"
+  expect: |
+    .persistentvolumeclaims["central-db-test"].spec.resources.requests | assertThat(.storage == "1000Gi")
+    .persistentvolumeclaims["central-db-test"].spec | assertThat(.storageClassName == "testStorageClass")
+- name: "Should not create stackrox-gke-ssd StorageClass by default"
+  cr:
+    spec:
+      central:
+        db:
+          persistence:
+            persistentVolumeClaim:
+              claimName: "central-db-test"
+              size: "1000Gi"
+  expect: |
+    .objects | map(select(.kind == "StorageClass" and .metadata.name == "stackrox-gke-ssd")) | assertThat(length == 0)

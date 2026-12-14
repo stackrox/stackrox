@@ -1,11 +1,5 @@
-values:
-  imagePullSecrets:
-    allowNone: true
-  monitoring:
-    openshift:
-      enabled: false
 tests:
-- server:
+- cluster:
     visibleSchemas:
     - openshift-4.12
   tests:
@@ -15,7 +9,7 @@ tests:
   - name: "Injected CA bundle has a proper label"
     expect: |
       assertThat(.configmaps["injected-cabundle-stackrox-central-services"].metadata.labels["config.openshift.io/inject-trusted-cabundle"] == "true")
-- server:
+- cluster:
     visibleSchemas:
     - kubernetes-1.20.2
   tests:
