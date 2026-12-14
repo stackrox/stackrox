@@ -13,7 +13,7 @@ import (
 	"github.com/stackrox/rox/central/globaldb"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/deploymenthistory"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	"github.com/stackrox/rox/central/metrics"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
@@ -45,7 +45,7 @@ type datastoreImpl struct {
 
 	images                 imageDS.DataStore
 	imagesV2               imageV2DS.DataStore
-	imageHistory           deploymenthistory.DataStore
+	imageHistory           workloadhistory.DataStore
 	networkFlows           nfDS.ClusterDataStore
 	baselines              pwDS.DataStore
 	risks                  riskDS.DataStore
@@ -73,7 +73,7 @@ func newDatastoreImpl(
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
 	platformMatcher platformmatcher.PlatformMatcher,
-	imageHistory deploymenthistory.DataStore) *datastoreImpl {
+	imageHistory workloadhistory.DataStore) *datastoreImpl {
 	return &datastoreImpl{
 		deploymentStore:        storage,
 		images:                 images,
