@@ -42,6 +42,7 @@ import {
     getHiddenSeverities,
     getStatusesForExceptionCount,
     getVulnStateScopedQueryString,
+    getWorkloadUserSearchFilter,
     parseQuerySearchFilter,
 } from '../../utils/searchUtils';
 import CvePageHeader from '../../components/CvePageHeader';
@@ -98,10 +99,10 @@ export const imageCveMetadataQuery = gql`
 
 export const imageCveSummaryQuery = gql`
     ${resourceCountByCveSeverityAndStatusFragment}
-    query getImageCveSummaryData($cve: String!, $query: String!) {
+    query getImageCveSummaryData($cve: String!, $query: String!, $includeDeployments: Boolean!) {
         totalImageCount: imageCount
         imageCount(query: $query)
-        deploymentCount(query: $query)
+        deploymentCount(query: $query) @include(if: $includeDeployments)
         imageCVE(cve: $cve, subfieldScopeQuery: $query) {
             cve
             affectedImageCount
@@ -193,12 +194,14 @@ function ImageCvePage({
     const { analyticsTrack } = useAnalytics();
     const trackAppliedFilter = createFilterTracker(analyticsTrack);
 
-    const { urlBuilder, pageTitle, baseSearchFilter } = useWorkloadCveViewContext();
+    const { urlBuilder, pageTitle, baseSearchFilter, overviewEntityTabs } =
+        useWorkloadCveViewContext();
 
     const urlParams = useParams();
     const cveId = urlParams.cveId ?? '';
     const exactCveId = wrapInQuotes(cveId);
-    const { searchFilter, setSearchFilter } = useURLSearch();
+    const { searchFilter: urlSearchFilter, setSearchFilter } = useURLSearch();
+    const searchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
     const query = getVulnStateScopedQueryString(
         {
@@ -210,7 +213,9 @@ function ImageCvePage({
     );
     const { page, perPage, setPage, setPerPage } = useURLPagination(DEFAULT_VM_PAGE_SIZE);
 
-    const [entityTab] = useURLStringUnion('entityTab', imageCveEntities);
+    const includeDeployments = overviewEntityTabs.includes('Deployment');
+    const entityTabs = includeDeployments ? imageCveEntities : (['Image'] as const);
+    const [entityTab] = useURLStringUnion('entityTab', entityTabs);
 
     const { sortOption, setSortOption, getSortParams } = useURLSort({
         sortFields: getSortFields(entityTab),
@@ -227,17 +232,18 @@ function ImageCvePage({
         {
             totalImageCount: number;
             imageCount: number;
-            deploymentCount: number;
+            deploymentCount?: number;
             imageCVE: {
                 affectedImageCountBySeverity: ResourceCountsByCveSeverity;
                 affectedImageCount: number;
             };
         },
-        { cve: string; query: string }
+        { cve: string; query: string; includeDeployments: boolean }
     >(imageCveSummaryQuery, {
         variables: {
             cve: cveId,
             query,
+            includeDeployments,
         },
     });
 
@@ -469,7 +475,7 @@ function ImageCvePage({
                     <SplitItem isFilled>
                         <Flex alignItems={{ default: 'alignItemsCenter' }}>
                             <EntityTypeToggleGroup
-                                entityTabs={imageCveEntities}
+                                entityTabs={entityTabs}
                                 entityCounts={{
                                     Image: imageCount,
                                     Deployment: deploymentCount,
