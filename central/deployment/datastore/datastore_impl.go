@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/central/globaldb"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/deploymenthistory"
 	"github.com/stackrox/rox/central/metrics"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
@@ -28,6 +29,7 @@ import (
 	"github.com/stackrox/rox/pkg/images/utils"
 	imageUtils "github.com/stackrox/rox/pkg/images/utils"
 	"github.com/stackrox/rox/pkg/kubernetes"
+	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/process/filter"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -43,6 +45,7 @@ type datastoreImpl struct {
 
 	images                 imageDS.DataStore
 	imagesV2               imageV2DS.DataStore
+	imageHistory           deploymenthistory.DataStore
 	networkFlows           nfDS.ClusterDataStore
 	baselines              pwDS.DataStore
 	risks                  riskDS.DataStore
@@ -69,11 +72,13 @@ func newDatastoreImpl(
 	clusterRanker *ranking.Ranker,
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
-	platformMatcher platformmatcher.PlatformMatcher) *datastoreImpl {
+	platformMatcher platformmatcher.PlatformMatcher,
+	imageHistory deploymenthistory.DataStore) *datastoreImpl {
 	return &datastoreImpl{
 		deploymentStore:        storage,
 		images:                 images,
 		imagesV2:               imagesV2,
+		imageHistory:           imageHistory,
 		baselines:              baselines,
 		networkFlows:           networkFlows,
 		risks:                  risks,
@@ -342,6 +347,17 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		return errors.Wrapf(err, "error merging deployment %s", deployment.GetId())
 	}
 
+	// Read the stored deployment before the upsert so its images can be diffed for history.
+	var oldDeployment *storage.Deployment
+	var exists bool
+	if features.ImageDeploymentHistory.Enabled() {
+		var err error
+		oldDeployment, exists, err = ds.deploymentStore.Get(ctx, deployment.GetId())
+		if err != nil {
+			return err
+		}
+	}
+
 	match, err := ds.platformMatcher.MatchDeployment(deployment)
 	if err != nil {
 		return err
@@ -350,6 +366,16 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 
 	if err := ds.deploymentStore.Upsert(ctx, deployment); err != nil {
 		return errors.Wrapf(err, "inserting deployment '%s' to store", deployment.GetId())
+	}
+
+	if exists {
+		removedAt := time.Now()
+		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
+			entries := buildHistoryEntries(oldDeployment, removed, removedAt)
+			if err := ds.imageHistory.Insert(ctx, entries...); err != nil {
+				log.Errorw("failed to record image deployment history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
+			}
+		}
 	}
 	return nil
 }
@@ -402,12 +428,30 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 		}
 	}
 
+	// Only read the old deployment when history generation is enabled.
+	var oldDeployment *storage.Deployment
+	var exists bool
+	if features.ImageDeploymentHistory.Enabled() {
+		var getErr error
+		oldDeployment, exists, getErr = ds.deploymentStore.Get(ctx, id)
+		if getErr != nil {
+			log.Errorw("failed to read deployment before delete", logging.String("deploymentId", id), logging.Err(getErr))
+			exists = false
+		}
+	}
+
 	// Delete should be last to ensure that the above is always cleaned up even in the case of crash
 	err := ds.keyedMutex.DoStatusWithLock(id, func() error {
 		return ds.deploymentStore.Delete(ctx, id)
 	})
 	if err != nil {
 		errorList.AddError(err)
+	} else if exists {
+		removedAt := time.Now()
+		entries := buildHistoryEntries(oldDeployment, imageIDsFromDeployment(oldDeployment), removedAt)
+		if err := ds.imageHistory.Insert(ctx, entries...); err != nil {
+			log.Errorw("failed to record image deployment history", logging.String("deploymentId", id), logging.Err(err))
+		}
 	}
 
 	return errorList.ToError()
