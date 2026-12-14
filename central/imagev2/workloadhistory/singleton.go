@@ -3,6 +3,7 @@ package workloadhistory
 import (
 	"github.com/stackrox/rox/central/globaldb"
 	"github.com/stackrox/rox/central/imagev2/workloadhistory/internal/store/postgres"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/sync"
 )
 
@@ -11,10 +12,15 @@ var (
 	once     sync.Once
 )
 
-// Singleton returns the singleton instance of the deployment image history datastore.
+func initialize() {
+	instance = New(postgres.New(globaldb.GetPostgres()))
+}
+
+// Singleton returns nil when features.ImageDeploymentHistory is disabled.
 func Singleton() DataStore {
-	once.Do(func() {
-		instance = New(postgres.New(globaldb.GetPostgres()))
-	})
+	if !features.ImageDeploymentHistory.Enabled() {
+		return nil
+	}
+	once.Do(initialize)
 	return instance
 }

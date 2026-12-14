@@ -5,7 +5,6 @@ import (
 
 	postgresStore "github.com/stackrox/rox/central/imagev2/workloadhistory/internal/store/postgres"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/search"
 )
 
@@ -14,7 +13,7 @@ type datastoreImpl struct {
 }
 
 func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error {
-	if !features.ImageDeploymentHistory.Enabled() || len(entries) == 0 {
+	if len(entries) == 0 {
 		return nil
 	}
 	return ds.storage.UpsertMany(ctx, entries)
@@ -22,7 +21,7 @@ func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDe
 
 // GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted by RemovedAt timestamp
 func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error) {
-	if !features.ImageDeploymentHistory.Enabled() || len(imageIDs) == 0 {
+	if len(imageIDs) == 0 {
 		return nil, nil
 	}
 	q := search.NewQueryBuilder().
@@ -39,9 +38,6 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 
 // GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted by RemovedAt timestamp
 func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
-	if !features.ImageDeploymentHistory.Enabled() {
-		return nil, nil
-	}
 	q := search.NewQueryBuilder().
 		AddExactMatches(search.HistoryImageID, imageID).
 		ProtoQuery()
