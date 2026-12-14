@@ -177,8 +177,10 @@ func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]Image
 
 	// Fetch one representative occurrence per distinct operating system instead of every
 	// occurrence. The UI renders at most one row per vendor/distro bucket, so reducing here
-	// avoids shipping (and unmarshalling) every occurrence of common CVEs.
-	tuples, err := imagecve.DistroTuples(ctx, resolver.data.GetCVE())
+	// avoids shipping (and unmarshalling) every occurrence of common CVEs. The parent
+	// resolver's scope query (if any) filters the occurrences, e.g. for the scoped CVE list
+	// view; the parent's pagination does not apply.
+	tuples, err := imagecve.DistroTuples(ctx, resolver.data.GetCVE(), resolver.subFieldQuery)
 	if err != nil {
 		return nil, err
 	}
