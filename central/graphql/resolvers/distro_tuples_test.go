@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/search"
 	"github.com/stretchr/testify/require"
 )
 
@@ -109,4 +110,41 @@ func TestDistinctDistroTuples(t *testing.T) {
 			require.Equal(t, tc.expectedKeys, gotKeys)
 		})
 	}
+}
+
+func TestOccurrenceQueryWithScope(t *testing.T) {
+	cve := "CVE-2023-0001"
+
+	t.Run("nil scope returns the plain CVE query", func(t *testing.T) {
+		q := occurrenceQueryWithScope(cve, nil)
+		require.NotNil(t, q)
+		require.Empty(t, q.GetSelects())
+		require.Nil(t, q.GetPagination())
+	})
+
+	t.Run("scope is conjuncted and parent pagination and selects are dropped", func(t *testing.T) {
+		scope := search.NewQueryBuilder().
+			AddExactMatches(search.Namespace, "ns1").
+			AddSelectFields(search.NewQuerySelect(search.CVE)).
+			AddGroupBy(search.Namespace).
+			WithPagination(search.NewPagination().Limit(20).Offset(40)).
+			ProtoQuery()
+		q := occurrenceQueryWithScope(cve, scope)
+
+		// The result is a conjunction and does not honor the parent's pagination/selects at the top level.
+		require.NotNil(t, q.GetConjunction())
+		require.Len(t, q.GetConjunction().GetQueries(), 2)
+		require.Empty(t, q.GetSelects())
+		require.Nil(t, q.GetPagination())
+
+		// The nested scope member lost its pagination/selects too.
+		sub := q.GetConjunction().GetQueries()[1]
+		require.Nil(t, sub.GetPagination())
+		require.Empty(t, sub.GetSelects())
+		require.Nil(t, sub.GetGroupBy())
+
+		// The caller's original query must not be mutated.
+		require.NotNil(t, scope.GetPagination())
+		require.NotEmpty(t, scope.GetSelects())
+	})
 }

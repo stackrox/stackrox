@@ -178,8 +178,9 @@ func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]Image
 	// Fetch occurrences directly by CVE instead of going through the aggregated ID list from
 	// the core view query. The UI only renders a single representative tuple per distinct
 	// operating system/link/summary/score combination, so reduce to those here instead of
-	// returning every occurrence.
-	query := search.NewQueryBuilder().AddExactMatches(search.CVE, resolver.data.GetCVE()).ProtoQuery()
+	// returning every occurrence. The parent resolver's scope query (if any) is applied, e.g.
+	// for the scoped CVE list view; pagination from the parent query does not apply.
+	query := occurrenceQueryWithScope(resolver.data.GetCVE(), resolver.subFieldQuery)
 	vulns, err := resolver.root.ImageCVEV2DataStore.SearchRawImageCVEs(ctx, query)
 	if err != nil {
 		return nil, err
