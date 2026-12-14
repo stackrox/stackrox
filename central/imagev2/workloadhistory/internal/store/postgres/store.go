@@ -21,22 +21,22 @@ import (
 )
 
 const (
-	baseTable = "image_deployment_histories"
-	storeName = "ImageDeploymentHistory"
+	baseTable = "image_workload_histories"
+	storeName = "ImageWorkloadHistory"
 )
 
 var (
 	log            = logging.LoggerForModule()
-	schema         = pkgSchema.ImageDeploymentHistoriesSchema
+	schema         = pkgSchema.ImageWorkloadHistoriesSchema
 	targetResource = resources.Deployment
 )
 
 type (
-	storeType = storage.ImageDeploymentHistory
+	storeType = storage.ImageWorkloadHistory
 	callback  = func(obj *storeType) error
 )
 
-// Store is the interface to interact with the storage for storage.ImageDeploymentHistory
+// Store is the interface to interact with the storage for storage.ImageWorkloadHistory
 type Store = pgSearch.NoSerializedStore[storeType]
 
 // New returns a new Store instance using the provided sql instance.
@@ -45,8 +45,8 @@ func New(db postgres.DB) Store {
 		db,
 		schema,
 		pkGetter,
-		insertIntoImageDeploymentHistories,
-		copyFromImageDeploymentHistories,
+		insertIntoImageWorkloadHistories,
+		copyFromImageWorkloadHistories,
 		scanRow,
 		scanRows,
 		nil,
@@ -72,15 +72,15 @@ func metricsSetAcquireDBConnDuration(start time.Time, op ops.Op) {
 	metrics.SetAcquireDBConnDuration(start, op, storeName)
 }
 
-func insertIntoImageDeploymentHistories(batch *pgx.Batch, obj *storage.ImageDeploymentHistory) error {
+func insertIntoImageWorkloadHistories(batch *pgx.Batch, obj *storage.ImageWorkloadHistory) error {
 
 	values := []interface{}{
 		// parent primary keys start
 		pgutils.NilOrUUID(obj.GetId()),
 		obj.GetImageIdV2(),
-		obj.GetDeploymentName(),
-		pgutils.NilOrUUID(obj.GetDeploymentId()),
-		obj.GetDeploymentType(),
+		obj.GetWorkloadName(),
+		pgutils.NilOrUUID(obj.GetWorkloadId()),
+		obj.GetWorkloadType(),
 		obj.GetNamespace(),
 		pgutils.NilOrUUID(obj.GetNamespaceId()),
 		obj.GetCluster(),
@@ -88,18 +88,18 @@ func insertIntoImageDeploymentHistories(batch *pgx.Batch, obj *storage.ImageDepl
 		protocompat.NilOrTime(obj.GetRemovedAt()),
 	}
 
-	finalStr := "INSERT INTO image_deployment_histories (Id, ImageIdV2, DeploymentName, DeploymentId, DeploymentType, Namespace, NamespaceId, Cluster, ClusterId, RemovedAt) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT(Id) DO UPDATE SET Id = EXCLUDED.Id, ImageIdV2 = EXCLUDED.ImageIdV2, DeploymentName = EXCLUDED.DeploymentName, DeploymentId = EXCLUDED.DeploymentId, DeploymentType = EXCLUDED.DeploymentType, Namespace = EXCLUDED.Namespace, NamespaceId = EXCLUDED.NamespaceId, Cluster = EXCLUDED.Cluster, ClusterId = EXCLUDED.ClusterId, RemovedAt = EXCLUDED.RemovedAt"
+	finalStr := "INSERT INTO image_workload_histories (Id, ImageIdV2, WorkloadName, WorkloadId, WorkloadType, Namespace, NamespaceId, Cluster, ClusterId, RemovedAt) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT(Id) DO UPDATE SET Id = EXCLUDED.Id, ImageIdV2 = EXCLUDED.ImageIdV2, WorkloadName = EXCLUDED.WorkloadName, WorkloadId = EXCLUDED.WorkloadId, WorkloadType = EXCLUDED.WorkloadType, Namespace = EXCLUDED.Namespace, NamespaceId = EXCLUDED.NamespaceId, Cluster = EXCLUDED.Cluster, ClusterId = EXCLUDED.ClusterId, RemovedAt = EXCLUDED.RemovedAt"
 	batch.Queue(finalStr, values...)
 
 	return nil
 }
 
-var copyColsImageDeploymentHistories = []string{
+var copyColsImageWorkloadHistories = []string{
 	"id",
 	"imageidv2",
-	"deploymentname",
-	"deploymentid",
-	"deploymenttype",
+	"workloadname",
+	"workloadid",
+	"workloadtype",
 	"namespace",
 	"namespaceid",
 	"cluster",
@@ -107,7 +107,7 @@ var copyColsImageDeploymentHistories = []string{
 	"removedat",
 }
 
-func copyFromImageDeploymentHistories(ctx context.Context, s pgSearch.Deleter, tx *postgres.Tx, objs ...*storage.ImageDeploymentHistory) error {
+func copyFromImageWorkloadHistories(ctx context.Context, s pgSearch.Deleter, tx *postgres.Tx, objs ...*storage.ImageWorkloadHistory) error {
 	if len(objs) == 0 {
 		return nil
 	}
@@ -135,9 +135,9 @@ func copyFromImageDeploymentHistories(ctx context.Context, s pgSearch.Deleter, t
 		return []interface{}{
 			pgutils.NilOrUUID(obj.GetId()),
 			obj.GetImageIdV2(),
-			obj.GetDeploymentName(),
-			pgutils.NilOrUUID(obj.GetDeploymentId()),
-			obj.GetDeploymentType(),
+			obj.GetWorkloadName(),
+			pgutils.NilOrUUID(obj.GetWorkloadId()),
+			obj.GetWorkloadType(),
 			obj.GetNamespace(),
 			pgutils.NilOrUUID(obj.GetNamespaceId()),
 			obj.GetCluster(),
@@ -146,7 +146,7 @@ func copyFromImageDeploymentHistories(ctx context.Context, s pgSearch.Deleter, t
 		}, nil
 	})
 
-	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"image_deployment_histories"}, copyColsImageDeploymentHistories, inputRows); err != nil {
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"image_workload_histories"}, copyColsImageWorkloadHistories, inputRows); err != nil {
 		return err
 	}
 
@@ -162,7 +162,7 @@ func scanRow(row pgx.Row) (*storeType, error) {
 
 	// Declare intermediate scan variables for types needing conversion
 	var col_Id *string
-	var col_DeploymentId *string
+	var col_WorkloadId *string
 	var col_NamespaceId *string
 	var col_ClusterId *string
 	var col_RemovedAt *time.Time
@@ -170,9 +170,9 @@ func scanRow(row pgx.Row) (*storeType, error) {
 	if err := row.Scan(
 		&col_Id,
 		&obj.ImageIdV2,
-		&obj.DeploymentName,
-		&col_DeploymentId,
-		&obj.DeploymentType,
+		&obj.WorkloadName,
+		&col_WorkloadId,
+		&obj.WorkloadType,
 		&obj.Namespace,
 		&col_NamespaceId,
 		&obj.Cluster,
@@ -186,8 +186,8 @@ func scanRow(row pgx.Row) (*storeType, error) {
 	if col_Id != nil {
 		obj.Id = *col_Id
 	}
-	if col_DeploymentId != nil {
-		obj.DeploymentId = *col_DeploymentId
+	if col_WorkloadId != nil {
+		obj.WorkloadId = *col_WorkloadId
 	}
 	if col_NamespaceId != nil {
 		obj.NamespaceId = *col_NamespaceId

@@ -122,7 +122,7 @@
                 "VIRTUAL_MACHINE_COMPONENTS_V2",
                 "VIRTUAL_MACHINE_VULNERABILITIES_V2",
                 "IMAGE_CVE_INFOS",
-                "IMAGE_DEPLOYMENT_HISTORY"
+                "IMAGE_WORKLOAD_HISTORY"
               ]
             },
             "collectionFormat": "multi"
@@ -239,7 +239,7 @@
                 "VIRTUAL_MACHINE_COMPONENTS_V2",
                 "VIRTUAL_MACHINE_VULNERABILITIES_V2",
                 "IMAGE_CVE_INFOS",
-                "IMAGE_DEPLOYMENT_HISTORY"
+                "IMAGE_WORKLOAD_HISTORY"
               ]
             },
             "collectionFormat": "multi"
@@ -350,7 +350,7 @@
                 "VIRTUAL_MACHINE_COMPONENTS_V2",
                 "VIRTUAL_MACHINE_VULNERABILITIES_V2",
                 "IMAGE_CVE_INFOS",
-                "IMAGE_DEPLOYMENT_HISTORY"
+                "IMAGE_WORKLOAD_HISTORY"
               ]
             },
             "collectionFormat": "multi"
@@ -504,7 +504,7 @@
         "VIRTUAL_MACHINE_COMPONENTS_V2",
         "VIRTUAL_MACHINE_VULNERABILITIES_V2",
         "IMAGE_CVE_INFOS",
-        "IMAGE_DEPLOYMENT_HISTORY"
+        "IMAGE_WORKLOAD_HISTORY"
       ],
       "default": "SEARCH_UNSET",
       "description": "Next available tag: 85"
