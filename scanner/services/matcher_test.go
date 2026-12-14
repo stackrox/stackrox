@@ -180,18 +180,64 @@ func (s *matcherServiceTestSuite) Test_matcherService_GetMetadata() {
 	protoNow, err := protocompat.ConvertTimeToTimestampOrError(now)
 	s.Require().NoError(err)
 
+	older := now.Add(-time.Hour)
+	protoOlder, err := protocompat.ConvertTimeToTimestampOrError(older)
+	s.Require().NoError(err)
+
 	s.matcherMock.
 		EXPECT().
 		GetLastVulnerabilityUpdate(gomock.Any()).
-		Return(now, nil)
+		Return(older, nil)
+	s.matcherMock.
+		EXPECT().
+		GetVulnerabilityUpdates(gomock.Any()).
+		Return(map[string]time.Time{
+			"rhel-vex": now,
+			"nvd":      older,
+		}, nil)
 
 	srv := NewMatcherService(s.matcherMock, nil)
 	res, err := srv.GetMetadata(s.ctx, protocompat.ProtoEmpty())
 	s.NoError(err)
 	protoassert.Equal(s.T(), &v4.Metadata{
-		LastVulnerabilityUpdate: protoNow,
+		LastVulnerabilityUpdate: protoOlder,
+		VulnerabilityBundleUpdates: []*v4.VulnerabilityBundleUpdate{
+			{Name: "nvd", LastUpdate: protoOlder},
+			{Name: "rhel-vex", LastUpdate: protoNow},
+		},
 	}, res)
+}
 
+func (s *matcherServiceTestSuite) Test_matcherService_GetMetadata_noBundles() {
+	s.matcherMock.
+		EXPECT().
+		GetLastVulnerabilityUpdate(gomock.Any()).
+		Return(time.Time{}, nil)
+	s.matcherMock.
+		EXPECT().
+		GetVulnerabilityUpdates(gomock.Any()).
+		Return(map[string]time.Time{}, nil)
+
+	srv := NewMatcherService(s.matcherMock, nil)
+	res, err := srv.GetMetadata(s.ctx, protocompat.ProtoEmpty())
+	s.NoError(err)
+	s.Empty(res.GetVulnerabilityBundleUpdates())
+}
+
+func (s *matcherServiceTestSuite) Test_matcherService_GetMetadata_bundleUpdatesError() {
+	s.matcherMock.
+		EXPECT().
+		GetLastVulnerabilityUpdate(gomock.Any()).
+		Return(time.Now(), nil)
+	s.matcherMock.
+		EXPECT().
+		GetVulnerabilityUpdates(gomock.Any()).
+		Return(nil, errors.New("some error"))
+
+	srv := NewMatcherService(s.matcherMock, nil)
+	res, err := srv.GetMetadata(s.ctx, protocompat.ProtoEmpty())
+	s.Error(err)
+	s.Nil(res)
 }
 
 func (s *matcherServiceTestSuite) Test_matcherService_GetMetadata_error() {
