@@ -125,6 +125,8 @@ func init() {
 type Matcher interface {
 	GetVulnerabilities(ctx context.Context, ir *claircore.IndexReport) (*claircore.VulnerabilityReport, error)
 	GetLastVulnerabilityUpdate(ctx context.Context) (time.Time, error)
+	// GetVulnerabilityUpdates returns the last update timestamp of each vulnerability bundle, keyed by bundle name.
+	GetVulnerabilityUpdates(ctx context.Context) (map[string]time.Time, error)
 	GetKnownDistributions(ctx context.Context) []claircore.Distribution
 	GetSBOM(ctx context.Context, ir *claircore.IndexReport, opts *sbom.Options) ([]byte, error)
 	DecodeSBOM(ctx context.Context, data io.Reader) (*claircore.IndexReport, error)
@@ -290,6 +292,24 @@ func (m *matcherImpl) GetVulnerabilities(ctx context.Context, ir *claircore.Inde
 
 func (m *matcherImpl) GetLastVulnerabilityUpdate(ctx context.Context) (time.Time, error) {
 	return m.metadataStore.GetLastVulnerabilityUpdate(ctx)
+}
+
+func (m *matcherImpl) GetVulnerabilityUpdates(ctx context.Context) (map[string]time.Time, error) {
+	stored, err := m.metadataStore.GetVulnerabilityUpdates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	updates := make(map[string]time.Time, len(stored))
+	for filename, t := range stored {
+		// Different bundle filenames may map to the same bundle name (e.g. after a
+		// change in the zip layout) until obsolete entries are cleaned up, so keep
+		// the most recent.
+		name := vuln.BundleName(filename)
+		if prev, ok := updates[name]; !ok || t.After(prev) {
+			updates[name] = t
+		}
+	}
+	return updates, nil
 }
 
 func (m *matcherImpl) GetKnownDistributions(_ context.Context) []claircore.Distribution {
