@@ -21,6 +21,7 @@ For a description of the changes, review the [Release Notes](https://docs.redhat
 ### Technical Changes
 
 - ROX-39442: Declarative configuration no longer rejects auth providers without a `uiEndpoint`. In 5.0.0, config validation required `uiEndpoint` for every auth provider type, breaking OpenShift, user PKI, and IAP providers that do not use a UI endpoint (these worked without one before 5.0) OIDC and SAML auth providers still require a UI endpoint.
+- ROX-40056: Scanner V4 no longer reports OSV.dev vulnerabilities for Go packages found in Red Hat image layers, because Red Hat fixes Go vulnerabilities through backports and upstream OSV data keeps reporting affected versions after a fix ships. Image scans report Red Hat VEX data for these packages instead. Enabled by default; set `ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS=false` on Central to restore the previous behavior. Already-stored scans reflect this after the next rescan.
 
 ## [5.0.1]
 
