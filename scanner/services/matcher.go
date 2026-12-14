@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
@@ -112,8 +113,26 @@ func (s *matcherService) GetMetadata(ctx context.Context, _ *protocompat.Empty) 
 	if err != nil {
 		return nil, fmt.Errorf("internal error: %w", err)
 	}
+
+	bundleUpdates, err := s.matcher.GetVulnerabilityUpdates(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("getting vulnerability bundle update times: %w", err)
+	}
+	protoBundleUpdates := make([]*v4.VulnerabilityBundleUpdate, 0, len(bundleUpdates))
+	for _, name := range slices.Sorted(maps.Keys(bundleUpdates)) {
+		ts, err := protocompat.ConvertTimeToTimestampOrError(bundleUpdates[name])
+		if err != nil {
+			return nil, fmt.Errorf("internal error: bundle %s: %w", name, err)
+		}
+		protoBundleUpdates = append(protoBundleUpdates, &v4.VulnerabilityBundleUpdate{
+			Name:       name,
+			LastUpdate: ts,
+		})
+	}
+
 	return &v4.Metadata{
-		LastVulnerabilityUpdate: timestamp,
+		LastVulnerabilityUpdate:    timestamp,
+		VulnerabilityBundleUpdates: protoBundleUpdates,
 	}, nil
 }
 
