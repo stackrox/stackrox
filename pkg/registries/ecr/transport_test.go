@@ -8,6 +8,8 @@ import (
 
 	awsECR "github.com/aws/aws-sdk-go-v2/service/ecr"
 	awsECRTypes "github.com/aws/aws-sdk-go-v2/service/ecr/types"
+	"github.com/pkg/errors"
+	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/registries/docker"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -68,6 +70,33 @@ func validTokenOutput(t *testing.T) *awsECR.GetAuthorizationTokenOutput {
 				ExpiresAt:          &expiresAt,
 			},
 		},
+	}
+}
+
+func TestNewAWSTransport(t *testing.T) {
+	cases := map[string]struct {
+		client              *fakeECRClient
+		expectCredentialSet bool
+	}{
+		"successful initial refresh sets credentials and expiry": {
+			client:              &fakeECRClient{output: validTokenOutput(t)},
+			expectCredentialSet: true,
+		},
+		"failed initial refresh still returns a usable transport": {
+			client:              &fakeECRClient{err: errors.New("boom")},
+			expectCredentialSet: false,
+		},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			config := &docker.Config{}
+			transport := newAWSTransport("test-integration", config, c.client)
+
+			require.NotNil(t, transport)
+			assert.Equal(t, env.RegistryECRTokenRefreshTimeout.DurationSetting(), transport.refreshTimeout)
+			assert.Equal(t, c.expectCredentialSet, transport.isValidNoLock())
+		})
 	}
 }
 

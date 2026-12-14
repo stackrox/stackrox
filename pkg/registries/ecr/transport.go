@@ -32,7 +32,7 @@ type awsTransport struct {
 	refreshTimeout time.Duration
 }
 
-func newAWSTransport(name string, config *docker.Config, client *awsECR.Client) *awsTransport {
+func newAWSTransport(name string, config *docker.Config, client ecrTokenClient) *awsTransport {
 	transport := &awsTransport{
 		name:           name,
 		config:         config,
