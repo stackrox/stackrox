@@ -512,16 +512,16 @@ func (m *managerImpl) checkForExternalSSBConflicts(ctx context.Context, profiles
 	return nil
 }
 
-func (m *managerImpl) ProcessRescanRequest(ctx context.Context, scanID string) error {
+func (m *managerImpl) ProcessRescanRequest(ctx context.Context, scanID string) (*storage.ComplianceOperatorScanConfigurationV2, error) {
 	if !features.ComplianceEnhancements.Enabled() {
-		return errors.Errorf("Compliance is disabled. Cannot run compliance scan for configuration with ID %s", scanID)
+		return nil, errors.Errorf("Compliance is disabled. Cannot run compliance scan for configuration with ID %s", scanID)
 	}
 
 	scanConfig, found, err := m.scanSettingDS.GetScanConfiguration(ctx, scanID)
 	if err != nil {
-		return errors.Errorf("Encountered error attempting to find scan configuration with ID: %s", scanID)
+		return nil, errors.Wrapf(err, "finding scan configuration with ID %s", scanID)
 	} else if !found {
-		return errors.Errorf("Failed to find scan configuration by ID: %s", scanID)
+		return nil, errors.Errorf("Failed to find scan configuration by ID: %s", scanID)
 	}
 
 	clusters := scanConfig.GetClusters()
@@ -531,7 +531,7 @@ func (m *managerImpl) ProcessRescanRequest(ctx context.Context, scanID string) e
 	}
 	err = validateClusterAccess(ctx, cs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	errList := make([]string, 0)
@@ -561,11 +561,13 @@ func (m *managerImpl) ProcessRescanRequest(ctx context.Context, scanID string) e
 		}
 	}
 
-	if len(errList) > 0 {
-		return errors.New(strings.Join(errList, "\n"))
+	if len(errList) == len(clusters) {
+		scanConfig = nil
 	}
-
-	return nil
+	if len(errList) > 0 {
+		return scanConfig, errors.New(strings.Join(errList, "\n"))
+	}
+	return scanConfig, nil
 }
 
 // DeleteScan processes a request to delete an existing compliance scan configuration.

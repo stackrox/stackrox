@@ -352,6 +352,16 @@ func (d *datastoreImpl) CountCheckResults(ctx context.Context, q *v1.Query) (int
 	return d.store.Count(ctx, q)
 }
 
+func (d *datastoreImpl) CountChecksForRun(ctx context.Context, clusterID, scanRefID string, started time.Time) (int, error) {
+	if !complianceSAC.ScopeChecker(ctx, storage.Access_READ_ACCESS).IsAllowed(sac.ClusterScopeKey(clusterID)) {
+		return 0, sac.ErrResourceAccessDenied
+	}
+	var count int
+	err := d.db.QueryRow(ctx, `SELECT count(*) FROM compliance_operator_check_result_v2
+		WHERE clusterid = $1 AND scanrefid = $2 AND laststartedtime = $3`, clusterID, scanRefID, started.UTC()).Scan(&count)
+	return count, err
+}
+
 func (d *datastoreImpl) DeleteResultsByCluster(ctx context.Context, clusterID string) error {
 	query := search.NewQueryBuilder().AddStrings(search.ClusterID, clusterID).ProtoQuery()
 	return d.store.DeleteByQuery(ctx, query)

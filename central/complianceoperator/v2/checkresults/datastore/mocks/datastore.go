@@ -136,6 +136,21 @@ func (mr *MockDataStoreMockRecorder) CountCheckResults(ctx, q any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountCheckResults", reflect.TypeOf((*MockDataStore)(nil).CountCheckResults), ctx, q)
 }
 
+// CountChecksForRun mocks base method.
+func (m *MockDataStore) CountChecksForRun(ctx context.Context, clusterID, scanRefID string, started time.Time) (int, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CountChecksForRun", ctx, clusterID, scanRefID, started)
+	ret0, _ := ret[0].(int)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// CountChecksForRun indicates an expected call of CountChecksForRun.
+func (mr *MockDataStoreMockRecorder) CountChecksForRun(ctx, clusterID, scanRefID, started any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CountChecksForRun", reflect.TypeOf((*MockDataStore)(nil).CountChecksForRun), ctx, clusterID, scanRefID, started)
+}
+
 // DeleteOldResults mocks base method.
 func (m *MockDataStore) DeleteOldResults(ctx context.Context, lastStartedTimestamp *timestamppb.Timestamp, scanRefID string, includeCurrent bool) error {
 	m.ctrl.T.Helper()

@@ -19,6 +19,9 @@ type Request struct {
 	NotificationMethod storage.ComplianceOperatorReportStatus_NotificationMethod
 	ClusterData        map[string]*ClusterData
 	NumFailedClusters  int
+	// Set by the expectation audit when at least one applicable scan succeeded,
+	// even if every cluster also had a failed scan.
+	HasSuccessfulScans bool
 }
 
 // ClusterData holds the metadata for the clusters

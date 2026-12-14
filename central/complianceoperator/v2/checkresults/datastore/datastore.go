@@ -43,6 +43,9 @@ type DataStore interface {
 	// CountCheckResults returns number of scan results specified by query
 	CountCheckResults(ctx context.Context, q *v1.Query) (int, error)
 
+	// CountChecksForRun excludes retained rows belonging to other runs of the same scan.
+	CountChecksForRun(ctx context.Context, clusterID, scanRefID string, started time.Time) (int, error)
+
 	// DeleteResultsByCluster scan results associated with cluster
 	DeleteResultsByCluster(ctx context.Context, clusterID string) error
 

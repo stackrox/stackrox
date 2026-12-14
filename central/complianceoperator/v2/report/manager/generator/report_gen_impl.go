@@ -105,7 +105,7 @@ func (rg *complianceReportGeneratorImpl) ProcessReportRequest(req *report.Reques
 			case storage.ComplianceOperatorReportStatus_DOWNLOAD:
 				snapshot.GetReportStatus().RunState = storage.ComplianceOperatorReportStatus_PARTIAL_SCAN_ERROR_DOWNLOAD
 			}
-			if req.NumFailedClusters == len(req.ClusterIDs) {
+			if req.NumFailedClusters == len(req.ClusterIDs) && !req.HasSuccessfulScans {
 				snapshot.GetReportStatus().RunState = storage.ComplianceOperatorReportStatus_FAILURE
 			}
 		}

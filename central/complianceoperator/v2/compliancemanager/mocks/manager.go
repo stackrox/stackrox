@@ -84,11 +84,12 @@ func (mr *MockManagerMockRecorder) ProcessComplianceOperatorInfo(ctx, compliance
 }
 
 // ProcessRescanRequest mocks base method.
-func (m *MockManager) ProcessRescanRequest(ctx context.Context, scanID string) error {
+func (m *MockManager) ProcessRescanRequest(ctx context.Context, scanID string) (*storage.ComplianceOperatorScanConfigurationV2, error) {
 	m.ctrl.T.Helper()
 	ret := m.ctrl.Call(m, "ProcessRescanRequest", ctx, scanID)
-	ret0, _ := ret[0].(error)
-	return ret0
+	ret0, _ := ret[0].(*storage.ComplianceOperatorScanConfigurationV2)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
 }
 
 // ProcessRescanRequest indicates an expected call of ProcessRescanRequest.

@@ -17,25 +17,32 @@ var (
 // TryAcquireAdvisoryLock attempts to acquire a PostgreSQL advisory lock with the given ID without blocking.
 // Returns whether the lock was acquired, a release function (nil if not acquired), and any error.
 func TryAcquireAdvisoryLock(ctx context.Context, pool postgres.DB, lockID int64) (bool, func(), error) {
+	conn, release, err := TryAcquireAdvisoryLockSession(ctx, pool, lockID)
+	return conn != nil, release, err
+}
+
+// TryAcquireAdvisoryLockSession also exposes the pinned session so a long-lived leader
+// can check that its connection (and therefore its session lock) is still alive.
+func TryAcquireAdvisoryLockSession(ctx context.Context, pool postgres.DB, lockID int64) (*postgres.Conn, func(), error) {
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
-		return false, nil, errors.Wrap(err, "acquiring connection for advisory lock")
+		return nil, nil, errors.Wrap(err, "acquiring connection for advisory lock")
 	}
 
 	var acquired bool
 	err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", lockID).Scan(&acquired)
 	if err != nil {
 		conn.Release()
-		return false, nil, errors.Wrap(err, "trying advisory lock")
+		return nil, nil, errors.Wrap(err, "trying advisory lock")
 	}
 
 	if !acquired {
 		conn.Release()
-		return false, nil, nil
+		return nil, nil, nil
 	}
 
 	log.Infof("Advisory lock %d acquired.", lockID)
-	return true, makeRelease(conn, lockID), nil
+	return conn, makeRelease(conn, lockID), nil
 }
 
 func makeRelease(conn *postgres.Conn, lockID int64) func() {

@@ -132,6 +132,11 @@ func (g *Aggregator) getReportDataForCluster(ctx context.Context, scanConfigID, 
 			failedScansSet.Add(scan.GetScanName())
 		}
 		successfulScanNames = allScansSet.Difference(failedScansSet).AsSlice()
+		if len(successfulScanNames) == 0 {
+			// AddExactMatches with no values omits the predicate. Do not pull
+			// stale or partially ingested rows for the very scans the audit excluded.
+			return ret, statuses, nil
+		}
 	}
 	scanConfigQuery := search.NewQueryBuilder().
 		AddExactMatches(search.ComplianceOperatorScanConfig, scanConfigID).

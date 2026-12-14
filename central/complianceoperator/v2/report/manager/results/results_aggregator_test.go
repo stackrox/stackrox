@@ -93,8 +93,9 @@ func (s *ComplianceResultsAggregatorSuite) Test_GetReportDataResultsGeneration()
 		s.Run(tname, func() {
 			ctx := context.Background()
 			req := getRequest(ctx, tcase.numClusters, tcase.numProfiles, tcase.numFailedClusters, tcase.numFullyFailedClusters)
-			// Fully-failed clusters (empty FailedScans) return early without calling WalkByQuery
-			walkByTimes := tcase.numClusters + tcase.numFailedClusters
+			// Both failure fixtures exclude all scans: one lists every failed
+			// scan by name, the other is a whole-cluster failure.
+			walkByTimes := tcase.numClusters
 			s.checkResultsDS.EXPECT().WalkByQuery(gomock.Eq(ctx), gomock.Any(), gomock.Any()).
 				Times(walkByTimes).
 				DoAndReturn(fakeWalkByResponse(
@@ -428,6 +429,11 @@ func (s *ComplianceResultsAggregatorSuite) Test_GetReportDataRunningScan() {
 	}{
 		"running scan returns no rows without querying the datastore": {
 			hasRunningScan: true,
+		},
+		"every scan failed the audit": {
+			failedInfo: &report.FailedCluster{
+				FailedScans: []*storage.ComplianceOperatorScanV2{{ScanName: "scan-a"}, {ScanName: "scan-b"}},
+			},
 		},
 		"running scan with failed scans still reports successful scans": {
 			hasRunningScan: true,
