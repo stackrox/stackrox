@@ -26,7 +26,7 @@ import (
 type DeploymentTestStoreParams struct {
 	ImagesDataStore                   imageDS.DataStore
 	ImagesV2DataStore                 imageV2DS.DataStore
-	ImageHistoryDataStore             workloadhistory.DataStore
+	ImageWorkloadHistoryDataStore     workloadhistory.DataStore
 	ProcessBaselinesDataStore         pbDS.DataStore
 	NetworkGraphFlowClustersDataStore nfDS.ClusterDataStore
 	RisksDataStore                    riskDS.DataStore
@@ -61,7 +61,7 @@ func NewTestDataStore(
 		storeParams.NamespaceRanker,
 		storeParams.DeploymentRanker,
 		platformmatcher.GetTestPlatformMatcherWithDefaultPlatformComponentConfig(mockCtrl),
-		storeParams.ImageHistoryDataStore,
+		storeParams.ImageWorkloadHistoryDataStore,
 	)
 
 	ds.initializeRanker()
@@ -73,7 +73,7 @@ func GetTestPostgresDataStore(t testing.TB, pool postgres.DB) (DataStore, error)
 	dbStore := pgStore.FullStoreWrap(pgStore.New(pool), pool)
 	imageStore := imageDS.GetTestPostgresDataStore(t, pool)
 	imageV2Store := imageV2DS.GetTestPostgresDataStore(t, pool)
-	imageHistoryStore := workloadhistory.GetTestPostgresDataStore(t, pool)
+	imageWorkloadHistoryStore := workloadhistory.GetTestPostgresDataStore(t, pool)
 	processBaselineStore := pbDS.GetTestPostgresDataStore(t, pool)
 	networkFlowClusterStore, err := nfDS.GetTestPostgresClusterDataStore(t, pool)
 	if err != nil {
@@ -98,6 +98,6 @@ func GetTestPostgresDataStore(t testing.TB, pool postgres.DB) (DataStore, error)
 		namespaceRanker,
 		deploymentRanker,
 		platformmatcher.GetTestPlatformMatcherWithDefaultPlatformComponentConfig(mockCtrl),
-		imageHistoryStore,
+		imageWorkloadHistoryStore,
 	), nil
 }
