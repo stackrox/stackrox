@@ -292,16 +292,73 @@ func (x *ScanSBOMResponse) GetVulnerabilityReport() *VulnerabilityReport {
 	return nil
 }
 
+type VulnerabilityBundleUpdate struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is the vulnerability bundle (source) name, e.g. nvd or rhel-vex.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// last_update is the timestamp of the bundle data loaded by the matcher.
+	LastUpdate    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_update,json=lastUpdate,proto3" json:"last_update,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VulnerabilityBundleUpdate) Reset() {
+	*x = VulnerabilityBundleUpdate{}
+	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VulnerabilityBundleUpdate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VulnerabilityBundleUpdate) ProtoMessage() {}
+
+func (x *VulnerabilityBundleUpdate) ProtoReflect() protoreflect.Message {
+	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VulnerabilityBundleUpdate.ProtoReflect.Descriptor instead.
+func (*VulnerabilityBundleUpdate) Descriptor() ([]byte, []int) {
+	return file_internalapi_scanner_v4_matcher_service_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *VulnerabilityBundleUpdate) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VulnerabilityBundleUpdate) GetLastUpdate() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUpdate
+	}
+	return nil
+}
+
 type Metadata struct {
-	state                   protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// LastVulnerabilityUpdate is the oldest update timestamp across all vulnerability bundles.
 	LastVulnerabilityUpdate *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=LastVulnerabilityUpdate,proto3" json:"LastVulnerabilityUpdate,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// vulnerability_bundle_updates lists the update timestamp of each vulnerability bundle, sorted by name.
+	VulnerabilityBundleUpdates []*VulnerabilityBundleUpdate `protobuf:"bytes,2,rep,name=vulnerability_bundle_updates,json=vulnerabilityBundleUpdates,proto3" json:"vulnerability_bundle_updates,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *Metadata) Reset() {
 	*x = Metadata{}
-	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[5]
+	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -313,7 +370,7 @@ func (x *Metadata) String() string {
 func (*Metadata) ProtoMessage() {}
 
 func (x *Metadata) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[5]
+	mi := &file_internalapi_scanner_v4_matcher_service_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -326,12 +383,19 @@ func (x *Metadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Metadata.ProtoReflect.Descriptor instead.
 func (*Metadata) Descriptor() ([]byte, []int) {
-	return file_internalapi_scanner_v4_matcher_service_proto_rawDescGZIP(), []int{5}
+	return file_internalapi_scanner_v4_matcher_service_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Metadata) GetLastVulnerabilityUpdate() *timestamppb.Timestamp {
 	if x != nil {
 		return x.LastVulnerabilityUpdate
+	}
+	return nil
+}
+
+func (x *Metadata) GetVulnerabilityBundleUpdates() []*VulnerabilityBundleUpdate {
+	if x != nil {
+		return x.VulnerabilityBundleUpdates
 	}
 	return nil
 }
@@ -357,9 +421,14 @@ const file_internalapi_scanner_v4_matcher_service_proto_rawDesc = "" +
 	"\n" +
 	"media_type\x18\x02 \x01(\tR\tmediaType\"f\n" +
 	"\x10ScanSBOMResponse\x12R\n" +
-	"\x14vulnerability_report\x18\x01 \x01(\v2\x1f.scanner.v4.VulnerabilityReportR\x13vulnerabilityReport\"`\n" +
+	"\x14vulnerability_report\x18\x01 \x01(\v2\x1f.scanner.v4.VulnerabilityReportR\x13vulnerabilityReport\"l\n" +
+	"\x19VulnerabilityBundleUpdate\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12;\n" +
+	"\vlast_update\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"lastUpdate\"\xc9\x01\n" +
 	"\bMetadata\x12T\n" +
-	"\x17LastVulnerabilityUpdate\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x17LastVulnerabilityUpdate2\xaf\x02\n" +
+	"\x17LastVulnerabilityUpdate\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x17LastVulnerabilityUpdate\x12g\n" +
+	"\x1cvulnerability_bundle_updates\x18\x02 \x03(\v2%.scanner.v4.VulnerabilityBundleUpdateR\x1avulnerabilityBundleUpdates2\xaf\x02\n" +
 	"\aMatcher\x12\\\n" +
 	"\x12GetVulnerabilities\x12%.scanner.v4.GetVulnerabilitiesRequest\x1a\x1f.scanner.v4.VulnerabilityReport\x12;\n" +
 	"\vGetMetadata\x12\x16.google.protobuf.Empty\x1a\x14.scanner.v4.Metadata\x12B\n" +
@@ -378,37 +447,40 @@ func file_internalapi_scanner_v4_matcher_service_proto_rawDescGZIP() []byte {
 	return file_internalapi_scanner_v4_matcher_service_proto_rawDescData
 }
 
-var file_internalapi_scanner_v4_matcher_service_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_internalapi_scanner_v4_matcher_service_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_internalapi_scanner_v4_matcher_service_proto_goTypes = []any{
 	(*GetVulnerabilitiesRequest)(nil), // 0: scanner.v4.GetVulnerabilitiesRequest
 	(*GetSBOMRequest)(nil),            // 1: scanner.v4.GetSBOMRequest
 	(*GetSBOMResponse)(nil),           // 2: scanner.v4.GetSBOMResponse
 	(*ScanSBOMRequest)(nil),           // 3: scanner.v4.ScanSBOMRequest
 	(*ScanSBOMResponse)(nil),          // 4: scanner.v4.ScanSBOMResponse
-	(*Metadata)(nil),                  // 5: scanner.v4.Metadata
-	(*Contents)(nil),                  // 6: scanner.v4.Contents
-	(*VulnerabilityReport)(nil),       // 7: scanner.v4.VulnerabilityReport
-	(*timestamppb.Timestamp)(nil),     // 8: google.protobuf.Timestamp
-	(*emptypb.Empty)(nil),             // 9: google.protobuf.Empty
+	(*VulnerabilityBundleUpdate)(nil), // 5: scanner.v4.VulnerabilityBundleUpdate
+	(*Metadata)(nil),                  // 6: scanner.v4.Metadata
+	(*Contents)(nil),                  // 7: scanner.v4.Contents
+	(*VulnerabilityReport)(nil),       // 8: scanner.v4.VulnerabilityReport
+	(*timestamppb.Timestamp)(nil),     // 9: google.protobuf.Timestamp
+	(*emptypb.Empty)(nil),             // 10: google.protobuf.Empty
 }
 var file_internalapi_scanner_v4_matcher_service_proto_depIdxs = []int32{
-	6, // 0: scanner.v4.GetVulnerabilitiesRequest.contents:type_name -> scanner.v4.Contents
-	6, // 1: scanner.v4.GetSBOMRequest.contents:type_name -> scanner.v4.Contents
-	7, // 2: scanner.v4.ScanSBOMResponse.vulnerability_report:type_name -> scanner.v4.VulnerabilityReport
-	8, // 3: scanner.v4.Metadata.LastVulnerabilityUpdate:type_name -> google.protobuf.Timestamp
-	0, // 4: scanner.v4.Matcher.GetVulnerabilities:input_type -> scanner.v4.GetVulnerabilitiesRequest
-	9, // 5: scanner.v4.Matcher.GetMetadata:input_type -> google.protobuf.Empty
-	1, // 6: scanner.v4.Matcher.GetSBOM:input_type -> scanner.v4.GetSBOMRequest
-	3, // 7: scanner.v4.Matcher.ScanSBOM:input_type -> scanner.v4.ScanSBOMRequest
-	7, // 8: scanner.v4.Matcher.GetVulnerabilities:output_type -> scanner.v4.VulnerabilityReport
-	5, // 9: scanner.v4.Matcher.GetMetadata:output_type -> scanner.v4.Metadata
-	2, // 10: scanner.v4.Matcher.GetSBOM:output_type -> scanner.v4.GetSBOMResponse
-	4, // 11: scanner.v4.Matcher.ScanSBOM:output_type -> scanner.v4.ScanSBOMResponse
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	7,  // 0: scanner.v4.GetVulnerabilitiesRequest.contents:type_name -> scanner.v4.Contents
+	7,  // 1: scanner.v4.GetSBOMRequest.contents:type_name -> scanner.v4.Contents
+	8,  // 2: scanner.v4.ScanSBOMResponse.vulnerability_report:type_name -> scanner.v4.VulnerabilityReport
+	9,  // 3: scanner.v4.VulnerabilityBundleUpdate.last_update:type_name -> google.protobuf.Timestamp
+	9,  // 4: scanner.v4.Metadata.LastVulnerabilityUpdate:type_name -> google.protobuf.Timestamp
+	5,  // 5: scanner.v4.Metadata.vulnerability_bundle_updates:type_name -> scanner.v4.VulnerabilityBundleUpdate
+	0,  // 6: scanner.v4.Matcher.GetVulnerabilities:input_type -> scanner.v4.GetVulnerabilitiesRequest
+	10, // 7: scanner.v4.Matcher.GetMetadata:input_type -> google.protobuf.Empty
+	1,  // 8: scanner.v4.Matcher.GetSBOM:input_type -> scanner.v4.GetSBOMRequest
+	3,  // 9: scanner.v4.Matcher.ScanSBOM:input_type -> scanner.v4.ScanSBOMRequest
+	8,  // 10: scanner.v4.Matcher.GetVulnerabilities:output_type -> scanner.v4.VulnerabilityReport
+	6,  // 11: scanner.v4.Matcher.GetMetadata:output_type -> scanner.v4.Metadata
+	2,  // 12: scanner.v4.Matcher.GetSBOM:output_type -> scanner.v4.GetSBOMResponse
+	4,  // 13: scanner.v4.Matcher.ScanSBOM:output_type -> scanner.v4.ScanSBOMResponse
+	10, // [10:14] is the sub-list for method output_type
+	6,  // [6:10] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_internalapi_scanner_v4_matcher_service_proto_init() }
@@ -424,7 +496,7 @@ func file_internalapi_scanner_v4_matcher_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internalapi_scanner_v4_matcher_service_proto_rawDesc), len(file_internalapi_scanner_v4_matcher_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
