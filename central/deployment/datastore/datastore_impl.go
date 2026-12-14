@@ -374,7 +374,7 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
 			entries := buildHistoryEntries(oldDeployment, removed, removedAt)
 			if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
-				log.Errorw("failed to record image deployment history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
+				log.Errorw("failed to record image workload history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
 			}
 		}
 	}
@@ -451,7 +451,7 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 		removedAt := time.Now()
 		entries := buildHistoryEntries(oldDeployment, imageIDsFromDeployment(oldDeployment).AsSlice(), removedAt)
 		if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
-			log.Errorw("failed to record image deployment history", logging.String("deploymentId", id), logging.Err(err))
+			log.Errorw("failed to record image workload history", logging.String("deploymentId", id), logging.Err(err))
 		}
 	}
 
@@ -579,20 +579,20 @@ func removedImageIDs(oldDeployment, newDeployment *storage.Deployment) []string 
 	return oldIDs.Difference(newIDs).AsSlice()
 }
 
-func buildHistoryEntries(deployment *storage.Deployment, imageIDs []string, removedAt time.Time) []*storage.ImageDeploymentHistory {
-	entries := make([]*storage.ImageDeploymentHistory, 0, len(imageIDs))
+func buildHistoryEntries(deployment *storage.Deployment, imageIDs []string, removedAt time.Time) []*storage.ImageWorkloadHistory {
+	entries := make([]*storage.ImageWorkloadHistory, 0, len(imageIDs))
 	for _, imageID := range imageIDs {
-		entries = append(entries, &storage.ImageDeploymentHistory{
-			Id:             uuid.NewV4().String(),
-			ImageIdV2:      imageID,
-			DeploymentName: deployment.GetName(),
-			DeploymentId:   deployment.GetId(),
-			DeploymentType: deployment.GetType(),
-			Namespace:      deployment.GetNamespace(),
-			NamespaceId:    deployment.GetNamespaceId(),
-			Cluster:        deployment.GetClusterName(),
-			ClusterId:      deployment.GetClusterId(),
-			RemovedAt:      protocompat.ConvertTimeToTimestampOrNil(&removedAt),
+		entries = append(entries, &storage.ImageWorkloadHistory{
+			Id:           uuid.NewV4().String(),
+			ImageIdV2:    imageID,
+			WorkloadName: deployment.GetName(),
+			WorkloadId:   deployment.GetId(),
+			WorkloadType: deployment.GetType(),
+			Namespace:    deployment.GetNamespace(),
+			NamespaceId:  deployment.GetNamespaceId(),
+			Cluster:      deployment.GetClusterName(),
+			ClusterId:    deployment.GetClusterId(),
+			RemovedAt:    protocompat.ConvertTimeToTimestampOrNil(&removedAt),
 		})
 	}
 	return entries
