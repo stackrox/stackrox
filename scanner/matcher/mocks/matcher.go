@@ -132,6 +132,21 @@ func (mr *MockMatcherMockRecorder) GetVulnerabilities(ctx, ir any) *gomock.Call 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVulnerabilities", reflect.TypeOf((*MockMatcher)(nil).GetVulnerabilities), ctx, ir)
 }
 
+// GetVulnerabilityUpdates mocks base method.
+func (m *MockMatcher) GetVulnerabilityUpdates(ctx context.Context) (map[string]time.Time, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetVulnerabilityUpdates", ctx)
+	ret0, _ := ret[0].(map[string]time.Time)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetVulnerabilityUpdates indicates an expected call of GetVulnerabilityUpdates.
+func (mr *MockMatcherMockRecorder) GetVulnerabilityUpdates(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetVulnerabilityUpdates", reflect.TypeOf((*MockMatcher)(nil).GetVulnerabilityUpdates), ctx)
+}
+
 // Initialized mocks base method.
 func (m *MockMatcher) Initialized(ctx context.Context) error {
 	m.ctrl.T.Helper()
