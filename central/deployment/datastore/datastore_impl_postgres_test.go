@@ -440,7 +440,7 @@ func TestSelectQueryOnDeployments(t *testing.T) {
 
 	type deploymentCountByType struct {
 		DeploymentIDCount int    `db:"deployment_id_count"`
-		DeploymentType    string `db:"deployment_type"`
+		WorkloadType      string `db:"deployment_type"`
 	}
 
 	expected := []*deploymentCountByType{
@@ -745,7 +745,7 @@ func TestContainerImagesView(t *testing.T) {
 		"uniqueImageIDV2 should have correct image name")
 }
 
-func TestImageDeploymentHistoryWrites(t *testing.T) {
+func TestImageWorkloadHistoryWrites(t *testing.T) {
 	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
 
 	pool := pgtest.ForT(t)
@@ -771,8 +771,8 @@ func TestImageDeploymentHistoryWrites(t *testing.T) {
 	history, err = historyDS.GetByImageID(ctx, "image-a")
 	require.NoError(t, err)
 	require.Len(t, history, 1)
-	assert.Equal(t, dep.GetName(), history[0].GetDeploymentName())
-	assert.Equal(t, dep.GetId(), history[0].GetDeploymentId())
+	assert.Equal(t, dep.GetName(), history[0].GetWorkloadName())
+	assert.Equal(t, dep.GetId(), history[0].GetWorkloadId())
 	assert.Equal(t, dep.GetNamespaceId(), history[0].GetNamespaceId())
 	assert.Equal(t, dep.GetClusterId(), history[0].GetClusterId())
 
@@ -787,13 +787,13 @@ func TestImageDeploymentHistoryWrites(t *testing.T) {
 	history, err = historyDS.GetByImageID(ctx, "image-b")
 	require.NoError(t, err)
 	require.Len(t, history, 1)
-	assert.Equal(t, dep.GetId(), history[0].GetDeploymentId())
+	assert.Equal(t, dep.GetId(), history[0].GetWorkloadId())
 
 	// Removing a deployment that does not exist records nothing.
 	require.NoError(t, ds.RemoveDeployment(ctx, "", uuid.NewV4().String()))
 }
 
-func TestImageDeploymentHistoryWritesDisabled(t *testing.T) {
+func TestImageWorkloadHistoryWritesDisabled(t *testing.T) {
 	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
 
 	pool := pgtest.ForT(t)
