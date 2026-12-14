@@ -133,12 +133,25 @@ const (
 			WHERE dc.image_idv2 = img.id
 		)`
 
+	// Keep only the newest K entries per image.
+	//
+	// The inner (SELECT DISTINCT imageidv2 ...) is the list of images. CROSS JOIN LATERAL runs
+	// the subquery on its right once per image and lets it see that image's ID, so for each
+	// image it returns that image's newest K entry IDs (newest first, LIMIT $1). The outer
+	// NOT EXISTS then deletes every history row whose ID is not among those kept IDs.
 	pruneImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
-		WHERE (
-			SELECT count(*) FROM ` + schema.ImageDeploymentHistoriesTableName + ` t
-			WHERE t.imageidv2 = h.imageidv2
-				AND (t.removedat, t.id) > (h.removedat, h.id)
-		) >= $1`
+		WHERE NOT EXISTS (
+			SELECT 1
+			FROM (SELECT DISTINCT imageidv2 FROM ` + schema.ImageDeploymentHistoriesTableName + `) images
+			CROSS JOIN LATERAL (
+				SELECT newest.id
+				FROM ` + schema.ImageDeploymentHistoriesTableName + ` newest
+				WHERE newest.imageidv2 = images.imageidv2
+				ORDER BY newest.removedat DESC, newest.id DESC
+				LIMIT $1
+			) kept
+			WHERE kept.id = h.id
+		)`
 
 	pruneOrphanedImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
 		WHERE NOT EXISTS (SELECT 1 FROM ` + schema.ImagesV2TableName + ` i WHERE i.id = h.imageidv2)`
@@ -309,12 +322,12 @@ func PruneDiscoveredClusters(ctx context.Context, pool postgres.DB, retentionDur
 	}
 }
 
-// PruneImageDeploymentHistory keeps only the newest keep entries per image.
-func PruneImageDeploymentHistory(ctx context.Context, pool postgres.DB, keep int) {
+// PruneImageDeploymentHistory keeps only the newest keepPerImage entries per image.
+func PruneImageDeploymentHistory(ctx context.Context, pool postgres.DB, keepPerImage int) {
 	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
 	defer cancel()
 
-	if _, err := pool.Exec(pruneCtx, pruneImageDeploymentHistory, keep); err != nil {
+	if _, err := pool.Exec(pruneCtx, pruneImageDeploymentHistory, keepPerImage); err != nil {
 		log.Errorf("failed to prune image deployment history: %v", err)
 	}
 }
