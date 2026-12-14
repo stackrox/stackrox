@@ -1,0 +1,6 @@
+tests:
+- name: "default SecuredCluster"
+  expect: |
+    .deployments.sensor | assertThat(. != null)
+    .daemonsets.collector | assertThat(. != null)
+    .cr.status.conditions[] | select(.type == "Deployed") | assertThat(.status == "True")
