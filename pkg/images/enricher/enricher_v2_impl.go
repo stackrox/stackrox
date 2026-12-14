@@ -499,7 +499,7 @@ func (e *enricherV2Impl) enrichWithMetadata(ctx context.Context, enrichmentConte
 			continue
 		}
 		if updated {
-			e.resetRegistryErrors(registry)
+			_ = e.resetRegistryErrors(registry)
 			return true, nil
 		}
 	}
