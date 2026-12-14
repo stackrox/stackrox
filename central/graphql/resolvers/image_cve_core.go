@@ -17,6 +17,7 @@ import (
 	pkgMetrics "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
+	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/utils"
 )
 
@@ -173,28 +174,36 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
-	query := search.NewQueryBuilder().AddExactMatches(search.CVEID, resolver.data.GetCVEIDs()...).ProtoQuery()
 
-	// get loader
-	loader, err := loaders.GetImageCVEV2Loader(ctx)
+	// Fetch one representative occurrence per distinct operating system instead of every
+	// occurrence. The UI renders at most one row per vendor/distro bucket, so reducing here
+	// avoids shipping (and unmarshalling) every occurrence of common CVEs.
+	tuples, err := imagecve.DistroTuples(ctx, resolver.data.GetCVE())
 	if err != nil {
 		return nil, err
 	}
 
-	vulns, err := loader.FromQuery(ctx, query)
-	if err != nil {
-		return nil, err
+	// Preload the representative occurrences' components so the OperatingSystem field resolver
+	// resolves from the per-request cache instead of querying per row.
+	componentIDs := set.NewStringSet()
+	for _, tuple := range tuples {
+		if componentID := tuple.Vuln.GetComponentId(); componentID != "" {
+			componentIDs.Add(componentID)
+		}
+	}
+	if componentIDs.Cardinality() > 0 {
+		componentLoader, err := loaders.GetComponentV2Loader(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := componentLoader.FromIDs(ctx, componentIDs.AsSlice()); err != nil {
+			return nil, err
+		}
 	}
 
-	cveResolvers := make([]*imageCVEV2Resolver, len(vulns))
-	for i, v := range vulns {
-		cveResolvers[i] = &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: v, flatData: nil}
-	}
-
-	// cast cves to the resolver
-	ret := make([]ImageVulnerabilityResolver, 0, len(cveResolvers))
-	for _, res := range cveResolvers {
-		ret = append(ret, res)
+	ret := make([]ImageVulnerabilityResolver, 0, len(tuples))
+	for _, tuple := range tuples {
+		ret = append(ret, &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: tuple.Vuln, flatData: nil})
 	}
 	return ret, nil
 }

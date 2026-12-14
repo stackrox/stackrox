@@ -683,12 +683,20 @@ func (resolver *imageCVEV2Resolver) OperatingSystem(ctx context.Context) string 
 		resolver.ctx = ctx
 	}
 
-	query := search.NewQueryBuilder().AddExactMatches(search.ComponentID, resolver.data.GetComponentId()).ProtoQuery()
-	component, err := resolver.root.ImageComponentV2DataStore.SearchRawImageComponents(resolver.ctx, query)
-	if err != nil || len(component) == 0 {
+	// Use the per-request cached loader instead of querying per row.
+	loader, err := loaders.GetComponentV2Loader(resolver.ctx)
+	if err != nil {
+		log.Errorf("failed to get component loader: %v", err)
 		return ""
 	}
-	return component[0].GetOperatingSystem()
+	component, err := loader.FromID(resolver.ctx, resolver.data.GetComponentId())
+	if err != nil || component == nil {
+		if err != nil {
+			log.Errorf("failed to load component %s: %v", resolver.data.GetComponentId(), err)
+		}
+		return ""
+	}
+	return component.GetOperatingSystem()
 }
 
 func (resolver *imageCVEV2Resolver) imageVulnerabilityScopeContext(ctx context.Context) context.Context {
