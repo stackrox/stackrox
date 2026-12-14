@@ -10,7 +10,7 @@ More guidance: https://github.com/stackrox/stackrox/blob/master/.github/contribu
 ## What changed
 
 <!--
-The net change against the base branch, at a high level. Summarize the net change; the diff and commit list are already on the PR.
+Summarize the net change at a high level; the diff and commit list are already on the PR.
 Say what behaves differently for users or callers. Mark mechanical parts (renames, generated code) as such.
 -->
 
