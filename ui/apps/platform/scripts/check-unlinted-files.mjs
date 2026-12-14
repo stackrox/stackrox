@@ -10,7 +10,7 @@ import path from 'node:path';
 import { ESLint } from 'eslint';
 
 const configFile = 'eslint.config.mjs';
-const extensions = ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs'];
+const extensions = ['js', 'jsx', 'ts', 'tsx', 'mjs', 'cjs', 'mts', 'cts'];
 const filesGlob = `**/*.{${extensions.join(',')}}`;
 
 process.chdir(path.join(import.meta.dirname, '..'));
