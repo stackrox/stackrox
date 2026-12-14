@@ -44,6 +44,29 @@ func TestVulnUpdateStore(t *testing.T) {
 	assert.Equal(t, newT, timestamp, "new did not change the vuln update time")
 }
 
+func TestGetVulnerabilityUpdates(t *testing.T) {
+	ctx := test.Logging(t)
+	pool := testDB(t, ctx, "vuln_update_test")
+	store, err := InitPostgresMatcherMetadataStore(ctx, pool, true)
+	require.NoError(t, err)
+
+	updates, err := store.GetVulnerabilityUpdates(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, updates)
+
+	now := time.Now()
+	older := now.Add(-24 * time.Hour)
+	require.NoError(t, store.SetLastVulnerabilityUpdate(ctx, "nvd.json.zst", older))
+	require.NoError(t, store.SetLastVulnerabilityUpdate(ctx, "rhel-vex.json.zst", now))
+
+	updates, err = store.GetVulnerabilityUpdates(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{
+		"nvd.json.zst":      older.UTC().Truncate(time.Second),
+		"rhel-vex.json.zst": now.UTC().Truncate(time.Second),
+	}, updates)
+}
+
 func Test_CleanVulnerabilityUpdates(t *testing.T) {
 	ctx := test.Logging(t)
 	pool := testDB(t, ctx, "vuln_update_test")
