@@ -18,6 +18,10 @@ For a description of the changes, review the [Release Notes](https://docs.redhat
 
 ## [NEXT RELEASE]
 
+### Added Features
+
+- ROX-39757: Policies can now be mapped to MITRE ATT&CK technique T1543.005 (Create or Modify System Process: Container Service) under tactics TA0003 and TA0004.
+
 ### Technical Changes
 
 - ROX-39442: Declarative configuration no longer rejects auth providers without a `uiEndpoint`. In 5.0.0, config validation required `uiEndpoint` for every auth provider type, breaking OpenShift, user PKI, and IAP providers that do not use a UI endpoint (these worked without one before 5.0) OIDC and SAML auth providers still require a UI endpoint.
