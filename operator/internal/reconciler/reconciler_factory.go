@@ -9,20 +9,10 @@ import (
 
 	"github.com/operator-framework/helm-operator-plugins/pkg/client"
 	"github.com/operator-framework/helm-operator-plugins/pkg/reconciler"
-	"github.com/operator-framework/helm-operator-plugins/pkg/values"
 	"github.com/pkg/errors"
-	"github.com/stackrox/rox/image"
-	"github.com/stackrox/rox/operator/internal/common/confighash"
-	commonLabels "github.com/stackrox/rox/operator/internal/common/labels"
-	"github.com/stackrox/rox/operator/internal/common/rendercache"
-	"github.com/stackrox/rox/operator/internal/overlays"
 	"github.com/stackrox/rox/operator/internal/utils"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/helm/charts"
 	"github.com/stackrox/rox/pkg/images/defaults"
-	"helm.sh/helm/v3/pkg/kube"
-	"helm.sh/helm/v3/pkg/postrender"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -47,14 +37,10 @@ var (
 	markReleaseFailedAfterSetting = env.RegisterSetting("ROX_MARK_RELEASE_FAILED_AFTER")
 )
 
-// SetupReconcilerWithManager creates and registers a new helm reconciler to the given controller manager.
-func SetupReconcilerWithManager(mgr ctrl.Manager, gvk schema.GroupVersionKind, chartPrefix image.ChartPrefix, translator values.Translator, renderCache *rendercache.RenderCache, extraOpts ...reconciler.Option) error {
-	metaVals := charts.GetMetaValuesForFlavor(defaults.GetImageFlavorFromEnv())
-	metaVals.Operator = true
-
-	metaVals.ImagePullSecrets.AllowNone = true
-
-	chart, err := image.GetDefaultImage().LoadChart(chartPrefix, metaVals)
+// SetupReconcilerWithManager creates and registers a new helm reconciler for the given pipeline to the given
+// controller manager. Pre-extensions passed in extraOpts run after the pipeline's pre-extensions.
+func SetupReconcilerWithManager(mgr ctrl.Manager, pipeline Pipeline, extraOpts ...reconciler.Option) error {
+	chart, err := LoadChart(pipeline.ChartPrefix, defaults.GetImageFlavorFromEnv())
 	if err != nil {
 		return err
 	}
@@ -75,6 +61,7 @@ func SetupReconcilerWithManager(mgr ctrl.Manager, gvk schema.GroupVersionKind, c
 		}
 	}
 
+	gvk := pipeline.GVK
 	logger := ctrl.Log.WithName("controllers").WithName(gvk.Kind)
 
 	actionConfigGetter, err := client.NewActionConfigGetter(mgr.GetConfig(), mgr.GetRESTMapper())
@@ -82,42 +69,17 @@ func SetupReconcilerWithManager(mgr ctrl.Manager, gvk schema.GroupVersionKind, c
 		return fmt.Errorf("creating action config getter: %w", err)
 	}
 
-	var opts = []client.ActionClientGetterOption{
-		client.AppendPostRenderers(
-			func(rm meta.RESTMapper, kubeClient kube.Interface, obj ctrlClient.Object) postrender.PostRenderer {
-				return overlays.NewOverlayPostRenderer(obj, obj.GetNamespace())
-			},
-			func(rm meta.RESTMapper, kubeClient kube.Interface, obj ctrlClient.Object) postrender.PostRenderer {
-				return commonLabels.NewLabelPostRenderer(kubeClient, commonLabels.DefaultLabels())
-			},
-			func(rm meta.RESTMapper, kubeClient kube.Interface, obj ctrlClient.Object) postrender.PostRenderer {
-				return confighash.NewPodTemplateAnnotationPostRenderer(kubeClient, obj, renderCache)
-			},
-		),
-		// Disable rollbacks here. Failed installs/upgrades leave the release in a failed state.
-		// Recovery happens by correcting the spec so subsequent reconcile attempts succeed.
-		// See also https://github.com/operator-framework/helm-operator-plugins/issues/421.
-		client.WithFailureRollbacks(false),
-	}
-
-	actionClientGetter, err := client.NewActionClientGetter(actionConfigGetter, opts...)
+	reconcilerOpts, err := pipeline.ReconcilerOptions(chart, HelmEnv{ActionConfigGetter: actionConfigGetter})
 	if err != nil {
-		return errors.Wrap(err, "unable to create action client getter")
+		return err
 	}
-
-	reconcilerOpts := []reconciler.Option{
-		reconciler.WithChart(*chart),
-		reconciler.WithGroupVersionKind(gvk),
-		reconciler.WithValueTranslator(translator),
+	reconcilerOpts = append(reconcilerOpts,
 		// TODO(ROX-7362): re-evaluate enabling depended watches
 		reconciler.SkipDependentWatches(true),
 		reconciler.WithMaxReleaseHistory(maxReleaseHistorySize),
 		reconciler.WithMarkFailedAfter(markReleaseFailedAfter),
-		reconciler.SkipPrimaryGVKSchemeRegistration(true),
 		reconciler.WithLog(logger),
-		reconciler.WithActionClientGetter(actionClientGetter),
-		reconciler.StripManifestFromStatus(true),
-	}
+	)
 	reconcilerOpts = append(reconcilerOpts, extraOpts...)
 
 	r, err := reconciler.New(reconcilerOpts...)
