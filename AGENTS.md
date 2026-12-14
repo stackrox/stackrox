@@ -218,13 +218,6 @@ When making code changes, keep this in-code documentation up-to-date.
 ### Style and Conventions
 - Go code follows golangci-lint standards
 - Keep behavioral documentation with the implementation that owns it. Call-site comments should explain why a call is made, not restate what the callee does; duplicated behavior descriptions can become stale when the implementation changes.
-- Additional project specific style guide in `.github/go-coding-style.md`
-- Protocol buffers have enforced style guidelines
-- Shell scripts are checked with shellcheck
-- UI code uses TypeScript with React conventions
-- All generated code should not be manually edited
-- Table-driven tests are defined as maps with the test name as the key.
-- Tests use `assert` or `require` provided by `github.com/stretchr/testify`.
 
 **Comments:**
 - Comments explain why, not what. Do not restate what the code or the names already
@@ -236,6 +229,15 @@ When making code changes, keep this in-code documentation up-to-date.
 - Do not note current defaults, such as "(also the default)" or "default is X". Defaults
   change and the note goes stale.
 - Delete obsolete or duplicated comment blocks instead of adding to them.
+
+<!-- -->
+- Additional project specific style guide in `.github/go-coding-style.md`
+- Protocol buffers have enforced style guidelines
+- Shell scripts are checked with shellcheck
+- UI code uses TypeScript with React conventions
+- All generated code should not be manually edited
+- Table-driven tests are defined as maps with the test name as the key.
+- Tests use `assert` or `require` provided by `github.com/stretchr/testify`.
 
 ### Development Workflow
 1. Use `make install-dev-tools` to set up development environment
