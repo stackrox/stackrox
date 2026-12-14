@@ -16,6 +16,8 @@ import (
 	clusterHealthPostgresStore "github.com/stackrox/rox/central/cluster/store/clusterhealth/postgres"
 	deploymentStore "github.com/stackrox/rox/central/deployment/datastore"
 	discoveredClustersDS "github.com/stackrox/rox/central/discoveredclusters/datastore"
+	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	podStore "github.com/stackrox/rox/central/pod/datastore"
 	processIndicatorDatastore "github.com/stackrox/rox/central/processindicator/datastore"
 	"github.com/stackrox/rox/generated/storage"
@@ -599,4 +601,55 @@ func newIndicatorWithDeploymentAndPod(id string, age time.Duration, deploymentID
 	indicator := newIndicatorWithDeployment(id, age, deploymentID)
 	indicator.PodUid = podUID
 	return indicator
+}
+
+func (s *PostgresPruningSuite) TestPruneImageDeploymentHistory() {
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	now := time.Now()
+	oldest := newImageDeploymentHistory("image-1", now.Add(-2*time.Minute))
+	middle := newImageDeploymentHistory("image-1", now.Add(-time.Minute))
+	newest := newImageDeploymentHistory("image-1", now)
+	otherImage := newImageDeploymentHistory("image-2", now.Add(-time.Hour))
+	s.Require().NoError(ds.Insert(s.ctx, oldest, middle, newest, otherImage))
+
+	PruneImageDeploymentHistory(s.ctx, s.testDB.DB, 1)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(newest.GetId(), history[0].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-2")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(otherImage.GetId(), history[0].GetId())
+}
+
+func (s *PostgresPruningSuite) TestPruneOrphanedImageDeploymentHistory() {
+	imageV2DS := imageV2Datastore.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	s.Require().NoError(imageV2DS.UpsertImage(s.ctx, &storage.ImageV2{Id: "image-1"}))
+
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	existing := newImageDeploymentHistory("image-1", time.Now())
+	orphaned := newImageDeploymentHistory("image-2", time.Now())
+	s.Require().NoError(ds.Insert(s.ctx, existing, orphaned))
+
+	PruneOrphanedImageDeploymentHistory(s.ctx, s.testDB.DB)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(existing.GetId(), history[0].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-2")
+	s.Require().NoError(err)
+	s.Empty(history)
+}
+
+func newImageDeploymentHistory(imageID string, removedAt time.Time) *storage.ImageDeploymentHistory {
+	return &storage.ImageDeploymentHistory{
+		Id:        uuid.NewV4().String(),
+		ImageIdV2: imageID,
+		RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&removedAt),
+	}
 }

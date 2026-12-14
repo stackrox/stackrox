@@ -132,6 +132,16 @@ const (
 			SELECT 1 FROM deployments_containers dc
 			WHERE dc.image_idv2 = img.id
 		)`
+
+	pruneImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
+		WHERE (
+			SELECT count(*) FROM ` + schema.ImageDeploymentHistoriesTableName + ` t
+			WHERE t.imageidv2 = h.imageidv2
+				AND (t.removedat, t.id) > (h.removedat, h.id)
+		) >= $1`
+
+	pruneOrphanedImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
+		WHERE NOT EXISTS (SELECT 1 FROM ` + schema.ImagesV2TableName + ` i WHERE i.id = h.imageidv2)`
 )
 
 var (
@@ -296,6 +306,26 @@ func PruneDiscoveredClusters(ctx context.Context, pool postgres.DB, retentionDur
 		int(retentionDuration.Minutes()))
 	if _, err := pool.Exec(pruneCtx, query); err != nil {
 		log.Errorf("failed to prune discovered clusters: %v", err)
+	}
+}
+
+// PruneImageDeploymentHistory keeps only the newest keep entries per image.
+func PruneImageDeploymentHistory(ctx context.Context, pool postgres.DB, keep int) {
+	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
+	defer cancel()
+
+	if _, err := pool.Exec(pruneCtx, pruneImageDeploymentHistory, keep); err != nil {
+		log.Errorf("failed to prune image deployment history: %v", err)
+	}
+}
+
+// PruneOrphanedImageDeploymentHistory removes history entries whose image no longer exists.
+func PruneOrphanedImageDeploymentHistory(ctx context.Context, pool postgres.DB) {
+	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
+	defer cancel()
+
+	if _, err := pool.Exec(pruneCtx, pruneOrphanedImageDeploymentHistory); err != nil {
+		log.Errorf("failed to prune orphaned image deployment history: %v", err)
 	}
 }
 
