@@ -1,9 +1,5 @@
 central:
   spec:
-    customize:
-      envVars:
-        - name: ROX_VIRTUAL_MACHINES
-          value: "true"
     overlays:
       - apiVersion: apps/v1
         kind: Deployment
