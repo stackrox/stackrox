@@ -12,7 +12,7 @@ type datastoreImpl struct {
 	storage postgresStore.Store
 }
 
-func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error {
+func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
 	if len(entries) == 0 {
 		return nil
 	}
@@ -20,7 +20,7 @@ func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDe
 }
 
 // GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted by RemovedAt timestamp
-func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error) {
+func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageWorkloadHistory, error) {
 	if len(imageIDs) == 0 {
 		return nil, nil
 	}
@@ -28,8 +28,8 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 		AddExactMatches(search.HistoryImageID, imageIDs...).
 		ProtoQuery()
 
-	out := make(map[string][]*storage.ImageDeploymentHistory, len(imageIDs))
-	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageDeploymentHistory) error {
+	out := make(map[string][]*storage.ImageWorkloadHistory, len(imageIDs))
+	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageWorkloadHistory) error {
 		out[entry.GetImageIdV2()] = append(out[entry.GetImageIdV2()], entry)
 		return nil
 	})
@@ -37,13 +37,13 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 }
 
 // GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted by RemovedAt timestamp
-func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
+func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageWorkloadHistory, error) {
 	q := search.NewQueryBuilder().
 		AddExactMatches(search.HistoryImageID, imageID).
 		ProtoQuery()
 
-	var out []*storage.ImageDeploymentHistory
-	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageDeploymentHistory) error {
+	var out []*storage.ImageWorkloadHistory
+	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageWorkloadHistory) error {
 		out = append(out, entry)
 		return nil
 	})
