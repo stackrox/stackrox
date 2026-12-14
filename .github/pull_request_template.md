@@ -4,12 +4,13 @@
 The problem or goal, in one to three sentences, in your own words.
 Who is affected and what is wrong or missing today. Link the issue or Jira if there is one.
 Write it so it stays true even if a different fix were chosen. No raw prompts or chat excerpts.
+More guidance: https://github.com/stackrox/stackrox/blob/master/.github/contributing.md
 -->
 
 ## What changed
 
 <!--
-The net change against the base branch, at a high level. Do not repeat the diff or list commits.
+The net change against the base branch, at a high level. Summarize the net change; the diff and commit list are already on the PR.
 Say what behaves differently for users or callers. Mark mechanical parts (renames, generated code) as such.
 -->
 
@@ -48,7 +49,7 @@ e.g., the PR is a one-line comment change.
 <!--
 What would convince a reviewer who never opens your branch? Keep it short.
 Do not list unit test or lint runs CI already reports; link the run if you need to.
-No behavior change (refactor, docs, comments)? Write one line saying so and stop.
+No behavior change (refactor, docs, comments)? One line here is enough; leave the subsections below empty.
 -->
 
 ### Before and after

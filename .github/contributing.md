@@ -10,13 +10,14 @@
   to a JIRA ticket, use conventional aka semantic style and keep title descriptive,
   e.g., `fix: Work around provisioning failures on $platform`. Simply using the
   JIRA ticket as the PR title is not sufficient.
-- **Description:** Describe the motivation for this change, or why some things
-  were done a certain way. Focus on what cannot be extracted from the code, e.g.,
-  alternatives considered and dismissed (and why), performance concerns,
-  non-evident edge cases. Description can be omitted if the change is straightforward
-  (keep in mind that the title has to describe what the change does). If you think
-  a description is not necessary, remove the entire section; otherwise, remove
-  the placeholder text only and fill in your own description.
+- **Description:** The template starts with three sections: **Why**, **What changed**,
+  and **Tradeoffs**. Why describes the motivation for this change: the problem or
+  goal, and who is affected. What changed summarizes the net change, focusing on
+  what cannot be extracted from the code, e.g., non-evident edge cases and
+  performance concerns. Tradeoffs covers alternatives considered and dismissed
+  (and why). Keep these sections; for a straightforward change, a short answer
+  in each is enough. The **Proof** section at the end records how the change
+  was validated.
 - **Checklist:** The boxes should be self-explanatory. Only check them **after**
   having completed the respective task, and pushed all relevant changes. In many
   cases, some of the tasks do not apply to your PR. In this case, strike out the
