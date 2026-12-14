@@ -1,4 +1,4 @@
 package deploymenthistory
 
-// RetainedEntriesPerImage is the number of history entries kept per image.
-const RetainedEntriesPerImage = 1
+// HistoricalWorkloadsPerImage is the number of historical workloads kept per inactive image.
+const HistoricalWorkloadsPerImage = 1
