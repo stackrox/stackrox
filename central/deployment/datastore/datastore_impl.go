@@ -307,16 +307,9 @@ func copyImageID(from, to *storage.Container) {
 	}
 }
 
-func (ds *datastoreImpl) mergeCronJobs(ctx context.Context, deployment *storage.Deployment) error {
-	if deployment.GetType() != kubernetes.CronJob || allImagesAreSpecifiedByDigest(deployment) {
-		return nil
-	}
-	oldDeployment, exists, err := ds.deploymentStore.Get(ctx, deployment.GetId())
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return nil
+func (ds *datastoreImpl) mergeCronJobs(oldDeployment, deployment *storage.Deployment) {
+	if oldDeployment == nil || deployment.GetType() != kubernetes.CronJob || allImagesAreSpecifiedByDigest(deployment) {
+		return
 	}
 	oldContainersByName := make(map[string]*storage.Container, len(oldDeployment.GetContainers()))
 	for _, c := range oldDeployment.GetContainers() {
@@ -327,7 +320,6 @@ func (ds *datastoreImpl) mergeCronJobs(ctx context.Context, deployment *storage.
 			copyImageID(oldC, container)
 		}
 	}
-	return nil
 }
 
 // upsertDeployment inserts a deployment into deploymentStore
@@ -342,21 +334,25 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 	deployment.RiskScore = ds.deploymentRanker.GetScoreForID(deployment.GetId())
 
 	// Deployments that run intermittently and do not have images that are referenced by digest
-	// should maintain the digest of the last used image
-	if err := ds.mergeCronJobs(ctx, deployment); err != nil {
-		return errors.Wrapf(err, "error merging deployment %s", deployment.GetId())
-	}
+	// should maintain the digest of the last used image.
+	needOldDeploymentForMerge := deployment.GetType() == kubernetes.CronJob && !allImagesAreSpecifiedByDigest(deployment)
 
-	// Read the stored deployment before the upsert so its images can be diffed for history.
+	// Read the stored deployment once for history and CronJob image merging.
 	var oldDeployment *storage.Deployment
 	var exists bool
-	if features.ImageWorkloadHistory.Enabled() {
+	if features.ImageWorkloadHistory.Enabled() || needOldDeploymentForMerge {
 		var err error
 		oldDeployment, exists, err = ds.deploymentStore.Get(ctx, deployment.GetId())
 		if err != nil {
-			return err
+			if needOldDeploymentForMerge {
+				return err
+			}
+			log.Errorw("failed to read deployment before upsert", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
+			exists = false
 		}
 	}
+
+	ds.mergeCronJobs(oldDeployment, deployment)
 
 	match, err := ds.platformMatcher.MatchDeployment(deployment)
 	if err != nil {
