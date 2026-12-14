@@ -12,6 +12,10 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 
 ## [NEXT RELEASE]
 
+### Added Features
+
+- ROX-39757: Policies can now be mapped to MITRE ATT&CK technique T1543.005 (Create or Modify System Process: Container Service) under tactics TA0003 and TA0004.
+
 ### Technical changes
 
 - ROX-40056: Scanner V4 no longer reports OSV.dev vulnerabilities for Go packages found in Red Hat image layers, because Red Hat fixes Go vulnerabilities through backports and upstream OSV data keeps reporting affected versions after a fix ships. Image scans report Red Hat VEX data for these packages instead. Enabled by default; set `ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS=false` on Central to restore the previous behavior. Already-stored scans reflect this after the next rescan.
