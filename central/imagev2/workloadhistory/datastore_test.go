@@ -17,26 +17,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestDataStoreFeatureFlagDisabled(t *testing.T) {
+func TestSingletonFeatureFlagDisabled(t *testing.T) {
 	t.Setenv(features.ImageDeploymentHistory.EnvVar(), "false")
-
-	ds := New(nil)
-	ctx := sac.WithAllAccess(context.Background())
-
-	assert.NoError(t, ds.Insert(ctx, &storage.ImageDeploymentHistory{Id: uuid.NewV4().String()}))
-
-	byImageIDs, err := ds.GetByImageIDs(ctx, []string{"image-1"})
-	assert.NoError(t, err)
-	assert.Nil(t, byImageIDs)
-
-	history, err := ds.GetByImageID(ctx, "image-1")
-	assert.NoError(t, err)
-	assert.Nil(t, history)
+	assert.Nil(t, Singleton())
 }
 
 func TestDataStore(t *testing.T) {
-	t.Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
-
 	pool := pgtest.ForT(t)
 	ds := GetTestPostgresDataStore(t, pool.DB)
 	ctx := sac.WithAllAccess(context.Background())
