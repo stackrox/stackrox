@@ -12,11 +12,16 @@ metadata:
     # Unlike other pipelines, this one is enabled for all PRs. See the description of determine-actual-build task.
     # TODO(ROX-21073): re-enable for all PR branches
     # Label events (event_type == "pull_request_labeled") also match event == "pull_request", so gate them
-    # explicitly: only adding the konflux-build label may trigger this pipeline on a label event (ROX-40402).
+    # explicitly: only adding the konflux-build label may trigger this pipeline on a label event, and only
+    # when the PR would not build otherwise (release target or bot branch). Otherwise the label event would
+    # retrigger and cancel same-revision runs that are already running (ROX-40402).
     pipelinesascode.tekton.dev/on-cel-expression: |
       (event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")) ||
       (event == "pull_request" && body.action != "ready_for_review" &&
-        (event_type != "pull_request_labeled" || (has(body.label) && body.label.name == "konflux-build")))
+        (event_type != "pull_request_labeled" ||
+          (has(body.label) && body.label.name == "konflux-build" &&
+            !target_branch.startsWith("release-") &&
+            !source_branch.matches("(konflux|renovate|appstudio|rhtap)"))))
   labels:
     appstudio.openshift.io/application: acs
   name: create-custom-snapshot
