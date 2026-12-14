@@ -16,9 +16,9 @@ func initialize() {
 	instance = New(postgres.New(globaldb.GetPostgres()))
 }
 
-// Singleton returns nil when features.ImageDeploymentHistory is disabled.
+// Singleton returns nil when features.ImageWorkloadHistory is disabled.
 func Singleton() DataStore {
-	if !features.ImageDeploymentHistory.Enabled() {
+	if !features.ImageWorkloadHistory.Enabled() {
 		return nil
 	}
 	once.Do(initialize)

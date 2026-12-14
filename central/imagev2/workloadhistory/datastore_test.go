@@ -18,7 +18,7 @@ import (
 )
 
 func TestSingletonFeatureFlagDisabled(t *testing.T) {
-	t.Setenv(features.ImageDeploymentHistory.EnvVar(), "false")
+	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
 	assert.Nil(t, Singleton())
 }
 
