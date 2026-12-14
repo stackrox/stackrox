@@ -4,17 +4,15 @@ import (
 	"context"
 	"sort"
 
-	"github.com/stackrox/rox/generated/storage"
-
 	"github.com/stackrox/rox/central/globaldb"
 	imagev2common "github.com/stackrox/rox/central/imagev2/common"
+	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/contextutil"
 	"github.com/stackrox/rox/pkg/postgres"
-	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
-	"github.com/stackrox/rox/pkg/search/postgres/aggregatefunc"
-
 	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/search"
+	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
+	"github.com/stackrox/rox/pkg/search/postgres/aggregatefunc"
 )
 
 // DistroTuple is a single representative vulnerability occurrence for a CVE, one per distinct
