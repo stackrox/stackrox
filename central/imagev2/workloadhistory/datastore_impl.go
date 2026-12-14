@@ -20,7 +20,7 @@ func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDe
 	return ds.storage.UpsertMany(ctx, entries)
 }
 
-// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted RemovedAt timestamp
+// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted by RemovedAt timestamp
 func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error) {
 	if !features.ImageDeploymentHistory.Enabled() || len(imageIDs) == 0 {
 		return nil, nil
@@ -37,7 +37,7 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 	return out, err
 }
 
-// GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted RemovedAt timestamp
+// GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted by RemovedAt timestamp
 func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
 	if !features.ImageDeploymentHistory.Enabled() {
 		return nil, nil
