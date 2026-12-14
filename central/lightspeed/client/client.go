@@ -12,7 +12,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/httputil/proxy"
-	"github.com/stackrox/rox/pkg/satoken"
 	"github.com/stackrox/rox/pkg/tlsutils"
 	"github.com/stackrox/rox/pkg/utils"
 )
@@ -66,25 +65,21 @@ type Client interface {
 	TestConnectivity() error
 }
 
-// loadLightspeedToken loads the Lightspeed service account token from either a custom
-// path or Central's default service account token path.
+// loadLightspeedToken loads the Lightspeed service account token from the configured path.
 func loadLightspeedToken() (string, error) {
 	tokenPath := LightspeedTokenPath.Setting()
-	if tokenPath != "" {
-		// Load from custom path (dedicated Lightspeed service account token)
-		token, err := os.ReadFile(tokenPath)
-		if err != nil {
-			return "", errors.Wrapf(err, "reading Lightspeed token from %s", tokenPath)
-		}
-		return string(token), nil
+	if tokenPath == "" {
+		return "", errors.New("ROX_LIGHTSPEED_TOKEN_PATH is required but not set")
 	}
-	// Fall back to Central's default service account token
-	return satoken.LoadTokenFromFile()
+	token, err := os.ReadFile(tokenPath)
+	if err != nil {
+		return "", errors.Wrapf(err, "reading Lightspeed token from %s", tokenPath)
+	}
+	return string(token), nil
 }
 
-// NewClient creates a Client that authenticates with the OLS API using either
-// a dedicated Lightspeed service account token (if ROX_LIGHTSPEED_TOKEN_PATH is set)
-// or Central's default service account token (for backward compatibility).
+// NewClient creates a Client that authenticates with the OLS API using a dedicated
+// Lightspeed service account token specified via ROX_LIGHTSPEED_TOKEN_PATH.
 func NewClient() Client {
 	transport := tlsutils.TransportWithServiceCA()
 	transport.Proxy = proxy.FromConfig()
