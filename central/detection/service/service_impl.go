@@ -39,7 +39,6 @@ import (
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/images/enricher"
@@ -70,7 +69,7 @@ var (
 			apiV1.DetectionService_DetectBuildTime_FullMethodName,
 			apiV1.DetectionService_DetectDeployTimeFromYAML_FullMethodName,
 		},
-		or.SensorOr(user.With(permissions.Modify(resources.Detection))): {
+		user.With(permissions.Modify(resources.Detection)): {
 			apiV1.DetectionService_DetectDeployTime_FullMethodName,
 		},
 	})

@@ -97,11 +97,10 @@ code, for example:
 ```go
 var (
 	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
-		// When this endpoint was public, Sensor relied on it to check Central's
-		// availability. While Sensor might not do so today, we need to ensure
-		// backward compatibility with older Sensors.
-		or.SensorOr(user.Authenticated()): {
-			"/v1.MetadataService/GetMetadata",
+		// The login page displays banners from the public configuration
+		// before the user signs in.
+		allow.Anonymous(): {
+			v1.ConfigService_GetPublicConfig_FullMethodName,
 		},
 	})
 )

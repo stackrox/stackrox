@@ -24,7 +24,6 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/allow"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/mtls"
@@ -40,16 +39,11 @@ import (
 var (
 	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 		user.Authenticated(): {
+			v1.MetadataService_GetMetadata_FullMethodName,
 			v1.MetadataService_GetDatabaseStatus_FullMethodName,
 			v1.MetadataService_GetDatabaseBackupStatus_FullMethodName,
 			v1.MetadataService_GetCentralCapabilities_FullMethodName,
 			v1.MetadataService_GetLightspeedStatus_FullMethodName,
-		},
-		// When this endpoint was public, Sensor relied on it to check Central's
-		// availability. While Sensor might not do so today, we need to ensure
-		// backward compatibility with older Sensors.
-		or.SensorOr(user.Authenticated()): {
-			v1.MetadataService_GetMetadata_FullMethodName,
 		},
 		allow.Anonymous(): {
 			v1.MetadataService_TLSChallenge_FullMethodName,
