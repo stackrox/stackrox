@@ -13,12 +13,10 @@ import (
 type DataStore interface {
 	Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error
 
-	// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID.
-	// Entries are newest first: the generated store defaults to History Removed At DESC.
+	// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted RemovedAt timestamp
 	GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error)
 
-	// GetByImageID returns all recorded history for one image, newest first: the generated
-	// store defaults to History Removed At DESC.
+	// GetByImageID returns the recorded history for the given image ID. Entries are reverse sorted RemovedAt timestamp
 	GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error)
 }
 
