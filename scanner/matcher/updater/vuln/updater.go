@@ -648,10 +648,16 @@ func isRetryableDialError(err error) bool {
 
 // isBundleAllowed reports whether the named bundle file should be imported.
 // When no allowlist is configured, all bundles are allowed.
-// Bundle filenames may include a directory prefix (e.g. "bundles/alpine.json.zst").
 func (u *Updater) isBundleAllowed(filename string) bool {
 	if u.vulnBundleAllowlist.IsEmpty() {
 		return true
 	}
-	return u.vulnBundleAllowlist.Contains(strings.TrimSuffix(path.Base(filename), ".json.zst"))
+	return u.vulnBundleAllowlist.Contains(BundleName(filename))
+}
+
+// BundleName returns the vulnerability bundle (source) name of the given bundle
+// filename, e.g. "nvd" for "nvd.json.zst". Bundle filenames may include a
+// directory prefix (e.g. "bundles/alpine.json.zst").
+func BundleName(filename string) string {
+	return strings.TrimSuffix(path.Base(filename), ".json.zst")
 }
