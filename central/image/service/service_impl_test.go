@@ -15,11 +15,15 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
+	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/features"
+	"github.com/stackrox/rox/pkg/grpc/authn"
+	serviceauth "github.com/stackrox/rox/pkg/grpc/authn/service"
 	"github.com/stackrox/rox/pkg/grpc/testutils"
 	"github.com/stackrox/rox/pkg/images/enricher"
 	enricherMocks "github.com/stackrox/rox/pkg/images/enricher/mocks"
 	"github.com/stackrox/rox/pkg/images/utils"
+	"github.com/stackrox/rox/pkg/mtls"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protoconv"
 	"github.com/stackrox/rox/pkg/search"
@@ -33,6 +37,17 @@ import (
 
 func TestAuthz(t *testing.T) {
 	testutils.AssertAuthzWorks(t, &serviceImpl{})
+}
+
+func TestSensorLocalImageEnrichmentAuthorization(t *testing.T) {
+	sensor := serviceauth.WrapMTLSIdentity(mtls.Identity{Subject: mtls.NewSubject("cluster-a", storage.ServiceType_SENSOR_SERVICE)})
+	ctx := authn.ContextWithIdentity(t.Context(), sensor, t)
+	svc := &serviceImpl{}
+
+	_, err := svc.AuthFuncOverride(ctx, v1.ImageService_GetImageVulnerabilitiesInternal_FullMethodName)
+	assert.ErrorIs(t, err, errox.NotAuthorized)
+	_, err = svc.AuthFuncOverride(ctx, v1.ImageService_EnrichLocalImageInternal_FullMethodName)
+	assert.NoError(t, err)
 }
 
 func TestBuildNames(t *testing.T) {
