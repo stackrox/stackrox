@@ -1,0 +1,12 @@
+cr:
+  apiVersion: example.com/v1
+  kind: App
+  metadata:
+    name: my-app
+  spec:
+    replicas: 1
+cluster:
+  availableSchemas:
+  - kubernetes-1.20.2
+defs: |
+  def cm: .configmaps["my-app-config"];

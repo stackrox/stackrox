@@ -1,0 +1,73 @@
+tests:
+- name: "defaults from the suite"
+  expect: |
+    cm.metadata.namespace | assertThat(. == "stackrox")
+    cm.data.replicas | assertThat(. == "1")
+    .cr.status.observed | assertThat(. == true)
+    .objects | assertThat(length == 1)
+
+- name: "nested scopes override and extend the CR"
+  cr:
+    spec:
+      replicas: 2
+  tests:
+  - name: "inherited"
+    expect: |
+      cm.data.replicas | assertThat(. == "2")
+  - name: "set takes precedence over cr"
+    set:
+      spec.replicas: 3
+    expect: |
+      cm.data.replicas | assertThat(. == "3")
+  - name: "null removes a field"
+    cr:
+      spec:
+        replicas: null
+    expect: |
+      cm.data | assertThat(has("replicas") | not)
+
+- name: "env is passed to the renderer"
+  env:
+    flavor: test
+  expect: |
+    cm.data.flavor | assertThat(. == "test")
+
+- name: "cluster settings"
+  cluster:
+    namespace: other
+    kubeVersion: v1.31.0
+    visibleSchemas:
+    - openshift-4.18
+    objects:
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: existing
+  expect: |
+    cm.metadata.namespace | assertThat(. == "other")
+    cm.data.kubeVersion | assertThat(. == "v1.31.0")
+    cm.data.openshift | assertThat(. == "true")
+    cm.data.existingObjects | assertThat(. == "1")
+
+- name: "render errors"
+  set:
+    spec.fail: true
+  expectError: true
+  expect: |
+    .error | assertThat(contains("failure requested"))
+
+- name: "explicit API versions"
+  cluster:
+    visibleSchemas:
+    - openshift-4.18
+  tests:
+  - name: "replace those of the visible schemas"
+    cluster:
+      apiVersions: ["v1"]
+    expect: |
+      cm.data.openshift | assertThat(. == "false")
+  - name: "can be empty"
+    cluster:
+      apiVersions: []
+    expect: |
+      cm.data.apiVersions | assertThat(. == "0")

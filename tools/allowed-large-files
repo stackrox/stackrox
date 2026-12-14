@@ -42,6 +42,9 @@ pkg/booleanpolicy/runtime_criteria_test.go
 pkg/branding/files/red_hat_acs_logo_rgb.png
 pkg/branding/files/stackrox_integration_logo.png
 pkg/continuousprofiling/docs/img/*.png
+pkg/crtest/internal/schemas/openapi-schemas/kubernetes-1.20.2.json.gz
+pkg/crtest/internal/schemas/openapi-schemas/openshift-4.12.json.gz
+pkg/crtest/internal/schemas/openapi-schemas/openshift-4.18.json.gz
 pkg/cve/testdata_IDV2Golden.txt
 pkg/docker/types/types_easyjson.go
 pkg/fixtures/graph.go
