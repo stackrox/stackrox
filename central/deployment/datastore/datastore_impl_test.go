@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	storeMocks "github.com/stackrox/rox/central/deployment/datastore/internal/store/mocks"
+	historyMocks "github.com/stackrox/rox/central/imagev2/deploymenthistory/mocks"
 	flowMocks "github.com/stackrox/rox/central/networkgraph/flow/datastore/mocks"
 	matcherMocks "github.com/stackrox/rox/central/platform/matcher/mocks"
 	baselineMocks "github.com/stackrox/rox/central/processbaseline/datastore/mocks"
@@ -60,7 +61,7 @@ func (suite *DeploymentDataStoreTestSuite) TestInitializeRanker() {
 	nsRanker := ranking.NewRanker()
 	deploymentRanker := ranking.NewRanker()
 
-	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, clusterRanker, nsRanker, deploymentRanker, suite.matcher)
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, clusterRanker, nsRanker, deploymentRanker, suite.matcher, nil)
 
 	deployments := []*storage.Deployment{
 		{
@@ -108,7 +109,7 @@ func (suite *DeploymentDataStoreTestSuite) TestRemoveDeploymentDeletesRowWhenFlo
 	flows := flowMocks.NewMockClusterDataStore(suite.mockCtrl)
 
 	ds := newDatastoreImpl(suite.storage, nil, nil, baselines, flows, suite.riskStore, nil, suite.filter,
-		ranking.NewRanker(), ranking.NewRanker(), ranking.NewRanker(), suite.matcher)
+		ranking.NewRanker(), ranking.NewRanker(), ranking.NewRanker(), suite.matcher, nil)
 
 	const clusterID = "c1"
 	const deploymentID = "d1"
@@ -132,7 +133,7 @@ func (suite *DeploymentDataStoreTestSuite) TestRemoveDeploymentSkipsFlowStoreWhe
 	flows := flowMocks.NewMockClusterDataStore(suite.mockCtrl)
 
 	ds := newDatastoreImpl(suite.storage, nil, nil, baselines, flows, suite.riskStore, nil, suite.filter,
-		ranking.NewRanker(), ranking.NewRanker(), ranking.NewRanker(), suite.matcher)
+		ranking.NewRanker(), ranking.NewRanker(), ranking.NewRanker(), suite.matcher, nil)
 
 	const deploymentID = "d1"
 
@@ -157,7 +158,7 @@ func walkMockFunc(deployments []*storage.Deployment) func(_ context.Context, _ *
 }
 
 func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
-	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, nil, suite.matcher)
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, nil, suite.matcher, nil)
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Not a cronjob so no merging
@@ -245,7 +246,7 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 }
 
 func (suite *DeploymentDataStoreTestSuite) TestUpsert_PlatformComponentAssignment() {
-	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher)
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, nil)
 	ctx := sac.WithAllAccess(context.Background())
 	suite.storage.EXPECT().Get(gomock.Any(), gomock.Any()).Return(nil, false, nil).AnyTimes()
 
@@ -280,4 +281,45 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsert_PlatformComponentAssignmen
 	suite.matcher.EXPECT().MatchDeployment(deployment).Return(true, nil).Times(1)
 	err = ds.UpsertDeployment(ctx, deployment)
 	suite.Require().NoError(err)
+}
+
+func (suite *DeploymentDataStoreTestSuite) TestUpsertDeploymentImageHistoryFailureIsBestEffort() {
+	suite.T().Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
+	history := historyMocks.NewMockDataStore(suite.mockCtrl)
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
+
+	oldDeployment := &storage.Deployment{
+		Id:         "d1",
+		Containers: []*storage.Container{{Image: &storage.ContainerImage{IdV2: "image-a"}}},
+	}
+	deployment := oldDeployment.CloneVT()
+	deployment.Containers = []*storage.Container{{Image: &storage.ContainerImage{IdV2: "image-b"}}}
+
+	suite.storage.EXPECT().Get(gomock.Any(), "d1").Return(oldDeployment, true, nil)
+	suite.matcher.EXPECT().MatchDeployment(gomock.Any()).Return(false, nil)
+	suite.storage.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(nil)
+	history.EXPECT().Insert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
+
+	suite.NoError(ds.UpsertDeployment(suite.ctx, deployment))
+}
+
+func (suite *DeploymentDataStoreTestSuite) TestRemoveDeploymentImageHistoryFailureIsBestEffort() {
+	suite.T().Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
+	history := historyMocks.NewMockDataStore(suite.mockCtrl)
+	baselines := baselineMocks.NewMockDataStore(suite.mockCtrl)
+	ds := newDatastoreImpl(suite.storage, nil, nil, baselines, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
+
+	const deploymentID = "d1"
+	oldDeployment := &storage.Deployment{
+		Id:         deploymentID,
+		Containers: []*storage.Container{{Image: &storage.ContainerImage{IdV2: "image-a"}}},
+	}
+
+	suite.riskStore.EXPECT().RemoveRisk(gomock.Any(), deploymentID, gomock.Any()).Return(nil)
+	baselines.EXPECT().RemoveProcessBaselinesByDeployment(gomock.Any(), deploymentID).Return(nil)
+	suite.storage.EXPECT().Get(gomock.Any(), deploymentID).Return(oldDeployment, true, nil)
+	suite.storage.EXPECT().Delete(gomock.Any(), deploymentID).Return(nil)
+	history.EXPECT().Insert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
+
+	suite.NoError(ds.RemoveDeployment(suite.ctx, "", deploymentID))
 }
