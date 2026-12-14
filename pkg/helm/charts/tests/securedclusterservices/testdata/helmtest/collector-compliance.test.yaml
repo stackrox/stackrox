@@ -17,20 +17,22 @@ tests:
       - openshift-4.12
       availableSchemas:
       - openshift-4.12
-- name: "disables V4 node indexing on Kubernetes"
+- name: "configures V4 node indexing on Kubernetes"
   expect: |
-    [compliance.env[] | select(.name == "ROX_NODE_INDEX_ENABLED") | .value] | assertThat(. == ["false"])
     compliance.env | from_entries | assertThat(has("ROX_NODE_INDEX_HOST_PATH") == false)
     [compliance.volumeMounts[] | select(.mountPath | startswith("/hostindex"))] | length | assertThat(. == 0)
   tests:
-  - name: "by default"
-  - name: "with a node indexing customization"
+  - name: "disables indexing by default"
+    expect: |
+      [compliance.env[] | select(.name == "ROX_NODE_INDEX_ENABLED") | .value] | assertThat(. == ["false"])
+  - name: "honors an explicit opt-in"
     values:
       customize:
         envVars:
           ROX_NODE_INDEX_ENABLED: "true"
           ROX_NETFLOW_BATCHING: "true"
     expect: |
+      [compliance.env[] | select(.name == "ROX_NODE_INDEX_ENABLED") | .value] | assertThat(. == ["true"])
       compliance.env | from_entries | .ROX_NETFLOW_BATCHING | assertThat(. == "true")
 - name: "OpenShift 4 indexes /hostindex with usr/share and usr/lib RPM paths"
   server:
