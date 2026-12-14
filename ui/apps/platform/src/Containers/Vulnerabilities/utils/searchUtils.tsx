@@ -8,6 +8,7 @@ import { searchFieldLabels } from 'types/searchOptions';
 import { getQueryString } from 'utils/queryStringUtils';
 import {
     applyRegexSearchModifiers,
+    deleteKeysCaseInsensitive,
     getRequestQueryStringForSearchFilter,
     getValueByCaseInsensitiveKey,
     searchValueAsArray,
@@ -149,6 +150,20 @@ export function normalizeSearchFilterKeys(searchFilter: SearchFilter): SearchFil
     });
 
     return normalized ?? searchFilter;
+}
+
+// Inactive Image is set by the view. A bookmarked filter must not replace its value.
+export function getWorkloadUserSearchFilter(
+    searchFilter: SearchFilter,
+    baseSearchFilter: QuerySearchFilter
+): SearchFilter {
+    if (!('Inactive Image' in baseSearchFilter)) {
+        return searchFilter;
+    }
+    const keys = Object.keys(searchFilter).filter(
+        (key) => key.trim().toLowerCase() === 'inactive image'
+    );
+    return keys.length ? deleteKeysCaseInsensitive(searchFilter, keys) : searchFilter;
 }
 
 /**
