@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/quay/claircore/test"
+	"github.com/remind101/migrate"
+	"github.com/stackrox/rox/scanner/datastore/postgres/migrations"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -65,6 +68,48 @@ func TestGetVulnerabilityUpdates(t *testing.T) {
 		"nvd.json.zst":      older.UTC().Truncate(time.Second),
 		"rhel-vex.json.zst": now.UTC().Truncate(time.Second),
 	}, updates)
+}
+
+func TestResetVulnerabilityUpdatesMigration(t *testing.T) {
+	ctx := test.Logging(t)
+	pool := testDB(t, ctx, "vuln_update_reset_test")
+
+	// Apply the migrations preceding the reset, and store timestamps as written
+	// by previous versions.
+	db := stdlib.OpenDB(*pool.Config().ConnConfig)
+	t.Cleanup(func() { _ = db.Close() })
+	migrator := migrate.NewPostgresMigrator(db)
+	migrator.Table = migrations.MatcherMigrationTable
+	require.NoError(t, migrator.Exec(migrate.Up, migrations.MatcherMigrations[:2]...))
+	const insert = `INSERT INTO last_vuln_update (key, update_timestamp) VALUES ($1, $2);`
+	_, err := pool.Exec(ctx, insert, "nvd.json.zst", time.Now().UTC())
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, insert, "rhel-vex.json.zst", time.Now().UTC())
+	require.NoError(t, err)
+
+	store, err := InitPostgresMatcherMetadataStore(ctx, pool, true)
+	require.NoError(t, err)
+
+	epoch := time.Unix(0, 0).UTC()
+	updates, err := store.GetVulnerabilityUpdates(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]time.Time{
+		"nvd.json.zst":      epoch,
+		"rhel-vex.json.zst": epoch,
+	}, updates)
+	last, err := store.GetLastVulnerabilityUpdate(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, epoch, last)
+	assert.False(t, last.IsZero(), "matcher must remain initialized after the reset")
+
+	// The reset only runs once.
+	now := time.Now()
+	require.NoError(t, store.SetLastVulnerabilityUpdate(ctx, "nvd.json.zst", now))
+	store, err = InitPostgresMatcherMetadataStore(ctx, pool, true)
+	require.NoError(t, err)
+	updates, err = store.GetVulnerabilityUpdates(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, now.UTC().Truncate(time.Second), updates["nvd.json.zst"])
 }
 
 func Test_CleanVulnerabilityUpdates(t *testing.T) {
