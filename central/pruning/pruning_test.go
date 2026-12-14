@@ -3194,7 +3194,7 @@ func TestPruneImageWorkloadHistoryFlagOff(t *testing.T) {
 
 	now := time.Now()
 	earlier := now.Add(-time.Minute)
-	entries := []*storage.ImageDeploymentHistory{
+	entries := []*storage.ImageWorkloadHistory{
 		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
 		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&earlier)},
 		{Id: uuid.NewV4().String(), ImageIdV2: "missing-image", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
