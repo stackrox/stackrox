@@ -1,0 +1,18 @@
+# Make kuttl ignore this file unless running against non-openshift.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    openshift: "false"
+---
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+collectors:
+- command: retry-kubectl.sh get deployment -n $NAMESPACE sensor -o yaml
+resourceRefs:
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  ref: sensor_deployment
+assertAll:
+- celExpr: "sensor_deployment.spec.template.spec.containers.exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_CENTRAL_PROXY_ENABLED' && has(e.value) && e.value == 'false'))"

@@ -1,0 +1,10 @@
+# The proxy was enabled by the OpenShift default in step 050 (or disabled by the
+# non-OpenShift default); an explicit CR value must override either default.
+apiVersion: platform.stackrox.io/v1alpha1
+kind: SecuredCluster
+metadata:
+  name: stackrox-secured-cluster-services
+spec:
+  sensor:
+    centralProxy:
+      enabled: false
