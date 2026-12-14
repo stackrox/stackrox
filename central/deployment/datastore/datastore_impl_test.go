@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	storeMocks "github.com/stackrox/rox/central/deployment/datastore/internal/store/mocks"
-	historyMocks "github.com/stackrox/rox/central/imagev2/deploymenthistory/mocks"
+	historyMocks "github.com/stackrox/rox/central/imagev2/workloadhistory/mocks"
 	flowMocks "github.com/stackrox/rox/central/networkgraph/flow/datastore/mocks"
 	matcherMocks "github.com/stackrox/rox/central/platform/matcher/mocks"
 	baselineMocks "github.com/stackrox/rox/central/processbaseline/datastore/mocks"

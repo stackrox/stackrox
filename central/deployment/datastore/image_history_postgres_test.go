@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/stackrox/rox/central/imagev2/deploymenthistory"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/kubernetes"
@@ -24,7 +24,7 @@ func TestImageDeploymentHistoryWrites(t *testing.T) {
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)
 	require.NoError(t, err)
-	historyDS := deploymenthistory.GetTestPostgresDataStore(t, pool.DB)
+	historyDS := workloadhistory.GetTestPostgresDataStore(t, pool.DB)
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Two containers with the same image produce one history entry.
@@ -72,7 +72,7 @@ func TestImageDeploymentHistoryWritesDisabled(t *testing.T) {
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)
 	require.NoError(t, err)
-	historyDS := deploymenthistory.GetTestPostgresDataStore(t, pool.DB)
+	historyDS := workloadhistory.GetTestPostgresDataStore(t, pool.DB)
 	ctx := sac.WithAllAccess(context.Background())
 
 	dep := newTestDeployment(uuid.NewV4().String(), "image-a")
