@@ -1,6 +1,16 @@
 import { useState } from 'react';
-import { Button, Checkbox, Form, FormGroup } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import {
+    Button,
+    Checkbox,
+    Flex,
+    FlexItem,
+    Form,
+    FormGroup,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
+} from '@patternfly/react-core';
 import { GlobeIcon } from '@patternfly/react-icons';
 import cloneDeep from 'lodash/cloneDeep';
 import { FormikProvider, useFormik } from 'formik';
@@ -25,6 +35,8 @@ function analyticsTrackDefaultFilters(
         },
     });
 }
+
+const ariaLabelledBy = 'default-filters-title';
 
 type DefaultFilterModalProps = {
     defaultFilters: DefaultFilters;
@@ -92,84 +104,94 @@ function DefaultFilterModal({ defaultFilters, setLocalStorage }: DefaultFilterMo
                 Default filters
             </Button>
             <Modal
-                title="Default filters"
-                description="Select default vulnerability filters to be applied across all views."
                 isOpen={isOpen}
                 onClose={handleModalToggle}
                 variant="medium"
-                actions={[
-                    <Button key="apply" variant="primary" onClick={submitForm}>
-                        Apply filters
-                    </Button>,
-                    <Button key="cancel" variant="link" onClick={handleModalToggle}>
-                        Cancel
-                    </Button>,
-                ]}
+                aria-labelledby={ariaLabelledBy}
             >
-                <FormikProvider value={formik}>
-                    <Form id="default-filter-modal-form">
-                        <FormGroup label="CVE severity" isInline>
-                            <Checkbox
-                                label="Critical"
-                                id="critical-severity"
-                                isChecked={severityValues.includes('Critical')}
-                                onChange={(_event, isChecked) => {
-                                    handleSeverityChange('Critical', isChecked);
-                                }}
-                            />
-                            <Checkbox
-                                label="Important"
-                                id="important-severity"
-                                isChecked={severityValues.includes('Important')}
-                                onChange={(_event, isChecked) => {
-                                    handleSeverityChange('Important', isChecked);
-                                }}
-                            />
-                            <Checkbox
-                                label="Moderate"
-                                id="moderate-severity"
-                                isChecked={severityValues.includes('Moderate')}
-                                onChange={(_event, isChecked) => {
-                                    handleSeverityChange('Moderate', isChecked);
-                                }}
-                            />
-                            <Checkbox
-                                label="Low"
-                                id="low-severity"
-                                isChecked={severityValues.includes('Low')}
-                                onChange={(_event, isChecked) => {
-                                    handleSeverityChange('Low', isChecked);
-                                }}
-                            />
-                            <Checkbox
-                                label="Unknown"
-                                id="unknown-severity"
-                                isChecked={severityValues.includes('Unknown')}
-                                onChange={(_event, isChecked) => {
-                                    handleSeverityChange('Unknown', isChecked);
-                                }}
-                            />
-                        </FormGroup>
-                        <FormGroup label="CVE status" isInline>
-                            <Checkbox
-                                label="Fixable"
-                                id="fixable-status"
-                                isChecked={fixableValues.includes('Fixable')}
-                                onChange={(_event, isChecked) => {
-                                    handleFixableChange('Fixable', isChecked);
-                                }}
-                            />
-                            <Checkbox
-                                label="Not fixable"
-                                id="not-fixable-status"
-                                isChecked={fixableValues.includes('Not fixable')}
-                                onChange={(_event, isChecked) => {
-                                    handleFixableChange('Not fixable', isChecked);
-                                }}
-                            />
-                        </FormGroup>
-                    </Form>
-                </FormikProvider>
+                <ModalHeader title="Default filters" labelId={ariaLabelledBy} />
+                <ModalBody>
+                    <Flex
+                        direction={{ default: 'column' }}
+                        spaceItems={{ default: 'spaceItemsMd' }}
+                    >
+                        <FlexItem>
+                            Select default vulnerability filters to be applied across all views.
+                        </FlexItem>
+                        <FormikProvider value={formik}>
+                            <Form id="default-filter-modal-form">
+                                <FormGroup label="CVE severity" isInline>
+                                    <Checkbox
+                                        label="Critical"
+                                        id="critical-severity"
+                                        isChecked={severityValues.includes('Critical')}
+                                        onChange={(_event, isChecked) => {
+                                            handleSeverityChange('Critical', isChecked);
+                                        }}
+                                    />
+                                    <Checkbox
+                                        label="Important"
+                                        id="important-severity"
+                                        isChecked={severityValues.includes('Important')}
+                                        onChange={(_event, isChecked) => {
+                                            handleSeverityChange('Important', isChecked);
+                                        }}
+                                    />
+                                    <Checkbox
+                                        label="Moderate"
+                                        id="moderate-severity"
+                                        isChecked={severityValues.includes('Moderate')}
+                                        onChange={(_event, isChecked) => {
+                                            handleSeverityChange('Moderate', isChecked);
+                                        }}
+                                    />
+                                    <Checkbox
+                                        label="Low"
+                                        id="low-severity"
+                                        isChecked={severityValues.includes('Low')}
+                                        onChange={(_event, isChecked) => {
+                                            handleSeverityChange('Low', isChecked);
+                                        }}
+                                    />
+                                    <Checkbox
+                                        label="Unknown"
+                                        id="unknown-severity"
+                                        isChecked={severityValues.includes('Unknown')}
+                                        onChange={(_event, isChecked) => {
+                                            handleSeverityChange('Unknown', isChecked);
+                                        }}
+                                    />
+                                </FormGroup>
+                                <FormGroup label="CVE status" isInline>
+                                    <Checkbox
+                                        label="Fixable"
+                                        id="fixable-status"
+                                        isChecked={fixableValues.includes('Fixable')}
+                                        onChange={(_event, isChecked) => {
+                                            handleFixableChange('Fixable', isChecked);
+                                        }}
+                                    />
+                                    <Checkbox
+                                        label="Not fixable"
+                                        id="not-fixable-status"
+                                        isChecked={fixableValues.includes('Not fixable')}
+                                        onChange={(_event, isChecked) => {
+                                            handleFixableChange('Not fixable', isChecked);
+                                        }}
+                                    />
+                                </FormGroup>
+                            </Form>
+                        </FormikProvider>
+                    </Flex>
+                </ModalBody>
+                <ModalFooter>
+                    <Button variant="primary" onClick={submitForm}>
+                        Apply filters
+                    </Button>
+                    <Button variant="link" onClick={handleModalToggle}>
+                        Cancel
+                    </Button>
+                </ModalFooter>
             </Modal>
         </>
     );
