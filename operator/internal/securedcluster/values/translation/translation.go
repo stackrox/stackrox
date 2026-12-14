@@ -19,6 +19,7 @@ import (
 	"github.com/stackrox/rox/operator/internal/securedcluster/scanner"
 	"github.com/stackrox/rox/operator/internal/values/translation"
 	"github.com/stackrox/rox/pkg/crs"
+	"github.com/stackrox/rox/pkg/eventual"
 	helmUtil "github.com/stackrox/rox/pkg/helm/util"
 	pkgKubernetes "github.com/stackrox/rox/pkg/kubernetes"
 	"github.com/stackrox/rox/pkg/utils"
@@ -59,13 +60,24 @@ var (
 // direct should be an uncached Reader to allow directly
 // reading resources that don't match the caching configuration.
 func New(client ctrlClient.Client, direct ctrlClient.Reader) Translator {
-	return Translator{client: client, direct: direct}
+	return Translator{
+		client:                    client,
+		direct:                    direct,
+		openShift:                 eventual.New[bool](),
+		consolePluginAPIAvailable: eventual.New[bool](),
+	}
 }
 
 // Translator translates and enriches helm values
 type Translator struct {
 	client ctrlClient.Client
 	direct ctrlClient.Reader
+
+	// Cluster facts probed via the direct reader during translation. Neither
+	// fact changes while the operator runs, and every probe costs an uncached
+	// API round trip, so each is memoized after its first successful probe.
+	openShift                 eventual.Value[bool]
+	consolePluginAPIAvailable eventual.Value[bool]
 }
 
 // Translate translates and enriches helm values
@@ -586,32 +598,48 @@ func (t Translator) getConsolePluginValues(ctx context.Context) *translation.Val
 
 // isConsolePluginAPIAvailable reports whether the cluster serves the
 // console.openshift.io/v1 API group, by listing ConsolePlugin resources.
+// The answer cannot change while the operator runs, so it is memoized after
+// the first successful probe. A detection failure other than a NoMatch is
+// not cached and fails the translation, so a transient API outage retries
+// the probe on the next reconcile.
 func (t Translator) isConsolePluginAPIAvailable(ctx context.Context) (bool, error) {
+	if available, ok := t.consolePluginAPIAvailable.Maybe(); ok {
+		return available, nil
+	}
 	list := &consolev1.ConsolePluginList{}
 	if err := t.direct.List(ctx, list); err != nil {
 		if meta.IsNoMatchError(err) {
+			t.consolePluginAPIAvailable.Set(false)
 			return false, nil
 		}
 		return false, errors.Wrap(err, "listing ConsolePlugin resources")
 	}
+	t.consolePluginAPIAvailable.Set(true)
 	return true, nil
 }
 
 // isClusterOpenShift reports whether the cluster serves the config.openshift.io
-// API group, like every OpenShift 4 cluster. A detection failure other than a
-// NoMatch fails the translation, so a transient API outage retries the
+// API group, like every OpenShift 4 cluster. The answer cannot change while the
+// operator runs, so it is memoized after the first successful probe. A
+// detection failure other than a NoMatch is not cached and fails the
+// translation, so a transient API outage retries the probe on the next
 // reconcile rather than disabling the proxy silently. A client whose scheme
 // cannot decode the config.openshift.io types counts as non-OpenShift: the
 // production reader registers the types, and simple fake clients express an
 // absent API group exactly this way.
 func (t Translator) isClusterOpenShift(ctx context.Context) (bool, error) {
+	if openShift, ok := t.openShift.Maybe(); ok {
+		return openShift, nil
+	}
 	list := &configv1.APIServerList{}
 	if err := t.direct.List(ctx, list); err != nil {
 		if meta.IsNoMatchError(err) || runtime.IsNotRegisteredError(err) {
+			t.openShift.Set(false)
 			return false, nil
 		}
 		return false, errors.Wrap(err, "listing OpenShift APIServer resources")
 	}
+	t.openShift.Set(true)
 	return true, nil
 }
 

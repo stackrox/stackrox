@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jeremywohl/flatten"
+	configv1 "github.com/openshift/api/config/v1"
+	consolev1 "github.com/openshift/api/console/v1"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	"github.com/stackrox/rox/operator/internal/images"
 	"github.com/stackrox/rox/operator/internal/securedcluster/scanner"
@@ -54,7 +58,7 @@ func (s *TranslationTestSuite) TestImageOverrides() {
 	s.Require().NoError(err)
 
 	fc := newDefaultFakeClient(s.T())
-	translator := Translator{client: fc, direct: fc}
+	translator := New(fc, fc)
 
 	vals, err := translator.Translate(context.Background(), u)
 	s.Require().NoError(err)
@@ -88,7 +92,7 @@ func TestTranslateShouldCreateConfigFingerprint(t *testing.T) {
 	require.NoError(t, err)
 
 	fc := newDefaultFakeClient(t)
-	translator := Translator{client: fc, direct: fc}
+	translator := New(fc, fc)
 	vals, err := translator.Translate(context.Background(), u)
 	require.NoError(t, err)
 
@@ -1070,7 +1074,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 			wantAsValues, err := translation.ToHelmValues(tt.want)
 			require.NoError(t, err, "error in test specification: cannot translate `want` specification to Helm values")
 
-			translator := Translator{client: tt.args.client, direct: tt.args.client}
+			translator := New(tt.args.client, tt.args.client)
 			got, err := translator.translate(context.Background(), tt.args.sc)
 			require.NoError(t, err)
 
@@ -1356,7 +1360,7 @@ func (s *TranslationTestSuite) TestTranslateWithCABundle() {
 	for _, tt := range tests {
 		s.T().Run(tt.name, func(t *testing.T) {
 			client := tt.setupClient(t)
-			translator := Translator{client: client, direct: client}
+			translator := New(client, client)
 
 			sc := platform.SecuredCluster{
 				ObjectMeta: metav1.ObjectMeta{Namespace: testNamespace},
@@ -1547,7 +1551,7 @@ func TestDeploymentDefaults(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			client := newDefaultFakeClient(t)
-			translator := Translator{client: client, direct: client}
+			translator := New(client, client)
 			values, err := translator.translate(t.Context(), tt.securedCluster)
 			require.NoError(t, err)
 
@@ -1576,6 +1580,21 @@ func TestDeploymentDefaults(t *testing.T) {
 	}
 }
 
+// countingReader counts List calls of the given list type before delegating
+// to the wrapped reader.
+type countingReader struct {
+	ctrlClient.Reader
+	listType reflect.Type
+	calls    atomic.Uint32
+}
+
+func (r *countingReader) List(ctx context.Context, list ctrlClient.ObjectList, opts ...ctrlClient.ListOption) error {
+	if reflect.TypeOf(list) == r.listType {
+		r.calls.Add(1)
+	}
+	return r.Reader.List(ctx, list, opts...)
+}
+
 func TestCentralProxyDefault(t *testing.T) {
 	openShiftClient := func(listErr error) ctrlClient.Client {
 		return testutils.NewFakeClientBuilderWithClusterListError(t, listErr,
@@ -1594,21 +1613,21 @@ func TestCentralProxyDefault(t *testing.T) {
 
 	t.Run("enabled on OpenShift when unset", func(t *testing.T) {
 		client := openShiftClient(nil)
-		enabled, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		enabled, err := getEnabled(t, New(client, client), &platform.SensorComponentSpec{})
 		require.NoError(t, err)
 		assert.Equal(t, true, enabled)
 	})
 
 	t.Run("disabled off OpenShift when unset", func(t *testing.T) {
 		client := openShiftClient(&meta.NoKindMatchError{GroupKind: schema.GroupKind{Group: "config.openshift.io", Kind: "APIServer"}})
-		enabled, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		enabled, err := getEnabled(t, New(client, client), &platform.SensorComponentSpec{})
 		require.NoError(t, err)
 		assert.Equal(t, false, enabled)
 	})
 
 	t.Run("explicit setting overrides the OpenShift default", func(t *testing.T) {
 		client := openShiftClient(nil)
-		enabled, err := getEnabled(t, Translator{client: client, direct: client},
+		enabled, err := getEnabled(t, New(client, client),
 			&platform.SensorComponentSpec{CentralProxy: &platform.CentralProxySpec{Enabled: new(false)}})
 		require.NoError(t, err)
 		assert.Equal(t, false, enabled)
@@ -1616,15 +1635,28 @@ func TestCentralProxyDefault(t *testing.T) {
 
 	t.Run("detection failure fails the translation", func(t *testing.T) {
 		client := openShiftClient(errors.New("RBAC error"))
-		_, err := getEnabled(t, Translator{client: client, direct: client}, &platform.SensorComponentSpec{})
+		_, err := getEnabled(t, New(client, client), &platform.SensorComponentSpec{})
 		require.Error(t, err, "a failed OpenShift probe must not silently disable the proxy")
+	})
+
+	t.Run("OpenShift is detected once and cached", func(t *testing.T) {
+		client := openShiftClient(nil)
+		counter := &countingReader{Reader: client, listType: reflect.TypeOf(&configv1.APIServerList{})}
+		translator := New(client, counter)
+
+		for range 2 {
+			enabled, err := getEnabled(t, translator, &platform.SensorComponentSpec{})
+			require.NoError(t, err)
+			assert.Equal(t, true, enabled)
+		}
+		assert.Equal(t, uint32(1), counter.calls.Load(), "the OpenShift probe must run only once")
 	})
 }
 
 func TestConsolePluginValues(t *testing.T) {
 	t.Run("enabled when API available", func(t *testing.T) {
 		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, nil).Build()
-		translator := Translator{client: client, direct: client}
+		translator := New(client, client)
 
 		v := translator.getConsolePluginValues(context.Background())
 		vals, err := v.Build()
@@ -1640,7 +1672,7 @@ func TestConsolePluginValues(t *testing.T) {
 			GroupKind: schema.GroupKind{Group: "console.openshift.io", Kind: "ConsolePlugin"},
 		}
 		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, noMatchErr).Build()
-		translator := Translator{client: client, direct: client}
+		translator := New(client, client)
 
 		v := translator.getConsolePluginValues(context.Background())
 		vals, err := v.Build()
@@ -1652,10 +1684,25 @@ func TestConsolePluginValues(t *testing.T) {
 
 	t.Run("error when API check fails", func(t *testing.T) {
 		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, errors.New("RBAC error")).Build()
-		translator := Translator{client: client, direct: client}
+		translator := New(client, client)
 
 		v := translator.getConsolePluginValues(context.Background())
 		_, err := v.Build()
 		assert.Error(t, err, "should return error when API check fails")
+	})
+
+	t.Run("API availability is detected once and cached", func(t *testing.T) {
+		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, nil).Build()
+		counter := &countingReader{Reader: client, listType: reflect.TypeOf(&consolev1.ConsolePluginList{})}
+		translator := New(client, counter)
+
+		for range 2 {
+			vals, err := translator.getConsolePluginValues(context.Background()).Build()
+			require.NoError(t, err)
+			enabled, err := vals.PathValue("enabled")
+			require.NoError(t, err)
+			assert.Equal(t, true, enabled)
+		}
+		assert.Equal(t, uint32(1), counter.calls.Load(), "the ConsolePlugin probe must run only once")
 	})
 }
