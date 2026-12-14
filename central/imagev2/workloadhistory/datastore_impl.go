@@ -4,7 +4,6 @@ import (
 	"context"
 
 	postgresStore "github.com/stackrox/rox/central/imagev2/workloadhistory/internal/store/postgres"
-	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/search"
@@ -38,16 +37,14 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 	return out, err
 }
 
-func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string, limit int) ([]*storage.ImageDeploymentHistory, error) {
+func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
 	if !features.ImageDeploymentHistory.Enabled() {
 		return nil, nil
 	}
 	q := search.NewQueryBuilder().
 		AddExactMatches(search.HistoryImageID, imageID).
 		ProtoQuery()
-	if limit > 0 {
-		q.Pagination = &v1.QueryPagination{Limit: int32(limit)}
-	}
+	// No explicit sort: the generated store defaults to History Removed At DESC.
 
 	var out []*storage.ImageDeploymentHistory
 	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageDeploymentHistory) error {

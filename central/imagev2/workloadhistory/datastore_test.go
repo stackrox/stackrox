@@ -29,7 +29,7 @@ func TestDataStoreFeatureFlagDisabled(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Nil(t, byImageIDs)
 
-	history, err := ds.GetByImageID(ctx, "image-1", RetainedEntriesPerImage)
+	history, err := ds.GetByImageID(ctx, "image-1")
 	assert.NoError(t, err)
 	assert.Nil(t, history)
 }
@@ -57,14 +57,11 @@ func TestDataStore(t *testing.T) {
 	assert.Equal(t, "deployment-new", byImageIDs["image-1"][0].GetDeploymentName())
 	assert.Equal(t, "deployment-old", byImageIDs["image-1"][1].GetDeploymentName())
 
-	limited, err := ds.GetByImageID(ctx, "image-1", RetainedEntriesPerImage)
+	history, err := ds.GetByImageID(ctx, "image-1")
 	require.NoError(t, err)
-	require.Len(t, limited, 1)
-	assert.Equal(t, "deployment-new", limited[0].GetDeploymentName())
-
-	all, err := ds.GetByImageID(ctx, "image-1", 0)
-	require.NoError(t, err)
-	assert.Len(t, all, 2)
+	require.Len(t, history, 2)
+	assert.Equal(t, "deployment-new", history[0].GetDeploymentName())
+	assert.Equal(t, "deployment-old", history[1].GetDeploymentName())
 }
 
 func newHistoryEntry(imageID, deploymentName string, removedAt time.Time) *storage.ImageDeploymentHistory {
