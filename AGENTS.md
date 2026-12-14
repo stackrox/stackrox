@@ -226,6 +226,17 @@ When making code changes, keep this in-code documentation up-to-date.
 - Table-driven tests are defined as maps with the test name as the key.
 - Tests use `assert` or `require` provided by `github.com/stretchr/testify`.
 
+**Comments:**
+- Comments explain why, not what. Do not restate what the code or the names already
+  say.
+- Keep only the comments a reader needs. If a block needs long comments, consider
+  extracting a function instead.
+- Do not put ticket references (such as ROX-12345) in code comments; they belong in the
+  commit message or PR. `TODO(ROX-XYZ)` for follow-up work is fine.
+- Do not note current defaults, such as "(also the default)" or "default is X". Defaults
+  change and the note goes stale.
+- Delete obsolete or duplicated comment blocks instead of adding to them.
+
 ### Development Workflow
 1. Use `make install-dev-tools` to set up development environment
 2. Run `make proto-generated-srcs` when protobuf files change
