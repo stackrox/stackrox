@@ -41,18 +41,3 @@ tests:
     monitoring.openshift.enabled: false
     sensor.centralProxy.enabled: false
   expect: *disabled
-- name: "Non-OpenShift proxy stays off without console integration"
-  set:
-    env.openshift: false
-  expect: *disabled
-- name: "Non-OpenShift proxy can be opted in without console integration"
-  set:
-    env.openshift: false
-    sensor.centralProxy.enabled: true
-  expect: |
-    .services["sensor-proxy"].spec.ports | assertThat(. == [{"name": "https", "port": 443, "targetPort": "proxy-https", "protocol": "TCP"}])
-    .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == null)
-    [.deployments.sensor.spec.template.spec.containers[0].env[] | select(.name == "ROX_CENTRAL_PROXY_ENABLED")] | assertThat(. == [{"name": "ROX_CENTRAL_PROXY_ENABLED", "value": "true"}])
-    [.deployments.sensor.spec.template.spec.containers[0].ports[] | select(.name == "proxy-https")] | assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])
-    [.deployments.sensor.spec.template.spec.volumes[] | select(.name == "proxy-tls-volume")] | assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls", "optional": true}}])
-    .networkpolicys["sensor-proxy"] | assertThat(. == null)

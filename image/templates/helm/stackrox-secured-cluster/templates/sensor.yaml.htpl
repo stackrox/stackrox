@@ -248,7 +248,7 @@ spec:
           value: "true"
         {{- end }}
         - name: ROX_CENTRAL_PROXY_ENABLED
-          value: {{ quote (default false ._rox.sensor.centralProxy.enabled) }}
+          value: {{ quote ._rox.sensor.centralProxy.enabled }}
         {{- include "srox.envVars" (list . "deployment" "sensor" "sensor") | nindent 8 }}
         volumeMounts:
         - name: varlog
@@ -377,9 +377,6 @@ spec:
       {{- if ._rox.sensor.centralProxy.enabled }}
       - name: proxy-tls-volume
         secret:
-          # Optional: on OpenShift the service CA provisions it, and a broken or
-          # attacker-perturbed controller must not wedge the core Sensor
-          # workload; Sensor starts without the secret and keeps the proxy off.
           secretName: sensor-proxy-tls
           optional: true
       {{- end }}
