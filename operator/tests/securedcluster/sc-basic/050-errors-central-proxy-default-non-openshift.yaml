@@ -1,0 +1,13 @@
+# Make kuttl ignore this file unless running against non-openshift.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    openshift: "false"
+---
+# The SecuredCluster CR leaves centralProxy unset, so the operator defaults the
+# proxy off here and its Service must not exist.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sensor-proxy
