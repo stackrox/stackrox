@@ -159,10 +159,14 @@ func (x *VulnDefinitionsInfoRequest) GetComponent() VulnDefinitionsInfoRequest_C
 }
 
 type VulnDefinitionsInfo struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// last_updated_timestamp is the oldest update timestamp across all sources.
 	LastUpdatedTimestamp *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=last_updated_timestamp,json=lastUpdatedTimestamp,proto3" json:"last_updated_timestamp,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// sources lists the update timestamp of each vulnerability source, sorted by name.
+	// Only populated for Scanner V4.
+	Sources       []*VulnDefinitionsInfo_Source `protobuf:"bytes,2,rep,name=sources,proto3" json:"sources,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VulnDefinitionsInfo) Reset() {
@@ -202,6 +206,66 @@ func (x *VulnDefinitionsInfo) GetLastUpdatedTimestamp() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *VulnDefinitionsInfo) GetSources() []*VulnDefinitionsInfo_Source {
+	if x != nil {
+		return x.Sources
+	}
+	return nil
+}
+
+type VulnDefinitionsInfo_Source struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name of the vulnerability source, e.g. nvd or rhel-vex.
+	Name                 string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	LastUpdatedTimestamp *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=last_updated_timestamp,json=lastUpdatedTimestamp,proto3" json:"last_updated_timestamp,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *VulnDefinitionsInfo_Source) Reset() {
+	*x = VulnDefinitionsInfo_Source{}
+	mi := &file_api_v1_integration_health_service_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VulnDefinitionsInfo_Source) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VulnDefinitionsInfo_Source) ProtoMessage() {}
+
+func (x *VulnDefinitionsInfo_Source) ProtoReflect() protoreflect.Message {
+	mi := &file_api_v1_integration_health_service_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VulnDefinitionsInfo_Source.ProtoReflect.Descriptor instead.
+func (*VulnDefinitionsInfo_Source) Descriptor() ([]byte, []int) {
+	return file_api_v1_integration_health_service_proto_rawDescGZIP(), []int{2, 0}
+}
+
+func (x *VulnDefinitionsInfo_Source) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VulnDefinitionsInfo_Source) GetLastUpdatedTimestamp() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUpdatedTimestamp
+	}
+	return nil
+}
+
 var File_api_v1_integration_health_service_proto protoreflect.FileDescriptor
 
 const file_api_v1_integration_health_service_proto_rawDesc = "" +
@@ -214,9 +278,13 @@ const file_api_v1_integration_health_service_proto_rawDesc = "" +
 	"\tComponent\x12\v\n" +
 	"\aSCANNER\x10\x00\x12\x0e\n" +
 	"\n" +
-	"SCANNER_V4\x10\x01\"g\n" +
+	"SCANNER_V4\x10\x01\"\x91\x02\n" +
 	"\x13VulnDefinitionsInfo\x12P\n" +
-	"\x16last_updated_timestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x14lastUpdatedTimestamp2\xe1\x04\n" +
+	"\x16last_updated_timestamp\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x14lastUpdatedTimestamp\x128\n" +
+	"\asources\x18\x02 \x03(\v2\x1e.v1.VulnDefinitionsInfo.SourceR\asources\x1an\n" +
+	"\x06Source\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12P\n" +
+	"\x16last_updated_timestamp\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x14lastUpdatedTimestamp2\xe1\x04\n" +
 	"\x18IntegrationHealthService\x12t\n" +
 	"\x14GetImageIntegrations\x12\t.v1.Empty\x1a .v1.GetIntegrationHealthResponse\"/\x82\xd3\xe4\x93\x02)\x12'/v1/integrationhealth/imageintegrations\x12d\n" +
 	"\fGetNotifiers\x12\t.v1.Empty\x1a .v1.GetIntegrationHealthResponse\"'\x82\xd3\xe4\x93\x02!\x12\x1f/v1/integrationhealth/notifiers\x12n\n" +
@@ -238,35 +306,38 @@ func file_api_v1_integration_health_service_proto_rawDescGZIP() []byte {
 }
 
 var file_api_v1_integration_health_service_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_api_v1_integration_health_service_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_api_v1_integration_health_service_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_api_v1_integration_health_service_proto_goTypes = []any{
 	(VulnDefinitionsInfoRequest_Component)(0), // 0: v1.VulnDefinitionsInfoRequest.Component
 	(*GetIntegrationHealthResponse)(nil),      // 1: v1.GetIntegrationHealthResponse
 	(*VulnDefinitionsInfoRequest)(nil),        // 2: v1.VulnDefinitionsInfoRequest
 	(*VulnDefinitionsInfo)(nil),               // 3: v1.VulnDefinitionsInfo
-	(*storage.IntegrationHealth)(nil),         // 4: storage.IntegrationHealth
-	(*timestamppb.Timestamp)(nil),             // 5: google.protobuf.Timestamp
-	(*Empty)(nil),                             // 6: v1.Empty
+	(*VulnDefinitionsInfo_Source)(nil),        // 4: v1.VulnDefinitionsInfo.Source
+	(*storage.IntegrationHealth)(nil),         // 5: storage.IntegrationHealth
+	(*timestamppb.Timestamp)(nil),             // 6: google.protobuf.Timestamp
+	(*Empty)(nil),                             // 7: v1.Empty
 }
 var file_api_v1_integration_health_service_proto_depIdxs = []int32{
-	4, // 0: v1.GetIntegrationHealthResponse.integrationHealth:type_name -> storage.IntegrationHealth
-	0, // 1: v1.VulnDefinitionsInfoRequest.component:type_name -> v1.VulnDefinitionsInfoRequest.Component
-	5, // 2: v1.VulnDefinitionsInfo.last_updated_timestamp:type_name -> google.protobuf.Timestamp
-	6, // 3: v1.IntegrationHealthService.GetImageIntegrations:input_type -> v1.Empty
-	6, // 4: v1.IntegrationHealthService.GetNotifiers:input_type -> v1.Empty
-	6, // 5: v1.IntegrationHealthService.GetBackupPlugins:input_type -> v1.Empty
-	6, // 6: v1.IntegrationHealthService.GetDeclarativeConfigs:input_type -> v1.Empty
-	2, // 7: v1.IntegrationHealthService.GetVulnDefinitionsInfo:input_type -> v1.VulnDefinitionsInfoRequest
-	1, // 8: v1.IntegrationHealthService.GetImageIntegrations:output_type -> v1.GetIntegrationHealthResponse
-	1, // 9: v1.IntegrationHealthService.GetNotifiers:output_type -> v1.GetIntegrationHealthResponse
-	1, // 10: v1.IntegrationHealthService.GetBackupPlugins:output_type -> v1.GetIntegrationHealthResponse
-	1, // 11: v1.IntegrationHealthService.GetDeclarativeConfigs:output_type -> v1.GetIntegrationHealthResponse
-	3, // 12: v1.IntegrationHealthService.GetVulnDefinitionsInfo:output_type -> v1.VulnDefinitionsInfo
-	8, // [8:13] is the sub-list for method output_type
-	3, // [3:8] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	5,  // 0: v1.GetIntegrationHealthResponse.integrationHealth:type_name -> storage.IntegrationHealth
+	0,  // 1: v1.VulnDefinitionsInfoRequest.component:type_name -> v1.VulnDefinitionsInfoRequest.Component
+	6,  // 2: v1.VulnDefinitionsInfo.last_updated_timestamp:type_name -> google.protobuf.Timestamp
+	4,  // 3: v1.VulnDefinitionsInfo.sources:type_name -> v1.VulnDefinitionsInfo.Source
+	6,  // 4: v1.VulnDefinitionsInfo.Source.last_updated_timestamp:type_name -> google.protobuf.Timestamp
+	7,  // 5: v1.IntegrationHealthService.GetImageIntegrations:input_type -> v1.Empty
+	7,  // 6: v1.IntegrationHealthService.GetNotifiers:input_type -> v1.Empty
+	7,  // 7: v1.IntegrationHealthService.GetBackupPlugins:input_type -> v1.Empty
+	7,  // 8: v1.IntegrationHealthService.GetDeclarativeConfigs:input_type -> v1.Empty
+	2,  // 9: v1.IntegrationHealthService.GetVulnDefinitionsInfo:input_type -> v1.VulnDefinitionsInfoRequest
+	1,  // 10: v1.IntegrationHealthService.GetImageIntegrations:output_type -> v1.GetIntegrationHealthResponse
+	1,  // 11: v1.IntegrationHealthService.GetNotifiers:output_type -> v1.GetIntegrationHealthResponse
+	1,  // 12: v1.IntegrationHealthService.GetBackupPlugins:output_type -> v1.GetIntegrationHealthResponse
+	1,  // 13: v1.IntegrationHealthService.GetDeclarativeConfigs:output_type -> v1.GetIntegrationHealthResponse
+	3,  // 14: v1.IntegrationHealthService.GetVulnDefinitionsInfo:output_type -> v1.VulnDefinitionsInfo
+	10, // [10:15] is the sub-list for method output_type
+	5,  // [5:10] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_integration_health_service_proto_init() }
@@ -281,7 +352,7 @@ func file_api_v1_integration_health_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_api_v1_integration_health_service_proto_rawDesc), len(file_api_v1_integration_health_service_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   3,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
