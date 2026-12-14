@@ -15,9 +15,22 @@ import (
 func TestGetMetadataAuthorization(t *testing.T) {
 	svc := &serviceImpl{}
 	sensor := serviceauth.WrapMTLSIdentity(mtls.Identity{Subject: mtls.NewSubject("cluster-a", storage.ServiceType_SENSOR_SERVICE)})
-	_, err := svc.AuthFuncOverride(authn.ContextWithIdentity(t.Context(), sensor, t), v1.MetadataService_GetMetadata_FullMethodName)
-	assert.Error(t, err)
+	sensorCtx := authn.ContextWithIdentity(t.Context(), sensor, t)
+	_, err := svc.AuthFuncOverride(sensorCtx, v1.MetadataService_GetMetadata_FullMethodName)
+	assert.NoError(t, err)
 
 	_, err = svc.AuthFuncOverride(basic.ContextWithAdminIdentity(t, nil), v1.MetadataService_GetMetadata_FullMethodName)
 	assert.NoError(t, err)
+
+	_, err = svc.AuthFuncOverride(t.Context(), v1.MetadataService_GetMetadata_FullMethodName)
+	assert.Error(t, err)
+
+	for _, method := range []string{
+		v1.MetadataService_GetDatabaseStatus_FullMethodName,
+		v1.MetadataService_GetDatabaseBackupStatus_FullMethodName,
+		v1.MetadataService_GetCentralCapabilities_FullMethodName,
+	} {
+		_, err := svc.AuthFuncOverride(sensorCtx, method)
+		assert.Errorf(t, err, "Sensor access to %s", method)
+	}
 }

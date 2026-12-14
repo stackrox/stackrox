@@ -23,6 +23,8 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
 	"github.com/stackrox/rox/pkg/grpc/authz/allow"
+	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
+	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/mtls"
@@ -36,8 +38,11 @@ import (
 
 var (
 	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
-		user.Authenticated(): {
+		// Sensor 3.74 polls GetMetadata before opening its gRPC connection to Central.
+		or.Or(idcheck.SensorsOnly(), user.Authenticated()): {
 			v1.MetadataService_GetMetadata_FullMethodName,
+		},
+		user.Authenticated(): {
 			v1.MetadataService_GetDatabaseStatus_FullMethodName,
 			v1.MetadataService_GetDatabaseBackupStatus_FullMethodName,
 			v1.MetadataService_GetCentralCapabilities_FullMethodName,
