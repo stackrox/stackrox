@@ -15,7 +15,6 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/images/defaults"
@@ -28,7 +27,7 @@ import (
 )
 
 var (
-	authorizer = or.SensorOr(perrpc.FromMap(map[authz.Authorizer][]string{
+	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 		user.With(permissions.View(resources.Cluster)): {
 			v1.ClustersService_GetClusters_FullMethodName,
 			v1.ClustersService_GetCluster_FullMethodName,
@@ -40,7 +39,7 @@ var (
 			v1.ClustersService_PutCluster_FullMethodName,
 			v1.ClustersService_DeleteCluster_FullMethodName,
 		},
-	}))
+	})
 )
 
 // ClusterService is the struct that manages the cluster API
