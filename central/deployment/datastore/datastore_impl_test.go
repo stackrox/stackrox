@@ -159,7 +159,6 @@ func walkMockFunc(deployments []*storage.Deployment) func(_ context.Context, _ *
 
 func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, nil, suite.matcher, nil)
-	ctx := sac.WithAllAccess(context.Background())
 
 	// Not a cronjob so no merging
 	dep := &storage.Deployment{
@@ -167,7 +166,7 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 		Type: kubernetes.Deployment,
 	}
 	expectedDep := dep.CloneVT()
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(nil, dep)
 	protoassert.Equal(suite.T(), expectedDep, dep)
 
 	dep.Containers = []*storage.Container{
@@ -187,14 +186,13 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 	dep.Type = kubernetes.CronJob
 	expectedDep = dep.CloneVT()
 	// All container have images with digests
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(nil, dep)
 	protoassert.Equal(suite.T(), expectedDep, dep)
 
 	// All containers don't have images with digests, but old deployment does not exist
 	dep.Containers[1].Image.Id = ""
 	expectedDep = dep.CloneVT()
-	suite.storage.EXPECT().Get(ctx, "id").Return(nil, false, nil)
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(nil, dep)
 	protoassert.Equal(suite.T(), expectedDep, dep)
 
 	// Old deployment has fewer containers (e.g., no init containers yet), but matching containers still merge
@@ -202,8 +200,7 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 	returnedDep.Containers = returnedDep.GetContainers()[:1]
 	returnedDep.Containers[0].Image.Id = "abc"
 
-	suite.storage.EXPECT().Get(ctx, "id").Return(returnedDep, true, nil)
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(returnedDep, dep)
 	// container-b still has no ID since it wasn't in the old deployment
 	protoassert.Equal(suite.T(), expectedDep, dep)
 
@@ -229,16 +226,14 @@ func (suite *DeploymentDataStoreTestSuite) TestMergeCronJobs() {
 			},
 		},
 	}
-	suite.storage.EXPECT().Get(ctx, "id").Return(returnedDep, true, nil)
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(returnedDep, dep)
 	protoassert.Equal(suite.T(), expectedDep, dep)
 
 	// Fill in missing last container value since image names match
 	dep.Containers[1].Image.Name = &storage.ImageName{FullName: "fullname"}
 	expectedDep.Containers[1].Image.Name = &storage.ImageName{FullName: "fullname"}
 	expectedDep.Containers[1].Image.Id = "xyz"
-	suite.storage.EXPECT().Get(ctx, "id").Return(returnedDep, true, nil)
-	suite.NoError(ds.mergeCronJobs(ctx, dep))
+	ds.mergeCronJobs(returnedDep, dep)
 	if features.FlattenImageData.Enabled() {
 		expectedDep.GetContainers()[1].GetImage().IdV2 = utils.NewImageV2ID(expectedDep.GetContainers()[1].GetImage().GetName(), expectedDep.GetContainers()[1].GetImage().GetId())
 	}
@@ -322,4 +317,30 @@ func (suite *DeploymentDataStoreTestSuite) TestRemoveDeploymentImageHistoryFailu
 	history.EXPECT().Insert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
 
 	suite.NoError(ds.RemoveDeployment(suite.ctx, "", deploymentID))
+}
+
+func (suite *DeploymentDataStoreTestSuite) TestUpsertDeploymentHistoryReadFailureIsBestEffort() {
+	suite.T().Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
+	history := historyMocks.NewMockDataStore(suite.mockCtrl)
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
+
+	deployment := &storage.Deployment{Id: "d1", Type: kubernetes.Deployment}
+	suite.storage.EXPECT().Get(gomock.Any(), "d1").Return(nil, false, errors.New("read failed"))
+	suite.matcher.EXPECT().MatchDeployment(gomock.Any()).Return(false, nil)
+	suite.storage.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(nil)
+
+	suite.NoError(ds.UpsertDeployment(suite.ctx, deployment))
+}
+
+func (suite *DeploymentDataStoreTestSuite) TestUpsertCronJobMergeReadFailureReturnsError() {
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, nil)
+
+	deployment := &storage.Deployment{
+		Id:         "d1",
+		Type:       kubernetes.CronJob,
+		Containers: []*storage.Container{{Image: &storage.ContainerImage{}}},
+	}
+	suite.storage.EXPECT().Get(gomock.Any(), "d1").Return(nil, false, errors.New("read failed"))
+
+	suite.Error(ds.UpsertDeployment(suite.ctx, deployment))
 }
