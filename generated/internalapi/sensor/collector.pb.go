@@ -184,6 +184,7 @@ func (x *CollectorRegisterRequest) GetInstanceId() string {
 type CollectorConfig struct {
 	state         protoimpl.MessageState      `protogen:"open.v1"`
 	Networking    *CollectorConfig_Networking `protobuf:"bytes,1,opt,name=networking,proto3" json:"networking,omitempty"`
+	Processes     *CollectorConfig_Processes  `protobuf:"bytes,2,opt,name=processes,proto3" json:"processes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -221,6 +222,13 @@ func (*CollectorConfig) Descriptor() ([]byte, []int) {
 func (x *CollectorConfig) GetNetworking() *CollectorConfig_Networking {
 	if x != nil {
 		return x.Networking
+	}
+	return nil
+}
+
+func (x *CollectorConfig) GetProcesses() *CollectorConfig_Processes {
+	if x != nil {
+		return x.Processes
 	}
 	return nil
 }
@@ -495,6 +503,52 @@ func (x *CollectorConfig_Networking) GetMaxConnectionsPerMinute() int64 {
 	return 0
 }
 
+type CollectorConfig_Processes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// If true, the kernel-resolved executable path is reported for process
+	// signals and their lineage.
+	EnableResolvedExePath bool `protobuf:"varint,1,opt,name=enable_resolved_exe_path,json=enableResolvedExePath,proto3" json:"enable_resolved_exe_path,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
+}
+
+func (x *CollectorConfig_Processes) Reset() {
+	*x = CollectorConfig_Processes{}
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CollectorConfig_Processes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CollectorConfig_Processes) ProtoMessage() {}
+
+func (x *CollectorConfig_Processes) ProtoReflect() protoreflect.Message {
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CollectorConfig_Processes.ProtoReflect.Descriptor instead.
+func (*CollectorConfig_Processes) Descriptor() ([]byte, []int) {
+	return file_internalapi_sensor_collector_proto_rawDescGZIP(), []int{1, 2}
+}
+
+func (x *CollectorConfig_Processes) GetEnableResolvedExePath() bool {
+	if x != nil {
+		return x.EnableResolvedExePath
+	}
+	return false
+}
+
 type ProcessSignal_LineageInfo struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	ParentUid          uint32                 `protobuf:"varint,1,opt,name=parent_uid,json=parentUid,proto3" json:"parent_uid,omitempty"`
@@ -505,7 +559,7 @@ type ProcessSignal_LineageInfo struct {
 
 func (x *ProcessSignal_LineageInfo) Reset() {
 	*x = ProcessSignal_LineageInfo{}
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +571,7 @@ func (x *ProcessSignal_LineageInfo) String() string {
 func (*ProcessSignal_LineageInfo) ProtoMessage() {}
 
 func (x *ProcessSignal_LineageInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_internalapi_sensor_collector_proto_msgTypes[5]
+	mi := &file_internalapi_sensor_collector_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -555,18 +609,21 @@ const file_internalapi_sensor_collector_proto_rawDesc = "" +
 	"\x18CollectorRegisterRequest\x12\x1a\n" +
 	"\bhostname\x18\x01 \x01(\tR\bhostname\x12\x1f\n" +
 	"\vinstance_id\x18\x02 \x01(\tR\n" +
-	"instanceId\"\xea\x02\n" +
+	"instanceId\"\xf1\x03\n" +
 	"\x0fCollectorConfig\x12B\n" +
 	"\n" +
 	"networking\x18\x01 \x01(\v2\".sensor.CollectorConfig.NetworkingR\n" +
-	"networking\x1a\x7f\n" +
+	"networking\x12?\n" +
+	"\tprocesses\x18\x02 \x01(\v2!.sensor.CollectorConfig.ProcessesR\tprocesses\x1a\x7f\n" +
 	"\vExternalIPs\x124\n" +
 	"\aenabled\x18\x01 \x01(\x0e2\x1a.sensor.ExternalIpsEnabledR\aenabled\x12:\n" +
 	"\tdirection\x18\x02 \x01(\x0e2\x1c.sensor.ExternalIpsDirectionR\tdirection\x1a\x91\x01\n" +
 	"\n" +
 	"Networking\x12F\n" +
 	"\fexternal_ips\x18\x01 \x01(\v2#.sensor.CollectorConfig.ExternalIPsR\vexternalIps\x12;\n" +
-	"\x1amax_connections_per_minute\x18\x02 \x01(\x03R\x17maxConnectionsPerMinute\"\xaa\x04\n" +
+	"\x1amax_connections_per_minute\x18\x02 \x01(\x03R\x17maxConnectionsPerMinute\x1aD\n" +
+	"\tProcesses\x127\n" +
+	"\x18enable_resolved_exe_path\x18\x01 \x01(\bR\x15enableResolvedExePath\"\xaa\x04\n" +
 	"\rProcessSignal\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12!\n" +
 	"\fcontainer_id\x18\x02 \x01(\tR\vcontainerId\x12?\n" +
@@ -610,7 +667,7 @@ func file_internalapi_sensor_collector_proto_rawDescGZIP() []byte {
 }
 
 var file_internalapi_sensor_collector_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_internalapi_sensor_collector_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_internalapi_sensor_collector_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_internalapi_sensor_collector_proto_goTypes = []any{
 	(ExternalIpsEnabled)(0),             // 0: sensor.ExternalIpsEnabled
 	(ExternalIpsDirection)(0),           // 1: sensor.ExternalIpsDirection
@@ -619,21 +676,23 @@ var file_internalapi_sensor_collector_proto_goTypes = []any{
 	(*ProcessSignal)(nil),               // 4: sensor.ProcessSignal
 	(*CollectorConfig_ExternalIPs)(nil), // 5: sensor.CollectorConfig.ExternalIPs
 	(*CollectorConfig_Networking)(nil),  // 6: sensor.CollectorConfig.Networking
-	(*ProcessSignal_LineageInfo)(nil),   // 7: sensor.ProcessSignal.LineageInfo
-	(*timestamppb.Timestamp)(nil),       // 8: google.protobuf.Timestamp
+	(*CollectorConfig_Processes)(nil),   // 7: sensor.CollectorConfig.Processes
+	(*ProcessSignal_LineageInfo)(nil),   // 8: sensor.ProcessSignal.LineageInfo
+	(*timestamppb.Timestamp)(nil),       // 9: google.protobuf.Timestamp
 }
 var file_internalapi_sensor_collector_proto_depIdxs = []int32{
 	6, // 0: sensor.CollectorConfig.networking:type_name -> sensor.CollectorConfig.Networking
-	8, // 1: sensor.ProcessSignal.creation_time:type_name -> google.protobuf.Timestamp
-	7, // 2: sensor.ProcessSignal.lineage_info:type_name -> sensor.ProcessSignal.LineageInfo
-	0, // 3: sensor.CollectorConfig.ExternalIPs.enabled:type_name -> sensor.ExternalIpsEnabled
-	1, // 4: sensor.CollectorConfig.ExternalIPs.direction:type_name -> sensor.ExternalIpsDirection
-	5, // 5: sensor.CollectorConfig.Networking.external_ips:type_name -> sensor.CollectorConfig.ExternalIPs
-	6, // [6:6] is the sub-list for method output_type
-	6, // [6:6] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	7, // 1: sensor.CollectorConfig.processes:type_name -> sensor.CollectorConfig.Processes
+	9, // 2: sensor.ProcessSignal.creation_time:type_name -> google.protobuf.Timestamp
+	8, // 3: sensor.ProcessSignal.lineage_info:type_name -> sensor.ProcessSignal.LineageInfo
+	0, // 4: sensor.CollectorConfig.ExternalIPs.enabled:type_name -> sensor.ExternalIpsEnabled
+	1, // 5: sensor.CollectorConfig.ExternalIPs.direction:type_name -> sensor.ExternalIpsDirection
+	5, // 6: sensor.CollectorConfig.Networking.external_ips:type_name -> sensor.CollectorConfig.ExternalIPs
+	7, // [7:7] is the sub-list for method output_type
+	7, // [7:7] is the sub-list for method input_type
+	7, // [7:7] is the sub-list for extension type_name
+	7, // [7:7] is the sub-list for extension extendee
+	0, // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_internalapi_sensor_collector_proto_init() }
@@ -647,7 +706,7 @@ func file_internalapi_sensor_collector_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internalapi_sensor_collector_proto_rawDesc), len(file_internalapi_sensor_collector_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
