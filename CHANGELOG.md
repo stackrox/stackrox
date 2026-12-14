@@ -19,6 +19,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-37580: Authenticated clients can scrape Central custom metrics without View(Administration) when granted read access to the resources needed for the desired metrics. Metrics for global resources still require corresponding global read permissions.
 - ROX-37597: The compliance CSV report now includes a "Node Role" column showing which node role (for example `master`, `worker`, or a custom MachineConfigPool-derived role) a check result applies to. The column reads "N/A" for results that don't target a specific node role (platform scans, or node scans using the Compliance Operator's `@all` role selector).
 - ROX-34293: Policies can exclude all workloads of kind CronJob and Job.
+- ROX-37591: System Health now shows the last update time of each Scanner V4 vulnerability source, and reports which sources are out of date instead of a single status for all sources. `GET /v1/integrationhealth/vulndefinitions` returns the per-source timestamps in the new `sources` field.
 
 ### Removed Features
 
