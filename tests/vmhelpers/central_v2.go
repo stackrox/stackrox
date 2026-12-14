@@ -111,7 +111,8 @@ func WaitForV2VMLatestScan(ctx context.Context, client v2.VirtualMachineV2Servic
 	})
 }
 
-// WaitForV2ScanReady waits for a timestamped scan and its complete, nonempty component list.
+// WaitForV2ScanReady waits for a timestamped scan with a complete, nonempty component list
+// and no NOT_SCANNED rows.
 // A rescan can mark the persisted rows SCAN_PENDING while they are still available to query.
 func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceClient, opts WaitOptions, id string) (*v2.VMDetail, error) {
 	var detail *v2.VMDetail
@@ -131,6 +132,11 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 
 		if len(comps) == 0 || len(comps) != int(total) {
 			return false, fmt.Sprintf("components=%d/%d", len(comps), total), nil
+		}
+		for _, c := range comps {
+			if c.GetScanStatus() == v2.ScanStatus_NOT_SCANNED {
+				return false, fmt.Sprintf("component %q is NOT_SCANNED", c.GetName()), nil
+			}
 		}
 		detail = vm
 		return true, fmt.Sprintf("components=%d", total), nil

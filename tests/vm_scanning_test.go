@@ -207,12 +207,15 @@ func (s *VMScanningSuite) TestScanPipeline() {
 
 			t.Run("VirtualMachineV2ListVMComponents", func(t *testing.T) {
 				s.skipUnlessV2VMAPI(t)
-				// WaitForScan checked component statuses. A periodic rescan can be pending by this read.
 				comps, total, err := vmhelpers.ListAllVMComponents(s.ctx, s.vmV2Client, snapshot.ID)
 				require.NoError(t, err)
 				require.Greater(t, total, int32(0), "completed scan should list components")
 				require.NotEmpty(t, comps)
 				require.Equal(t, int(total), len(comps), "paginated component rows should cover total_count")
+				// A periodic rescan can mark previously scanned packages SCAN_PENDING.
+				for _, c := range comps {
+					require.NotEqual(t, v2.ScanStatus_NOT_SCANNED, c.GetScanStatus(), "package %q", c.GetName())
+				}
 			})
 
 			// Regression test for ROX-36273: after a change to the RPM database (package removal), the agent should

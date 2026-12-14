@@ -411,7 +411,11 @@ func TestWaitForV2ScanReady(t *testing.T) {
 	opts := WaitOptions{Timeout: 200 * time.Millisecond, PollInterval: 5 * time.Millisecond}
 	polls := []*v2.ListVMComponentsResponse{
 		{},
-		{TotalCount: 2, Components: []*v2.VMComponentRow{{Name: "bash"}}},
+		{TotalCount: 2, Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_SCANNED}}},
+		{TotalCount: 2, Components: []*v2.VMComponentRow{
+			{Name: "bash", ScanStatus: v2.ScanStatus_SCANNED},
+			{Name: "rpm", ScanStatus: v2.ScanStatus_NOT_SCANNED},
+		}},
 		{TotalCount: 2, ScanPending: true, Components: []*v2.VMComponentRow{
 			{Name: "bash", ScanStatus: v2.ScanStatus_SCAN_PENDING},
 			{Name: "rpm", ScanStatus: v2.ScanStatus_SCAN_PENDING},
@@ -464,7 +468,7 @@ func TestWaitForV2ScanReady_RetriesTransientListError(t *testing.T) {
 			}
 			return &v2.ListVMComponentsResponse{
 				TotalCount: 1,
-				Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_NOT_SCANNED}},
+				Components: []*v2.VMComponentRow{{Name: "bash", ScanStatus: v2.ScanStatus_SCANNED}},
 			}, nil
 		},
 	}
