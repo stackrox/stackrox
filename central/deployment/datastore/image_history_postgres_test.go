@@ -19,7 +19,7 @@ import (
 )
 
 func TestImageDeploymentHistoryWrites(t *testing.T) {
-	t.Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
+	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
 
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)
@@ -67,7 +67,7 @@ func TestImageDeploymentHistoryWrites(t *testing.T) {
 }
 
 func TestImageDeploymentHistoryWritesDisabled(t *testing.T) {
-	t.Setenv(features.ImageDeploymentHistory.EnvVar(), "false")
+	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
 
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)

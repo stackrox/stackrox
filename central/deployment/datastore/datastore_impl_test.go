@@ -284,7 +284,7 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsert_PlatformComponentAssignmen
 }
 
 func (suite *DeploymentDataStoreTestSuite) TestUpsertDeploymentImageHistoryFailureIsBestEffort() {
-	suite.T().Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
+	suite.T().Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
 	history := historyMocks.NewMockDataStore(suite.mockCtrl)
 	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
 
@@ -304,7 +304,7 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsertDeploymentImageHistoryFailu
 }
 
 func (suite *DeploymentDataStoreTestSuite) TestRemoveDeploymentImageHistoryFailureIsBestEffort() {
-	suite.T().Setenv(features.ImageDeploymentHistory.EnvVar(), "true")
+	suite.T().Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
 	history := historyMocks.NewMockDataStore(suite.mockCtrl)
 	baselines := baselineMocks.NewMockDataStore(suite.mockCtrl)
 	ds := newDatastoreImpl(suite.storage, nil, nil, baselines, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)

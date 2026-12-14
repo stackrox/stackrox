@@ -350,7 +350,7 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 	// Read the stored deployment before the upsert so its images can be diffed for history.
 	var oldDeployment *storage.Deployment
 	var exists bool
-	if features.ImageDeploymentHistory.Enabled() {
+	if features.ImageWorkloadHistory.Enabled() {
 		var err error
 		oldDeployment, exists, err = ds.deploymentStore.Get(ctx, deployment.GetId())
 		if err != nil {
@@ -431,7 +431,7 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 	// Only read the old deployment when history generation is enabled.
 	var oldDeployment *storage.Deployment
 	var exists bool
-	if features.ImageDeploymentHistory.Enabled() {
+	if features.ImageWorkloadHistory.Enabled() {
 		var getErr error
 		oldDeployment, exists, getErr = ds.deploymentStore.Get(ctx, id)
 		if getErr != nil {
