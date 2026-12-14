@@ -10,6 +10,12 @@ Put an entry in this file if your change is user-visible and you consider it _pa
 
 Changes should still be described appropriately in JIRA/doc input pages, for inclusion in downstream release notes.
 
+## [NEXT RELEASE]
+
+### Added Features
+
+- ROX-39757: Policies can now be mapped to MITRE ATT&CK technique T1543.005 (Create or Modify System Process: Container Service) under tactics TA0003 and TA0004.
+
 ## [4.11.9]
 
 **Full Changelog**: [4.11.8...4.11.9](https://github.com/stackrox/stackrox/compare/4.11.8...4.11.9)
