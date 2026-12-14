@@ -20,6 +20,8 @@ func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageDe
 	return ds.storage.UpsertMany(ctx, entries)
 }
 
+// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID.
+// Entries are newest first: the generated store defaults to History Removed At DESC.
 func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error) {
 	if !features.ImageDeploymentHistory.Enabled() || len(imageIDs) == 0 {
 		return nil, nil
@@ -27,7 +29,6 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 	q := search.NewQueryBuilder().
 		AddExactMatches(search.HistoryImageID, imageIDs...).
 		ProtoQuery()
-	// No explicit sort: the generated store defaults to History Removed At DESC.
 
 	out := make(map[string][]*storage.ImageDeploymentHistory, len(imageIDs))
 	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageDeploymentHistory) error {
@@ -37,6 +38,8 @@ func (ds *datastoreImpl) GetByImageIDs(ctx context.Context, imageIDs []string) (
 	return out, err
 }
 
+// GetByImageID returns all recorded history for one image, newest first: the generated
+// store defaults to History Removed At DESC.
 func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
 	if !features.ImageDeploymentHistory.Enabled() {
 		return nil, nil
@@ -44,7 +47,6 @@ func (ds *datastoreImpl) GetByImageID(ctx context.Context, imageID string) ([]*s
 	q := search.NewQueryBuilder().
 		AddExactMatches(search.HistoryImageID, imageID).
 		ProtoQuery()
-	// No explicit sort: the generated store defaults to History Removed At DESC.
 
 	var out []*storage.ImageDeploymentHistory
 	err := ds.storage.WalkByQuery(ctx, q, func(entry *storage.ImageDeploymentHistory) error {
