@@ -23,6 +23,7 @@ type Store interface {
 	Count(ctx context.Context, q *v1.Query) (int, error)
 	Search(ctx context.Context, q *v1.Query) ([]search.Result, error)
 	Exists(ctx context.Context, id string) (bool, error)
+	ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error)
 
 	Get(ctx context.Context, id string) (*storage.ProcessListeningOnPortStorage, bool, error)
 	// Deprecated: use GetByQueryFn instead
