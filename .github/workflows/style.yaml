@@ -77,8 +77,8 @@ jobs:
       run: git diff --check "${{ github.event.pull_request.base.sha }}"...HEAD ':(exclude)*.md' ':(exclude)*.bat'
 
     - name: Check CHANGELOG.md entry placement
-      # Skips the start-release PRs that github-actions[bot] opens from automation/changelog-* to add a new release section.
-      if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'automation/changelog-') && github.event.pull_request.user.login == 'github-actions[bot]')
+      # Skips the start-release PRs that rhacs-bot opens from automation/changelog-* to add a new release section.
+      if: github.event_name == 'pull_request' && !(startsWith(github.head_ref, 'automation/changelog-') && github.event.pull_request.user.login == 'rhacs-bot')
       env:
         BASE_REF: ${{ github.event.pull_request.base.ref }}
       # Compares against the merge base with the fetched base branch. The PR head is checked out,
