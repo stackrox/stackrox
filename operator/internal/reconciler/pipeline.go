@@ -24,8 +24,8 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Pipeline defines how a CR is turned into Kubernetes objects: the pre-extensions, the values translator, the chart
-// and the post-renderers. Everything that determines the rendered objects is part of the
+// Pipeline defines how a CR is turned into Kubernetes objects: the pre-extensions, the values translator, the chart,
+// the Go-rendered resources and the post-renderers. Everything that determines the rendered objects is part of the
 // pipeline; only how Helm talks to the cluster differs between users (see HelmEnv).
 //
 // A Pipeline is used both by the reconciler registered with the controller manager (SetupReconcilerWithManager)
@@ -39,6 +39,9 @@ type Pipeline struct {
 	Translator    values.Translator
 	// RenderCache is shared between pre-extensions and post-renderers. May be nil.
 	RenderCache *rendercache.RenderCache
+	// GoResources are the resources rendered by Go code instead of chart templates, if Go rendering is enabled
+	// for a CR (see GoRenderingDisabledAnnotation). May be nil.
+	GoResources GoResources
 	// PostRenderers run in the given order on the rendered manifests (excluding hooks). The helm-operator fork
 	// always appends a post-renderer setting owner references.
 	PostRenderers []client.PostRendererProvider
@@ -87,7 +90,8 @@ type HelmEnv struct {
 	ActionConfigGetter client.ActionConfigGetter
 	// ExtraActionClientGetterOptions are applied after the pipeline's options (e.g., to make installs dry runs).
 	ExtraActionClientGetterOptions []client.ActionClientGetterOption
-	// WrapActionClientGetter, if set, wraps the Helm action client getter (e.g., to capture releases).
+	// WrapActionClientGetter, if set, wraps the Helm action client getter (e.g., to capture releases). It is
+	// applied before the pipeline's Go rendering wrapper, i.e., it sees the chart including Go-rendered objects.
 	WrapActionClientGetter func(client.ActionClientGetter) client.ActionClientGetter
 }
 
@@ -109,10 +113,16 @@ func (p Pipeline) ReconcilerOptions(chrt *chart.Chart, env HelmEnv) ([]reconcile
 		actionClientGetter = env.WrapActionClientGetter(actionClientGetter)
 	}
 
+	translator := p.Translator
+	if p.GoResources != nil {
+		goRendering := &goRendering{goResources: p.GoResources, chart: chrt}
+		translator = goRendering.translator(translator)
+		actionClientGetter = goRendering.actionClientGetter(actionClientGetter)
+	}
 	opts := []reconciler.Option{
 		reconciler.WithChart(*chrt),
 		reconciler.WithGroupVersionKind(p.GVK),
-		reconciler.WithValueTranslator(p.Translator),
+		reconciler.WithValueTranslator(translator),
 		reconciler.WithActionClientGetter(actionClientGetter),
 		reconciler.SkipPrimaryGVKSchemeRegistration(true),
 		reconciler.StripManifestFromStatus(true),
