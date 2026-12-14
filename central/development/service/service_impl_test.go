@@ -85,7 +85,7 @@ func (s *developmentServiceAccessControlTestSuite) getTestCases() []testCase {
 			ctx:  s.withNoneRoleCtx,
 
 			expectedRandomServiceError: nil,
-			expectedAuthorizerError:    errox.NotAuthorized,
+			expectedAuthorizerError:    errox.NoCredentials,
 		},
 		{
 			name: "No Access",
