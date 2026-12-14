@@ -22,28 +22,12 @@ func TestWithDifferentFeatureFlags(t *testing.T) {
 		flavor       defaults.ImageFlavor
 	}{
 		"admission-controller-config": {
-			featureFlags: map[string]bool{
-				"ROX_ADMISSION_CONTROLLER_CONFIG": true,
-			},
-			flavor: defaults.RHACSReleaseImageFlavor(),
-		},
-		"admission-controller-config-disabled": {
-			featureFlags: map[string]bool{
-				"ROX_ADMISSION_CONTROLLER_CONFIG": false,
-			},
-			flavor: defaults.RHACSReleaseImageFlavor(),
+			featureFlags: map[string]bool{},
+			flavor:       defaults.RHACSReleaseImageFlavor(),
 		},
 		"auto-lock-process-baselines": {
-			featureFlags: map[string]bool{
-				"ROX_AUTO_LOCK_PROCESS_BASELINES": true,
-			},
-			flavor: defaults.RHACSReleaseImageFlavor(),
-		},
-		"auto-lock-process-baselines-disabled": {
-			featureFlags: map[string]bool{
-				"ROX_AUTO_LOCK_PROCESS_BASELINES": false,
-			},
-			flavor: defaults.RHACSReleaseImageFlavor(),
+			featureFlags: map[string]bool{},
+			flavor:       defaults.RHACSReleaseImageFlavor(),
 		},
 	}
 
