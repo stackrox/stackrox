@@ -31,9 +31,12 @@ import (
 	"github.com/stackrox/rox/pkg/kubernetes"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/process/filter"
+	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	pkgSearch "github.com/stackrox/rox/pkg/search"
+	"github.com/stackrox/rox/pkg/set"
+	"github.com/stackrox/rox/pkg/uuid"
 )
 
 var (
@@ -45,7 +48,7 @@ type datastoreImpl struct {
 
 	images                 imageDS.DataStore
 	imagesV2               imageV2DS.DataStore
-	imageHistory           workloadhistory.DataStore
+	imageWorkloadHistory   workloadhistory.DataStore
 	networkFlows           nfDS.ClusterDataStore
 	baselines              pwDS.DataStore
 	risks                  riskDS.DataStore
@@ -73,12 +76,12 @@ func newDatastoreImpl(
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
 	platformMatcher platformmatcher.PlatformMatcher,
-	imageHistory workloadhistory.DataStore) *datastoreImpl {
+	imageWorkloadHistory workloadhistory.DataStore) *datastoreImpl {
 	return &datastoreImpl{
 		deploymentStore:        storage,
 		images:                 images,
 		imagesV2:               imagesV2,
-		imageHistory:           imageHistory,
+		imageWorkloadHistory:   imageWorkloadHistory,
 		baselines:              baselines,
 		networkFlows:           networkFlows,
 		risks:                  risks,
@@ -308,7 +311,7 @@ func copyImageID(from, to *storage.Container) {
 }
 
 func (ds *datastoreImpl) mergeCronJobs(oldDeployment, deployment *storage.Deployment) {
-	if oldDeployment == nil || deployment.GetType() != kubernetes.CronJob || allImagesAreSpecifiedByDigest(deployment) {
+	if oldDeployment == nil {
 		return
 	}
 	oldContainersByName := make(map[string]*storage.Container, len(oldDeployment.GetContainers()))
@@ -335,16 +338,16 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 
 	// Deployments that run intermittently and do not have images that are referenced by digest
 	// should maintain the digest of the last used image.
-	needOldDeploymentForMerge := deployment.GetType() == kubernetes.CronJob && !allImagesAreSpecifiedByDigest(deployment)
+	needToMergeCronJobs := deployment.GetType() == kubernetes.CronJob && !allImagesAreSpecifiedByDigest(deployment)
 
 	// Read the stored deployment once for history and CronJob image merging.
 	var oldDeployment *storage.Deployment
 	var exists bool
-	if features.ImageWorkloadHistory.Enabled() || needOldDeploymentForMerge {
+	if features.ImageWorkloadHistory.Enabled() || needToMergeCronJobs {
 		var err error
 		oldDeployment, exists, err = ds.deploymentStore.Get(ctx, deployment.GetId())
 		if err != nil {
-			if needOldDeploymentForMerge {
+			if needToMergeCronJobs {
 				return err
 			}
 			log.Errorw("failed to read deployment before upsert", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
@@ -352,7 +355,9 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		}
 	}
 
-	ds.mergeCronJobs(oldDeployment, deployment)
+	if needToMergeCronJobs {
+		ds.mergeCronJobs(oldDeployment, deployment)
+	}
 
 	match, err := ds.platformMatcher.MatchDeployment(deployment)
 	if err != nil {
@@ -368,7 +373,7 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		removedAt := time.Now()
 		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
 			entries := buildHistoryEntries(oldDeployment, removed, removedAt)
-			if err := ds.imageHistory.Insert(ctx, entries...); err != nil {
+			if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
 				log.Errorw("failed to record image deployment history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
 			}
 		}
@@ -444,8 +449,8 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 		errorList.AddError(err)
 	} else if exists {
 		removedAt := time.Now()
-		entries := buildHistoryEntries(oldDeployment, imageIDsFromDeployment(oldDeployment), removedAt)
-		if err := ds.imageHistory.Insert(ctx, entries...); err != nil {
+		entries := buildHistoryEntries(oldDeployment, imageIDsFromDeployment(oldDeployment).AsSlice(), removedAt)
+		if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
 			log.Errorw("failed to record image deployment history", logging.String("deploymentId", id), logging.Err(err))
 		}
 	}
@@ -555,3 +560,42 @@ func (c *DeploymentSearchResultConverter) BuildLocation(result *pkgSearch.Result
 func (c *DeploymentSearchResultConverter) GetCategory() v1.SearchCategory {
 	return v1.SearchCategory_DEPLOYMENTS
 }
+
+// Start image workload history helpers.
+
+func imageIDsFromDeployment(deployment *storage.Deployment) set.StringSet {
+	ids := set.NewStringSet()
+	for _, container := range deployment.GetContainers() {
+		if imageID := container.GetImage().GetIdV2(); imageID != "" {
+			ids.Add(imageID)
+		}
+	}
+	return ids
+}
+
+func removedImageIDs(oldDeployment, newDeployment *storage.Deployment) []string {
+	oldIDs := imageIDsFromDeployment(oldDeployment)
+	newIDs := imageIDsFromDeployment(newDeployment)
+	return oldIDs.Difference(newIDs).AsSlice()
+}
+
+func buildHistoryEntries(deployment *storage.Deployment, imageIDs []string, removedAt time.Time) []*storage.ImageDeploymentHistory {
+	entries := make([]*storage.ImageDeploymentHistory, 0, len(imageIDs))
+	for _, imageID := range imageIDs {
+		entries = append(entries, &storage.ImageDeploymentHistory{
+			Id:             uuid.NewV4().String(),
+			ImageIdV2:      imageID,
+			DeploymentName: deployment.GetName(),
+			DeploymentId:   deployment.GetId(),
+			DeploymentType: deployment.GetType(),
+			Namespace:      deployment.GetNamespace(),
+			NamespaceId:    deployment.GetNamespaceId(),
+			Cluster:        deployment.GetClusterName(),
+			ClusterId:      deployment.GetClusterId(),
+			RemovedAt:      protocompat.ConvertTimeToTimestampOrNil(&removedAt),
+		})
+	}
+	return entries
+}
+
+// End image workload history helpers.
