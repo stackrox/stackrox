@@ -42,18 +42,18 @@ func (m *MockDataStore) EXPECT() *MockDataStoreMockRecorder {
 }
 
 // GetByImageID mocks base method.
-func (m *MockDataStore) GetByImageID(ctx context.Context, imageID string, limit int) ([]*storage.ImageDeploymentHistory, error) {
+func (m *MockDataStore) GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetByImageID", ctx, imageID, limit)
+	ret := m.ctrl.Call(m, "GetByImageID", ctx, imageID)
 	ret0, _ := ret[0].([]*storage.ImageDeploymentHistory)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetByImageID indicates an expected call of GetByImageID.
-func (mr *MockDataStoreMockRecorder) GetByImageID(ctx, imageID, limit any) *gomock.Call {
+func (mr *MockDataStoreMockRecorder) GetByImageID(ctx, imageID any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByImageID", reflect.TypeOf((*MockDataStore)(nil).GetByImageID), ctx, imageID, limit)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByImageID", reflect.TypeOf((*MockDataStore)(nil).GetByImageID), ctx, imageID)
 }
 
 // GetByImageIDs mocks base method.

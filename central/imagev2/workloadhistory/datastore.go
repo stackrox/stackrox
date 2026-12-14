@@ -13,7 +13,7 @@ import (
 type DataStore interface {
 	Insert(ctx context.Context, entries ...*storage.ImageDeploymentHistory) error
 	GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageDeploymentHistory, error)
-	GetByImageID(ctx context.Context, imageID string, limit int) ([]*storage.ImageDeploymentHistory, error)
+	GetByImageID(ctx context.Context, imageID string) ([]*storage.ImageDeploymentHistory, error)
 }
 
 // New returns a new, ready-to-use DataStore.
