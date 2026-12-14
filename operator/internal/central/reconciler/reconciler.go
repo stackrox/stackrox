@@ -14,6 +14,7 @@ import (
 	"github.com/stackrox/rox/operator/internal/legacy"
 	"github.com/stackrox/rox/operator/internal/proxy"
 	"github.com/stackrox/rox/operator/internal/reconciler"
+	centralResources "github.com/stackrox/rox/operator/internal/resources/central"
 	"github.com/stackrox/rox/operator/internal/route"
 	"github.com/stackrox/rox/operator/internal/tlsprofile"
 	"github.com/stackrox/rox/operator/internal/utils"
@@ -31,6 +32,7 @@ func NewPipeline(deps reconciler.PipelineDeps) reconciler.Pipeline {
 		ChartPrefix:   image.CentralServicesChartPrefix,
 		RenderCache:   renderCache,
 		PostRenderers: reconciler.DefaultPostRenderers(renderCache),
+		GoResources:   centralResources.GoResources(),
 		// IMPORTANT: The FeatureDefaultingExtension implements feature-defaulting logic and therefore must be
 		// executed before all extensions that depend on defaulted features.
 		PreExtensions: []pkgExtensions.ReconcileExtension{
