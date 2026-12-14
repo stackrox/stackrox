@@ -1,0 +1,112 @@
+package resolvers
+
+import (
+	"testing"
+
+	"github.com/stackrox/rox/generated/storage"
+	"github.com/stretchr/testify/require"
+)
+
+func makeVuln(componentID, link, summary string, cvss float32, scoreVersion storage.CVEInfo_ScoreVersion, nvdCvss float32, nvdScoreVersion storage.CvssScoreVersion) *storage.ImageCVEV2 {
+	return &storage.ImageCVEV2{
+		Id:              componentID + "#0",
+		ComponentId:     componentID,
+		Cvss:            cvss,
+		Nvdcvss:         nvdCvss,
+		NvdScoreVersion: nvdScoreVersion,
+		CveBaseInfo: &storage.CVEInfo{
+			Cve:          "CVE-2023-0001",
+			Link:         link,
+			Summary:      summary,
+			ScoreVersion: scoreVersion,
+			Epss:         &storage.EPSS{EpssProbability: 0.5},
+		},
+	}
+}
+
+func TestDistinctDistroTuples(t *testing.T) {
+	tests := map[string]struct {
+		vulns         []*storage.ImageCVEV2
+		osByComponent map[string]string
+		expectedKeys  []distroTupleKey
+	}{
+		"reduces occurrences of same distro to one tuple": {
+			vulns: []*storage.ImageCVEV2{
+				makeVuln("comp1", "https://example.com/cve", "summary", 7.8, storage.CVEInfo_V3, 7.8, storage.CvssScoreVersion_V3),
+				makeVuln("comp2", "https://example.com/cve", "summary", 7.8, storage.CVEInfo_V3, 7.8, storage.CvssScoreVersion_V3),
+				makeVuln("comp3", "https://example.com/cve", "summary", 7.8, storage.CVEInfo_V3, 7.8, storage.CvssScoreVersion_V3),
+			},
+			osByComponent: map[string]string{
+				"comp1": "rhel:8",
+				"comp2": "rhel:8",
+				"comp3": "rhel:9",
+			},
+			expectedKeys: []distroTupleKey{
+				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 7.8, nvdScoreVersion: "V3"},
+				{operatingSystem: "rhel:9", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 7.8, nvdScoreVersion: "V3"},
+			},
+		},
+		"keeps distinct links even in the same distro": {
+			vulns: []*storage.ImageCVEV2{
+				makeVuln("comp1", "https://access.redhat.com/security/cve/CVE-1", "summary", 7.8, storage.CVEInfo_V3, 0, storage.CvssScoreVersion_UNKNOWN_VERSION),
+				makeVuln("comp2", "https://security-tracker.debian.org/tracker/CVE-1", "summary", 7.8, storage.CVEInfo_V3, 0, storage.CvssScoreVersion_UNKNOWN_VERSION),
+			},
+			osByComponent: map[string]string{
+				"comp1": "rhel:9",
+				"comp2": "debian:12",
+			},
+			expectedKeys: []distroTupleKey{
+				{operatingSystem: "debian:12", link: "https://security-tracker.debian.org/tracker/CVE-1", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
+				{operatingSystem: "rhel:9", link: "https://access.redhat.com/security/cve/CVE-1", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
+			},
+		},
+		"keeps distinct score versions for the same score": {
+			vulns: []*storage.ImageCVEV2{
+				makeVuln("comp1", "https://example.com/cve", "summary", 7.8, storage.CVEInfo_V3, 7.8, storage.CvssScoreVersion_V3),
+				makeVuln("comp2", "https://example.com/cve", "summary", 7.8, storage.CVEInfo_V2, 7.8, storage.CvssScoreVersion_V2),
+			},
+			osByComponent: map[string]string{
+				"comp1": "rhel:8",
+				"comp2": "rhel:8",
+			},
+			expectedKeys: []distroTupleKey{
+				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V2", nvdCvss: 7.8, nvdScoreVersion: "V2"},
+				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 7.8, nvdScoreVersion: "V3"},
+			},
+		},
+		"missing component yields empty operating system": {
+			vulns: []*storage.ImageCVEV2{
+				makeVuln("comp1", "https://example.com/cve", "summary", 5.0, storage.CVEInfo_V3, 0, storage.CvssScoreVersion_UNKNOWN_VERSION),
+			},
+			osByComponent: map[string]string{},
+			expectedKeys: []distroTupleKey{
+				{operatingSystem: "", link: "https://example.com/cve", summary: "summary", cvss: 5.0, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
+			},
+		},
+		"empty input": {
+			vulns:         []*storage.ImageCVEV2{},
+			osByComponent: map[string]string{},
+			expectedKeys:  []distroTupleKey{},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			got := distinctDistroTuples(tc.vulns, tc.osByComponent)
+			gotKeys := make([]distroTupleKey, 0, len(got))
+			for _, vuln := range got {
+				cveBaseInfo := vuln.GetCveBaseInfo()
+				gotKeys = append(gotKeys, distroTupleKey{
+					operatingSystem: tc.osByComponent[vuln.GetComponentId()],
+					link:            cveBaseInfo.GetLink(),
+					summary:         cveBaseInfo.GetSummary(),
+					cvss:            vuln.GetCvss(),
+					scoreVersion:    cveBaseInfo.GetScoreVersion().String(),
+					nvdCvss:         vuln.GetNvdcvss(),
+					nvdScoreVersion: vuln.GetNvdScoreVersion().String(),
+				})
+			}
+			require.Equal(t, tc.expectedKeys, gotKeys)
+		})
+	}
+}

@@ -17,6 +17,7 @@ import (
 	pkgMetrics "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
+	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/utils"
 )
 
@@ -173,28 +174,45 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
-	query := search.NewQueryBuilder().AddExactMatches(search.CVEID, resolver.data.GetCVEIDs()...).ProtoQuery()
 
-	// get loader
-	loader, err := loaders.GetImageCVEV2Loader(ctx)
+	// Fetch occurrences directly by CVE instead of going through the aggregated ID list from
+	// the core view query. The UI only renders a single representative tuple per distinct
+	// operating system/link/summary/score combination, so reduce to those here instead of
+	// returning every occurrence.
+	query := search.NewQueryBuilder().AddExactMatches(search.CVE, resolver.data.GetCVE()).ProtoQuery()
+	vulns, err := resolver.root.ImageCVEV2DataStore.SearchRawImageCVEs(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
-	vulns, err := loader.FromQuery(ctx, query)
-	if err != nil {
-		return nil, err
+	// The operating system lives on the component, not the vulnerability. Batch-load components
+	// for the occurrences and feed the cached loader so the OperatingSystem field resolver
+	// does not issue one query per row either.
+	componentIDs := set.NewStringSet()
+	for _, vuln := range vulns {
+		if componentID := vuln.GetComponentId(); componentID != "" {
+			componentIDs.Add(componentID)
+		}
+	}
+	osByComponent := make(map[string]string, componentIDs.Cardinality())
+	if componentIDs.Cardinality() > 0 {
+		componentLoader, err := loaders.GetComponentV2Loader(ctx)
+		if err != nil {
+			return nil, err
+		}
+		components, err := componentLoader.FromIDs(ctx, componentIDs.AsSlice())
+		if err != nil {
+			return nil, err
+		}
+		for _, component := range components {
+			osByComponent[component.GetId()] = component.GetOperatingSystem()
+		}
 	}
 
-	cveResolvers := make([]*imageCVEV2Resolver, len(vulns))
-	for i, v := range vulns {
-		cveResolvers[i] = &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: v, flatData: nil}
-	}
-
-	// cast cves to the resolver
-	ret := make([]ImageVulnerabilityResolver, 0, len(cveResolvers))
-	for _, res := range cveResolvers {
-		ret = append(ret, res)
+	reps := distinctDistroTuples(vulns, osByComponent)
+	ret := make([]ImageVulnerabilityResolver, 0, len(reps))
+	for _, v := range reps {
+		ret = append(ret, &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: v, flatData: nil})
 	}
 	return ret, nil
 }
