@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/config-controller/api/v1alpha1"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/testutils/centralgrpc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -38,12 +39,13 @@ func TestImageLayerFilterE2E(t *testing.T) {
 
 type ImageLayerFilterSuite struct {
 	suite.Suite
-	policyClient v1.PolicyServiceClient
-	k8sClient    dynamic.ResourceInterface
-	policies     []*storage.Policy
-	ctx          context.Context
-	cleanupCtx   context.Context
-	cancel       func()
+	policyClient       v1.PolicyServiceClient
+	k8sClient          dynamic.ResourceInterface
+	policies           []*storage.Policy
+	ctx                context.Context
+	cleanupCtx         context.Context
+	cancel             func()
+	layerFilterEnabled bool
 }
 
 func (s *ImageLayerFilterSuite) SetupSuite() {
@@ -51,6 +53,20 @@ func (s *ImageLayerFilterSuite) SetupSuite() {
 
 	conn := centralgrpc.GRPCConnectionToCentral(s.T())
 	s.policyClient = v1.NewPolicyServiceClient(conn)
+
+	// ROX_IMAGE_LAYER_FILTER gates policy validation, so Central rejects
+	// SKIP_BASE/SKIP_APP when it is disabled. Read Central's live flag state
+	// rather than this process's environment, which need not match Central's.
+	flagsCtx, flagsCancel := context.WithTimeout(s.ctx, 10*time.Second)
+	defer flagsCancel()
+	flags, err := v1.NewFeatureFlagServiceClient(conn).GetFeatureFlags(flagsCtx, &v1.Empty{})
+	s.Require().NoError(err, "failed to retrieve Central feature flags")
+	for _, flag := range flags.GetFeatureFlags() {
+		if flag.GetEnvVar() == features.ImageLayerFilter.EnvVar() {
+			s.layerFilterEnabled = flag.GetEnabled()
+			break
+		}
+	}
 
 	dynamicClient := dynamic.NewForConfigOrDie(getConfig(s.T()))
 	s.k8sClient = dynamicClient.Resource(policyGVR).Namespace("stackrox")
@@ -88,6 +104,9 @@ func (s *ImageLayerFilterSuite) TestCRWithSkipImageLayers() {
 
 	for name, tc := range tests {
 		s.Run(name, func() {
+			if tc.protoValue != storage.SkipImageLayers_SKIP_NONE && !s.layerFilterEnabled {
+				s.T().Skipf("%s is disabled on Central; %s would be rejected by policy validation", features.ImageLayerFilter.EnvVar(), name)
+			}
 			crName := fmt.Sprintf("test-image-layer-filter-cr-%s-%d", strings.ToLower(strings.ReplaceAll(name, "_", "-")), rand.IntN(10000))
 			k8sPolicy := s.createBasePolicyCR(crName)
 			k8sPolicy.Spec.EvaluationFilter = &v1alpha1.EvaluationFilter{
@@ -124,6 +143,9 @@ func (s *ImageLayerFilterSuite) TestGRPCPolicyWithSkipImageLayers() {
 
 	for name, tc := range tests {
 		s.Run(name, func() {
+			if tc.skipValue != storage.SkipImageLayers_SKIP_NONE && !s.layerFilterEnabled {
+				s.T().Skipf("%s is disabled on Central; %s would be rejected by policy validation", features.ImageLayerFilter.EnvVar(), name)
+			}
 			policyName := fmt.Sprintf("Test - Image Layer Filter gRPC %s %d", name, rand.IntN(10000))
 			policy := &storage.Policy{
 				Name:            policyName,
