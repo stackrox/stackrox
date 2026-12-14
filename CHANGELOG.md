@@ -10,6 +10,12 @@ Put an entry in this file if your change is user-visible and you consider it _pa
 
 Changes should still be described appropriately in JIRA/doc input pages, for inclusion in downstream release notes.
 
+## [NEXT RELEASE]
+
+### Technical changes
+
+- ROX-40056: Scanner V4 no longer reports OSV.dev vulnerabilities for Go packages found in Red Hat image layers, because Red Hat fixes Go vulnerabilities through backports and upstream OSV data keeps reporting affected versions after a fix ships. Image scans report Red Hat VEX data for these packages instead. Enabled by default; set `ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS=false` on Central to restore the previous behavior. Already-stored scans reflect this after the next rescan.
+
 ## [4.11.9]
 
 **Full Changelog**: [4.11.8...4.11.9](https://github.com/stackrox/stackrox/compare/4.11.8...4.11.9)
