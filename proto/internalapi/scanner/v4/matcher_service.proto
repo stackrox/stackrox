@@ -43,8 +43,18 @@ message ScanSBOMResponse {
   VulnerabilityReport vulnerability_report = 1;
 }
 
+message VulnerabilityBundleUpdate {
+  // name is the vulnerability bundle (source) name, e.g. nvd or rhel-vex.
+  string name = 1;
+  // last_update is the timestamp of the bundle data loaded by the matcher.
+  google.protobuf.Timestamp last_update = 2;
+}
+
 message Metadata {
+  // LastVulnerabilityUpdate is the oldest update timestamp across all vulnerability bundles.
   google.protobuf.Timestamp LastVulnerabilityUpdate = 1;
+  // vulnerability_bundle_updates lists the update timestamp of each vulnerability bundle, sorted by name.
+  repeated VulnerabilityBundleUpdate vulnerability_bundle_updates = 2;
 }
 
 // Matcher finds vulnerabilities in index reports.
