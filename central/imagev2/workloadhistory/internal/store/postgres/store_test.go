@@ -17,96 +17,96 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
-type ImageDeploymentHistoriesStoreSuite struct {
+type ImageWorkloadHistoriesStoreSuite struct {
 	suite.Suite
 	store  Store
 	testDB *pgtest.TestPostgres
 }
 
-func TestImageDeploymentHistoriesStore(t *testing.T) {
-	suite.Run(t, new(ImageDeploymentHistoriesStoreSuite))
+func TestImageWorkloadHistoriesStore(t *testing.T) {
+	suite.Run(t, new(ImageWorkloadHistoriesStoreSuite))
 }
 
-func (s *ImageDeploymentHistoriesStoreSuite) SetupSuite() {
+func (s *ImageWorkloadHistoriesStoreSuite) SetupSuite() {
 
 	s.testDB = pgtest.ForT(s.T())
 	s.store = New(s.testDB.DB)
 }
 
-func (s *ImageDeploymentHistoriesStoreSuite) SetupTest() {
+func (s *ImageWorkloadHistoriesStoreSuite) SetupTest() {
 	ctx := sac.WithAllAccess(context.Background())
-	tag, err := s.testDB.Exec(ctx, "TRUNCATE image_deployment_histories CASCADE")
-	s.T().Log("image_deployment_histories", tag)
+	tag, err := s.testDB.Exec(ctx, "TRUNCATE image_workload_histories CASCADE")
+	s.T().Log("image_workload_histories", tag)
 	s.store = New(s.testDB.DB)
 	s.NoError(err)
 }
 
-func (s *ImageDeploymentHistoriesStoreSuite) TestStore() {
+func (s *ImageWorkloadHistoriesStoreSuite) TestStore() {
 	ctx := sac.WithAllAccess(context.Background())
 
 	store := s.store
 
-	imageDeploymentHistory := &storage.ImageDeploymentHistory{}
-	s.NoError(testutils.FullInit(imageDeploymentHistory, testutils.SimpleInitializer(), testutils.JSONFieldsFilter))
-	testutils.NormalizeTimestampsToMicros(imageDeploymentHistory)
+	imageWorkloadHistory := &storage.ImageWorkloadHistory{}
+	s.NoError(testutils.FullInit(imageWorkloadHistory, testutils.SimpleInitializer(), testutils.JSONFieldsFilter))
+	testutils.NormalizeTimestampsToMicros(imageWorkloadHistory)
 
-	foundImageDeploymentHistory, exists, err := store.Get(ctx, imageDeploymentHistory.GetId())
+	foundImageWorkloadHistory, exists, err := store.Get(ctx, imageWorkloadHistory.GetId())
 	s.NoError(err)
 	s.False(exists)
-	s.Nil(foundImageDeploymentHistory)
+	s.Nil(foundImageWorkloadHistory)
 
 	withNoAccessCtx := sac.WithNoAccess(ctx)
 
-	s.NoError(store.Upsert(ctx, imageDeploymentHistory))
-	foundImageDeploymentHistory, exists, err = store.Get(ctx, imageDeploymentHistory.GetId())
+	s.NoError(store.Upsert(ctx, imageWorkloadHistory))
+	foundImageWorkloadHistory, exists, err = store.Get(ctx, imageWorkloadHistory.GetId())
 	s.NoError(err)
 	s.True(exists)
-	protoassert.Equal(s.T(), imageDeploymentHistory, foundImageDeploymentHistory)
+	protoassert.Equal(s.T(), imageWorkloadHistory, foundImageWorkloadHistory)
 
-	imageDeploymentHistoryCount, err := store.Count(ctx, search.EmptyQuery())
+	imageWorkloadHistoryCount, err := store.Count(ctx, search.EmptyQuery())
 	s.NoError(err)
-	s.Equal(1, imageDeploymentHistoryCount)
-	imageDeploymentHistoryCount, err = store.Count(withNoAccessCtx, search.EmptyQuery())
+	s.Equal(1, imageWorkloadHistoryCount)
+	imageWorkloadHistoryCount, err = store.Count(withNoAccessCtx, search.EmptyQuery())
 	s.NoError(err)
-	s.Zero(imageDeploymentHistoryCount)
+	s.Zero(imageWorkloadHistoryCount)
 
-	imageDeploymentHistoryExists, err := store.Exists(ctx, imageDeploymentHistory.GetId())
+	imageWorkloadHistoryExists, err := store.Exists(ctx, imageWorkloadHistory.GetId())
 	s.NoError(err)
-	s.True(imageDeploymentHistoryExists)
-	s.NoError(store.Upsert(ctx, imageDeploymentHistory))
-	s.ErrorIs(store.Upsert(withNoAccessCtx, imageDeploymentHistory), sac.ErrResourceAccessDenied)
+	s.True(imageWorkloadHistoryExists)
+	s.NoError(store.Upsert(ctx, imageWorkloadHistory))
+	s.ErrorIs(store.Upsert(withNoAccessCtx, imageWorkloadHistory), sac.ErrResourceAccessDenied)
 
-	s.NoError(store.Delete(ctx, imageDeploymentHistory.GetId()))
-	foundImageDeploymentHistory, exists, err = store.Get(ctx, imageDeploymentHistory.GetId())
+	s.NoError(store.Delete(ctx, imageWorkloadHistory.GetId()))
+	foundImageWorkloadHistory, exists, err = store.Get(ctx, imageWorkloadHistory.GetId())
 	s.NoError(err)
 	s.False(exists)
-	s.Nil(foundImageDeploymentHistory)
-	s.NoError(store.Delete(withNoAccessCtx, imageDeploymentHistory.GetId()))
+	s.Nil(foundImageWorkloadHistory)
+	s.NoError(store.Delete(withNoAccessCtx, imageWorkloadHistory.GetId()))
 
-	var imageDeploymentHistorys []*storage.ImageDeploymentHistory
-	var imageDeploymentHistoryIDs []string
+	var imageWorkloadHistorys []*storage.ImageWorkloadHistory
+	var imageWorkloadHistoryIDs []string
 	for i := 0; i < 200; i++ {
-		imageDeploymentHistory := &storage.ImageDeploymentHistory{}
-		s.NoError(testutils.FullInit(imageDeploymentHistory, testutils.UniqueInitializer(), testutils.JSONFieldsFilter))
-		testutils.NormalizeTimestampsToMicros(imageDeploymentHistory)
-		imageDeploymentHistorys = append(imageDeploymentHistorys, imageDeploymentHistory)
-		imageDeploymentHistoryIDs = append(imageDeploymentHistoryIDs, imageDeploymentHistory.GetId())
+		imageWorkloadHistory := &storage.ImageWorkloadHistory{}
+		s.NoError(testutils.FullInit(imageWorkloadHistory, testutils.UniqueInitializer(), testutils.JSONFieldsFilter))
+		testutils.NormalizeTimestampsToMicros(imageWorkloadHistory)
+		imageWorkloadHistorys = append(imageWorkloadHistorys, imageWorkloadHistory)
+		imageWorkloadHistoryIDs = append(imageWorkloadHistoryIDs, imageWorkloadHistory.GetId())
 	}
 
-	s.NoError(store.UpsertMany(ctx, imageDeploymentHistorys))
+	s.NoError(store.UpsertMany(ctx, imageWorkloadHistorys))
 
-	foundImageDeploymentHistorys, missing, err := store.GetMany(ctx, imageDeploymentHistoryIDs)
+	foundImageWorkloadHistorys, missing, err := store.GetMany(ctx, imageWorkloadHistoryIDs)
 	s.NoError(err)
 	s.Empty(missing)
-	protoassert.ElementsMatch(s.T(), imageDeploymentHistorys, foundImageDeploymentHistorys)
+	protoassert.ElementsMatch(s.T(), imageWorkloadHistorys, foundImageWorkloadHistorys)
 
-	imageDeploymentHistoryCount, err = store.Count(ctx, search.EmptyQuery())
+	imageWorkloadHistoryCount, err = store.Count(ctx, search.EmptyQuery())
 	s.NoError(err)
-	s.Equal(200, imageDeploymentHistoryCount)
+	s.Equal(200, imageWorkloadHistoryCount)
 
-	s.NoError(store.DeleteMany(ctx, imageDeploymentHistoryIDs))
+	s.NoError(store.DeleteMany(ctx, imageWorkloadHistoryIDs))
 
-	imageDeploymentHistoryCount, err = store.Count(ctx, search.EmptyQuery())
+	imageWorkloadHistoryCount, err = store.Count(ctx, search.EmptyQuery())
 	s.NoError(err)
-	s.Equal(0, imageDeploymentHistoryCount)
+	s.Equal(0, imageWorkloadHistoryCount)
 }
