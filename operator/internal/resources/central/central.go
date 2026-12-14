@@ -3,9 +3,11 @@ package central
 
 import (
 	"context"
+	"slices"
 
 	"github.com/pkg/errors"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
+	"github.com/stackrox/rox/operator/internal/legacy"
 	"github.com/stackrox/rox/operator/internal/reconciler"
 	"github.com/stackrox/rox/operator/internal/resources"
 	"helm.sh/helm/v3/pkg/chart"
@@ -15,6 +17,10 @@ import (
 )
 
 const partOf = "stackrox-central-services"
+
+// legacyImagePullSecrets are the image pull secrets used for the chart's service accounts if they exist,
+// for backward compatibility (see legacy.NewImagePullSecretReferenceInjector in the Central pipeline).
+var legacyImagePullSecrets = []string{"stackrox", "stackrox-scanner", "stackrox-scanner-v4"}
 
 type (
 	// RenderContext is the render context for a Central.
@@ -36,13 +42,25 @@ var components = []Component{
 			diagnosticsRoleBinding,
 			cloudCredentialsRole,
 			cloudCredentialsRoleBinding,
+			centralDBServiceAccount,
+			centralDBNetworkPolicy,
+		},
+	},
+	{
+		Name: "config-controller",
+		Resources: []Resource{
+			configControllerServiceAccount,
+			configControllerRole,
+			configControllerRoleBinding,
+			configControllerNetworkPolicy,
 		},
 	},
 }
 
 // NewRenderContext returns the render context for the given Central CR, which is part of a release of the given
-// chart. The CR must be passed as it is passed to the values translator, i.e., including in-memory defaults.
-func NewRenderContext(cr *unstructured.Unstructured, chrt *chart.Chart) (*RenderContext, error) {
+// chart. The CR must be passed as it is passed to the values translator, i.e., including in-memory defaults. The
+// reader is used to look up cluster state.
+func NewRenderContext(ctx context.Context, reader ctrlClient.Reader, cr *unstructured.Unstructured, chrt *chart.Chart) (*RenderContext, error) {
 	// Prepare the typed CR like the values translator does (see centralTranslation.Translator).
 	central := &platform.Central{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(cr.Object, central); err != nil {
@@ -55,19 +73,43 @@ func NewRenderContext(cr *unstructured.Unstructured, chrt *chart.Chart) (*Render
 		return nil, err
 	}
 
+	imagePullSecrets, err := imagePullSecretNames(ctx, reader, central)
+	if err != nil {
+		return nil, err
+	}
+
 	return &RenderContext{
 		CR:        central,
 		Customize: central.Spec.Customize,
+		Env:       resources.Env{ImagePullSecrets: imagePullSecrets},
 		Chart:     resources.ChartIdentityFromChart(chrt, partOf),
 	}, nil
 }
 
-// GoResources returns the Go-defined resources of the Central chart.
-func GoResources() reconciler.GoResources {
-	return goResources{}
+// imagePullSecretNames returns the names of the image pull secrets for the chart's service accounts: those
+// referenced in the CR, and the legacy secrets that exist, sorted and without duplicates.
+func imagePullSecretNames(ctx context.Context, reader ctrlClient.Reader, central *platform.Central) ([]string, error) {
+	var names []string
+	for _, secret := range central.Spec.ImagePullSecrets {
+		names = append(names, secret.Name)
+	}
+	existing, err := legacy.ExistingSecretNames(ctx, reader, central.GetNamespace(), legacyImagePullSecrets)
+	if err != nil {
+		return nil, err
+	}
+	names = append(names, existing...)
+	slices.Sort(names)
+	return slices.Compact(names), nil
 }
 
-type goResources struct{}
+// GoResources returns the Go-defined resources of the Central chart. The reader is used to look up cluster state.
+func GoResources(reader ctrlClient.Reader) reconciler.GoResources {
+	return goResources{reader: reader}
+}
+
+type goResources struct {
+	reader ctrlClient.Reader
+}
 
 func (goResources) Declared() []string {
 	var keys []string
@@ -79,8 +121,8 @@ func (goResources) Declared() []string {
 	return keys
 }
 
-func (goResources) Render(_ context.Context, cr *unstructured.Unstructured, chrt *chart.Chart) ([]ctrlClient.Object, error) {
-	rc, err := NewRenderContext(cr, chrt)
+func (g goResources) Render(ctx context.Context, cr *unstructured.Unstructured, chrt *chart.Chart) ([]ctrlClient.Object, error) {
+	rc, err := NewRenderContext(ctx, g.reader, cr, chrt)
 	if err != nil {
 		return nil, err
 	}

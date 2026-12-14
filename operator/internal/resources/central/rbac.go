@@ -81,3 +81,44 @@ var cloudCredentialsRoleBinding = Resource{
 	Name:  "central-sts-config-reader",
 	Build: roleBindingForCentral,
 }
+
+var configControllerRole = Resource{
+	Kind: "role",
+	Name: "config-controller-manager-role",
+	Build: func(c *ResourceContext) (ctrlClient.Object, error) {
+		if !configAsCodeEnabled(c.CR) {
+			return nil, nil
+		}
+		return &rbacv1.Role{
+			ObjectMeta: c.ObjectMeta(nil, nil),
+			Rules: []rbacv1.PolicyRule{{
+				APIGroups: []string{"config.stackrox.io"},
+				Resources: []string{"securitypolicies", "securitypolicies/status"},
+				Verbs:     []string{"create", "delete", "get", "list", "patch", "update", "watch"},
+			}},
+		}, nil
+	},
+}
+
+var configControllerRoleBinding = Resource{
+	Kind: "rolebinding",
+	Name: "config-controller-manager-rolebinding",
+	Build: func(c *ResourceContext) (ctrlClient.Object, error) {
+		if !configAsCodeEnabled(c.CR) {
+			return nil, nil
+		}
+		return &rbacv1.RoleBinding{
+			ObjectMeta: c.ObjectMeta(nil, nil),
+			RoleRef: rbacv1.RoleRef{
+				APIGroup: rbacv1.GroupName,
+				Kind:     "Role",
+				Name:     "config-controller-manager-role",
+			},
+			Subjects: []rbacv1.Subject{{
+				Kind:      rbacv1.ServiceAccountKind,
+				Name:      "config-controller",
+				Namespace: c.Namespace(),
+			}},
+		}, nil
+	},
+}

@@ -1,6 +1,7 @@
 {{- include "srox.init" . -}}
+{{- /* Migrated to Go: operator/internal/resources/central/networkpolicies.go. Do not edit; see image/templates/GO_DEFINED_RESOURCES_PLAN.md. */ -}}
 
-{{ if ._rox.network.enableNetworkPolicies -}}
+{{ if and ._rox.network.enableNetworkPolicies (not (include "srox.isGoRendered" (list . "networkpolicy" "config-controller"))) -}}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

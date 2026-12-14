@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"helm.sh/helm/v3/pkg/chart"
@@ -18,7 +20,7 @@ func TestGoResources(t *testing.T) {
 	}}
 	chrt := &chart.Chart{Metadata: &chart.Metadata{Name: "stackrox-central-services", Version: "1.23.4", AppVersion: "1.2.3"}}
 
-	objs, err := GoResources().Render(context.Background(), cr, chrt)
+	objs, err := GoResources(fake.NewClientBuilder().Build()).Render(context.Background(), cr, chrt)
 	require.NoError(t, err)
 
 	var rendered []string
@@ -30,11 +32,23 @@ func TestGoResources(t *testing.T) {
 		"RoleBinding/stackrox-central-diagnostics",
 		"Role/central-sts-config-reader",
 		"RoleBinding/central-sts-config-reader",
+		"ServiceAccount/central-db",
+		"NetworkPolicy/central-db",
+		"ServiceAccount/config-controller",
+		"Role/config-controller-manager-role",
+		"RoleBinding/config-controller-manager-rolebinding",
+		"NetworkPolicy/config-controller",
 	}, rendered)
 	assert.ElementsMatch(t, []string{
 		"role/stackrox-central-diagnostics",
 		"rolebinding/stackrox-central-diagnostics",
 		"role/central-sts-config-reader",
 		"rolebinding/central-sts-config-reader",
-	}, GoResources().Declared())
+		"serviceaccount/central-db",
+		"networkpolicy/central-db",
+		"serviceaccount/config-controller",
+		"role/config-controller-manager-role",
+		"rolebinding/config-controller-manager-rolebinding",
+		"networkpolicy/config-controller",
+	}, GoResources(nil).Declared())
 }

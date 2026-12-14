@@ -45,6 +45,8 @@ type Env struct {
 	KubeVersion string
 	// APIVersions are the API versions available in the cluster.
 	APIVersions []string
+	// ImagePullSecrets are the names of the image pull secrets for the chart's service accounts, sorted.
+	ImagePullSecrets []string
 }
 
 // RenderContext is the context of a single chart rendering, shared by all components and resources.

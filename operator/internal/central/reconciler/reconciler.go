@@ -32,7 +32,7 @@ func NewPipeline(deps reconciler.PipelineDeps) reconciler.Pipeline {
 		ChartPrefix:   image.CentralServicesChartPrefix,
 		RenderCache:   renderCache,
 		PostRenderers: reconciler.DefaultPostRenderers(renderCache),
-		GoResources:   centralResources.GoResources(),
+		GoResources:   centralResources.GoResources(deps.APIReader),
 		// IMPORTANT: The FeatureDefaultingExtension implements feature-defaulting logic and therefore must be
 		// executed before all extensions that depend on defaulted features.
 		PreExtensions: []pkgExtensions.ReconcileExtension{
