@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/google/go-containerregistry/pkg/name"
+	v1 "github.com/stackrox/rox/generated/api/v1"
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/scannerv4/client"
 	s4ClientMocks "github.com/stackrox/rox/pkg/scannerv4/client/mocks"
@@ -81,6 +83,35 @@ func TestGetVulnDefinitionsInfo(t *testing.T) {
 		})
 	}
 
+}
+
+func TestGetVulnDefinitionsInfo_Sources(t *testing.T) {
+	now := protocompat.TimestampNow()
+	olderTime := now.AsTime().Add(-time.Hour)
+	older := protocompat.ConvertTimeToTimestampOrNil(&olderTime)
+
+	ctrl := gomock.NewController(t)
+	scannerClient := s4ClientMocks.NewMockScanner(ctrl)
+	scannerClient.EXPECT().GetMatcherMetadata(gomock.Any()).Return(&v4.Metadata{
+		LastVulnerabilityUpdate: older,
+		VulnerabilityBundleUpdates: []*v4.VulnerabilityBundleUpdate{
+			{Name: "never-loaded", LastUpdate: protocompat.GetProtoTimestampZero()},
+			{Name: "nvd", LastUpdate: older},
+			{Name: "rhel-vex", LastUpdate: now},
+		},
+	}, nil)
+	s := scannerv4{scannerClient: scannerClient}
+
+	vdi, err := s.GetVulnDefinitionsInfo()
+	require.NoError(t, err)
+	protoassert.Equal(t, &v1.VulnDefinitionsInfo{
+		LastUpdatedTimestamp: older,
+		Sources: []*v1.VulnDefinitionsInfo_Source{
+			{Name: "never-loaded"},
+			{Name: "nvd", LastUpdatedTimestamp: older},
+			{Name: "rhel-vex", LastUpdatedTimestamp: now},
+		},
+	}, vdi)
 }
 
 func TestScanSBOM(t *testing.T) {
