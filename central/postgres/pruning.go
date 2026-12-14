@@ -139,13 +139,13 @@ const (
 	// the subquery on its right once per image and lets it see that image's ID, so for each
 	// image it returns that image's newest K entry IDs (newest first, LIMIT $1). The outer
 	// NOT EXISTS then deletes every history row whose ID is not among those kept IDs.
-	pruneImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
+	pruneImageWorkloadHistory = `DELETE FROM ` + schema.ImageWorkloadHistoriesTableName + ` h
 		WHERE NOT EXISTS (
 			SELECT 1
-			FROM (SELECT DISTINCT imageidv2 FROM ` + schema.ImageDeploymentHistoriesTableName + `) images
+			FROM (SELECT DISTINCT imageidv2 FROM ` + schema.ImageWorkloadHistoriesTableName + `) images
 			CROSS JOIN LATERAL (
 				SELECT newest.id
-				FROM ` + schema.ImageDeploymentHistoriesTableName + ` newest
+				FROM ` + schema.ImageWorkloadHistoriesTableName + ` newest
 				WHERE newest.imageidv2 = images.imageidv2
 				ORDER BY newest.removedat DESC, newest.id DESC
 				LIMIT $1
@@ -153,7 +153,7 @@ const (
 			WHERE kept.id = h.id
 		)`
 
-	pruneOrphanedImageDeploymentHistory = `DELETE FROM ` + schema.ImageDeploymentHistoriesTableName + ` h
+	pruneOrphanedImageWorkloadHistory = `DELETE FROM ` + schema.ImageWorkloadHistoriesTableName + ` h
 		WHERE NOT EXISTS (SELECT 1 FROM ` + schema.ImagesV2TableName + ` i WHERE i.id = h.imageidv2)`
 )
 
@@ -322,23 +322,23 @@ func PruneDiscoveredClusters(ctx context.Context, pool postgres.DB, retentionDur
 	}
 }
 
-// PruneImageDeploymentHistory keeps only the newest keepPerImage entries per image.
-func PruneImageDeploymentHistory(ctx context.Context, pool postgres.DB, keepPerImage int) {
+// PruneImageWorkloadHistory keeps only the newest keepPerImage entries per image.
+func PruneImageWorkloadHistory(ctx context.Context, pool postgres.DB, keepPerImage int) {
 	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
 	defer cancel()
 
-	if _, err := pool.Exec(pruneCtx, pruneImageDeploymentHistory, keepPerImage); err != nil {
-		log.Errorf("failed to prune image deployment history: %v", err)
+	if _, err := pool.Exec(pruneCtx, pruneImageWorkloadHistory, keepPerImage); err != nil {
+		log.Errorf("failed to prune image workload history: %v", err)
 	}
 }
 
-// PruneOrphanedImageDeploymentHistory removes history entries whose image no longer exists.
-func PruneOrphanedImageDeploymentHistory(ctx context.Context, pool postgres.DB) {
+// PruneOrphanedImageWorkloadHistory removes history entries whose image no longer exists.
+func PruneOrphanedImageWorkloadHistory(ctx context.Context, pool postgres.DB) {
 	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
 	defer cancel()
 
-	if _, err := pool.Exec(pruneCtx, pruneOrphanedImageDeploymentHistory); err != nil {
-		log.Errorf("failed to prune orphaned image deployment history: %v", err)
+	if _, err := pool.Exec(pruneCtx, pruneOrphanedImageWorkloadHistory); err != nil {
+		log.Errorf("failed to prune orphaned image workload history: %v", err)
 	}
 }
 

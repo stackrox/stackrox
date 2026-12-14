@@ -877,8 +877,8 @@ func (g *garbageCollectorImpl) pruneImageWorkloadHistory() {
 	}
 	defer metrics.SetPruningDuration(time.Now(), "ImageWorkloadHistory")
 
-	postgres.PruneOrphanedImageDeploymentHistory(pruningCtx, g.postgres)
-	postgres.PruneImageDeploymentHistory(pruningCtx, g.postgres, workloadhistory.HistoricalWorkloadsPerImage)
+	postgres.PruneOrphanedImageWorkloadHistory(pruningCtx, g.postgres)
+	postgres.PruneImageWorkloadHistory(pruningCtx, g.postgres, workloadhistory.HistoricalWorkloadsPerImage)
 }
 
 func (g *garbageCollectorImpl) collectImages(config *storage.PrivateConfig) {
