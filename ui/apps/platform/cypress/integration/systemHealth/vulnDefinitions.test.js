@@ -99,4 +99,22 @@ describe('System Health Vulnerability Definitions', () => {
         cy.get(`${statusSelector} .pf-v6-c-card__header:contains("1 of 2 sources out of date")`);
         cy.get(`${statusSelector} ${sourcesSelector} tr:contains("osv"):contains("never")`);
     });
+
+    it('should show sources when the overall last updated time is unknown', () => {
+        const currentDatetime = new Date('2020-12-10T02:04:59.377369440Z');
+        const sources = [
+            { name: 'nvd' },
+            { name: 'rhel-vex', lastUpdatedTimestamp: '2020-12-10T01:04:59.377369440Z' },
+        ];
+
+        const staticResponseMap = {
+            [integrationHealthVulnDefinitionsAlias]: { body: { sources } },
+        };
+
+        setClock(currentDatetime); // call before visit
+        visitSystemHealth(staticResponseMap);
+
+        cy.get(`${statusSelector} .pf-v6-c-card__header:contains("1 of 2 sources out of date")`);
+        cy.get(`${statusSelector} ${sourcesSelector} tr:contains("nvd"):contains("never")`);
+    });
 });

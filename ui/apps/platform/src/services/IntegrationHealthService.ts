@@ -34,7 +34,7 @@ export type VulnerabilityDefinitionsSource = {
 };
 
 export type VulnerabilityDefinitionsInfo = {
-    lastUpdatedTimestamp: string; // ISO 8601 timestamp
+    lastUpdatedTimestamp?: string; // ISO 8601 timestamp, absent if any source time is unknown
     sources?: VulnerabilityDefinitionsSource[]; // Scanner V4 only
 };
 
