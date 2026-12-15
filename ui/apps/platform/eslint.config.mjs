@@ -29,7 +29,7 @@ const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = gl
 
 const parser = parserTypeScriptESLint;
 const parserOptions = {
-    project: './tsconfig.eslint.json',
+    projectService: true,
     tsconfigRootDir: import.meta.dirname,
 };
 

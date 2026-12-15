@@ -97,7 +97,7 @@
         "lint:fast-dev-with-warnings": "eslint --rule 'import-x/namespace: off' --rule 'import-x/no-cycle: off'",
         "lint:fast-dev-fix": "eslint --fix --quiet --rule 'import-x/namespace: off' --rule 'import-x/no-cycle: off'",
         "lint:fix": "eslint --fix --quiet",
-        "tsc": "tsc",
+        "tsc": "tsc && tsc -p ./cypress",
         "cypress-open": "./scripts/cypress.sh open --e2e --config defaultBrowser=chrome",
         "cypress-open:ocp": "./scripts/cypress-ocp.sh open --e2e --config defaultBrowser=chrome",
         "cypress-spec": "./scripts/cypress.sh run --spec",
