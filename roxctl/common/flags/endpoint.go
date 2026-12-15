@@ -38,12 +38,12 @@ var (
 	configEndpoint string
 	configCAFile   string
 
-	useKubeContext bool
-
 	configFile        string
 	configFileChanged = pointer.Bool(false)
 
 	configContext string
+
+	useKubeContext bool
 )
 
 const (

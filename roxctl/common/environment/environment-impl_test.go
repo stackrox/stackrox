@@ -112,11 +112,11 @@ func Test_determineAuthMethodEx(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if strings.HasSuffix(name, "panic") {
 				assert.Panics(t, func() {
-					_, _ = determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+					_, _ = determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, missing, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
 				})
 				return
 			}
-			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, missing, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
 			require.ErrorIs(t, err, test.expectedError, err)
 			if test.expectedMethod != "" {
 				require.NotNil(t, method)
@@ -158,7 +158,7 @@ func Test_determineAuthMethodExtWithConfig(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			method, err := determineAuthMethodExtWithConfig(test.tokenFileChanged, test.passwordChanged, test.tokenFileFromConfig, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileFromConfig, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
 			require.ErrorIs(t, err, test.expectedError, err)
 			if test.expectedMethod != "" {
 				require.NotNil(t, method)
