@@ -111,6 +111,10 @@ type datastoreImpl struct {
 	nameToIDCache            simplecache.Cache
 
 	lock sync.Mutex
+
+	// clusterConfigPublishMu serializes the GetConnection + InjectMessage phase of UpdateCluster
+	// per cluster, so a concurrent update cannot deliver a superseded DynamicConfig after a newer one.
+	clusterConfigPublishMu sync.Map
 }
 
 func (ds *datastoreImpl) UpdateClusterCertExpiryStatus(ctx context.Context, id string, clusterCertExpiryStatus *storage.ClusterCertExpiryStatus) error {
@@ -519,16 +523,29 @@ func (ds *datastoreImpl) UpdateCluster(ctx context.Context, cluster *storage.Clu
 		return err
 	}
 
-	// GetConnection is called outside ds.lock to prevent an ABBA deadlock with replaceConnection,
-	// which holds connectionsByClusterIDMutex while calling UpdateSensorDeploymentIdentification (which needs ds.lock).
+	// GetConnection and InjectMessage are called outside ds.lock to prevent an ABBA deadlock with
+	// replaceConnection, which holds connectionsByClusterIDMutex while calling
+	// UpdateSensorDeploymentIdentification (which needs ds.lock).
+	//
+	// clusterConfigPublishMu serializes this phase per cluster so that two concurrent updates cannot
+	// deliver configs out of persistence order. The latest stored config is re-read under the publish
+	// lock so the last writer always wins.
+	publishMu, _ := ds.clusterConfigPublishMu.LoadOrStore(cluster.GetId(), &sync.Mutex{})
+	publishMu.(*sync.Mutex).Lock()
+	defer publishMu.(*sync.Mutex).Unlock()
+
 	conn := ds.cm.GetConnection(cluster.GetId())
 	if conn == nil {
+		return nil
+	}
+	latestCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
+	if err != nil || !exists {
 		return nil
 	}
 	if err := conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
 		Msg: &central.MsgToSensor_ClusterConfig{
 			ClusterConfig: &central.ClusterConfig{
-				Config: cluster.GetDynamicConfig(),
+				Config: latestCluster.GetDynamicConfig(),
 			},
 		},
 	}); err != nil {
