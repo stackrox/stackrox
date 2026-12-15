@@ -47,9 +47,9 @@ has_permissions() {
     ' "$1"
 }
 
-# Prints true if permissions is write-all at top level or in any job.
+# Prints true if permissions is write-all, in any case, at top level or in any job.
 has_write_all() {
-    yq eval 'explode(.) | [.permissions, .jobs[].permissions] | any_c(. == "write-all")' "$1"
+    yq eval 'explode(.) | [.permissions, .jobs[].permissions] | any_c(tag == "!!str" and downcase == "write-all")' "$1"
 }
 
 in_baseline() {

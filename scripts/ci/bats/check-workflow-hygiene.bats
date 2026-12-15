@@ -54,6 +54,13 @@ check() {
     assert_line --partial "write-all-job.yaml: permissions: write-all"
 }
 
+@test "write-all fails in any case" {
+    check write-all-upper write-all-mixed
+    assert_failure 1
+    assert_line --partial "write-all-upper.yaml: permissions: write-all"
+    assert_line --partial "write-all-mixed.yaml: permissions: write-all"
+}
+
 @test "ubuntu-latest fails in every form of runs-on" {
     local name
     for name in runner-scalar runner-list runner-flow-list runner-multiline runner-matrix; do
