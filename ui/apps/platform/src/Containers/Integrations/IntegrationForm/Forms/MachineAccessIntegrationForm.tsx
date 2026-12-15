@@ -362,9 +362,7 @@ function MachineAccessIntegrationForm({
                                                     <Button
                                                         variant="link"
                                                         isInline
-                                                        icon={
-                                                            <PlusCircleIcon className="pf-v6-u-mr-sm" />
-                                                        }
+                                                        icon={<PlusCircleIcon />}
                                                         onClick={() =>
                                                             arrayHelpers.push({
                                                                 key: '',

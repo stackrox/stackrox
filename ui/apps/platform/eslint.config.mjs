@@ -19,12 +19,13 @@ import pluginVitest from '@vitest/eslint-plugin';
 import { createTypeScriptImportResolver } from 'eslint-import-resolver-typescript';
 
 import globals from 'globals';
-const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = globals;
 
-import pluginAccessibility from './eslint-plugins/pluginAccessibility.js';
-import pluginGeneric from './eslint-plugins/pluginGeneric.js';
-import pluginLimited from './eslint-plugins/pluginLimited.js';
-import pluginPatternFly from './eslint-plugins/pluginPatternFly.js';
+import pluginAccessibility from './eslint-plugins/pluginAccessibility.mjs';
+import pluginGeneric from './eslint-plugins/pluginGeneric.mjs';
+import pluginLimited from './eslint-plugins/pluginLimited.mjs';
+import pluginPatternFly from './eslint-plugins/pluginPatternFly.mjs';
+
+const { browser: browserGlobals, node: nodeGlobals, vitest: vitestGlobals } = globals;
 
 const parser = parserTypeScriptESLint;
 const parserOptions = {
@@ -119,7 +120,7 @@ export default [
         },
     },
     {
-        files: ['**/*.{js,jsx,ts,tsx}'], // generic configuration
+        files: ['**/*.{js,jsx,mjs,ts,tsx}'], // generic configuration
 
         // ESLint has cascade for rules (that is, last value for a rule wins).
         // ESLint only replaces other properties (that is, does not spread nor merge).
@@ -730,6 +731,33 @@ export default [
         rules: {
             'import-x/no-cycle': ['error', { maxDepth: '∞' }],
             'limited/react-export-default': 'error',
+        },
+    },
+    {
+        // ROX-40093: Can be removed after upgrading to react-router v7
+        files: ['src/**/*.{js,jsx,ts,tsx}'],
+        ignores: [
+            'src/test-utils/ComponentTestProvider.tsx',
+            'src/hooks/useURLParameter.test.tsx',
+            'src/hooks/useURLPagination.test.tsx',
+        ],
+
+        // languageOptions from previous configuration object
+
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    // Replaces the paths from the generic configuration for these files.
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: 'react-router-dom',
+                            message: 'Import from react-router-dom-v5-compat instead.',
+                        },
+                    ],
+                },
+            ],
         },
     },
     {

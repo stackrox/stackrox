@@ -29,10 +29,8 @@ import (
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/queue"
 	"github.com/stackrox/rox/pkg/sac"
-	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/stringutils"
 	"github.com/stackrox/rox/pkg/sync"
-	"github.com/stackrox/rox/pkg/timestamp"
 	"github.com/stackrox/rox/pkg/uuid"
 	"golang.org/x/sync/semaphore"
 )
@@ -558,15 +556,15 @@ func (m *managerImpl) getOrCreateScanConfigWatcher(ctx context.Context, results 
 		return w, watcherIsRunning
 	})
 	if !watcherIsRunning {
-		query := search.NewQueryBuilder().
-			AddExactMatches(search.ComplianceOperatorScanRef, results.Scope.ScanRefID).
-			AddTimeRangeField(search.ComplianceOperatorScanLastStartedTime, results.Scope.LastStartedTime.AsTime(), timestamp.InfiniteFuture.GoTime()).
-			ProtoQuery()
-		snapshot, err := m.snapshotDataStore.SearchSnapshots(m.automaticReportingCtx, query)
+		// A report snapshot for this scan configuration may already include this scan run,
+		// e.g. a duplicate scan-watcher completion arriving after the previous
+		// ScanConfigWatcher finished. Such results must not spawn a new watcher that can
+		// never complete (its remaining results were consumed by the previous watcher).
+		handled, err := watcher.ScanRunAlreadyReported(m.automaticReportingCtx, m.snapshotDataStore, sc.GetId(), results.Scope.ScanRefID, results.Scope.LastStartedTime)
 		if err != nil {
 			return nil, nil, false, errors.Wrap(err, "unable to retrieve snapshots from the store")
 		}
-		if len(snapshot) > 0 && !watcher.IsScanNotApplicable(results.Scan) {
+		if handled && !watcher.IsScanNotApplicable(results.Scan) {
 			// We already handled a scan newer than this one, we ignore this scanResults
 			return nil, nil, false, watcher.ErrScanAlreadyHandled
 		}
@@ -625,13 +623,26 @@ func (m *managerImpl) handleReadyScanConfig() {
 		concurrency.WithLock(&m.watchingScanConfigsLock, func() {
 			delete(m.watchingScanConfigs, scanConfigWatcherResult.WatcherID)
 		})
-		m.generateReportsFromWatcherResults(scanConfigWatcherResult)
+		// Report generation can wait for the compliance suites to settle (see
+		// getReportDataAfterSuitesSettle); run it asynchronously so one configuration
+		// cannot delay the report processing of other scan configurations.
+		go m.generateReportsFromWatcherResults(scanConfigWatcherResult)
 	}
 }
 
+// generateReportsFromWatcherResults prepares and queues a run's reports. The suite settle
+// wait is intentionally not held under the report concurrency semaphore: it is
+// short-lived (bounded by the suite settle timeout), mostly sleeping, and I/O-trivial,
+// so fencing it with the generation budget would only occupy generation slots with
+// sleeping goroutines during completion bursts.
 func (m *managerImpl) generateReportsFromWatcherResults(result *watcher.ScanConfigWatcherResults) {
+	// Wait for the compliance suites to settle once per completed run and share the
+	// refreshed data across every report of the run (e.g. a scheduled and an on-demand
+	// report): all snapshots freeze identical suite statuses, and a second report no
+	// longer spends another full settle window polling the same suites.
+	reportData := m.getReportDataAfterSuitesSettle(result.ScanConfig)
 	for _, snapshot := range result.ReportSnapshot {
-		if err := m.generateSingleReportFromWatcherResults(result, snapshot); err != nil {
+		if err := m.generateSingleReportFromWatcherResults(result, snapshot, reportData); err != nil {
 			// if there is an error we need to free the on-demand request from runningReportConfigs
 			// if there are no error the map will be cleared in the success path
 			if snapshot.GetReportStatus().GetReportRequestType() == storage.ComplianceOperatorReportStatus_ON_DEMAND {
@@ -644,15 +655,30 @@ func (m *managerImpl) generateReportsFromWatcherResults(result *watcher.ScanConf
 	}
 }
 
-func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.ScanConfigWatcherResults, snapshot *storage.ComplianceOperatorReportSnapshotV2) error {
+// generateSingleReportFromWatcherResults prepares and queues a single report snapshot of a
+// completed run. The reportData parameter is the suite-refreshed data shared by every
+// report of the run (see generateReportsFromWatcherResults); a nil value keeps the report
+// data persisted when the snapshot was created rather than overwriting it with an empty
+// one, e.g. when the refresh failed.
+func (m *managerImpl) generateSingleReportFromWatcherResults(result *watcher.ScanConfigWatcherResults, snapshot *storage.ComplianceOperatorReportSnapshotV2, reportData *storage.ComplianceOperatorReportData) error {
 	failedClusters, err := watcher.ValidateScanConfigResults(m.automaticReportingCtx, result, m.integrationDataStore)
 	snapshot.GetReportStatus().RunState = storage.ComplianceOperatorReportStatus_PREPARING
 	if err != nil {
 		snapshot.GetReportStatus().ErrorMsg = err.Error()
 	}
 	log.Infof("Snapshot for ScanConfig %s: %+v -- %+v", result.ScanConfig.GetScanConfigName(), snapshot.GetReportStatus(), snapshot.GetFailedClusters())
-	// Update ReportData
-	snapshot.ReportData = m.getReportData(result.ScanConfig)
+	if reportData != nil {
+		snapshot.ReportData = reportData
+		// Persist the refreshed report data: the generator re-loads the snapshot from the
+		// store by ID, so without this upsert the stored snapshot would keep the suite
+		// statuses from before the settle wait.
+		if err := m.snapshotDataStore.UpsertSnapshot(m.automaticReportingCtx, snapshot); err != nil {
+			if dbErr := helpers.UpdateSnapshotOnError(m.automaticReportingCtx, snapshot, report.ErrReportGeneration, m.snapshotDataStore); dbErr != nil {
+				return errors.Wrap(dbErr, "unable to update snapshot on refreshed report data upsert error")
+			}
+			return errors.Wrap(err, "unable to upsert the snapshot with the refreshed report data")
+		}
+	}
 	// Populate ClusterData
 	clusterData, err := helpers.GetClusterData(m.automaticReportingCtx, snapshot.GetReportData(), failedClusters, m.scanDataStore)
 	if err != nil {
@@ -731,4 +757,54 @@ func (m *managerImpl) getReportData(scanConfig *storage.ComplianceOperatorScanCo
 		return nil
 	}
 	return reportData
+}
+
+// suiteSettleMaxPollInterval caps how often suite statuses are re-read while waiting for them
+// to settle. Shorter settle timeouts are polled proportionally faster (see
+// getReportDataAfterSuitesSettle), which keeps tests and tight timeouts responsive.
+const suiteSettleMaxPollInterval = 5 * time.Second
+
+// getReportDataAfterSuitesSettle returns the report data for the scan configuration, waiting
+// up to env.ComplianceReportSuiteSettleTimeout for the suites of every cluster to reach a
+// terminal phase. Report generation is triggered when the last check result arrives, which
+// typically happens before the compliance operator transitions the suite to DONE and before
+// Sensor propagates that status to Central; freezing the suite status at that instant embeds
+// stale mid-run statuses (RUNNING/NOT-AVAILABLE) in delivered reports. The wait is bounded so
+// a stuck suite delays the report rather than blocking it forever.
+func (m *managerImpl) getReportDataAfterSuitesSettle(scanConfig *storage.ComplianceOperatorScanConfigurationV2) *storage.ComplianceOperatorReportData {
+	timeout := env.ComplianceReportSuiteSettleTimeout.DurationSetting()
+	pollInterval := min(suiteSettleMaxPollInterval, timeout)
+	deadline := time.Now().Add(timeout)
+	for {
+		reportData := m.getReportData(scanConfig)
+		if reportData == nil || allSuitesTerminal(reportData) {
+			return reportData
+		}
+		if time.Now().After(deadline) {
+			log.Warnf("Suites of scan configuration %s did not reach a terminal phase within %s; generating the report with the current suite statuses",
+				scanConfig.GetScanConfigName(), timeout)
+			return reportData
+		}
+		time.Sleep(pollInterval)
+	}
+}
+
+// isSuitePhaseTerminal returns true if the cluster's suite has reached a terminal phase.
+// An empty phase means no suite was found for the cluster, which is handled by the
+// validation logic and must not block report generation.
+func isSuitePhaseTerminal(cs *storage.ComplianceOperatorReportData_ClusterStatus) bool {
+	phase := cs.GetSuiteStatus().GetPhase()
+	return phase == "" || phase == "DONE"
+}
+
+// allSuitesTerminal returns true if every cluster's suite in the report data has reached
+// a terminal phase.
+func allSuitesTerminal(reportData *storage.ComplianceOperatorReportData) bool {
+	for _, cs := range reportData.GetClusterStatus() {
+		if !isSuitePhaseTerminal(cs) {
+			return false
+		}
+	}
+
+	return true
 }

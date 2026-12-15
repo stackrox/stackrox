@@ -26,7 +26,7 @@ import (
 // service, which exposes the REST API for triggering Prow jobs:
 // https://docs.ci.openshift.org/how-tos/triggering-prowjobs-via-rest/
 const (
-	appCIServerHost = "ci.l2s4.p1.openshiftapps.com"
+	appCIServerHost = "master.ci.devcluster.openshift.com"
 	appCIServer     = "https://api." + appCIServerHost + ":6443"
 	prowUrl         = "https://gangway-ci.apps." + appCIServerHost + "/v1/executions"
 	deckUrl         = "https://prow.ci.openshift.org"

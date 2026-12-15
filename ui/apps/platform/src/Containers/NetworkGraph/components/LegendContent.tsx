@@ -1,4 +1,4 @@
-import { DescriptionList, Flex, FlexItem, Title } from '@patternfly/react-core';
+import { DescriptionList, Flex, FlexItem, Icon, Title } from '@patternfly/react-core';
 import {
     BuilderImageIcon,
     ExclamationCircleIcon,
@@ -128,15 +128,17 @@ function LegendContent() {
                     >
                         <DescriptionListItem
                             term={
-                                <ExclamationCircleIcon className="pf-v6-u-ml-xs pf-v6-u-text-color-status-danger" />
+                                <Icon status="danger">
+                                    <ExclamationCircleIcon />
+                                </Icon>
                             }
                             desc="Anomalous traffic detected"
-                            groupClassName="pf-v6-u-align-items-center"
+                            groupClassName="pf-v6-u-align-items-center pf-v6-u-pl-xs"
                         />
                         <DescriptionListItem
-                            term={<PficonNetworkRangeIcon className="pf-v6-u-ml-xs" />}
+                            term={<PficonNetworkRangeIcon />}
                             desc="Connected to external entities"
-                            groupClassName="pf-v6-u-align-items-center"
+                            groupClassName="pf-v6-u-align-items-center pf-v6-u-pl-xs"
                         />
                         <DescriptionListItem
                             term={<BothPolicyRules width="22px" height="22px" />}

@@ -8,7 +8,6 @@ import {
     Icon,
     SelectOption,
     TextInput,
-    ValidatedOptions,
 } from '@patternfly/react-core';
 import { TrashIcon } from '@patternfly/react-icons';
 import cloneDeep from 'lodash/cloneDeep';
@@ -106,9 +105,7 @@ function ByNameSelector({
                     const inputClassName = 'pf-v6-u-flex-grow-1 pf-v6-u-w-auto';
                     const inputOnChange = onChangeValue(scopedResourceSelector, index);
                     const errorMessage = parseInlineRuleError(validationErrors, index);
-                    const inputValidated = errorMessage
-                        ? ValidatedOptions.error
-                        : ValidatedOptions.default;
+                    const inputValidated = errorMessage ? 'error' : 'default';
 
                     return (
                         <div className="rule-selector-list-item" key={keyFor(index)}>

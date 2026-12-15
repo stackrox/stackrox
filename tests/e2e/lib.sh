@@ -58,6 +58,7 @@ export -f retrying_kubectl
 # shellcheck disable=SC2120
 deploy_stackrox() {
     local tls_client_certs=${1:-}
+    local roxie_overrides=${2:-}
 
     info "About to deploy StackRox (Central + Sensor)."
 
@@ -74,6 +75,9 @@ securedCluster:
   pauseReconciliation: true
   resourceProfile: ci
 EOF
+    if [[ -n "$roxie_overrides" ]]; then
+        merge_yaml "$roxie_config" < "$roxie_overrides"
+    fi
 
     deploy_stackrox_with_roxie_compat "$roxie_config"
     rm -f "$roxie_config"
@@ -432,6 +436,7 @@ deploy_stackrox_operator() {
         ocp_version=$(retrying_kubectl </dev/null get clusterversion -o=jsonpath='{.items[0].status.desired.version}' | cut -d '.' -f 1,2)
 
         make -C operator kuttl deploy-via-olm \
+          IGNORE_UNSAFE_RBAC=true \
           TEST_NAMESPACE="rhacs-operator-system" \
           INDEX_IMG_BASE="quay.io/rhacs-eng/stackrox-operator-index" \
           INDEX_IMG_TAG="$(< operator/midstream/iib.json jq -r --arg version "$ocp_version" '.iibs[$version]')" \
@@ -440,6 +445,7 @@ deploy_stackrox_operator() {
     else
         info "Deploying ACS operator"
         make -C operator kuttl deploy-via-olm \
+          IGNORE_UNSAFE_RBAC=true \
           TEST_NAMESPACE="rhacs-operator-system" \
           ROX_PRODUCT_BRANDING=RHACS_BRANDING
     fi
