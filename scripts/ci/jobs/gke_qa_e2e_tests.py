@@ -14,6 +14,7 @@ os.environ["GCP_IMAGE_TYPE"] = "cos_containerd"
 os.environ["USE_ROXIE_DEPLOY"] = "true"
 
 os.environ["SCANNER_V4_DB_STORAGE_CLASS"] = "stackrox-gke-ssd"
+os.environ["SCANNER_CI_DISPOSABLE_DB"] = "true"
 
 os.environ["ROX_RISK_REPROCESSING_INTERVAL"] = "15s"
 os.environ["ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL"] = "30s"

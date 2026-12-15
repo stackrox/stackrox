@@ -35,6 +35,13 @@ function use_matching_binaries() {
     return "$status"
 }
 
+prepare_main_server_stubs() {
+    given_data_version "$PGDATA" 16
+    mock_executable "$image_bin/id" 'echo 1000'
+    given_binary_version "$image_bin" 16
+    mock_executable "$image_bin/flock" 'printf "<%s>\n" "$@"'
+}
+
 # == rox_use_matching_binaries ==
 #
 # The function must always return 0: under `set -e` a non-zero return takes the
@@ -156,4 +163,26 @@ function use_matching_binaries() {
     run rox_ssl_groups
     assert_success
     assert_output "prime256v1"
+}
+
+@test "database durability remains enabled by default" {
+    prepare_main_server_stubs
+    unset SCANNER_CI_DISPOSABLE_DB
+
+    run _main postgres -c config_file=test.conf
+
+    assert_success
+    refute_output --partial "<fsync=off>"
+    refute_output --partial "<synchronous_commit=off>"
+}
+
+@test "disposable CI database disables fsync and synchronous commits" {
+    prepare_main_server_stubs
+    export SCANNER_CI_DISPOSABLE_DB=true
+
+    run _main postgres -c config_file=test.conf
+
+    assert_success
+    assert_output --partial "<fsync=off>"
+    assert_output --partial "<synchronous_commit=off>"
 }

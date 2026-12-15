@@ -33,7 +33,7 @@ type matcherMetadataStore struct {
 }
 
 // InitPostgresMatcherMetadataStore initializes a matcher metadata datastore.
-func InitPostgresMatcherMetadataStore(_ context.Context, pool *pgxpool.Pool, doMigration bool) (MatcherMetadataStore, error) {
+func InitPostgresMatcherMetadataStore(ctx context.Context, pool *pgxpool.Pool, doMigration bool) (MatcherMetadataStore, error) {
 	if pool == nil {
 		return nil, errors.New("pool must be non-nil")
 	}
@@ -48,6 +48,9 @@ func InitPostgresMatcherMetadataStore(_ context.Context, pool *pgxpool.Pool, doM
 		if err != nil {
 			return nil, fmt.Errorf("failed to perform migrations: %w", err)
 		}
+	}
+	if err := enableDisposableMatcherTables(ctx, pool); err != nil {
+		return nil, err
 	}
 
 	return &matcherMetadataStore{

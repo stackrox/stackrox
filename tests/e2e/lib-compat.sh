@@ -350,6 +350,10 @@ handle_scanner_v4_vuln_readiness() {
         set_custom_env "$config_file" "central" "SCANNER_V4_MATCHER_READINESS" "vulnerability"
     fi
 
+    if [[ "${SCANNER_CI_DISPOSABLE_DB:-}" == "true" ]]; then
+        set_custom_env "$config_file" "central" "SCANNER_CI_DISPOSABLE_DB" "true"
+    fi
+
     if [[ -n "${SCANNER_V4_CI_VULN_BUNDLE_ALLOWLIST:-}" ]]; then
         info "  restricting vuln bundle sources to ${SCANNER_V4_CI_VULN_BUNDLE_ALLOWLIST}"
         set_custom_env "$config_file" "central" "SCANNER_V4_MATCHER_VULN_BUNDLE_ALLOWLIST" "${SCANNER_V4_CI_VULN_BUNDLE_ALLOWLIST}"

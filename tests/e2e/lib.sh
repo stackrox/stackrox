@@ -600,6 +600,10 @@ deploy_central_via_operator() {
             customize_envVars+=$'\n      - name: SCANNER_V4_MATCHER_READINESS'
             customize_envVars+=$'\n        value: "vulnerability"'
         fi
+        if [[ "${SCANNER_CI_DISPOSABLE_DB:-}" == "true" ]]; then
+            customize_envVars+=$'\n      - name: SCANNER_CI_DISPOSABLE_DB'
+            customize_envVars+=$'\n        value: "true"'
+        fi
         if [[ -n "${SCANNER_V4_CI_VULN_BUNDLE_ALLOWLIST:-}" ]]; then
             customize_envVars+=$'\n      - name: SCANNER_V4_MATCHER_VULN_BUNDLE_ALLOWLIST'
             customize_envVars+=$'\n        value: "'"${SCANNER_V4_CI_VULN_BUNDLE_ALLOWLIST}"'"'

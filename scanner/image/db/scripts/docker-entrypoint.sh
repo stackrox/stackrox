@@ -454,6 +454,10 @@ _main() {
 	fi
 	### ROX_OPENSSL_TLS_GROUPS: see rox_ssl_groups.
 	set -- "$@" -c "ssl_ecdh_curve=$(rox_ssl_groups)"
+	### STACKROX MODIFIED - CI-only disposable databases can skip durability I/O.
+	if [ "${SCANNER_CI_DISPOSABLE_DB:-}" = 'true' ]; then
+		set -- "$@" -c fsync=off -c synchronous_commit=off
+	fi
 
 	### STACKROX MODIFIED - Start Postgres as a child process and
 	### prevent multiple pods on the same node from using this instance.
