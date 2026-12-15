@@ -21,29 +21,6 @@ Alternatives you considered and why this one won, plus known downsides or follow
 Nothing worth noting? Write "None." and move on.
 -->
 
-## User-facing documentation
-
-- [ ] [CHANGELOG.md](https://github.com/stackrox/stackrox/blob/master/CHANGELOG.md) is updated **OR** update is not needed
-- [ ] [documentation PR](https://spaces.redhat.com/display/StackRox/Submitting+a+User+Documentation+Pull+Request) is created and is linked above **OR** is not needed
-
-## Testing and quality
-
-- [ ] the change is production ready: the change is [GA](https://github.com/stackrox/stackrox/blob/master/PR_GA.md), or otherwise the functionality is gated by a [feature flag](https://github.com/stackrox/stackrox/blob/master/pkg/features/README.md)
-- [ ] CI results are [inspected](https://docs.google.com/document/d/1d5ga073jkv4CO1kAJqp8MPGpC6E1bwyrCGZ7S5wKg3w/edit?tab=t.0#heading=h.w4ercgtcg0xp)
-
-### Automated testing
-
-<!--
-If no tests have been contributed, please explain why unless it's obvious,
-e.g., the PR is a one-line comment change.
--->
-
-- [ ] added unit tests
-- [ ] added e2e tests
-- [ ] added regression tests
-- [ ] added compatibility tests
-- [ ] modified existing tests
-
 ## Proof
 
 <!--
@@ -66,3 +43,26 @@ UI: screenshots or a short recording. Backend: command output, API request and r
 ### Not checked
 
 <!-- What you did not verify, or "None." -->
+
+## User-facing documentation
+
+- [ ] [CHANGELOG.md](https://github.com/stackrox/stackrox/blob/master/CHANGELOG.md) is updated **OR** update is not needed
+- [ ] [documentation PR](https://spaces.redhat.com/display/StackRox/Submitting+a+User+Documentation+Pull+Request) is created and is linked above **OR** is not needed
+
+## Testing and quality
+
+- [ ] the change is production ready: the change is [GA](https://github.com/stackrox/stackrox/blob/master/PR_GA.md), or otherwise the functionality is gated by a [feature flag](https://github.com/stackrox/stackrox/blob/master/pkg/features/README.md)
+- [ ] CI results are [inspected](https://docs.google.com/document/d/1d5ga073jkv4CO1kAJqp8MPGpC6E1bwyrCGZ7S5wKg3w/edit?tab=t.0#heading=h.w4ercgtcg0xp)
+
+### Automated testing
+
+<!--
+If no tests have been contributed, please explain why unless it's obvious,
+e.g., the PR is a one-line comment change.
+-->
+
+- [ ] added unit tests
+- [ ] added e2e tests
+- [ ] added regression tests
+- [ ] added compatibility tests
+- [ ] modified existing tests

@@ -16,8 +16,8 @@
   what cannot be extracted from the code, e.g., non-evident edge cases and
   performance concerns. Tradeoffs covers alternatives considered and dismissed
   (and why). Keep these sections; for a straightforward change, a short answer
-  in each is enough. The **Proof** section at the end records how the change
-  was validated.
+  in each is enough. The **Proof** section after Tradeoffs records how the change
+  was validated, and the checklists are at the end.
 - **Checklist:** The boxes should be self-explanatory. Only check them **after**
   having completed the respective task, and pushed all relevant changes. In many
   cases, some of the tasks do not apply to your PR. In this case, strike out the
