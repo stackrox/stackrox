@@ -14,5 +14,5 @@ jobs:
       checks: read
       contents: read
     with:
-      max_retries: 3
+      max_retries: 10
       retest_command: '/konflux-retest'
