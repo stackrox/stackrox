@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	clusterMocks "github.com/stackrox/rox/central/cluster/datastore/mocks"
 	configMocks "github.com/stackrox/rox/central/config/datastore/mocks"
 	deleRegMocks "github.com/stackrox/rox/central/delegatedregistryconfig/datastore/mocks"
 	"github.com/stackrox/rox/central/globaldb"
@@ -24,6 +26,7 @@ import (
 	"github.com/stackrox/rox/pkg/postgres/mocks"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sac"
+	"github.com/stackrox/rox/pkg/scanners"
 	"github.com/stackrox/rox/pkg/version/testutils"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -44,7 +47,20 @@ type debugServiceTestSuite struct {
 	notifiersMock     *notifierMocks.MockDataStore
 	configMock        *configMocks.MockDataStore
 	deleRegConfigMock *deleRegMocks.MockDataStore
+	clustersMock      *clusterMocks.MockDataStore
+	dbStatusProvider  *fakeDBStatusProvider
 	service           *serviceImpl
+}
+
+// fakeDBStatusProvider stands in for the Scanner V4 database status provider, which has
+// no generated mock; the tests only need it to hand back a canned answer.
+type fakeDBStatusProvider struct {
+	status *storage.ScannerV4DatabaseStatus
+	err    error
+}
+
+func (f *fakeDBStatusProvider) GetDatabaseStatus(_ context.Context) (*storage.ScannerV4DatabaseStatus, error) {
+	return f.status, f.err
 }
 
 func (s *debugServiceTestSuite) SetupTest() {
@@ -56,9 +72,11 @@ func (s *debugServiceTestSuite) SetupTest() {
 	s.notifiersMock = notifierMocks.NewMockDataStore(s.mockCtrl)
 	s.configMock = configMocks.NewMockDataStore(s.mockCtrl)
 	s.deleRegConfigMock = deleRegMocks.NewMockDataStore(s.mockCtrl)
+	s.clustersMock = clusterMocks.NewMockDataStore(s.mockCtrl)
+	s.dbStatusProvider = &fakeDBStatusProvider{}
 
 	s.service = &serviceImpl{
-		clusters:             nil,
+		clusters:             s.clustersMock,
 		sensorConnMgr:        nil,
 		telemetryGatherer:    nil,
 		store:                nil,
@@ -69,6 +87,7 @@ func (s *debugServiceTestSuite) SetupTest() {
 		configDataStore:      s.configMock,
 		notifierDataStore:    s.notifiersMock,
 		deleRegConfigDS:      s.deleRegConfigMock,
+		dbStatusProvider:     s.dbStatusProvider,
 	}
 }
 
@@ -214,6 +233,7 @@ func (s *debugServiceTestSuite) TestGetBundle() {
 
 	s.configMock.EXPECT().GetConfig(gomock.Any()).Return(&storage.Config{}, nil)
 	s.deleRegConfigMock.EXPECT().GetConfig(gomock.Any()).Return(&storage.DelegatedRegistryConfig{}, true, nil)
+	s.clustersMock.EXPECT().GetClusters(gomock.Any()).Return(nil, nil)
 	s.service.writeZippedDebugDump(context.Background(), w, "debug.zip", debugDumpOptions{
 		logs:              0,
 		telemetryMode:     noTelemetry,
@@ -232,11 +252,119 @@ func (s *debugServiceTestSuite) TestGetBundle() {
 	zipReader, err := zip.NewReader(bytes.NewReader(body), int64(len(body)))
 	s.Require().NoError(err)
 
-	s.Assert().Len(zipReader.File, 3)
+	s.Assert().Len(zipReader.File, 4)
 	for _, zipFile := range zipReader.File {
 		s.T().Log("Reading file:", zipFile.Name)
 		s.Assert().Equal(stubTime, zipFile.Modified.UTC())
 	}
+}
+
+func (s *debugServiceTestSuite) TestGetScannerV4DBStatuses() {
+	fallback := &storage.ScannerV4DatabaseStatus{
+		Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
+		RunningPostgresVersion:  "15",
+		ExpectedPostgresVersion: "16",
+	}
+	// A database that did not say, which the bundle has to state rather than omit.
+	unknown := &storage.ScannerV4DatabaseStatus{
+		Mode: storage.ScannerV4DatabaseStatus_MODE_INVALID,
+	}
+	clusterWithStatus := &storage.Cluster{
+		Name: "secured",
+		HealthStatus: &storage.ClusterHealthStatus{
+			ScannerHealthInfo: &storage.ScannerHealthInfo{DatabaseStatus: unknown},
+		},
+	}
+	// A cluster that runs no local Scanner V4, or one too old to report.
+	clusterWithoutStatus := &storage.Cluster{Name: "quiet"}
+
+	cases := map[string]struct {
+		status      *storage.ScannerV4DatabaseStatus
+		statusErr   error
+		clusters    []*storage.Cluster
+		clustersErr error
+		// expectCentralMode is the mode the rendered Central entry must state; empty
+		// means there must be no Central entry at all.
+		expectCentralMode  string
+		expectCentralError bool
+		expectSecured      map[string]string
+		expectError        bool
+	}{
+		"no Scanner V4 in the Central cluster": {
+			statusErr:     scanners.ErrNoScannerV4,
+			expectSecured: map[string]string{},
+		},
+		"central database fell back": {
+			status:            fallback,
+			expectCentralMode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK.String(),
+			expectSecured:     map[string]string{},
+		},
+		"central database did not say": {
+			status:            unknown,
+			expectCentralMode: storage.ScannerV4DatabaseStatus_MODE_INVALID.String(),
+			expectSecured:     map[string]string{},
+		},
+		"central indexer unreachable is recorded, not dropped": {
+			statusErr:          errors.New("boom"),
+			expectCentralError: true,
+			expectSecured:      map[string]string{},
+		},
+		"secured clusters that reported are included": {
+			status:            fallback,
+			clusters:          []*storage.Cluster{clusterWithStatus, clusterWithoutStatus},
+			expectCentralMode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK.String(),
+			expectSecured: map[string]string{
+				"secured": storage.ScannerV4DatabaseStatus_MODE_INVALID.String(),
+			},
+		},
+		"cluster listing failure": {
+			status:      fallback,
+			clustersErr: errors.New("boom"),
+			expectError: true,
+		},
+	}
+
+	for name, c := range cases {
+		s.Run(name, func() {
+			s.dbStatusProvider.status = c.status
+			s.dbStatusProvider.err = c.statusErr
+			s.clustersMock.EXPECT().GetClusters(gomock.Any()).Return(c.clusters, c.clustersErr)
+
+			actual, err := s.service.getScannerV4DBStatuses(context.Background())
+			if c.expectError {
+				s.Error(err)
+				return
+			}
+			s.Require().NoError(err)
+
+			switch {
+			case c.expectCentralError:
+				s.Require().NotNil(actual.Central)
+				s.NotEmpty(actual.Central.Error, "the reason must reach the bundle")
+			case c.expectCentralMode == "":
+				s.Nil(actual.Central)
+			default:
+				s.Equal(c.expectCentralMode, s.renderedMode(actual.Central))
+			}
+
+			s.Require().Len(actual.SecuredClusters, len(c.expectSecured))
+			for clusterName, expectedMode := range c.expectSecured {
+				s.Equal(expectedMode, s.renderedMode(actual.SecuredClusters[clusterName]))
+			}
+		})
+	}
+}
+
+// renderedMode reads the mode back out of a rendered status.
+func (s *debugServiceTestSuite) renderedMode(status *scannerV4DBStatus) string {
+	s.Require().NotNil(status)
+	s.Empty(status.Error)
+
+	var rendered struct {
+		Mode string `json:"mode"`
+	}
+	s.Require().NoError(json.Unmarshal(status.Status, &rendered))
+	return rendered.Mode
 }
 
 func (s *debugServiceTestSuite) TestGetLogs() {

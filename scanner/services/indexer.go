@@ -17,6 +17,7 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
 	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
+	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/scannerv4/mappers"
 	"github.com/stackrox/rox/scanner/indexer"
 	"github.com/stackrox/rox/scanner/services/validators"
@@ -29,6 +30,7 @@ var indexerAuth = perrpc.FromMap(map[authz.Authorizer][]string{
 		v4.Indexer_HasIndexReport_FullMethodName,
 	},
 	or.Or(idcheck.CentralOnly(), idcheck.SensorsOnly()): {
+		v4.Indexer_GetMetadata_FullMethodName,
 		// Matcher should never attempt to create an index report.
 		v4.Indexer_CreateIndexReport_FullMethodName,
 		v4.Indexer_GetOrCreateIndexReport_FullMethodName,
@@ -243,6 +245,16 @@ func (s *indexerService) GetRepositoryToCPEMapping(ctx context.Context, req *v4.
 		LastModified: fetchResult.LastModified,
 		Mapping:      result,
 	}, nil
+}
+
+// GetMetadata returns information about this indexer deployment.
+func (s *indexerService) GetMetadata(ctx context.Context, _ *protocompat.Empty) (*v4.IndexerMetadata, error) {
+	dbStatus, err := s.indexer.DatabaseStatus(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "failed to get database status", "reason", err)
+		return nil, errox.ServerError.New("getting database status").CausedBy(err)
+	}
+	return &v4.IndexerMetadata{DatabaseStatus: dbStatus}, nil
 }
 
 // RegisterServiceServer registers this service with the given gRPC Server.

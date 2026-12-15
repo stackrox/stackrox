@@ -2,19 +2,23 @@ package clusterhealth
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stackrox/rox/generated/internalapi/central"
+	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/namespaces"
+	"github.com/stackrox/rox/pkg/scannerv4/client"
 	"github.com/stackrox/rox/sensor/common"
 	"github.com/stackrox/rox/sensor/common/centralcaps"
 	"github.com/stackrox/rox/sensor/common/message"
+	"github.com/stackrox/rox/sensor/common/scannerclient"
 	"github.com/stretchr/testify/suite"
 	appsV1 "k8s.io/api/apps/v1"
 	coreV1 "k8s.io/api/core/v1"
@@ -350,6 +354,81 @@ func (s *UpdaterTestSuite) TestLocalScannerV4Healthy() {
 	s.Equal(int32(1), info.GetTotalReadyDbPods())
 }
 
+func (s *UpdaterTestSuite) TestLocalScannerV4DatabaseStatus() {
+	cases := map[string]struct {
+		scanner      scannerclient.ScannerClient
+		expectedMode storage.ScannerV4DatabaseStatus_Mode
+		expectStatus bool
+	}{
+		"no local scanner to ask": {
+			scanner: nil,
+		},
+		"indexer cannot be reached": {
+			scanner: &fakeScannerClient{err: errors.New("broken")},
+		},
+		"indexer too old to answer": {
+			scanner: &fakeScannerClient{err: client.ErrMetadataUnsupported},
+		},
+		"indexer answered without a status": {
+			scanner: &fakeScannerClient{},
+		},
+		"database fell back to the previous major": {
+			scanner: &fakeScannerClient{status: &v4.DatabaseStatus{
+				RunningVersion:  "15",
+				ExpectedVersion: "16",
+			}},
+			expectedMode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
+			expectStatus: true,
+		},
+		"database runs the major expected": {
+			scanner: &fakeScannerClient{status: &v4.DatabaseStatus{
+				RunningVersion:  "16",
+				ExpectedVersion: "16",
+			}},
+			expectedMode: storage.ScannerV4DatabaseStatus_MODE_NORMAL,
+			expectStatus: true,
+		},
+	}
+
+	s.T().Setenv("ROX_LOCAL_IMAGE_SCANNING_ENABLED", "true")
+	s.T().Setenv(features.ScannerV4.EnvVar(), "true")
+	s.setCentralCaps(centralsensor.ScannerV4Supported)
+	s.addDeployment(makeScannerDeployment("scanner-v4-indexer", 1, 1))
+	s.addDeployment(makeScannerDeployment("scanner-v4-db", 1, 1))
+
+	for name, c := range cases {
+		s.Run(name, func() {
+			updater := s.createNewUpdater(updateInterval)
+			updater.scannerClient = func() scannerclient.ScannerClient { return c.scanner }
+
+			info := updater.getLocalScannerInfo()
+
+			s.Require().NotNil(info)
+			// A database that cannot describe itself is not a scanner failure.
+			s.Empty(info.GetStatusErrors())
+			if !c.expectStatus {
+				s.Nil(info.GetDatabaseStatus())
+				return
+			}
+			s.Require().NotNil(info.GetDatabaseStatus())
+			s.Equal(c.expectedMode, info.GetDatabaseStatus().GetMode())
+		})
+	}
+}
+
+// fakeScannerClient answers only the database status question; the health updater does
+// not call anything else on the client.
+type fakeScannerClient struct {
+	scannerclient.ScannerClient
+
+	status *v4.DatabaseStatus
+	err    error
+}
+
+func (c *fakeScannerClient) GetDatabaseStatus(_ context.Context) (*v4.DatabaseStatus, error) {
+	return c.status, c.err
+}
+
 func (s *UpdaterTestSuite) setCentralCaps(caps ...centralsensor.CentralCapability) {
 	centralcaps.Set(caps)
 	s.T().Cleanup(func() { centralcaps.Set(nil) })
@@ -372,6 +451,7 @@ func (s *UpdaterTestSuite) createNewUpdater(interval time.Duration) *updaterImpl
 	updaterComponent := NewUpdater(s.client, interval)
 	updater, ok := updaterComponent.(*updaterImpl)
 	s.Require().True(ok, "NewUpdater should return a struct of type *updaterImpl")
+	updater.scannerClient = func() scannerclient.ScannerClient { return nil }
 	return updater
 }
 

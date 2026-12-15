@@ -1161,8 +1161,16 @@ func registerGeneratedTypes(builder generator.SchemaBuilder) {
 		"traits: Traits",
 	}))
 	utils.Must(builder.AddType("ScannerHealthInfo", []string{
+		"databaseStatus: ScannerV4DatabaseStatus",
 		"statusErrors: [String!]!",
 	}))
+	utils.Must(builder.AddType("ScannerV4DatabaseStatus", []string{
+		"expectedPostgresVersion: String!",
+		"lastUpdated: Time",
+		"mode: ScannerV4DatabaseStatus_Mode!",
+		"runningPostgresVersion: String!",
+	}))
+	generator.RegisterProtoEnum(builder, reflect.TypeOf(storage.ScannerV4DatabaseStatus_Mode(0)))
 	utils.Must(builder.AddType("Scope", []string{
 		"cluster: String!",
 		"clusterLabel: Scope_Label",
@@ -12517,9 +12525,94 @@ func (resolver *Resolver) wrapScannerHealthInfosWithContext(ctx context.Context,
 	return output, nil
 }
 
+func (resolver *scannerHealthInfoResolver) DatabaseStatus(ctx context.Context) (*scannerV4DatabaseStatusResolver, error) {
+	value := resolver.data.GetDatabaseStatus()
+	return resolver.root.wrapScannerV4DatabaseStatus(value, true, nil)
+}
+
 func (resolver *scannerHealthInfoResolver) StatusErrors(ctx context.Context) []string {
 	value := resolver.data.GetStatusErrors()
 	return value
+}
+
+type scannerV4DatabaseStatusResolver struct {
+	ctx  context.Context
+	root *Resolver
+	data *storage.ScannerV4DatabaseStatus
+}
+
+func (resolver *Resolver) wrapScannerV4DatabaseStatus(value *storage.ScannerV4DatabaseStatus, ok bool, err error) (*scannerV4DatabaseStatusResolver, error) {
+	if !ok || err != nil || value == nil {
+		return nil, err
+	}
+	return &scannerV4DatabaseStatusResolver{root: resolver, data: value}, nil
+}
+
+func (resolver *Resolver) wrapScannerV4DatabaseStatuses(values []*storage.ScannerV4DatabaseStatus, err error) ([]*scannerV4DatabaseStatusResolver, error) {
+	if err != nil || len(values) == 0 {
+		return nil, err
+	}
+	output := make([]*scannerV4DatabaseStatusResolver, len(values))
+	for i, v := range values {
+		output[i] = &scannerV4DatabaseStatusResolver{root: resolver, data: v}
+	}
+	return output, nil
+}
+
+func (resolver *Resolver) wrapScannerV4DatabaseStatusWithContext(ctx context.Context, value *storage.ScannerV4DatabaseStatus, ok bool, err error) (*scannerV4DatabaseStatusResolver, error) {
+	if !ok || err != nil || value == nil {
+		return nil, err
+	}
+	return &scannerV4DatabaseStatusResolver{ctx: ctx, root: resolver, data: value}, nil
+}
+
+func (resolver *Resolver) wrapScannerV4DatabaseStatusesWithContext(ctx context.Context, values []*storage.ScannerV4DatabaseStatus, err error) ([]*scannerV4DatabaseStatusResolver, error) {
+	if err != nil || len(values) == 0 {
+		return nil, err
+	}
+	output := make([]*scannerV4DatabaseStatusResolver, len(values))
+	for i, v := range values {
+		output[i] = &scannerV4DatabaseStatusResolver{ctx: ctx, root: resolver, data: v}
+	}
+	return output, nil
+}
+
+func (resolver *scannerV4DatabaseStatusResolver) ExpectedPostgresVersion(ctx context.Context) string {
+	value := resolver.data.GetExpectedPostgresVersion()
+	return value
+}
+
+func (resolver *scannerV4DatabaseStatusResolver) LastUpdated(ctx context.Context) (*graphql.Time, error) {
+	value := resolver.data.GetLastUpdated()
+	return protocompat.ConvertTimestampToGraphqlTimeOrError(value)
+}
+
+func (resolver *scannerV4DatabaseStatusResolver) Mode(ctx context.Context) string {
+	value := resolver.data.GetMode()
+	return value.String()
+}
+
+func (resolver *scannerV4DatabaseStatusResolver) RunningPostgresVersion(ctx context.Context) string {
+	value := resolver.data.GetRunningPostgresVersion()
+	return value
+}
+
+func toScannerV4DatabaseStatus_Mode(value *string) storage.ScannerV4DatabaseStatus_Mode {
+	if value != nil {
+		return storage.ScannerV4DatabaseStatus_Mode(storage.ScannerV4DatabaseStatus_Mode_value[*value])
+	}
+	return storage.ScannerV4DatabaseStatus_Mode(0)
+}
+
+func toScannerV4DatabaseStatus_Modes(values *[]string) []storage.ScannerV4DatabaseStatus_Mode {
+	if values == nil {
+		return nil
+	}
+	output := make([]storage.ScannerV4DatabaseStatus_Mode, len(*values))
+	for i, v := range *values {
+		output[i] = toScannerV4DatabaseStatus_Mode(&v)
+	}
+	return output
 }
 
 type scopeResolver struct {
