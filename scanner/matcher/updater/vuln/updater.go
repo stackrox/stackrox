@@ -15,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -32,6 +33,7 @@ import (
 	"github.com/stackrox/rox/pkg/utils"
 	"github.com/stackrox/rox/scanner/datastore/postgres"
 	"github.com/stackrox/rox/scanner/updater/jsonblob"
+	"golang.org/x/sync/errgroup"
 )
 
 const (
@@ -44,8 +46,9 @@ const (
 	defaultUpdateRetention = libvuln.DefaultUpdateRetention
 	defaultFullGCInterval  = 24 * time.Hour
 
-	defaultRetryMax   = 12
-	defaultRetryDelay = 10 * time.Second
+	defaultRetryMax            = 12
+	defaultRetryDelay          = 10 * time.Second
+	maxConcurrentBundleUpdates = 2
 )
 
 var (
@@ -432,6 +435,8 @@ func (u *Updater) runMultiBundleUpdate(ctx context.Context) (bool, error) {
 		}
 		bundles = append(bundles, f)
 	}
+	// Entry size estimates work without reading the compressed feed twice.
+	bundles = largestFirst(bundles)
 
 	// Create update-time rows for new bundles since they don't have one yet, using the
 	// last known update time to preserve aggregate timestamp accuracy.
@@ -448,19 +453,7 @@ func (u *Updater) runMultiBundleUpdate(ctx context.Context) (bool, error) {
 	// TODO(ROX-36437): succeeded counts lock-skipped and already-current
 	// bundles as successes; distinguish genuinely imported bundles from
 	// skipped ones.
-	var bundleErrs []error
-	succeeded := 0
-	for _, bundleF := range bundles {
-		bundleCtx := log.With(ctx, "bundle", bundleF.Name)
-		slog.InfoContext(bundleCtx, "starting bundle update")
-		if err := u.updateBundle(bundleCtx, bundleF, prevTime); err != nil {
-			slog.ErrorContext(bundleCtx, "updating bundle failed", "reason", err)
-			bundleErrs = append(bundleErrs, fmt.Errorf("bundle %s: %w", bundleF.Name, err))
-			continue
-		}
-		slog.InfoContext(bundleCtx, "completed bundle update")
-		succeeded++
-	}
+	bundleErrs, succeeded := updateBundlesConcurrently(ctx, bundles, prevTime, u.updateBundle)
 
 	// Skip GC and distribution update only when every bundle that was
 	// attempted returned an error (i.e., no partial success to build on).
@@ -491,6 +484,45 @@ func (u *Updater) runMultiBundleUpdate(ctx context.Context) (bool, error) {
 	_ = u.Initialized(ctx)
 
 	return true, errors.Join(bundleErrs...)
+}
+
+func largestFirst(bundles []*zip.File) []*zip.File {
+	sort.SliceStable(bundles, func(i, j int) bool {
+		return bundles[i].UncompressedSize64 > bundles[j].UncompressedSize64
+	})
+	return bundles
+}
+
+func updateBundlesConcurrently(ctx context.Context, bundles []*zip.File, prevTime time.Time, update func(context.Context, *zip.File, time.Time) error) ([]error, int) {
+	if len(bundles) == 0 {
+		return nil, 0
+	}
+	results := make([]error, len(bundles))
+	var updates errgroup.Group
+	updates.SetLimit(maxConcurrentBundleUpdates)
+	for i, bundleF := range bundles {
+		i, bundleF := i, bundleF
+		updates.Go(func() error {
+			bundleCtx := log.With(ctx, "bundle", bundleF.Name)
+			slog.InfoContext(bundleCtx, "starting bundle update")
+			if err := update(bundleCtx, bundleF, prevTime); err != nil {
+				slog.ErrorContext(bundleCtx, "updating bundle failed", "reason", err)
+				results[i] = fmt.Errorf("bundle %s: %w", bundleF.Name, err)
+				return nil
+			}
+			slog.InfoContext(bundleCtx, "completed bundle update")
+			return nil
+		})
+	}
+	updates.Wait()
+
+	var bundleErrs []error
+	for _, err := range results {
+		if err != nil {
+			bundleErrs = append(bundleErrs, err)
+		}
+	}
+	return bundleErrs, len(bundles) - len(bundleErrs)
 }
 
 func (u *Updater) updateBundle(ctx context.Context, zipF *zip.File, prevTime time.Time) error {

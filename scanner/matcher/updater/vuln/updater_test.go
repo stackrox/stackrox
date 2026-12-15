@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -34,6 +35,91 @@ import (
 )
 
 var _ updates.LockSource = (*testLocker)(nil)
+
+func TestLargestFirst(t *testing.T) {
+	archiveOrder := []*zip.File{
+		zipBundle("bundles/alpine.json.zst"),
+		zipBundle("bundles/rhel-vex.json.zst"),
+		zipBundle("bundles/debian.json.zst"),
+	}
+	archiveOrder[1].UncompressedSize64 = 1 << 34
+	want := []string{"bundles/rhel-vex.json.zst", "bundles/alpine.json.zst", "bundles/debian.json.zst"}
+	got := largestFirst(archiveOrder)
+	assert.Equal(t, want, zipBundleNames(got))
+	assert.Equal(t, want, zipBundleNames(archiveOrder))
+
+	withoutRHEL := []*zip.File{zipBundle("bundles/alpine.json.zst"), zipBundle("bundles/debian.json.zst")}
+	assert.Equal(t, []string{"bundles/alpine.json.zst", "bundles/debian.json.zst"}, zipBundleNames(largestFirst(withoutRHEL)))
+}
+
+func TestUpdateBundlesConcurrentlyUsesTwoWorkersAndAttemptsAll(t *testing.T) {
+	bundles := largestFirst([]*zip.File{
+		zipBundle("bundles/alpine.json.zst"),
+		zipBundle("bundles/rhel-vex.json.zst"),
+		zipBundle("bundles/debian.json.zst"),
+		zipBundle("bundles/sles.json.zst"),
+	})
+	started := make(chan string, len(bundles))
+	release := make(chan struct{})
+	var active, maximum atomic.Int32
+	updateErr := errors.New("fixture update failure")
+	type result struct {
+		errs      []error
+		succeeded int
+	}
+	done := make(chan result, 1)
+	go func() {
+		errs, succeeded := updateBundlesConcurrently(context.Background(), bundles, time.Time{}, func(_ context.Context, f *zip.File, _ time.Time) error {
+			current := active.Add(1)
+			for old := maximum.Load(); current > old && !maximum.CompareAndSwap(old, current); old = maximum.Load() {
+			}
+			started <- f.Name
+			<-release
+			active.Add(-1)
+			if f.Name == "bundles/sles.json.zst" {
+				return updateErr
+			}
+			return nil
+		})
+		done <- result{errs: errs, succeeded: succeeded}
+	}()
+
+	var firstWave []string
+	for range maxConcurrentBundleUpdates {
+		select {
+		case name := <-started:
+			firstWave = append(firstWave, name)
+		case <-time.After(5 * time.Second):
+			t.Fatal("both workers did not start")
+		}
+	}
+	close(release)
+	got := <-done
+	if len(got.errs) != 1 || !errors.Is(got.errs[0], updateErr) || got.succeeded != 3 {
+		t.Fatalf("results = (%v, %d), want one error and three successes", got.errs, got.succeeded)
+	}
+	if maximum.Load() != maxConcurrentBundleUpdates {
+		t.Fatalf("maximum concurrency = %d, want %d", maximum.Load(), maxConcurrentBundleUpdates)
+	}
+	if len(firstWave) != maxConcurrentBundleUpdates {
+		t.Fatalf("first wave = %v", firstWave)
+	}
+	if gotCount := len(started); gotCount != len(bundles)-maxConcurrentBundleUpdates {
+		t.Fatalf("remaining bundles attempted = %d, want %d", gotCount, len(bundles)-maxConcurrentBundleUpdates)
+	}
+}
+
+func zipBundleNames(files []*zip.File) []string {
+	names := make([]string, 0, len(files))
+	for _, f := range files {
+		names = append(names, f.Name)
+	}
+	return names
+}
+
+func zipBundle(name string) *zip.File {
+	return &zip.File{FileHeader: zip.FileHeader{Name: name}}
+}
 
 type testLocker struct {
 	locker updates.LockSource
