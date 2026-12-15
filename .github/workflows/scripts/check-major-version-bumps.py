@@ -23,9 +23,10 @@ blocks PR merges.
 
 import logging
 import os
-import re
 import subprocess
 import sys
+
+import yaml
 
 BUMP_FILE = "pkg/version/productstreams/major_version_bumps.yaml"
 RUN_TIMEOUT = 120  # seconds
@@ -36,7 +37,7 @@ logging.basicConfig(stream=sys.stderr, level=logging.DEBUG, format="%(levelname)
 def main():
     try:
         check_version(make_tag(), load_bumps())
-    except (RuntimeError, ValueError) as e:
+    except (RuntimeError, ValueError, KeyError, TypeError) as e:
         write_failure_summary(e)
         logging.error(str(e))
         return 1
@@ -59,35 +60,16 @@ def load_bumps():
     committed file on init and crashes on invalid content, so a malformed
     file cannot survive a build or test run.
 
-    The file is a fixed, simple format; a minimal line-based parser avoids
-    a PyYAML dependency (not part of the GitHub runner image).
+    Structural surprises (missing 'bumps' key, malformed entries) raise
+    KeyError/TypeError, so format drift fails the check loudly instead of
+    silently passing.
     """
-    entries = []
-    current = {}
-    try:
-        f = open(BUMP_FILE, encoding="utf-8")
-    except OSError as e:
-        raise RuntimeError(f"cannot open {BUMP_FILE}: {e}") from e
-    with f:
-        for lineno, line in enumerate(f, 1):
-            # Strip comments so that commented-out entries are ignored, like
-            # a real YAML parser (and thus the Go implementation) would.
-            line = line.split("#", 1)[0]
-            match = re.search(r"\b(from|to):\s*\"?(\d+\.\d+)\"?", line)
-            if not match:
-                continue
-            key, value = match.group(1), match.group(2)
-            if key in current:
-                raise ValueError(f"{BUMP_FILE}:{lineno}: duplicate '{key}' key in bump entry")
-            current[key] = parse_xy(value)
-            if len(current) == 2:
-                entries.append((current["from"], current["to"]))
-                current = {}
-    if current:
-        raise ValueError(f"{BUMP_FILE}: incomplete bump entry")
-    if not entries:
-        raise ValueError(f"{BUMP_FILE}: no bump entries found")
-    return entries
+    with open(BUMP_FILE, encoding="utf-8") as f:
+        try:
+            data = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            raise RuntimeError(f"cannot parse {BUMP_FILE}: {e}") from e
+    return [(parse_xy(entry["from"]), parse_xy(entry["to"])) for entry in data["bumps"]]
 
 
 def parse_xy(version):

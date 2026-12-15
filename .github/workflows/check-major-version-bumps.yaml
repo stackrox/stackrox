@@ -27,6 +27,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # PyYAML is not part of the GitHub runner image; it is installed here
+      # rather than vendored so the check parses the bump file with a real
+      # YAML parser, accepting the same forms as the Go implementation.
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+
       - name: Check make tag output against major version bumps
         run: ./.github/workflows/scripts/check-major-version-bumps.py
 
