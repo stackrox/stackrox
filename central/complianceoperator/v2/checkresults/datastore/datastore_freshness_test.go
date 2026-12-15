@@ -144,7 +144,9 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 		s.Require().Equal(int64(1), updated)
 		s.assertFreshness(priorRec.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
 		s.assertFreshness(refreshedRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
-		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan is untouched by the stale marking; it is CURRENT because UpsertResult
+		// derives freshness on first sighting, not because the marking touched it.
+		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 	})
 
 	s.Run("second call is idempotent", func() {
@@ -328,11 +330,13 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfi
 		s.Require().Equal(int64(2), updated)
 		s.assertFreshness(oldA1.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
 		s.assertFreshness(oldA2.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
-		// Recent row (newer than cutoff) and nil-timestamp row keep their initial UNKNOWN.
-		s.assertFreshness(recentA.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The recent row is CURRENT because UpsertResult derives freshness on first sighting;
+		// the nil-timestamp row keeps UNKNOWN since freshness cannot be evaluated.
+		s.assertFreshness(recentA.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 		s.assertFreshness(nilA.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
-		// The other scan configuration is untouched even though its row predates the cutoff.
-		s.assertFreshness(oldB.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan configuration is untouched by the stale marking even though its row
+		// predates the cutoff; it is CURRENT because UpsertResult derived freshness on insert.
+		s.assertFreshness(oldB.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 	})
 
 	s.Run("second call is idempotent", func() {
