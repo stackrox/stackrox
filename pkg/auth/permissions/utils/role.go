@@ -38,13 +38,17 @@ func FromResourcesWithAccess(resourceWithAccess ...permissions.ResourceWithAcces
 	return FromProtos(resourcesWithAccessToPermissions(resourceWithAccess...)...)
 }
 
-// NewUnionPermissions returns maximum of the permissions of all input roles.
+// NewUnionPermissions returns the maximum access per resource across all roles.
+// It returns nil for no roles and an empty map for roles that grant no permissions.
 func NewUnionPermissions(roles []permissions.ResolvedRole) map[string]storage.Access {
 	if len(roles) == 0 {
 		return nil
 	}
 	if len(roles) == 1 {
-		return roles[0].GetPermissions()
+		if perms := roles[0].GetPermissions(); perms != nil {
+			return perms
+		}
+		return map[string]storage.Access{}
 	}
 
 	// Combine permissions into a map by resource, using the maximum access
@@ -59,10 +63,6 @@ func NewUnionPermissions(roles []permissions.ResolvedRole) map[string]storage.Ac
 			}
 		}
 	}
-	if len(result) == 0 {
-		result = nil
-	}
-
 	return result
 }
 

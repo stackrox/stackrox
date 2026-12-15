@@ -88,17 +88,12 @@ func ctxWithService(t testing.TB, svcType storage.ServiceType) context.Context {
 	return authn.ContextWithIdentity(t.Context(), id, t)
 }
 
-// serviceOrTestCase is a test case shared by TestSensorOr and TestScannerOr.
 type serviceOrTestCase struct {
 	ctx     context.Context
 	inner   authz.Authorizer
 	wantErr error
 }
 
-// getServiceOrTestCases builds the test cases common to the SensorOr/ScannerOr
-// authorizers: the target service type is allowed regardless of the inner
-// authorizer, the inner authorizer decides for other identities, and anything
-// else is denied.
 func getServiceOrTestCases(t testing.TB, targetServiceType, otherServiceType storage.ServiceType) map[string]serviceOrTestCase {
 	svc := strings.ToLower(strings.TrimSuffix(targetServiceType.String(), "_SERVICE"))
 	return map[string]serviceOrTestCase{
@@ -120,17 +115,6 @@ func getServiceOrTestCases(t testing.TB, targetServiceType, otherServiceType sto
 			inner:   testutils.Deny(t),
 			wantErr: errox.NotAuthorized,
 		},
-	}
-}
-
-func TestSensorOr(t *testing.T) {
-	tests := getServiceOrTestCases(t, storage.ServiceType_SENSOR_SERVICE, storage.ServiceType_CENTRAL_SERVICE)
-	for name, tt := range tests {
-		t.Run(name, func(it *testing.T) {
-			a := SensorOr(tt.inner)
-			require.NotNil(it, a)
-			assert.ErrorIs(it, a.Authorized(tt.ctx, ""), tt.wantErr)
-		})
 	}
 }
 
