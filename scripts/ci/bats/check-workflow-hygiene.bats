@@ -47,16 +47,11 @@ check() {
     assert_output ""
 }
 
-@test "write-all fails at top level and in a job" {
-    check write-all write-all-job
+@test "write-all fails at top level, in a job, and in any case" {
+    check write-all write-all-job write-all-upper write-all-mixed
     assert_failure 1
     assert_line --partial "write-all.yaml: permissions: write-all"
     assert_line --partial "write-all-job.yaml: permissions: write-all"
-}
-
-@test "write-all fails in any case" {
-    check write-all-upper write-all-mixed
-    assert_failure 1
     assert_line --partial "write-all-upper.yaml: permissions: write-all"
     assert_line --partial "write-all-mixed.yaml: permissions: write-all"
 }
