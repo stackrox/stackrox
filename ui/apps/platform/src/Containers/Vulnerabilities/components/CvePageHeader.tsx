@@ -4,29 +4,30 @@ import uniqBy from 'lodash/uniqBy';
 
 import ExternalLink from 'Components/PatternFly/IconText/ExternalLink';
 import useFeatureFlags from 'hooks/useFeatureFlags';
-import type { CveBaseInfo } from 'types/cve.proto';
 import { getDateTime } from 'utils/dateUtils';
 
-import {
-    formatEpssProbabilityAsPercent,
-    getCveBaseInfoFromDistroTuples,
-} from '../WorkloadCves/Tables/table.utils';
+import { formatEpssProbabilityAsPercent } from '../WorkloadCves/Tables/table.utils';
 import { getDistroLinkText } from '../utils/textUtils';
 import { sortCveDistroList } from '../utils/sortUtils';
-import { hasKnownExploit, hasKnownRansomwareCampaignUse } from '../utils/vulnerabilityUtils';
 import HeaderLoadingSkeleton from './HeaderLoadingSkeleton';
 import KnownExploitLabel from './KnownExploitLabel';
 import KnownRansomwareCampaignLabel from './KnownRansomwareCampaignLabel';
+
+export type ImageCveRisk = {
+    epssProbability: number | null;
+    hasKnownExploit: boolean;
+    hasKnownRansomwareCampaign: boolean;
+};
 
 export type CveMetadata = {
     cve: string;
     firstDiscoveredInSystem: string | null;
     publishedOn: string | null;
+    risk?: ImageCveRisk; // Only image CVEs expose risk metadata.
     distroTuples: {
         summary: string;
         link: string;
         operatingSystem: string;
-        cveBaseInfo: CveBaseInfo;
     }[];
 };
 
@@ -47,20 +48,18 @@ function CvePageHeader({ data }: CvePageHeaderProps) {
         );
     }
 
-    const cveBaseInfo = getCveBaseInfoFromDistroTuples(data.distroTuples);
-    const epssProbability = cveBaseInfo?.epss?.epssProbability;
-    const hasEpssProbabilityLabel = isEpssProbabilityColumnEnabled && Boolean(cveBaseInfo); // not (yet) for Node CVE
+    const epssProbability = data.risk?.epssProbability;
 
     const labels: ReactNode[] = [];
-    if (isFeatureFlagEnabled('ROX_SCANNER_V4') && hasKnownExploit(cveBaseInfo?.exploit)) {
+    if (isFeatureFlagEnabled('ROX_SCANNER_V4') && data.risk?.hasKnownExploit) {
         labels.push(<KnownExploitLabel key="exploit" isCompact={false} />);
-        if (hasKnownRansomwareCampaignUse(cveBaseInfo?.exploit)) {
+        if (data.risk.hasKnownRansomwareCampaign) {
             labels.push(
                 <KnownRansomwareCampaignLabel key="knownRansomwareCampaignUse" isCompact={false} />
             );
         }
     }
-    if (hasEpssProbabilityLabel) {
+    if (isEpssProbabilityColumnEnabled && typeof epssProbability === 'number') {
         labels.push(
             <Label key="epssProbability">
                 EPSS probability: {formatEpssProbabilityAsPercent(epssProbability)}
