@@ -4,7 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -39,12 +41,18 @@ func TestNamespaceExclusionMap(t *testing.T) {
 	assert.Equal(t, ScopeTreeCompacted{"cluster": {"namespace1", "namespace2", "namespace4"}}, tree.Compactify())
 	response, err := ToEffectiveAccessScope(tree)
 	require.NoError(t, err)
-	require.Len(t, response.GetClusters(), 1)
-	require.Len(t, response.GetClusters()[0].GetNamespaces(), 3)
-	for _, namespace := range response.GetClusters()[0].GetNamespaces() {
-		assert.Equal(t, storage.EffectiveAccessScope_INCLUDED, namespace.GetState())
-		assert.NotEqual(t, "namespace3-id", namespace.GetId())
+	expectedEffectiveScope := &storage.EffectiveAccessScope{
+		Clusters: []*storage.EffectiveAccessScope_Cluster{{
+			Id:    "cluster-id",
+			State: storage.EffectiveAccessScope_PARTIAL,
+			Namespaces: []*storage.EffectiveAccessScope_Namespace{
+				{Id: "namespace1-id", State: storage.EffectiveAccessScope_INCLUDED},
+				{Id: "namespace2-id", State: storage.EffectiveAccessScope_INCLUDED},
+				{Id: "namespace4-id", State: storage.EffectiveAccessScope_INCLUDED},
+			},
+		}},
 	}
+	protoassert.Equal(t, expectedEffectiveScope, response)
 
 	all := namespaceInventoryScope(known, known)
 	assert.Equal(t, Partial, all.State)
@@ -52,6 +60,7 @@ func TestNamespaceExclusionMap(t *testing.T) {
 	assert.Empty(t, all.GetClusterByID("cluster-id").Namespaces)
 	assert.True(t, all.GetClusterByID("cluster-id").HasNamespaceAccess())
 	assert.False(t, all.GetClusterByID("cluster-id").NamespaceAllowed("unknown"))
+
 	assert.Equal(t, Excluded, namespaceInventoryScope(known, nil).State)
 }
 
@@ -118,10 +127,85 @@ func TestNamespaceExclusionMerge(t *testing.T) {
 	}
 }
 
+func TestNamespaceMergePreservesEnrichedAttributes(t *testing.T) {
+	known := []string{"namespace1", "namespace2", "namespace3", "namespace4"}
+	exclusion := func() *ScopeTree {
+		return namespaceInventoryScope(known, []string{"namespace1", "namespace2", "namespace4"})
+	}
+	detailed := func(t *testing.T, allowed string) *ScopeTree {
+		t.Helper()
+		tree, err := ComputeEffectiveAccessScope(&storage.SimpleAccessScope_Rules{
+			IncludedNamespaces: []*storage.SimpleAccessScope_Rules_Namespace{{ClusterId: "cluster-id", NamespaceName: allowed}},
+		}, []Cluster{&storage.Cluster{Id: "cluster-id", Name: "cluster"}}, []Namespace{
+			&storage.NamespaceMetadata{
+				Id:          "namespace1-id",
+				Name:        "namespace1",
+				ClusterName: "cluster",
+				ClusterId:   "cluster-id",
+				Labels:      map[string]string{"team": "payments"},
+			},
+			&storage.NamespaceMetadata{Id: "namespace2-id", Name: "namespace2", ClusterName: "cluster", ClusterId: "cluster-id"},
+		}, v1.ComputeEffectiveAccessScopeRequest_HIGH)
+		require.NoError(t, err)
+		return tree
+	}
+	enriched := treeNodeAttributes{ID: "namespace1-id", Name: "namespace1", Labels: map[string]string{"team": "payments"}}
+	tests := map[string]struct {
+		trees    func(*testing.T) (*ScopeTree, *ScopeTree)
+		expected treeNodeAttributes
+	}{
+		"detailed inclusion before implicit grant": {
+			trees:    func(t *testing.T) (*ScopeTree, *ScopeTree) { return detailed(t, "namespace1"), exclusion() },
+			expected: enriched,
+		},
+		"detailed inclusion after implicit grant": {
+			trees:    func(t *testing.T) (*ScopeTree, *ScopeTree) { return exclusion(), detailed(t, "namespace1") },
+			expected: enriched,
+		},
+		"excluded node cannot supply grant metadata": {
+			trees:    func(t *testing.T) (*ScopeTree, *ScopeTree) { return detailed(t, "namespace2"), exclusion() },
+			expected: treeNodeAttributes{ID: "namespace1-id"},
+		},
+		"right enriched snapshot replaces left snapshot": {
+			trees: func(t *testing.T) (*ScopeTree, *ScopeTree) {
+				left := exclusion()
+				left.Merge(detailed(t, "namespace1"))
+				right := detailed(t, "namespace1")
+				right.GetClusterByID("cluster-id").Namespaces["namespace1"].Attributes.Labels = map[string]string{"env": "production"}
+				return left, right
+			},
+			expected: treeNodeAttributes{ID: "namespace1-id", Name: "namespace1", Labels: map[string]string{"env": "production"}},
+		},
+		"recreated namespace cannot reuse old metadata": {
+			trees: func(t *testing.T) (*ScopeTree, *ScopeTree) {
+				right := exclusion()
+				right.GetClusterByID("cluster-id").namespaceUniverse["namespace1"] = "recreated-id"
+				return detailed(t, "namespace1"), right
+			},
+			expected: treeNodeAttributes{ID: "recreated-id"},
+		},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			left, right := test.trees(t)
+			left.Merge(right)
+			cluster := left.GetClusterByID("cluster-id")
+			require.NotNil(t, cluster)
+			require.True(t, cluster.NamespaceAllowed("namespace1"))
+			namespace := cluster.GetNamespaceByName("namespace1")
+			require.NotNil(t, namespace)
+			assert.Equal(t, Included, namespace.State)
+			assert.Equal(t, test.expected, namespace.Attributes)
+		})
+	}
+}
+
 func TestNamespaceMergeAllSubsets(t *testing.T) {
 	leftKnown, rightKnown := []string{"a", "b", "c"}, []string{"b", "c", "d"}
-	for leftMask := range 8 {
-		for rightMask := range 8 {
+	// Bit i selects namespace i from its inventory. Enumerate every subset on
+	// each side (eight each, 64 pairs) and check that merging grants their union.
+	for leftMask := range 1 << len(leftKnown) {
+		for rightMask := range 1 << len(rightKnown) {
 			var left, right []string
 			for i, name := range leftKnown {
 				if leftMask&(1<<i) != 0 {

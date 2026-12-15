@@ -58,6 +58,12 @@ unknown-name behavior as point checks. This reduces node allocations for broad
 negative scopes; it still transfers their namespace names/IDs and can produce
 large search filters. Selector composition and the UI remain unchanged.
 
+When merging an exclusion scope with a detailed tree, an implicit grant retains
+available name/label metadata for the selected namespace ID. If both granting
+entries are enriched, the right entry supplies the snapshot; labels from different
+snapshots are not combined. Excluded entries and replaced namespace IDs cannot
+supply that metadata.
+
 Resource queries filter the computed scope through cluster IDs and namespace
 names. Exact-match lists for those fields use array parameters even below the
 generic search threshold, keeping each list to one parameter across many

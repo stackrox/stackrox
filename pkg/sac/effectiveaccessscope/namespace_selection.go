@@ -101,8 +101,9 @@ func namespaceSelection(group MatchedNamespaceGroup) *clustersScopeSubTree {
 	cluster.namespaceDefault = Included
 	cluster.namespaceUniverse = make(map[string]string, len(group.Namespaces)+len(group.ExcludedNamespaces))
 	cluster.Namespaces = make(map[string]*namespacesScopeSubTree, len(group.ExcludedNamespaces))
-	// Process matches first: any matching row grants a recorded name, even if
-	// another row with that name has excluded labels.
+	// Process matches first: duplicate rows for the same recorded namespace name
+	// may have different labels. Any matching row grants that name. Requirements
+	// within a selector still AND; this does not override a failed requirement.
 	for _, namespace := range group.Namespaces {
 		id, known := cluster.namespaceUniverse[namespace.Name]
 		if !known || namespace.ID < id {
@@ -113,10 +114,15 @@ func namespaceSelection(group MatchedNamespaceGroup) *clustersScopeSubTree {
 		if existing := cluster.Namespaces[namespace.Name]; existing != nil {
 			existing.Attributes.ID = min(existing.Attributes.ID, namespace.ID)
 			cluster.namespaceUniverse[namespace.Name] = existing.Attributes.ID
-		} else if _, known := cluster.namespaceUniverse[namespace.Name]; !known {
-			cluster.namespaceUniverse[namespace.Name] = namespace.ID
-			cluster.Namespaces[namespace.Name] = newNamespacesScopeSubTree(Excluded, treeNodeAttributes{ID: namespace.ID})
+			continue
 		}
+		if _, matched := cluster.namespaceUniverse[namespace.Name]; matched {
+			// A matching row already granted this name. A nonmatching duplicate
+			// must not revoke that grant or replace its matching namespace ID.
+			continue
+		}
+		cluster.namespaceUniverse[namespace.Name] = namespace.ID
+		cluster.Namespaces[namespace.Name] = newNamespacesScopeSubTree(Excluded, treeNodeAttributes{ID: namespace.ID})
 	}
 	// Duplicate names can change the density after SQL has counted rows.
 	if len(cluster.Namespaces)*2 >= len(cluster.namespaceUniverse) {
@@ -131,6 +137,10 @@ func namespaceSelection(group MatchedNamespaceGroup) *clustersScopeSubTree {
 		cluster.namespaceUniverse = nil
 	}
 	return cluster
+}
+
+func (n *namespacesScopeSubTree) hasEnrichedAttributes() bool {
+	return n != nil && (n.Attributes.Name != "" || len(n.Attributes.Labels) > 0)
 }
 
 // mergeNamespaces unions grants. An exclusion in one role never overrides an
@@ -173,12 +183,14 @@ func (cluster *clustersScopeSubTree) mergeNamespaces(other *clustersScopeSubTree
 			namespaces[name] = newNamespacesScopeSubTree(Excluded, treeNodeAttributes{ID: id})
 			continue
 		}
-		// Preserve enriched attributes if a caller merges a detailed tree.
-		selected := cluster.Namespaces[name]
-		if right {
-			selected = other.Namespaces[name]
+		// Prefer the right granting snapshot's enriched metadata. An implicit
+		// or ID-only grant must not discard details from the left. Never reuse
+		// details from an excluded node or a different namespace ID.
+		selected := other.Namespaces[name]
+		if !right || !selected.hasEnrichedAttributes() {
+			selected = cluster.Namespaces[name]
 		}
-		if selected != nil && (selected.Attributes.Name != "" || len(selected.Attributes.Labels) > 0) {
+		if selected.hasEnrichedAttributes() && selected.State == Included && selected.Attributes.ID == id {
 			namespaces[name] = selected.copy()
 		}
 	}

@@ -16,6 +16,8 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 )
 
+const namespaceIDLength = len("00000000-0000-0000-0000-000000000000")
+
 type scopeQueryBuilder struct {
 	args []any
 }
@@ -293,23 +295,16 @@ func computeSQLScope(ctx context.Context, db postgres.DB, rules *storage.SimpleA
 			// pair as one array element, so pairing needs neither two array
 			// decoders nor SQL ORDER BY. Names can contain arbitrary characters.
 			group := effectiveaccessscope.MatchedNamespaceGroup{
-				ClusterName: scopeString(namespaceClusterName), Complete: namespaceExclusions != nil,
+				ClusterName:        scopeString(namespaceClusterName),
+				Complete:           namespaceExclusions != nil,
 				Namespaces:         make([]effectiveaccessscope.MatchedNamespace, len(namespaceMatches)),
 				ExcludedNamespaces: make([]effectiveaccessscope.MatchedNamespace, len(namespaceExclusions)),
 			}
-			for i, entries := range [][]string{namespaceMatches, namespaceExclusions} {
-				for j, match := range entries {
-					const idLength = len("00000000-0000-0000-0000-000000000000")
-					if len(match) < idLength {
-						return nil, errors.New("invalid namespace metadata from access scope query")
-					}
-					metadata := effectiveaccessscope.MatchedNamespace{ID: match[:idLength], Name: match[idLength:]}
-					if i == 0 {
-						group.Namespaces[j] = metadata
-					} else {
-						group.ExcludedNamespaces[j] = metadata
-					}
-				}
+			if err := fillNamespaceMetadata(group.Namespaces, namespaceMatches); err != nil {
+				return nil, err
+			}
+			if err := fillNamespaceMetadata(group.ExcludedNamespaces, namespaceExclusions); err != nil {
+				return nil, err
 			}
 			namespaces = append(namespaces, group)
 		} else if clusterID != nil {
@@ -322,6 +317,16 @@ func computeSQLScope(ctx context.Context, db postgres.DB, rules *storage.SimpleA
 	// Build the same tree from matched IDs and names. Labels and serialized
 	// objects stay in PostgreSQL; no inventory-wide matching runs in Go.
 	return effectiveaccessscope.FromMatchingScopes(clusters, includedClusterIDs, namespaces), nil
+}
+
+func fillNamespaceMetadata(namespaces []effectiveaccessscope.MatchedNamespace, inputs []string) error {
+	for i, entry := range inputs {
+		if len(entry) < namespaceIDLength {
+			return errors.New("invalid namespace metadata from access scope query")
+		}
+		namespaces[i] = effectiveaccessscope.MatchedNamespace{ID: entry[:namespaceIDLength], Name: entry[namespaceIDLength:]}
+	}
+	return nil
 }
 
 func scopeString(value *string) string {
