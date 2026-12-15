@@ -3,6 +3,7 @@ package resolvers
 import (
 	"testing"
 
+	"github.com/stackrox/rox/central/views/imagecve"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stretchr/testify/require"
@@ -93,12 +94,17 @@ func TestDistinctDistroTuples(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			got := distinctDistroTuples(tc.vulns, tc.osByComponent)
+			occurrences := make([]imagecve.DistroOccurrence, 0, len(tc.vulns))
+			for _, vuln := range tc.vulns {
+				occurrences = append(occurrences, imagecve.DistroOccurrence{Vuln: vuln, OperatingSystem: tc.osByComponent[vuln.GetComponentId()]})
+			}
+			got := distinctDistroTuples(occurrences)
 			gotKeys := make([]distroTupleKey, 0, len(got))
-			for _, vuln := range got {
+			for _, rep := range got {
+				vuln := rep.Vuln
 				cveBaseInfo := vuln.GetCveBaseInfo()
 				gotKeys = append(gotKeys, distroTupleKey{
-					operatingSystem: tc.osByComponent[vuln.GetComponentId()],
+					operatingSystem: rep.OperatingSystem,
 					link:            cveBaseInfo.GetLink(),
 					summary:         cveBaseInfo.GetSummary(),
 					cvss:            vuln.GetCvss(),

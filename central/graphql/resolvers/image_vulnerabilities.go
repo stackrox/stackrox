@@ -679,6 +679,9 @@ func (resolver *imageCVEV2Resolver) Advisory(ctx context.Context) (*advisoryReso
 }
 
 func (resolver *imageCVEV2Resolver) OperatingSystem(ctx context.Context) string {
+	if resolver.operatingSystem != nil {
+		return *resolver.operatingSystem
+	}
 	if resolver.ctx == nil {
 		resolver.ctx = ctx
 	}

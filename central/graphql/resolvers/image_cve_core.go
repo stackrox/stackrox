@@ -7,7 +7,6 @@ import (
 	"github.com/graph-gophers/graphql-go"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/central/graphql/resolvers/inputtypes"
-	"github.com/stackrox/rox/central/graphql/resolvers/loaders"
 	"github.com/stackrox/rox/central/metrics"
 	"github.com/stackrox/rox/central/views"
 	"github.com/stackrox/rox/central/views/imagecve"
@@ -17,7 +16,6 @@ import (
 	pkgMetrics "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
-	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/utils"
 )
 
@@ -175,45 +173,17 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
 
-	// Fetch occurrences directly by CVE instead of going through the aggregated ID list from
-	// the core view query. The UI only renders a single representative tuple per distinct
-	// operating system/link/summary/score combination, so reduce to those here instead of
-	// returning every occurrence. The parent resolver's scope query (if any) is applied, e.g.
-	// for the scoped CVE list view; pagination from the parent query does not apply.
 	query := occurrenceQueryWithScope(resolver.data.GetCVE(), resolver.subFieldQuery)
-	vulns, err := resolver.root.ImageCVEV2DataStore.SearchRawImageCVEs(ctx, query)
+	occurrences, err := resolver.root.ImageCVEView.GetDistroOccurrences(ctx, query)
 	if err != nil {
 		return nil, err
 	}
-
-	// The operating system lives on the component, not the vulnerability. Batch-load components
-	// for the occurrences and feed the cached loader so the OperatingSystem field resolver
-	// does not issue one query per row either.
-	componentIDs := set.NewStringSet()
-	for _, vuln := range vulns {
-		if componentID := vuln.GetComponentId(); componentID != "" {
-			componentIDs.Add(componentID)
-		}
-	}
-	osByComponent := make(map[string]string, componentIDs.Cardinality())
-	if componentIDs.Cardinality() > 0 {
-		componentLoader, err := loaders.GetComponentV2Loader(ctx)
-		if err != nil {
-			return nil, err
-		}
-		components, err := componentLoader.FromIDs(ctx, componentIDs.AsSlice())
-		if err != nil {
-			return nil, err
-		}
-		for _, component := range components {
-			osByComponent[component.GetId()] = component.GetOperatingSystem()
-		}
-	}
-
-	reps := distinctDistroTuples(vulns, osByComponent)
+	reps := distinctDistroTuples(occurrences)
 	ret := make([]ImageVulnerabilityResolver, 0, len(reps))
-	for _, v := range reps {
-		ret = append(ret, &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: v, flatData: nil})
+	for _, rep := range reps {
+		ret = append(ret, &imageCVEV2Resolver{
+			ctx: ctx, root: resolver.root, data: rep.Vuln, operatingSystem: new(rep.OperatingSystem),
+		})
 	}
 	return ret, nil
 }

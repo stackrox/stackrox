@@ -3,8 +3,8 @@ package resolvers
 import (
 	"sort"
 
+	"github.com/stackrox/rox/central/views/imagecve"
 	v1 "github.com/stackrox/rox/generated/api/v1"
-	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/search"
 )
 
@@ -25,14 +25,8 @@ func occurrenceQueryWithScope(cve string, scope *v1.Query) *v1.Query {
 	return search.ConjunctionQuery(query, sub)
 }
 
-// distroTupleKey identifies the per-occurrence fields the UI consumes from ImageVulnerability
-// distro tuples. Everything else on the row (image/component IDs, fixability, state, ...) is
-// per-occurrence data that the CVE detail and CVE list pages render tables for, not distro
-// tuples, so it is dropped here.
-//
-// EPSS and exploit facts are carried on the cve_base_info shared by every row of a CVE, so any
-// representative row is equivalent for those callers; they are therefore intentionally not part
-// of the key.
+// distroTupleKey groups occurrences by distro, advisory text and scores. The selected
+// occurrence also supplies its own EPSS and exploit metadata to the tuple resolver.
 type distroTupleKey struct {
 	operatingSystem string
 	link            string
@@ -44,18 +38,16 @@ type distroTupleKey struct {
 }
 
 // distinctDistroTuples reduces per-occurrence vulnerability rows to one representative row per
-// distinct distro tuple, keyed on the fields the UI consumes. The result is ordered
-// deterministically by key; callers may reorder freely.
+// distinct distro tuple. The result is ordered deterministically by key.
 //
-// The operating system is not stored on the vulnerability row; it is resolved per component via
-// osByComponent. Rows whose component (and therefore its operating system) is unknown are keyed
-// with an empty operating system.
-func distinctDistroTuples(vulns []*storage.ImageCVEV2, osByComponent map[string]string) []*storage.ImageCVEV2 {
-	byKey := make(map[distroTupleKey]*storage.ImageCVEV2)
-	for _, vuln := range vulns {
+// The view supplies the component OS, including an empty string when it is unknown.
+func distinctDistroTuples(occurrences []imagecve.DistroOccurrence) []imagecve.DistroOccurrence {
+	byKey := make(map[distroTupleKey]imagecve.DistroOccurrence)
+	for _, occurrence := range occurrences {
+		vuln := occurrence.Vuln
 		cveBaseInfo := vuln.GetCveBaseInfo()
 		key := distroTupleKey{
-			operatingSystem: osByComponent[vuln.GetComponentId()],
+			operatingSystem: occurrence.OperatingSystem,
 			link:            cveBaseInfo.GetLink(),
 			summary:         cveBaseInfo.GetSummary(),
 			cvss:            vuln.GetCvss(),
@@ -66,7 +58,7 @@ func distinctDistroTuples(vulns []*storage.ImageCVEV2, osByComponent map[string]
 		if _, ok := byKey[key]; ok {
 			continue
 		}
-		byKey[key] = vuln
+		byKey[key] = occurrence
 	}
 
 	keys := make([]distroTupleKey, 0, len(byKey))
@@ -96,7 +88,7 @@ func distinctDistroTuples(vulns []*storage.ImageCVEV2, osByComponent map[string]
 		return a.nvdScoreVersion < b.nvdScoreVersion
 	})
 
-	reps := make([]*storage.ImageCVEV2, 0, len(keys))
+	reps := make([]imagecve.DistroOccurrence, 0, len(keys))
 	for _, k := range keys {
 		reps = append(reps, byKey[k])
 	}

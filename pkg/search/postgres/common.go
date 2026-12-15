@@ -300,10 +300,13 @@ func (q *query) sqlTemplate() string {
 	if q == nil {
 		return ""
 	}
+	return q.sqlTemplateWithProjection(q.getPortionBeforeFromClause())
+}
 
+func (q *query) sqlTemplateWithProjection(projection string) string {
 	var querySB strings.Builder
 
-	querySB.WriteString(q.getPortionBeforeFromClause())
+	querySB.WriteString(projection)
 	querySB.WriteString(" from ")
 	querySB.WriteString(q.From)
 
@@ -1190,6 +1193,16 @@ func prepareQuery(ctx context.Context, schema *walker.Schema, q *v1.Query) (*que
 	}
 
 	return preparedQuery, nil
+}
+
+// CompileScopedRows returns a parameterized GET subquery for a view that needs
+// columns from the matching root rows. An empty statement means no matches.
+func CompileScopedRows(ctx context.Context, schema *walker.Schema, filter *v1.Query) (string, []any, error) {
+	q, err := prepareQuery(ctx, schema, filter.CloneVT())
+	if err != nil || q == nil {
+		return "", nil, err
+	}
+	return replaceVars(q.sqlTemplateWithProjection("select " + q.From + ".*")), q.Data, nil
 }
 
 func handleRowsWithCallback[T any, PT pgutils.Unmarshaler[T]](ctx context.Context, rows pgx.Rows, callback func(obj PT) error) (int64, error) {
