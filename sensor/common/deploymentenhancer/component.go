@@ -8,7 +8,6 @@ import (
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/sensor/queue"
 	"github.com/stackrox/rox/sensor/common"
@@ -140,10 +139,7 @@ func (d *DeploymentEnhancer) enhanceDeployment(deployment *storage.Deployment) {
 
 // Capabilities return the capabilities of this component
 func (d *DeploymentEnhancer) Capabilities() []centralsensor.SensorCapability {
-	if features.ClusterAwareDeploymentCheck.Enabled() {
-		return []centralsensor.SensorCapability{centralsensor.SensorEnhancedDeploymentCheckCap}
-	}
-	return nil
+	return []centralsensor.SensorCapability{centralsensor.SensorEnhancedDeploymentCheckCap}
 }
 
 // ResponsesC returns the response channel of this component

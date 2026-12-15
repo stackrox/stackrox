@@ -152,7 +152,8 @@ const TopologyComponent = ({
         if (nodeId !== 'EXTERNAL') {
             let url = `${networkBasePath}/${nodeType}/${encodeURIComponent(nodeId)}`;
             if (externalIP) {
-                url += `/externalIP/${externalIP}`;
+                // ROX-40093: encode the address so it stays a single path segment.
+                url += `/externalIP/${encodeURIComponent(externalIP)}`;
             }
             navigate(`${url}${queryString}`);
         } else {

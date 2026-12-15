@@ -40,7 +40,7 @@ Relative `--kubeconfig` paths are resolved against the directory the tool is inv
 To log in to the cluster manually — e.g. to reuse an existing session with options 1 or 2 — run:
 
 ```
-oc login --server=https://api.ci.l2s4.p1.openshiftapps.com:6443 --web
+oc login --server=https://api.master.ci.devcluster.openshift.com:6443 --web
 ```
 
 ## Testing

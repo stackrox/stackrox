@@ -20,6 +20,7 @@ import (
 	"go.uber.org/mock/gomock"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic/fake"
 )
 
@@ -51,10 +52,16 @@ func (s *HandlerTestSuite) SetupSuite() {
 }
 
 func (s *HandlerTestSuite) SetupTest() {
-	s.client = fake.NewSimpleDynamicClient(runtime.NewScheme(), &v1alpha1.ScanSettingBinding{TypeMeta: v1.TypeMeta{Kind: "ScanSetting", APIVersion: complianceoperator.GetGroupVersion().String()}})
+	gvrToListKind := map[schema.GroupVersionResource]string{
+		complianceoperator.ScanSetting.GroupVersionResource():        "ScanSettingList",
+		complianceoperator.ScanSettingBinding.GroupVersionResource(): "ScanSettingBindingList",
+		machineConfigPoolGVR: "MachineConfigPoolList",
+	}
+	seed, err := runtimeObjToUnstructured(&v1alpha1.ScanSettingBinding{TypeMeta: v1.TypeMeta{Kind: "ScanSetting", APIVersion: complianceoperator.GetGroupVersion().String()}})
+	s.Require().NoError(err)
+	s.client = fake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), gvrToListKind, seed)
 	s.statusInfo = mocks.NewMockStatusInfo(gomock.NewController(s.T()))
 
-	var err error
 	s.dispatcher, err = pubsubDispatcher.NewDispatcher(pubsubDispatcher.WithLaneConfigs(
 		[]pubsub.LaneConfig{
 			lane.NewBlockingLane(pubsub.ComplianceCentralRequestLane),

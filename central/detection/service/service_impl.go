@@ -31,7 +31,6 @@ import (
 	"github.com/stackrox/rox/pkg/booleanpolicy"
 	"github.com/stackrox/rox/pkg/booleanpolicy/augmentedobjs"
 	"github.com/stackrox/rox/pkg/booleanpolicy/networkpolicy"
-	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/detection"
 	deploytimePkg "github.com/stackrox/rox/pkg/detection/deploytime"
 	"github.com/stackrox/rox/pkg/env"
@@ -39,7 +38,6 @@ import (
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/images/enricher"
@@ -70,7 +68,7 @@ var (
 			apiV1.DetectionService_DetectBuildTime_FullMethodName,
 			apiV1.DetectionService_DetectDeployTimeFromYAML_FullMethodName,
 		},
-		or.SensorOr(user.With(permissions.Modify(resources.Detection))): {
+		user.With(permissions.Modify(resources.Detection)): {
 			apiV1.DetectionService_DetectDeployTime_FullMethodName,
 		},
 	})
@@ -490,15 +488,13 @@ func (s *serviceImpl) DetectDeployTimeFromYAML(ctx context.Context, req *apiV1.D
 		}
 	}
 
-	// If a cluster is provided and Sensor has the capability, enhance deployments with additional info from Sensor
+	// Supported Sensors (4.10+) handle deployment enhancement, so Central always asks when a cluster is selected.
 	if eCtx.ClusterID != "" {
 		conn := s.connManager.GetConnection(eCtx.ClusterID)
 		if conn == nil {
 			return nil, errox.InvalidArgs.New("connection to cluster is not ready - try again later")
 		}
-		if conn.HasCapability(centralsensor.SensorEnhancedDeploymentCheckCap) {
-			deployments, err = s.enhancementWatcher.SendAndWaitForEnhancedDeployments(ctx, conn, deployments, env.CentralDeploymentEnhancementTimeout.DurationSetting())
-		}
+		deployments, err = s.enhancementWatcher.SendAndWaitForEnhancedDeployments(ctx, conn, deployments, env.CentralDeploymentEnhancementTimeout.DurationSetting())
 		if err != nil {
 			return nil, errors.Wrap(err, "failed waiting for augmented deployment response")
 		}

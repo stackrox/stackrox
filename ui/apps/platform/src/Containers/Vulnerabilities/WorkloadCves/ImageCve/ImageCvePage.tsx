@@ -21,7 +21,7 @@ import useURLSearch from 'hooks/useURLSearch';
 import useURLStringUnion from 'hooks/useURLStringUnion';
 import useURLPagination from 'hooks/useURLPagination';
 import useURLSort from 'hooks/useURLSort';
-import { getHasSearchApplied, getPaginationParams } from 'utils/searchUtils';
+import { getHasSearchApplied, getPaginationParams, wrapInQuotes } from 'utils/searchUtils';
 import type { Pagination as PaginationParam } from 'services/types';
 
 import type { VulnerabilitySeverity, VulnerabilityState } from 'types/cve.proto';
@@ -197,12 +197,12 @@ function ImageCvePage({
 
     const urlParams = useParams();
     const cveId = urlParams.cveId ?? '';
-    const exactCveIdSearchRegex = `^${cveId}$`;
+    const exactCveId = wrapInQuotes(cveId);
     const { searchFilter, setSearchFilter } = useURLSearch();
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
     const query = getVulnStateScopedQueryString(
         {
-            CVE: [exactCveIdSearchRegex],
+            CVE: [exactCveId],
             ...baseSearchFilter,
             ...querySearchFilter,
         },
@@ -258,7 +258,7 @@ function ImageCvePage({
     });
 
     function getDeploymentSearchQuery(severity?: VulnerabilitySeverity) {
-        const filters = { CVE: [exactCveIdSearchRegex], ...baseSearchFilter, ...querySearchFilter };
+        const filters = { CVE: [exactCveId], ...baseSearchFilter, ...querySearchFilter };
         if (severity) {
             filters.Severity = [severity];
         }

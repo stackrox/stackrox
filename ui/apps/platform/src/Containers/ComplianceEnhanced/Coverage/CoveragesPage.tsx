@@ -131,9 +131,7 @@ function CoveragesPage() {
     const staleClusterCount = selectedProfileStats?.staleClusterCount ?? 0;
     const staleCheckResultCount = selectedProfileStats?.staleCheckResultCount ?? 0;
 
-    const showStaleScanAlert =
-        (staleClusterCount > 0 || staleCheckResultCount > 0) &&
-        isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
+    const showStaleScanAlert = staleClusterCount > 0 || staleCheckResultCount > 0;
 
     return (
         <>
