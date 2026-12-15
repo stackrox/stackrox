@@ -740,6 +740,18 @@ func entriesFromQueries(
 	return entries, nil
 }
 
+func compileFieldMatch(
+	match *v1.MatchFieldQuery,
+	queryFields map[string]searchFieldMetadata,
+	nowForQuery time.Time,
+) (*pgsearch.QueryEntry, error) {
+	field := queryFields[match.GetField()]
+	if ref := field.unreferenced; ref != nil {
+		return compileReferenceFilter(ref, match.GetValue())
+	}
+	return pgsearch.MatchFieldQuery(field.baseField, field.derivedMetadata, match.GetValue(), match.GetHighlight(), nowForQuery)
+}
+
 func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Query, queryFields map[string]searchFieldMetadata, nowForQuery time.Time) (*pgsearch.QueryEntry, error) {
 	if err := validateDerivedFieldDataType(queryFields); err != nil {
 		return nil, err
@@ -758,15 +770,15 @@ func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Qu
 				Values: []interface{}{subBQ.DocIdQuery.GetIds()},
 			}}, nil
 		case *v1.BaseQuery_MatchFieldQuery:
-			return queryFields[subBQ.MatchFieldQuery.GetField()].match(subBQ.MatchFieldQuery, nowForQuery)
+			return compileFieldMatch(subBQ.MatchFieldQuery, queryFields, nowForQuery)
 		case *v1.BaseQuery_MatchNoneQuery:
 			return pgsearch.NewFalseQuery(), nil
 		case *v1.BaseQuery_MatchFieldSubQuery:
 			return compileSubQuery(ctx, subBQ.MatchFieldSubQuery, queryFields)
 		case *v1.BaseQuery_MatchLinkedFieldsQuery:
 			var entries []*pgsearch.QueryEntry
-			for _, q := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
-				qe, err := queryFields[q.GetField()].match(q, nowForQuery)
+			for _, match := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
+				qe, err := compileFieldMatch(match, queryFields, nowForQuery)
 				if err != nil {
 					return nil, err
 				}
