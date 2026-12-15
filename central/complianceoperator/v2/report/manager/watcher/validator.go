@@ -3,6 +3,7 @@ package watcher
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/pkg/errors"
 	complianceIntegrationDS "github.com/stackrox/rox/central/complianceoperator/v2/integration/datastore"
@@ -13,15 +14,22 @@ import (
 )
 
 // ValidateScanConfigResults returns a map with the clusters that failed to be scanned.
+// The same *ScanConfigWatcherResults is shared by every snapshot subscribed to a run
+// (e.g. a scheduled and an on-demand report) and is validated once per snapshot, so
+// this function must not mutate it.
 func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherResults, integrationDataStore complianceIntegrationDS.DataStore) (map[string]*report.FailedCluster, error) {
 	failedClusters := make(map[string]*report.FailedCluster)
 	errList := errorhelpers.NewErrorList("failed clusters")
 	clustersWithResults := set.NewStringSet()
 	clustersNotApplicable := set.NewStringSet()
-	for key, scanResult := range results.ScanResults {
+	for _, scanResult := range results.ScanResults {
 		if IsScanNotApplicable(scanResult.Scan) {
+			// A completed not-applicable scan is a legitimate terminal outcome, not a
+			// missing result. It is counted as received rather than removed from the
+			// expected set, so a cluster with a not-applicable scan alongside one that
+			// never reported is still flagged as partially covered below instead of
+			// falling through to the all-not-applicable fallback.
 			clustersNotApplicable.Add(scanResult.Scan.GetClusterId())
-			delete(results.ScanResults, key)
 			continue
 		}
 		clustersWithResults.Add(scanResult.Scan.GetClusterId())
@@ -38,11 +46,45 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		failedClusters[failedClusterInfo.ClusterId] = failedClusterInfo
 
 	}
+	// A cluster with some but not all of the expected scan results must not be reported as
+	// successful: partial coverage produces a misleading report (e.g. one of three node scans
+	// received). Scan keys are clusterID:scanID, and cluster IDs never contain a colon.
+	// Not-applicable results count as received here (see the loop above), so this check runs
+	// before the all-not-applicable fallback below and flags a cluster whose not-applicable
+	// scan hides one that never reported.
+	receivedPerCluster := make(map[string]int)
+	for key := range results.ScanResults {
+		receivedPerCluster[clusterIDFromScanKey(key)]++
+	}
+	expectedPerCluster := make(map[string]int)
+	for key := range results.ExpectedScans {
+		expectedPerCluster[clusterIDFromScanKey(key)]++
+	}
+	for clusterID, received := range receivedPerCluster {
+		expected := expectedPerCluster[clusterID]
+		if expected == 0 || received >= expected {
+			continue
+		}
+		if _, alreadyFailed := failedClusters[clusterID]; alreadyFailed {
+			continue
+		}
+		failedClusters[clusterID] = &report.FailedCluster{
+			ClusterId: clusterID,
+			Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, received, expected)},
+		}
+		errList.AddError(errors.New(fmt.Sprintf("cluster %s received %d of %d expected scan results", clusterID, received, expected)))
+	}
 	// If we have less results than the number of clusters*profiles in the scan configuration,
 	// we need to add those missing clusters as failed clusters. *len(results.ScanConfig.GetProfiles())
 	if len(results.ScanConfig.GetClusters()) > len(clustersWithResults) {
 		for _, cluster := range results.ScanConfig.GetClusters() {
 			if clustersWithResults.Contains(cluster.GetClusterId()) {
+				continue
+			}
+			if _, alreadyFailed := failedClusters[cluster.GetClusterId()]; alreadyFailed {
+				// The coverage check above flagged this cluster as partially covered (e.g.
+				// a not-applicable scan alongside one that never reported); keep the more
+				// precise reason instead of overwriting it with the blanket fallback.
 				continue
 			}
 			if clustersNotApplicable.Contains(cluster.GetClusterId()) {
@@ -71,6 +113,12 @@ func ValidateScanConfigResults(ctx context.Context, results *ScanConfigWatcherRe
 		return failedClusters, errList.ToError()
 	}
 	return failedClusters, nil
+}
+
+// clusterIDFromScanKey extracts the cluster ID from a clusterID:scanID scan key.
+func clusterIDFromScanKey(key string) string {
+	clusterID, _, _ := strings.Cut(key, ":")
+	return clusterID
 }
 
 // ValidateScanResults if there are no errors in the scan results, it returns nil; otherwise it returns the failed cluster information

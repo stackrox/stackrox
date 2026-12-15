@@ -113,7 +113,6 @@ function VirtualMachinePageVulnerabilitiesLegacy({
         <PageSection hasBodyWrapper={false} isFilled padding={{ default: 'padding' }}>
             <VirtualMachineScanScopeAlert />
             <AdvancedFiltersToolbar
-                className="pf-v6-u-px-sm pf-v6-u-pb-0"
                 defaultSearchFilterEntity="CVE"
                 searchFilter={searchFilter}
                 searchFilterConfig={searchFilterConfig}

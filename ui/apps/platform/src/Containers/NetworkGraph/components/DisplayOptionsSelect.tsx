@@ -1,4 +1,4 @@
-import { SelectGroup, SelectOption, Split, SplitItem } from '@patternfly/react-core';
+import { Flex, FlexItem, SelectGroup, SelectOption } from '@patternfly/react-core';
 import { PficonNetworkRangeIcon } from '@patternfly/react-icons';
 
 import CheckboxSelect from 'Components/PatternFly/CheckboxSelect';
@@ -41,49 +41,43 @@ function DisplayOptionsSelect({
         >
             <SelectGroup label="Deployment visuals" key="deployment">
                 <SelectOption key={0} value="policyStatusBadge">
-                    <NoPolicyRules width="22px" height="22px" className="pf-v6-u-mr-xs" />
-                    Network policy status badge
+                    <Flex direction={{ default: 'row' }} spaceItems={{ default: 'spaceItemsXs' }}>
+                        <FlexItem>Network policy status badge</FlexItem>
+                        <NoPolicyRules width="22px" height="22px" />
+                    </Flex>
                 </SelectOption>
                 <SelectOption key={1} value="externalBadge">
-                    <PficonNetworkRangeIcon className="pf-v6-u-ml-xs pf-v6-u-mr-sm" /> Active
-                    external traffic badge
+                    <Flex direction={{ default: 'row' }} spaceItems={{ default: 'spaceItemsXs' }}>
+                        <FlexItem>Active external traffic badge</FlexItem>
+                        <PficonNetworkRangeIcon />
+                    </Flex>
                 </SelectOption>
             </SelectGroup>
             <SelectGroup label="Edge visuals" key="edge">
                 <SelectOption key={2} value="edgeLabel">
-                    <PortLabel width="22px" height="22px" className="pf-v6-u-mr-xs" />
-                    Port and protocol label
+                    <Flex direction={{ default: 'row' }} spaceItems={{ default: 'spaceItemsSm' }}>
+                        <FlexItem>Port and protocol label</FlexItem>
+                        <PortLabel width="22px" height="22px" />
+                    </Flex>
                 </SelectOption>
             </SelectGroup>
             <SelectGroup label="Selection indicators" key="selection-indicator">
                 <SelectOption key={3} value="selectionIndicator">
-                    <Split>
-                        <SplitItem className="pf-v6-u-mr-xs">
-                            <FilteredEntity width="24px" height="24px" />
-                        </SplitItem>
-                        <SplitItem>Filtered</SplitItem>
-                        <SplitItem className="pf-v6-u-mx-sm">&</SplitItem>
-                        <SplitItem className="pf-v6-u-mr-xs">
-                            <RelatedEntity width="18px" height="18px" />
-                        </SplitItem>
-                        <SplitItem>Related entities</SplitItem>
-                    </Split>
+                    <Flex direction={{ default: 'row' }} spaceItems={{ default: 'spaceItemsXs' }}>
+                        <FlexItem>Filtered and related entities</FlexItem>
+                        <FilteredEntity width="24px" height="24px" />
+                        <RelatedEntity width="18px" height="18px" />
+                    </Flex>
                 </SelectOption>
             </SelectGroup>
             <SelectGroup label="Object type labels" key="object-type-labels">
                 <SelectOption key={4} value="objectTypeLabel">
-                    <Split>
-                        <SplitItem className="pf-v6-u-mr-xs">
-                            <NamespaceIcon screenReaderText="namespace" />
-                        </SplitItem>
-                        <SplitItem className="pf-v6-u-mr-xs">
-                            <DeploymentIcon screenReaderText="deployment" />
-                        </SplitItem>
-                        <SplitItem className="pf-v6-u-mr-xs">
-                            <CidrBlockIcon screenReaderText="cidr block" />
-                        </SplitItem>
-                        <SplitItem>Labels</SplitItem>
-                    </Split>
+                    <Flex direction={{ default: 'row' }} spaceItems={{ default: 'spaceItemsSm' }}>
+                        <FlexItem>Labels</FlexItem>
+                        <NamespaceIcon screenReaderText="namespace" />
+                        <DeploymentIcon screenReaderText="deployment" />
+                        <CidrBlockIcon screenReaderText="cidr block" />
+                    </Flex>
                 </SelectOption>
             </SelectGroup>
         </CheckboxSelect>

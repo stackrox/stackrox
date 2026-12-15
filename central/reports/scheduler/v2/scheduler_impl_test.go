@@ -6,16 +6,24 @@ import (
 	"testing/synctest"
 	"time"
 
+	notifierMocks "github.com/stackrox/rox/central/notifier/datastore/mocks"
 	"github.com/stackrox/rox/central/reports/config/datastore/mocks"
 	reportGen "github.com/stackrox/rox/central/reports/scheduler/v2/reportgenerator"
 	reportGenMocks "github.com/stackrox/rox/central/reports/scheduler/v2/reportgenerator/mocks"
 	snapshotMocks "github.com/stackrox/rox/central/reports/snapshot/datastore/mocks"
+	"github.com/stackrox/rox/central/reports/validation"
 	collectionMocks "github.com/stackrox/rox/central/resourcecollection/datastore/mocks"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/auth/permissions"
+	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
+	"github.com/stackrox/rox/pkg/grpc/authn"
+	identityMocks "github.com/stackrox/rox/pkg/grpc/authn/mocks"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/sync/semaphore"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"gopkg.in/robfig/cron.v2"
 )
 
@@ -434,4 +442,361 @@ func TestStoppingSchedulerDoesNotCancelOtherInstance(t *testing.T) {
 		assert.ErrorIs(t, first.stopCtx.Err(), context.Canceled)
 		assert.NoError(t, second.stopCtx.Err())
 	})
+}
+
+// reportConfigForClosureTests returns a fully valid vulnerability report configuration
+// used by the reportClosure tests below.
+func reportConfigForClosureTests() *storage.ReportConfiguration {
+	return &storage.ReportConfiguration{
+		Id:   "report-config-1",
+		Name: "Weekly Image CVE Report",
+		Type: storage.ReportConfiguration_VULNERABILITY,
+		ResourceScope: &storage.ResourceScope{
+			ScopeReference: &storage.ResourceScope_CollectionId{CollectionId: "collection-1"},
+		},
+		Filter: &storage.ReportConfiguration_VulnReportFilters{
+			VulnReportFilters: &storage.VulnerabilityReportFilters{
+				Fixability: storage.VulnerabilityReportFilters_BOTH,
+			},
+		},
+		Notifiers: []*storage.NotifierConfiguration{
+			{
+				NotifierConfig: &storage.NotifierConfiguration_EmailConfig{
+					EmailConfig: &storage.EmailNotifierConfiguration{
+						NotifierId:   "notifier-1",
+						MailingLists: []string{"security@example.com"},
+					},
+				},
+				Ref: &storage.NotifierConfiguration_Id{Id: "notifier-1"},
+			},
+		},
+		Creator: &storage.SlimUser{Id: "creator-user-id", Name: "Report Creator"},
+	}
+}
+
+var (
+	collectionOne = &storage.ResourceCollection{Id: "collection-1", Name: "Collection One"}
+
+	collectionSnapshotOne = &storage.CollectionSnapshot{Id: "collection-1", Name: "Collection One"}
+
+	notifierOne = &storage.Notifier{Id: "notifier-1", Name: "Email Notifier"}
+)
+
+// testUtilContainer is a helper for testing, which contains a scheduler,
+// the associated store mocks, and a placeholder for a report snapshot.
+type testUtilContainer struct {
+	reportConfigDS *mocks.MockDataStore
+	snapshotStore  *snapshotMocks.MockDataStore
+	collectionDS   *collectionMocks.MockDataStore
+	notifierDS     *notifierMocks.MockDataStore
+
+	mockCtrl      *gomock.Controller
+	cronScheduler *cron.Cron
+	scheduler     *scheduler
+
+	persistedSnapshot *storage.ReportSnapshot
+}
+
+// setupTestScheduler instantiates a scheduler, along with a mock controller, the stores and the validator
+// it needs.
+func setupTestScheduler(t *testing.T) *testUtilContainer {
+	result := &testUtilContainer{}
+
+	result.mockCtrl = gomock.NewController(t)
+	result.reportConfigDS = mocks.NewMockDataStore(result.mockCtrl)
+	result.snapshotStore = snapshotMocks.NewMockDataStore(result.mockCtrl)
+	result.collectionDS = collectionMocks.NewMockDataStore(result.mockCtrl)
+	result.notifierDS = notifierMocks.NewMockDataStore(result.mockCtrl)
+
+	result.cronScheduler = cron.New()
+	result.cronScheduler.Start()
+
+	validator := validation.New(result.reportConfigDS, result.snapshotStore, result.collectionDS, result.notifierDS)
+	result.scheduler = newSchedulerImpl(
+		result.reportConfigDS,
+		result.snapshotStore,
+		result.collectionDS,
+		result.notifierDS,
+		nil,
+		nil,
+		validator,
+		result.cronScheduler,
+	)
+	result.scheduler.isStarted.Store(true)
+
+	return result
+}
+
+func (c *testUtilContainer) setupMocks(
+	reportConfigMapping map[string]*storage.ReportConfiguration,
+	collectionMapping map[string]*storage.ResourceCollection,
+	notifierKeys []string,
+	notifierValues []*storage.Notifier,
+) {
+	for k, v := range reportConfigMapping {
+		c.reportConfigDS.EXPECT().
+			GetReportConfiguration(gomock.Any(), k).
+			Return(v, true, nil)
+	}
+	for k, v := range collectionMapping {
+		c.collectionDS.EXPECT().
+			Get(gomock.Any(), k).
+			Return(v, true, nil)
+	}
+	c.notifierDS.EXPECT().
+		GetManyNotifiers(gomock.Any(), notifierKeys).
+		Return(notifierValues, nil)
+}
+
+func TestReportClosureSubmitsScheduledReport(t *testing.T) {
+	testUtils := setupTestScheduler(t)
+	defer testUtils.cronScheduler.Stop()
+
+	config := reportConfigForClosureTests()
+
+	testUtils.setupMocks(
+		map[string]*storage.ReportConfiguration{"report-config-1": config},
+		map[string]*storage.ResourceCollection{"collection-1": collectionOne},
+		[]string{"notifier-1"}, []*storage.Notifier{notifierOne},
+	)
+
+	testUtils.snapshotStore.EXPECT().
+		AddReportSnapshot(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, snapshot *storage.ReportSnapshot) (string, error) {
+			testUtils.persistedSnapshot = snapshot
+			return "generated-report-id", nil
+		})
+
+	testUtils.scheduler.reportClosure(config)()
+
+	// The report request produced by the closure must have been persisted and enqueued.
+	assert.Equal(t, 1, testUtils.scheduler.queues[0].queue.Len())
+	persistedSnapshot := testUtils.persistedSnapshot
+	require.NotNil(t, persistedSnapshot)
+
+	assert.Equal(t, "report-config-1", persistedSnapshot.GetReportConfigurationId())
+	assert.Equal(t, storage.ReportSnapshot_VULNERABILITY, persistedSnapshot.GetType())
+	protoassert.Equal(t, collectionSnapshotOne, persistedSnapshot.GetCollection())
+	assert.Equal(t, "generated-report-id", persistedSnapshot.GetReportId())
+
+	reportStatus := persistedSnapshot.GetReportStatus()
+	assert.Equal(t, storage.ReportStatus_WAITING, reportStatus.GetRunState())
+	assert.Equal(t, storage.ReportStatus_SCHEDULED, reportStatus.GetReportRequestType())
+	assert.Equal(t, storage.ReportStatus_EMAIL, reportStatus.GetReportNotificationMethod())
+
+	// The closure passes a nil requester identity (scheduled reports have no
+	// requesting user), so the requester falls back to the report config creator
+	// and generateReportSnapshot must not call common.ExtractAccessScopeRules.
+	protoassert.Equal(t, config.GetCreator(), persistedSnapshot.GetRequester())
+	require.NotNil(t, persistedSnapshot.GetVulnReportFilters())
+	assert.Empty(t, persistedSnapshot.GetVulnReportFilters().GetAccessScopeRules())
+}
+
+func TestReportClosureWithMissingConfigDoesNotSubmitReport(t *testing.T) {
+	testUtils := setupTestScheduler(t)
+	defer testUtils.cronScheduler.Stop()
+
+	missingConfig := &storage.ReportConfiguration{
+		Id:   "missing-config",
+		Name: "Missing Config",
+		Type: storage.ReportConfiguration_VULNERABILITY,
+	}
+
+	testUtils.reportConfigDS.EXPECT().
+		GetReportConfiguration(gomock.Any(), "missing-config").
+		Return(nil, false, nil)
+
+	// The closure only logs validation errors; it must not panic and must not
+	// submit anything (SubmitReportRequest rejects the nil report request).
+	testUtils.scheduler.reportClosure(missingConfig)()
+
+	assert.Equal(t, 0, testUtils.scheduler.queues[0].queue.Len())
+}
+
+var testAccessScope = &storage.SimpleAccessScope{
+	Id: "custom-access-scope",
+	Rules: &storage.SimpleAccessScope_Rules{
+		IncludedClusterIds: []string{"cluster-a"},
+	},
+}
+
+func getOnDemandIdentity(mockCtrl *gomock.Controller) authn.Identity {
+	role := permissionsMocks.NewMockResolvedRole(mockCtrl)
+	role.EXPECT().GetAccessScope().Return(testAccessScope).Times(1)
+
+	identity := identityMocks.NewMockIdentity(mockCtrl)
+	identity.EXPECT().UID().Return("on-demand-user").AnyTimes()
+	identity.EXPECT().FullName().Return("On Demand User").AnyTimes()
+	identity.EXPECT().FriendlyName().Return("on-demand-user").AnyTimes()
+	identity.EXPECT().Roles().Return([]permissions.ResolvedRole{role}).Times(1)
+
+	return identity
+}
+
+// TestReportClosureValidatorOnDemandExtractsAccessScopeRules exercises the only
+// path from the scheduler's validator into common.ExtractAccessScopeRules:
+// reportClosure always requests SCHEDULED reports with a nil identity, for which
+// generateReportSnapshot skips ExtractAccessScopeRules. The ON_DEMAND request
+// type, submitted via the API handlers, is what triggers the extraction for both
+// vulnerability and node vulnerability report filters.
+func TestReportClosureValidatorOnDemandExtractsAccessScopeRules(t *testing.T) {
+	nodeConfig := &storage.ReportConfiguration{
+		Id:   "node-report-config-1",
+		Name: "Node CVE Report",
+		Type: storage.ReportConfiguration_NODE_VULNERABILITY,
+		ResourceScope: &storage.ResourceScope{
+			ScopeReference: &storage.ResourceScope_EntityScope{
+				EntityScope: &storage.EntityScope{
+					Rules: []*storage.EntityScopeRule{
+						{
+							Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
+							Field:  storage.EntityField_FIELD_NAME,
+							Values: []*storage.RuleValue{{Value: "cluster-a"}},
+						},
+					},
+				},
+			},
+		},
+		Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
+			NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{},
+		},
+		Notifiers: []*storage.NotifierConfiguration{
+			{
+				NotifierConfig: &storage.NotifierConfiguration_EmailConfig{
+					EmailConfig: &storage.EmailNotifierConfiguration{
+						NotifierId:   "notifier-1",
+						MailingLists: []string{"security@example.com"},
+					},
+				},
+				Ref: &storage.NotifierConfiguration_Id{Id: "notifier-1"},
+			},
+		},
+		Creator: &storage.SlimUser{Id: "creator-user-id", Name: "Report Creator"},
+	}
+
+	cases := map[string]struct {
+		config *storage.ReportConfiguration
+		// getAccessScopeRules returns the access scope rules carried by the
+		// generated snapshot's report filters.
+		getAccessScopeRules func(snap *storage.ReportSnapshot) []*storage.SimpleAccessScope_Rules
+	}{
+		"vulnerability report": {
+			config: reportConfigForClosureTests(),
+			getAccessScopeRules: func(snap *storage.ReportSnapshot) []*storage.SimpleAccessScope_Rules {
+				return snap.GetVulnReportFilters().GetAccessScopeRules()
+			},
+		},
+		"node vulnerability report": {
+			config: nodeConfig,
+			getAccessScopeRules: func(snap *storage.ReportSnapshot) []*storage.SimpleAccessScope_Rules {
+				return snap.GetNodeVulnReportFilters().GetAccessScopeRules()
+			},
+		},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(it *testing.T) {
+			testUtils := setupTestScheduler(it)
+			defer testUtils.cronScheduler.Stop()
+
+			collectionMapping := make(map[string]*storage.ResourceCollection)
+			if collectionID := c.config.GetResourceScope().GetCollectionId(); collectionID != "" {
+				collectionMapping[collectionID] = collectionOne
+			}
+			testUtils.setupMocks(
+				map[string]*storage.ReportConfiguration{c.config.GetId(): c.config},
+				collectionMapping,
+				[]string{"notifier-1"}, []*storage.Notifier{notifierOne},
+			)
+
+			identity := getOnDemandIdentity(testUtils.mockCtrl)
+
+			reportReq, err := testUtils.scheduler.validator.ValidateAndGenerateReportRequest(
+				c.config.GetId(), storage.ReportStatus_EMAIL, storage.ReportStatus_ON_DEMAND, identity)
+			require.NoError(it, err)
+			require.NotNil(it, reportReq)
+
+			snapshot := reportReq.ReportSnapshot
+			// On-demand reports are attributed to the requesting identity...
+			assert.Equal(it, "on-demand-user", snapshot.GetRequester().GetId())
+			assert.Equal(it, "On Demand User", snapshot.GetRequester().GetName())
+			assert.Equal(it, storage.ReportStatus_ON_DEMAND, snapshot.GetReportStatus().GetReportRequestType())
+			// ...and carry the access scope rules extracted from that identity's roles.
+			protoassert.SlicesEqual(it,
+				[]*storage.SimpleAccessScope_Rules{testAccessScope.GetRules()},
+				c.getAccessScopeRules(snapshot),
+			)
+		})
+	}
+}
+
+// TestRecoverMissedSchedulesRecoversMissedScheduledReport exercises the recovery
+// branch of recoverMissedSchedules: when the most recent scheduled snapshot for a
+// report config was queued before the schedule's previous fire time, the missed
+// run is recovered by going through the validator's
+// ValidateAndGenerateReportRequest and submitting a new report request.
+func TestRecoverMissedSchedulesRecoversMissedScheduledReport(t *testing.T) {
+	// recoverMissedSchedules is gated on this env var; pin it so the test does
+	// not depend on the registered default.
+	t.Setenv("ROX_REPORT_MISSED_SCHEDULE_RECOVERY", "true")
+
+	testUtils := setupTestScheduler(t)
+	defer testUtils.cronScheduler.Stop()
+
+	config := reportConfigForClosureTests()
+	// Daily at 00:00, so the previous fire time is at most ~24h in the past.
+	config.Schedule = &storage.Schedule{
+		IntervalType: storage.Schedule_DAILY,
+		Hour:         0,
+		Minute:       0,
+	}
+
+	// The most recent scheduled snapshot completed but was queued three days
+	// ago, i.e. before the previous fire time: the schedule was missed.
+	lastSnapshot := &storage.ReportSnapshot{
+		ReportId:              "last-report-id",
+		ReportConfigurationId: config.GetId(),
+		Type:                  storage.ReportSnapshot_VULNERABILITY,
+		ReportStatus: &storage.ReportStatus{
+			RunState:          storage.ReportStatus_GENERATED,
+			ReportRequestType: storage.ReportStatus_SCHEDULED,
+			QueuedAt:          timestamppb.New(time.Now().Add(-72 * time.Hour)),
+		},
+	}
+
+	testUtils.reportConfigDS.EXPECT().
+		GetReportConfigurations(gomock.Any(), gomock.Any()).
+		Return([]*storage.ReportConfiguration{config}, nil)
+	testUtils.snapshotStore.EXPECT().
+		SearchReportSnapshots(gomock.Any(), gomock.Any()).
+		Return([]*storage.ReportSnapshot{lastSnapshot}, nil)
+
+	// The recovery path runs through the real validator, backed by mock data stores.
+	testUtils.setupMocks(
+		map[string]*storage.ReportConfiguration{"report-config-1": config},
+		map[string]*storage.ResourceCollection{"collection-1": collectionOne},
+		[]string{"notifier-1"}, []*storage.Notifier{notifierOne},
+	)
+
+	testUtils.snapshotStore.EXPECT().
+		AddReportSnapshot(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, snapshot *storage.ReportSnapshot) (string, error) {
+			testUtils.persistedSnapshot = snapshot
+			return "recovered-report-id", nil
+		})
+
+	testUtils.scheduler.recoverMissedSchedules()
+
+	// The missed run must have been recovered: a new snapshot was persisted and enqueued.
+	assert.Equal(t, 1, testUtils.scheduler.queues[0].queue.Len())
+	recoveredSnapshot := testUtils.persistedSnapshot
+	require.NotNil(t, recoveredSnapshot)
+
+	assert.Equal(t, "report-config-1", recoveredSnapshot.GetReportConfigurationId())
+	assert.Equal(t, "recovered-report-id", recoveredSnapshot.GetReportId())
+	assert.Equal(t, storage.ReportSnapshot_VULNERABILITY, recoveredSnapshot.GetType())
+	reportStatus := recoveredSnapshot.GetReportStatus()
+	assert.Equal(t, storage.ReportStatus_WAITING, reportStatus.GetRunState())
+	assert.Equal(t, storage.ReportStatus_SCHEDULED, reportStatus.GetReportRequestType())
+	assert.Equal(t, storage.ReportStatus_EMAIL, reportStatus.GetReportNotificationMethod())
 }

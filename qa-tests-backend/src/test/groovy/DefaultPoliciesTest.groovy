@@ -93,11 +93,8 @@ class DefaultPoliciesTest extends BaseSpecification {
             "filestore-node - Docker CIS 5.19: Ensure mount propagation mode is not enabled",
     ]
 
-    static final private Deployment STRUTS_DEPLOYMENT = new Deployment()
-            .setName(STRUTS)
+    static final private Deployment STRUTS_DEPLOYMENT = newStrutsDeployment(STRUTS, STRUTS_IMAGE)
             .setImagePrefetcherAffinity()
-            .setImage(STRUTS_IMAGE)
-            .addLabel("app", "test")
             .addPort(80)
 
     static final private List<Deployment> DEPLOYMENTS = [
@@ -119,6 +116,7 @@ class DefaultPoliciesTest extends BaseSpecification {
             .setName(TRIGGER_MOST)
             .setImagePrefetcherAffinity()
             .setImage("quay.io/rhacs-eng/qa-multi-arch:trigger-policy-violations-most-v1")
+            .addLimits("memory", "100Mi")
             .addLabel("app", "test"),
         new Deployment()
             .setName(GCR_NGINX)

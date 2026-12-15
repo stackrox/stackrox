@@ -372,7 +372,7 @@ func startServices() {
 
 	reprocessor.Singleton().Start()
 	suppress.Singleton().Start()
-	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		complianceFreshness.Singleton().Start()
 	}
 	pruning.Singleton().Start()
@@ -968,7 +968,7 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		})
 	}
 
-	if features.ComplianceEnhancements.Enabled() && features.ComplianceReporting.Enabled() && features.ScanScheduleReportJobs.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		customRoutes = append(customRoutes, routes.CustomRoute{
 			Route:         "/v2/compliance/scan/configurations/reports/download",
 			Authorizer:    user.With(permissions.Modify(resources.Compliance)),
@@ -1040,12 +1040,12 @@ func waitForTerminationSignal() {
 			stoppableWithName{vulnReportV2Scheduler.Singleton(), "vuln reports v2 scheduler"})
 	}
 
-	if features.ComplianceReporting.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceReportManager.Singleton(), "compliance reports manager"})
 	}
 
-	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
 	}

@@ -62,8 +62,7 @@ const (
 	// TearDownSuite.
 	defaultVMDeleteTimeout = 5 * time.Minute
 
-	// featureGateVerifyTimeout bounds the env-var check that confirms the
-	// VirtualMachines feature flag is set on Central, Sensor, and Compliance.
+	// featureGateVerifyTimeout bounds the VM feature flag and VSOCK RBAC checks.
 	featureGateVerifyTimeout = 2 * time.Minute
 
 	// vmPlacementLookupTimeout bounds the best-effort collector-pod lookup used
@@ -326,7 +325,7 @@ func (s *VMScanningSuite) resolveVMAPI() {
 	t.Helper()
 
 	flag := features.VirtualMachinesEnhancedDataModel
-	s.enhancedVMModel = s.centralFeatureEnabled(flag)
+	s.enhancedVMModel = s.deploymentFeatureEnabled(s.ctx, "central", "central", flag)
 	s.logf("VM scanning setup: Central %s=%v", flag.EnvVar(), s.enhancedVMModel)
 
 	if s.enhancedVMModel {
@@ -338,48 +337,38 @@ func (s *VMScanningSuite) resolveVMAPI() {
 	require.NoError(t, err, "VirtualMachineService must be registered when %s is disabled", flag.EnvVar())
 }
 
-// centralFeatureEnabled reports whether flag is on in the Central deployment,
-// matching features.Enabled: explicit true/false, otherwise the flag default.
-func (s *VMScanningSuite) centralFeatureEnabled(flag features.FeatureFlag) bool {
+// deploymentFeatureEnabled uses the feature default when the container has no override.
+func (s *VMScanningSuite) deploymentFeatureEnabled(ctx context.Context, deployment, container string, flag features.FeatureFlag) bool {
 	t := s.T()
 	t.Helper()
 
-	obj, err := s.k8sClient.AppsV1().Deployments(namespaces.StackRox).Get(s.ctx, "central", metaV1.GetOptions{})
-	require.NoError(t, err, "get Deployment %s/central", namespaces.StackRox)
-	for _, c := range obj.Spec.Template.Spec.Containers {
-		if c.Name != "central" {
+	obj, err := s.k8sClient.AppsV1().Deployments(namespaces.StackRox).Get(ctx, deployment, metaV1.GetOptions{})
+	require.NoError(t, err, "get Deployment %s/%s", namespaces.StackRox, deployment)
+	c, err := getContainer(obj, container)
+	require.NoError(t, err, "get container %q in Deployment %s/%s", container, namespaces.StackRox, deployment)
+	for _, e := range c.Env {
+		if e.Name != flag.EnvVar() {
 			continue
 		}
-		for _, e := range c.Env {
-			if e.Name != flag.EnvVar() {
-				continue
-			}
-			switch strings.ToLower(strings.TrimSpace(e.Value)) {
-			case "false":
-				return false
-			case "true":
-				return true
-			default:
-				return flag.Default()
-			}
+		require.Nil(t, e.ValueFrom, "cannot determine %s from valueFrom in container %q", flag.EnvVar(), container)
+		switch strings.ToLower(e.Value) {
+		case "false":
+			return false
+		case "true":
+			return true
 		}
-		return flag.Default()
+		break
 	}
-	require.FailNowf(t, "container central not found in Deployment stackrox/central",
-		"available containers: %s", formatContainerNames(obj.Spec.Template.Spec.Containers))
-	return false
+	return flag.Default()
 }
 
 func (s *VMScanningSuite) mustVerifyVirtualMachinesFeatureEnabled() {
 	ctx, cancel := context.WithTimeout(s.ctx, featureGateVerifyTimeout)
 	defer cancel()
 
-	wantEnv := features.VirtualMachines.EnvVar()
-	ns := namespaces.StackRox
-
-	// Verify the feature flag env var is set on all components that need it.
-	s.mustVerifyContainerEnvVar(ctx, "deployment", "central", "central", ns, wantEnv)
-	s.mustVerifyContainerEnvVar(ctx, "deployment", sensorDeployment, sensorContainer, ns, wantEnv)
+	flag := features.VirtualMachines
+	require.True(s.T(), s.deploymentFeatureEnabled(ctx, "central", "central", flag), "%s is disabled on Central", flag.EnvVar())
+	require.True(s.T(), s.deploymentFeatureEnabled(ctx, sensorDeployment, sensorContainer, flag), "%s is disabled on Sensor", flag.EnvVar())
 	s.mustVerifySensorVSOCKRBAC(ctx)
 }
 
@@ -405,65 +394,6 @@ func (s *VMScanningSuite) mustVerifySensorVSOCKRBAC(ctx context.Context) {
 		}
 	}
 	require.True(t, foundSensorSA, "ClusterRoleBinding stackrox:vsock-access-binding must bind stackrox/sensor")
-}
-
-// mustVerifyContainerEnvVar asserts that the named container within a Deployment or DaemonSet
-// has the given environment variable set to a truthy value ("true", "1", etc.).
-// This catches deployment misconfigurations where a feature flag reaches one component
-// but not another that also needs it.
-func (s *VMScanningSuite) mustVerifyContainerEnvVar(ctx context.Context, kind, name, containerName, ns, envName string) {
-	t := s.T()
-	t.Helper()
-
-	var containers []coreV1.Container
-	switch kind {
-	case "deployment":
-		obj, err := s.k8sClient.AppsV1().Deployments(ns).Get(ctx, name, metaV1.GetOptions{})
-		require.NoError(t, err, "get Deployment %s/%s", ns, name)
-		containers = obj.Spec.Template.Spec.Containers
-	case "daemonset":
-		obj, err := s.k8sClient.AppsV1().DaemonSets(ns).Get(ctx, name, metaV1.GetOptions{})
-		require.NoError(t, err, "get DaemonSet %s/%s", ns, name)
-		containers = obj.Spec.Template.Spec.Containers
-	default:
-		require.Failf(t, "unsupported kind", "%q", kind)
-	}
-
-	for _, c := range containers {
-		if c.Name != containerName {
-			continue
-		}
-		for _, e := range c.Env {
-			if e.Name == envName {
-				val := strings.ToLower(strings.TrimSpace(e.Value))
-				require.Truef(t, val == "true" || val == "1",
-					"%s %s/%s container %q has %s=%q which is not truthy",
-					kind, ns, name, containerName, envName, e.Value)
-				return
-			}
-		}
-		require.Failf(t, fmt.Sprintf("%s %s/%s container %q is missing env var %s", kind, ns, name, containerName, envName),
-			"the feature flag must be set on Central and Sensor for pull-mode VM scanning; "+
-				"present env vars: %s", formatContainerEnvNames(c.Env))
-	}
-	require.Failf(t, fmt.Sprintf("container %q not found in %s %s/%s", containerName, kind, ns, name),
-		"available containers: %s", formatContainerNames(containers))
-}
-
-func formatContainerEnvNames(envs []coreV1.EnvVar) string {
-	names := make([]string, len(envs))
-	for i, e := range envs {
-		names[i] = e.Name
-	}
-	return strings.Join(names, ", ")
-}
-
-func formatContainerNames(containers []coreV1.Container) string {
-	names := make([]string, len(containers))
-	for i, c := range containers {
-		names[i] = c.Name
-	}
-	return strings.Join(names, ", ")
 }
 
 func (s *VMScanningSuite) provisionVMs(specs []vmhelpers.VMSpec) {
@@ -907,7 +837,7 @@ func (s *VMScanningSuite) waitForV2Scan(waitCtx context.Context, vm *VMHandle) (
 	if _, err := vmhelpers.WaitForV2VMLatestScan(waitCtx, s.vmV2Client, baseOpts, present.GetId()); err != nil {
 		return nil, err
 	}
-	s.logf("%s/%s: waiting for all v2 components to be vulnerability-matched (no NOT_SCANNED)", vm.Namespace, vm.Name)
+	s.logf("%s/%s: waiting for the full v2 component list", vm.Namespace, vm.Name)
 	return vmhelpers.WaitForV2ScanReady(waitCtx, s.vmV2Client, baseOpts, present.GetId())
 }
 

@@ -155,10 +155,10 @@ jobs:
       if: always()
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
-        PostClusterTest(collect_central_artifacts=True).run(['/tmp/postgres-upgrade-test-logs', '${{ env.ARTIFACT_DIR }}'])
+        PostClusterTest(collect_central_artifacts=True).run(['/tmp/postgres-upgrade-test-logs', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()
@@ -352,10 +352,10 @@ jobs:
       if: always()
       shell: python
       run: |
-        import sys
+        import os, sys
         sys.path.append('.openshift-ci')
         from post_tests import PostClusterTest
-        PostClusterTest(collect_central_artifacts=True).run(['/tmp/postgres-version-upgrade-test-logs', '${{ env.ARTIFACT_DIR }}'])
+        PostClusterTest(collect_central_artifacts=True).run(['/tmp/postgres-version-upgrade-test-logs', os.environ['ARTIFACT_DIR']])
 
     - name: Run final-post
       if: always()

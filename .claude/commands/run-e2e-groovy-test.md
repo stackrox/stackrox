@@ -263,15 +263,7 @@ Examples: `DeploymentCheck`, `DeploymentTest`, `PolicyConfigurationTest`, `Netwo
 
 Requires Central deployed with declarative configuration mounts. The test creates the ConfigMap automatically - you only need to configure the mounts.
 
-**Using Helm**:
-```bash
-helm upgrade stackrox-central-services ... \
-  --set central.declarativeConfiguration.mounts.configMaps={declarative-configurations} \
-  --set central.declarativeConfiguration.mounts.secrets={sensitive-declarative-configurations}
-kubectl rollout restart deployment/central -n stackrox
-```
-
-**Using Operator**: Add to Central CR:
+Add to the Central CR (e.g. via `central.spec` in the roxie config):
 ```yaml
 spec:
   central:

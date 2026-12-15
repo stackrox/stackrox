@@ -29,7 +29,7 @@ import useURLSort from 'hooks/useURLSort';
 import { getRequestQueryStringForSearchFilter } from 'utils/searchUtils';
 import { getTableUIState } from 'utils/getTableUIState';
 import useDeleteDownloadModal from 'Containers/Vulnerabilities/VulnerablityReporting/hooks/useDeleteDownloadModal';
-import DeleteModal from 'Components/PatternFly/DeleteModal';
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import ReportJobStatusFilter, {
     isReportJobStatus,
 } from 'Components/ReportJob/ReportJobStatusFilter';
@@ -253,12 +253,13 @@ function ReportJobs({ scanConfigId }: ReportJobsProps) {
                     );
                 }}
             />
-            <DeleteModal
+            <ConfirmationModal
                 title="Delete downloadable report?"
+                confirmText="Delete"
                 isOpen={isDeleteDownloadModalOpen}
-                onClose={closeDeleteDownloadModal}
-                isDeleting={isDeletingDownload}
-                onDelete={onDeleteDownload}
+                onCancel={closeDeleteDownloadModal}
+                isLoading={isDeletingDownload}
+                onConfirm={onDeleteDownload}
             >
                 <AlertGroup>
                     {deleteDownloadError && (
@@ -275,7 +276,7 @@ function ReportJobs({ scanConfigId }: ReportJobsProps) {
                     All data in this downloadable report will be deleted. Regenerating a
                     downloadable report will require the download process to start over.
                 </p>
-            </DeleteModal>
+            </ConfirmationModal>
         </>
     );
 }

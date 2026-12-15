@@ -8,7 +8,6 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/contextutil"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/sensor/common"
 	"github.com/stackrox/rox/sensor/common/events"
 	"github.com/stackrox/rox/sensor/common/pubsub"
@@ -66,13 +65,13 @@ func NewManager(client dynamic.Interface, complianceOperatorInfo StatusInfo, mcp
 }
 
 func (m *Manager) getRoles() ([]string, bool) {
-	if features.ComplianceCustomNodeRoles.Enabled() && m.mcpStore != nil {
+	if m.mcpStore != nil {
 		roles := m.mcpStore.GetRoles()
 		if len(roles) > 0 {
 			return roles, true
 		}
 	}
-	return []string{masterRole, workerRole}, !features.ComplianceCustomNodeRoles.Enabled()
+	return []string{masterRole, workerRole}, false
 }
 
 // Start registers the pubsub consumers and launches the run loop.
@@ -262,12 +261,9 @@ func (m *Manager) processDeleteScanConfig(ctx context.Context, request *central.
 // reconcileMCPRoles updates the node roles of all scan settings managed by
 // Sensor to match the roles tracked by the MachineConfigPool store. It
 // returns an error when the reconciliation could not be completed; the run
-// loop then retries with backoff. A disabled feature flag or a nil store is
-// not an error, as there is nothing to reconcile.
+// loop then retries with backoff. A nil store is not an error, as there is
+// nothing to reconcile.
 func (m *Manager) reconcileMCPRoles() error {
-	if !features.ComplianceCustomNodeRoles.Enabled() {
-		return nil
-	}
 	if m.mcpStore == nil {
 		return nil
 	}

@@ -166,7 +166,7 @@ function ViewBasedReportsTab() {
                                 onChange={onReportJobStatusFilterChange}
                             />
                         </ToolbarItem>
-                        <ToolbarItem className="pf-v6-u-flex-grow-1" alignSelf="center">
+                        <ToolbarItem alignSelf="center">
                             <MyJobsFilter
                                 isViewingOnlyMyJobs={ensureBoolean(isViewingOnlyMyJobs)}
                                 onMyJobsFilterChange={onMyJobsFilterChange}

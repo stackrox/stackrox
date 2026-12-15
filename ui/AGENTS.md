@@ -180,8 +180,6 @@ Three test levels, in order of preference:
 - **Component tests** (Cypress): Components with real DOM rendering, user interaction, provider context, mocked APIs via `cy.intercept()`. No network, no full app build.
 - **E2E tests** (Cypress): Full user workflows against a running StackRox deployment. Covers both standalone platform (`cypress/integration/`) and OCP console plugin (`cypress/integration-ocp/`).
 
-**Important:** Do not use `@testing-library/react` (`render`, `screen`, `userEvent`) in Vitest files. Component rendering and interaction testing belongs in Cypress component tests.
-
 **Before writing tests**, check for existing coverage — co-located `.test.ts` and `.cy.jsx`/`.cy.tsx` files for unit/component tests, and `cypress/integration/` for the feature domain's e2e tests. See [TESTING.md — Assessing Coverage](./apps/platform/TESTING.md#assessing-coverage).
 
 **After making changes:**

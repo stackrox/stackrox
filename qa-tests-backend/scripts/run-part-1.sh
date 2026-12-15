@@ -104,6 +104,9 @@ EOF
         deploy_stackrox "$ROOT/$DEPLOY_DIR/client_TLS_certs"
         deploy_default_psp
     fi
+    if [[ "${CI_JOB_NAME:-}" == "ocp-qa-e2e-tests-fips-konflux" ]]; then
+        verify_strict_fips_startup
+    fi
     deploy_optional_e2e_components
     setup_workload_identities
     deploy_webhook_server "$ROOT/$DEPLOY_DIR/webhook_server_certs"
@@ -112,6 +115,24 @@ EOF
     #deploy_clair_v4
 
     image_prefetcher_prebuilt_await
+}
+
+verify_strict_fips_startup() {
+    local central_exec=(kubectl -n stackrox exec deploy/central -c central --)
+    local host_fips output status=0
+    info "Checking strict FIPS startup for roxctl on the Central node"
+    host_fips=$("${central_exec[@]}" cat /proc/sys/crypto/fips_enabled)
+    if [[ "$host_fips" != 1 ]]; then
+        echo >&2 "Expected a FIPS node, got fips_enabled=$host_fips"
+        return 1
+    fi
+    "${central_exec[@]}" /stackrox/roxctl version
+    output=$("${central_exec[@]}" env GODEBUG=fips140=off /stackrox/roxctl version 2>&1) || status=$?
+    if [[ "$status" != 1 || "$output" != *"Host FIPS mode is enabled, but the required GODEBUG=fips140 module is disabled"* ]]; then
+        echo >&2 "Expected strict FIPS startup rejection, got status $status: $output"
+        return 1
+    fi
+    info "Strict FIPS startup passed: roxctl started normally and rejected GODEBUG=fips140=off"
 }
 
 reuse_config_part_1() {

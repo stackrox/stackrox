@@ -25,7 +25,7 @@ import {
     vulnerabilityReportsPath,
 } from 'routePaths';
 
-import DeleteModal from 'Components/PatternFly/DeleteModal';
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import PageTitle from 'Components/PageTitle';
 import BreadcrumbItemLink from 'Components/BreadcrumbItemLink';
 import NotFoundMessage from 'Components/NotFoundMessage/NotFoundMessage';
@@ -295,12 +295,13 @@ function ViewVulnReportPage() {
                     <ReportJobs reportId={reportId} />
                 </PageSection>
             )}
-            <DeleteModal
+            <ConfirmationModal
                 title="Permanently delete report?"
+                confirmText="Delete"
                 isOpen={isDeleteModalOpen}
-                onClose={closeDeleteModal}
-                isDeleting={isDeleting}
-                onDelete={onDelete}
+                onCancel={closeDeleteModal}
+                isLoading={isDeleting}
+                onConfirm={onDelete}
             >
                 <AlertGroup>
                     {deleteResults?.filter(isErrorDeleteResult).map((deleteResult) => {
@@ -321,7 +322,7 @@ function ViewVulnReportPage() {
                     The selected report and any attached downloadable reports will be permanently
                     deleted. The action cannot be undone.
                 </p>
-            </DeleteModal>
+            </ConfirmationModal>
         </>
     );
 }

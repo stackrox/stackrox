@@ -1,6 +1,4 @@
-/* globals module require */
-
-const path = require('node:path');
+import path from 'node:path';
 
 const rules = {
     // ESLint naming convention for positive rules:
@@ -627,4 +625,4 @@ const pluginGeneric = {
     },
 };
 
-module.exports = pluginGeneric;
+export default pluginGeneric;

@@ -45,7 +45,11 @@ type ScanConfigWatcherResults struct {
 	ReportSnapshot []*storage.ComplianceOperatorReportSnapshotV2
 	ScanConfig     *storage.ComplianceOperatorScanConfigurationV2
 	ScanResults    map[string]*ScanWatcherResults
-	Error          error
+	// ExpectedScans holds every scan key (clusterID:scanID) the watcher determined it had to
+	// wait for, including the ones it received. It lets the validator flag clusters whose
+	// scan results are only partially covered instead of treating them as successful.
+	ExpectedScans set.StringSet
+	Error         error
 }
 
 type scanConfigWatcherImpl struct {
@@ -161,6 +165,7 @@ func (w *scanConfigWatcherImpl) run(timer Timer) {
 				log.Infof("Stopping scan config watcher for %s. Received %d/%d scan results (watcher id: %s)",
 					w.scanConfigName(), len(w.scanConfigResults.ScanResults), w.totalResults, w.scanConfigResults.WatcherID)
 				w.scanConfigResults.Error = ErrScanConfigContextCancelled
+				w.recordExpectedScansNoLock()
 				w.readyQueue.Push(w.scanConfigResults)
 			})
 			return
@@ -169,6 +174,7 @@ func (w *scanConfigWatcherImpl) run(timer Timer) {
 				log.Warnf("Timeout waiting for the ScanConfiguration %s's scans to finish. Received %d/%d scan results (watcher id: %s, pending: %v)",
 					w.scanConfigName(), len(w.scanConfigResults.ScanResults), w.totalResults, w.scanConfigResults.WatcherID, w.scansToWait.AsSlice())
 				w.scanConfigResults.Error = ErrScanConfigTimeout
+				w.recordExpectedScansNoLock()
 				w.readyQueue.Push(w.scanConfigResults)
 			})
 			return
@@ -177,6 +183,7 @@ func (w *scanConfigWatcherImpl) run(timer Timer) {
 				log.Errorf("Unable to handle scan results %s: %v", result.Scan.GetScanName(), err)
 				concurrency.WithLock(&w.resultsLock, func() {
 					w.scanConfigResults.Error = err
+					w.recordExpectedScansNoLock()
 					w.readyQueue.Push(w.scanConfigResults)
 				})
 				return
@@ -186,6 +193,17 @@ func (w *scanConfigWatcherImpl) run(timer Timer) {
 			return
 		}
 	}
+}
+
+// recordExpectedScansNoLock snapshots the full set of scans the watcher was waiting for
+// (received and still pending) into the results, so consumers can detect partial coverage.
+// The caller must hold resultsLock.
+func (w *scanConfigWatcherImpl) recordExpectedScansNoLock() {
+	expected := set.NewStringSet(w.scansToWait.AsSlice()...)
+	for key := range w.scanConfigResults.ScanResults {
+		expected.Add(key)
+	}
+	w.scanConfigResults.ExpectedScans = expected
 }
 
 // checkCompletion verifies all expected scans have been received. When scansToWait is empty,
@@ -212,6 +230,7 @@ func (w *scanConfigWatcherImpl) checkCompletion() bool {
 		return false
 	}
 	return concurrency.WithLock1[bool](&w.resultsLock, func() bool {
+		w.recordExpectedScansNoLock()
 		w.readyQueue.Push(w.scanConfigResults)
 		return true
 	})

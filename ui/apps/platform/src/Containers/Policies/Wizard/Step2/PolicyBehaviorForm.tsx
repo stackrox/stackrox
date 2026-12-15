@@ -162,7 +162,6 @@ function PolicyBehaviorForm({ hasActiveViolations }: PolicyBehaviorFormProps) {
             </Flex>
             <Divider component="div" />
             <ConfirmationModal
-                ariaLabel="Reset policy criteria"
                 confirmText="Reset policy criteria"
                 isOpen={!!lifeCycleChanges && lifeCycleChanges.length > 0}
                 onConfirm={() => onConfirmChangeLifecycle(lifeCycleChanges)}
