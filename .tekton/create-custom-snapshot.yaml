@@ -199,7 +199,7 @@ spec:
             echo -n "${result}" | tee "$(results.SHOULD_REALLY_WORK.path)"
 
     - name: clone-repository
-      retries: 1
+      retries: 3
       params:
       - name: url
         value: $(params.git-url)
@@ -231,7 +231,7 @@ spec:
         values: [ "true" ]
 
     - name: determine-image-tag
-      retries: 1
+      retries: 3
       params:
       - name: TAG_SUFFIX
         value: $(params.output-tag-suffix)

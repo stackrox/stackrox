@@ -98,7 +98,7 @@ spec:
     taskRef: *post-bigquery-metrics-ref
 
   - name: clone-repository
-    retries: 1
+    retries: 3
     params:
     - name: url
       value: $(params.git-url)
@@ -126,7 +126,7 @@ spec:
       workspace: git-auth
 
   - name: determine-output-image-tag
-    retries: 1
+    retries: 3
     params:
     - name: TAG_SUFFIX
       value: $(params.image-tag-suffix)
@@ -143,7 +143,7 @@ spec:
       resolver: bundles
 
   - name: determine-input-image-tag
-    retries: 1
+    retries: 3
     params:
     - name: MAKEFILE_TARGET
       value: $(params.input-image-tag-makefile-target)
