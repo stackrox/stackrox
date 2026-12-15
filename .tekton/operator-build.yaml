@@ -10,25 +10,25 @@ metadata:
     pipelinesascode.tekton.dev/max-keep-runs: "500"
     pipelinesascode.tekton.dev/on-comment: "/konflux-retest operator-on-push"
     # TODO(ROX-21073): re-enable for all PR branches
-    # Label events (event_type == "pull_request_labeled") also match event == "pull_request", so gate them
-    # explicitly: only adding the konflux-build label may trigger a build on a label event, and only when the
-    # PR would not build otherwise (release target or bot branch). Otherwise the label event would retrigger
-    # and cancel same-revision builds that are already running (ROX-40402).
+    # Trigger on:
+    # 1. Pushes to master, release-* branches and tags.
+    # 2. Pull request events, except ready_for_review, for PRs that target a release branch, originate
+    #    from a konflux|renovate|appstudio|rhtap source branch, or carry the konflux-build label.
+    # 3. Label events, but only when the konflux-build label is added to a PR that would not build
+    #    otherwise; any other label, or a PR that already builds, would retrigger and cancel
+    #    same-revision builds that are already running (ROX-40402).
     pipelinesascode.tekton.dev/on-cel-expression: |
-      (
-        event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")
-      ) || (
-        event == "pull_request" && (
+      (event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")) ||
+      (event == "pull_request" && body.action != "ready_for_review" && (
+        (event_type != "pull_request_labeled" && (
           target_branch.startsWith("release-") ||
           source_branch.matches("(konflux|renovate|appstudio|rhtap)") ||
           (has(body.pull_request) && has(body.pull_request.labels) && body.pull_request.labels.exists(l, l.name == "konflux-build"))
-        ) && body.action != "ready_for_review" && (
-          event_type != "pull_request_labeled" ||
-          (has(body.label) && body.label.name == "konflux-build" &&
-            !target_branch.startsWith("release-") &&
-            !source_branch.matches("(konflux|renovate|appstudio|rhtap)"))
-        )
-      )
+        )) ||
+        (event_type == "pull_request_labeled" && has(body.label) && body.label.name == "konflux-build" &&
+          !target_branch.startsWith("release-") &&
+          !source_branch.matches("(konflux|renovate|appstudio|rhtap)"))
+      ))
   labels:
     appstudio.openshift.io/application: acs
     appstudio.openshift.io/component: operator
