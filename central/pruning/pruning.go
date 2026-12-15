@@ -216,6 +216,7 @@ func (g *garbageCollectorImpl) pruneBasedOnConfig() {
 	}
 	log.Info("[Pruning] Starting a garbage collection cycle")
 	g.collectImages(pvtConfig)
+	g.pruneImageWorkloadHistory()
 	g.collectAlerts(pvtConfig)
 	g.removeOrphanedResources()
 	g.removeOrphanedRisks()
@@ -867,6 +868,14 @@ func (g *garbageCollectorImpl) removeOrphanedNetworkFlows(clusters set.FrozenStr
 	wg.Wait()
 
 	log.Info("[Network Flow pruning] Completed")
+}
+
+func (g *garbageCollectorImpl) pruneImageWorkloadHistory() {
+	if !features.ImageWorkloadHistory.Enabled() || !features.FlattenImageData.Enabled() {
+		return
+	}
+	defer metrics.SetPruningDuration(time.Now(), "ImageWorkloadHistory")
+	postgres.PruneOrphanedImageWorkloadHistory(pruningCtx, g.postgres)
 }
 
 func (g *garbageCollectorImpl) collectImages(config *storage.PrivateConfig) {

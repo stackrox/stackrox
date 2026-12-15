@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/central/globaldb"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	"github.com/stackrox/rox/central/metrics"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
@@ -28,10 +29,12 @@ import (
 	"github.com/stackrox/rox/pkg/images/utils"
 	imageUtils "github.com/stackrox/rox/pkg/images/utils"
 	"github.com/stackrox/rox/pkg/kubernetes"
+	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/process/filter"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	pkgSearch "github.com/stackrox/rox/pkg/search"
+	"github.com/stackrox/rox/pkg/set"
 )
 
 var (
@@ -43,6 +46,7 @@ type datastoreImpl struct {
 
 	images                 imageDS.DataStore
 	imagesV2               imageV2DS.DataStore
+	imageWorkloadHistory   workloadhistory.DataStore
 	networkFlows           nfDS.ClusterDataStore
 	baselines              pwDS.DataStore
 	risks                  riskDS.DataStore
@@ -69,11 +73,13 @@ func newDatastoreImpl(
 	clusterRanker *ranking.Ranker,
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
-	platformMatcher platformmatcher.PlatformMatcher) *datastoreImpl {
+	platformMatcher platformmatcher.PlatformMatcher,
+	imageWorkloadHistory workloadhistory.DataStore) *datastoreImpl {
 	return &datastoreImpl{
 		deploymentStore:        storage,
 		images:                 images,
 		imagesV2:               imagesV2,
+		imageWorkloadHistory:   imageWorkloadHistory,
 		baselines:              baselines,
 		networkFlows:           networkFlows,
 		risks:                  risks,
@@ -302,16 +308,9 @@ func copyImageID(from, to *storage.Container) {
 	}
 }
 
-func (ds *datastoreImpl) mergeCronJobs(ctx context.Context, deployment *storage.Deployment) error {
-	if deployment.GetType() != kubernetes.CronJob || allImagesAreSpecifiedByDigest(deployment) {
-		return nil
-	}
-	oldDeployment, exists, err := ds.deploymentStore.Get(ctx, deployment.GetId())
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return nil
+func (ds *datastoreImpl) mergeCronJobs(oldDeployment, deployment *storage.Deployment) {
+	if oldDeployment == nil {
+		return
 	}
 	oldContainersByName := make(map[string]*storage.Container, len(oldDeployment.GetContainers()))
 	for _, c := range oldDeployment.GetContainers() {
@@ -322,7 +321,6 @@ func (ds *datastoreImpl) mergeCronJobs(ctx context.Context, deployment *storage.
 			copyImageID(oldC, container)
 		}
 	}
-	return nil
 }
 
 // upsertDeployment inserts a deployment into deploymentStore
@@ -336,20 +334,52 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 	// Update deployment with latest risk score
 	deployment.RiskScore = ds.deploymentRanker.GetScoreForID(deployment.GetId())
 
-	// Deployments that run intermittently and do not have images that are referenced by digest
-	// should maintain the digest of the last used image
-	if err := ds.mergeCronJobs(ctx, deployment); err != nil {
-		return errors.Wrapf(err, "error merging deployment %s", deployment.GetId())
-	}
+	needToMergeCronJobs := deployment.GetType() == kubernetes.CronJob && !allImagesAreSpecifiedByDigest(deployment)
+	recordHistory := features.ImageWorkloadHistory.Enabled() && features.FlattenImageData.Enabled() && ds.imageWorkloadHistory != nil
 
-	match, err := ds.platformMatcher.MatchDeployment(deployment)
+	var oldDeployment *storage.Deployment
+	var exists bool
+	var removedAt time.Time
+	err := ds.keyedMutex.DoStatusWithLock(deployment.GetId(), func() error {
+		// Read the existing deployment at most once for CronJob merging and/or workload history.
+		if recordHistory || needToMergeCronJobs {
+			var getErr error
+			oldDeployment, exists, getErr = ds.deploymentStore.Get(ctx, deployment.GetId())
+			if getErr != nil {
+				if needToMergeCronJobs {
+					return errors.Wrapf(getErr, "error merging deployment %s", deployment.GetId())
+				}
+				log.Errorw("failed to read deployment before upsert", logging.String("deploymentId", deployment.GetId()), logging.Err(getErr))
+				exists = false
+			}
+		}
+
+		if needToMergeCronJobs {
+			ds.mergeCronJobs(oldDeployment, deployment)
+		}
+
+		match, matchErr := ds.platformMatcher.MatchDeployment(deployment)
+		if matchErr != nil {
+			return matchErr
+		}
+		deployment.PlatformComponent = match
+
+		if upsertErr := ds.deploymentStore.Upsert(ctx, deployment); upsertErr != nil {
+			return errors.Wrapf(upsertErr, "inserting deployment '%s' to store", deployment.GetId())
+		}
+		removedAt = time.Now()
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	deployment.PlatformComponent = match
 
-	if err := ds.deploymentStore.Upsert(ctx, deployment); err != nil {
-		return errors.Wrapf(err, "inserting deployment '%s' to store", deployment.GetId())
+	if recordHistory && exists {
+		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
+			if err := ds.imageWorkloadHistory.Upsert(ctx, buildWorkloadRecords(oldDeployment, removed, removedAt)...); err != nil {
+				log.Errorw("failed to record image workload history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
+			}
+		}
 	}
 	return nil
 }
@@ -402,12 +432,36 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 		}
 	}
 
-	// Delete should be last to ensure that the above is always cleaned up even in the case of crash
+	recordHistory := features.ImageWorkloadHistory.Enabled() && features.FlattenImageData.Enabled() && ds.imageWorkloadHistory != nil
+	var oldDeployment *storage.Deployment
+	var exists bool
+	var removedAt time.Time
+
+	// Delete should be last to ensure that the above is always cleaned up even in the case of crash.
+	// Read oldDeployment under the same keyed lock immediately before Delete so the snapshot cannot race.
 	err := ds.keyedMutex.DoStatusWithLock(id, func() error {
-		return ds.deploymentStore.Delete(ctx, id)
+		if recordHistory {
+			var getErr error
+			oldDeployment, exists, getErr = ds.deploymentStore.Get(ctx, id)
+			if getErr != nil {
+				log.Errorw("failed to read deployment before delete", logging.String("deploymentId", id), logging.Err(getErr))
+				exists = false
+			}
+		}
+		if delErr := ds.deploymentStore.Delete(ctx, id); delErr != nil {
+			return delErr
+		}
+		removedAt = time.Now()
+		return nil
 	})
 	if err != nil {
 		errorList.AddError(err)
+	} else if recordHistory && exists {
+		if imageIDs := imageIDsFromDeployment(oldDeployment).AsSlice(); len(imageIDs) > 0 {
+			if err := ds.imageWorkloadHistory.Upsert(ctx, buildWorkloadRecords(oldDeployment, imageIDs, removedAt)...); err != nil {
+				log.Errorw("failed to record image workload history", logging.String("deploymentId", id), logging.Err(err))
+			}
+		}
 	}
 
 	return errorList.ToError()
@@ -514,4 +568,34 @@ func (c *DeploymentSearchResultConverter) BuildLocation(result *pkgSearch.Result
 
 func (c *DeploymentSearchResultConverter) GetCategory() v1.SearchCategory {
 	return v1.SearchCategory_DEPLOYMENTS
+}
+
+func imageIDsFromDeployment(deployment *storage.Deployment) set.StringSet {
+	ids := set.NewStringSet()
+	for _, container := range deployment.GetContainers() {
+		if imageID := container.GetImage().GetIdV2(); imageID != "" {
+			ids.Add(imageID)
+		}
+	}
+	return ids
+}
+
+func removedImageIDs(oldDeployment, newDeployment *storage.Deployment) []string {
+	return imageIDsFromDeployment(oldDeployment).Difference(imageIDsFromDeployment(newDeployment)).AsSlice()
+}
+
+func buildWorkloadRecords(deployment *storage.Deployment, imageIDs []string, removedAt time.Time) []workloadhistory.Record {
+	records := make([]workloadhistory.Record, 0, len(imageIDs))
+	for _, imageID := range imageIDs {
+		records = append(records, workloadhistory.Record{
+			ImageIDV2:    imageID,
+			WorkloadName: deployment.GetName(),
+			WorkloadID:   deployment.GetId(),
+			WorkloadType: deployment.GetType(),
+			Namespace:    deployment.GetNamespace(),
+			Cluster:      deployment.GetClusterName(),
+			RemovedAt:    removedAt,
+		})
+	}
+	return records
 }
