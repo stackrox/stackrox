@@ -496,39 +496,42 @@ func (ds *datastoreImpl) UpdateCluster(ctx context.Context, cluster *storage.Clu
 		return err
 	}
 
-	ds.lock.Lock()
-	defer ds.lock.Unlock()
+	updateLocked := func() error {
+		ds.lock.Lock()
+		defer ds.lock.Unlock()
 
-	existingCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
-	if err != nil {
+		existingCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
+		if err != nil {
+			return err
+		}
+		if exists {
+			if cluster.GetName() != existingCluster.GetName() {
+				return errors.Errorf("cannot update cluster. Cluster name change from %s not permitted", existingCluster.GetName())
+			}
+			if cluster.GetManagedBy() != existingCluster.GetManagedBy() {
+				return errors.Errorf("Cannot update cluster. Cluster manager type change from %s not permitted.", existingCluster.GetManagedBy())
+			}
+			cluster.Status = existingCluster.GetStatus()
+		}
+		return ds.updateClusterNoLock(ctx, cluster)
+	}
+	if err := updateLocked(); err != nil {
 		return err
 	}
-	if exists {
-		if cluster.GetName() != existingCluster.GetName() {
-			return errors.Errorf("cannot update cluster. Cluster name change from %s not permitted", existingCluster.GetName())
-		}
-		if cluster.GetManagedBy() != existingCluster.GetManagedBy() {
-			return errors.Errorf("Cannot update cluster. Cluster manager type change from %s not permitted.", existingCluster.GetManagedBy())
-		}
-		cluster.Status = existingCluster.GetStatus()
-	}
 
-	if err := ds.updateClusterNoLock(ctx, cluster); err != nil {
-		return err
-	}
-
+	// GetConnection is called outside ds.lock to prevent an ABBA deadlock with replaceConnection,
+	// which holds connectionsByClusterIDMutex while calling UpdateSensorDeploymentIdentification (which needs ds.lock).
 	conn := ds.cm.GetConnection(cluster.GetId())
 	if conn == nil {
 		return nil
 	}
-	err = conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
+	if err := conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
 		Msg: &central.MsgToSensor_ClusterConfig{
 			ClusterConfig: &central.ClusterConfig{
 				Config: cluster.GetDynamicConfig(),
 			},
 		},
-	})
-	if err != nil {
+	}); err != nil {
 		// This is just logged because the connection could have been broken during the config send and we should handle it gracefully
 		log.Error(err)
 	}
