@@ -122,14 +122,19 @@ func waitForRouteHost(t *testing.T, ctx context.Context, rc routeclient.Interfac
 	return host
 }
 
-// requestToken creates and returns a short-lived token for the named ServiceAccount.
+// requestToken creates and returns a token for the named ServiceAccount.
+// The lifetime must cover the full suite, including the long convergence
+// windows of the cluster-wide deployment comparison: the sensor proxy
+// re-validates tokens via TokenReview at least every 3 minutes (its auth
+// cache TTL) and rejects expired tokens, so a short-lived token would fail
+// the proxy requests even after the underlying data has converged.
 func requestToken(t *testing.T, ctx context.Context, k8sClient kubernetes.Interface, namespace, saName string) string {
 	t.Helper()
 	var token string
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		resp, err := k8sClient.CoreV1().ServiceAccounts(namespace).CreateToken(
 			ctx, saName,
-			&authv1.TokenRequest{Spec: authv1.TokenRequestSpec{ExpirationSeconds: new(int64(600))}},
+			&authv1.TokenRequest{Spec: authv1.TokenRequestSpec{ExpirationSeconds: new(int64(3600))}},
 			metaV1.CreateOptions{},
 		)
 		require.NoError(c, err, "creating token for ServiceAccount %s/%s", namespace, saName)
