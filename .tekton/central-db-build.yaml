@@ -16,7 +16,7 @@ metadata:
     #    from a konflux|renovate|appstudio|rhtap source branch, or carry the konflux-build label.
     # 3. Label events, but only when the konflux-build label is added to a PR that would not build
     #    otherwise; any other label, or a PR that already builds, would retrigger and cancel
-    #    same-revision builds that are already running (ROX-40402).
+    #    same-revision builds that are already running.
     pipelinesascode.tekton.dev/on-cel-expression: |
       (event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")) ||
       (event == "pull_request" && body.action != "ready_for_review" && (

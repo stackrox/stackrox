@@ -14,7 +14,7 @@ metadata:
     # Label events (event_type == "pull_request_labeled") also match event == "pull_request", so gate them
     # explicitly: only adding the konflux-build label may trigger this pipeline on a label event, and only
     # when the PR would not build otherwise (release target or bot branch). Otherwise the label event would
-    # retrigger and cancel same-revision runs that are already running (ROX-40402).
+    # retrigger and cancel same-revision runs that are already running.
     pipelinesascode.tekton.dev/on-cel-expression: |
       (event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")) ||
       (event == "pull_request" && body.action != "ready_for_review" &&
