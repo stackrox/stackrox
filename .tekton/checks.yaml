@@ -109,6 +109,7 @@ spec:
       taskRef: *post-bigquery-metrics-ref
 
     - name: clone-repository
+      retries: 1
       params:
       - name: url
         value: $(params.git-url)

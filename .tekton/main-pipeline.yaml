@@ -174,6 +174,7 @@ spec:
       resolver: bundles
 
   - name: clone-repository
+    retries: 1
     params:
     - name: url
       value: $(params.git-url)
@@ -201,6 +202,7 @@ spec:
       workspace: git-auth
 
   - name: determine-image-expiration
+    retries: 1
     params:
     - name: DEFAULT_IMAGE_EXPIRES_AFTER
       value: $(params.image-expires-after)
@@ -217,6 +219,7 @@ spec:
       resolver: bundles
 
   - name: determine-image-tag
+    retries: 1
     params:
     - name: TAG_SUFFIX
       value: $(params.output-tag-suffix)
@@ -233,6 +236,7 @@ spec:
       resolver: bundles
 
   - name: fetch-external-networks
+    retries: 1
     params:
     - name: TARGET_DIR
       value: .konflux/stackrox-data
