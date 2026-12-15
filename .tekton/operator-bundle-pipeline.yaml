@@ -293,6 +293,7 @@ spec:
       resolver: bundles
 
   - name: prefetch-dependencies
+    retries: 1
     params:
     - name: input
       value: $(params.prefetch-input)

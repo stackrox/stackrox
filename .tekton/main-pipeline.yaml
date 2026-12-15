@@ -253,6 +253,7 @@ spec:
       resolver: bundles
 
   - name: prefetch-dependencies
+    retries: 1
     params:
     - name: input
       value: $(params.prefetch-input)
@@ -628,6 +629,7 @@ spec:
         value: task
       resolver: bundles
   - name: sast-crypto-scan
+    retries: 1
     taskRef:
       resolver: bundles
       params:
