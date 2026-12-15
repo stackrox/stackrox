@@ -15,7 +15,7 @@ missing-permissions .github/workflows/detect-changes.yml
 missing-permissions .github/workflows/e2e-qa-tests-gke-konflux.yaml
 missing-permissions .github/workflows/e2e-qa-tests-gke.yaml
 missing-permissions .github/workflows/e2e-qa-tests-ocp-fips-konflux.yaml
-missing-permissions .github/workflows/e2e-tls-compliance-ocp-konflux.yaml
+missing-permissions .github/workflows/e2e-tls-compliance-ocp.yaml
 missing-permissions .github/workflows/e2e-ui-tests-gke-konflux.yaml
 missing-permissions .github/workflows/e2e-ui-tests-gke.yaml
 missing-permissions .github/workflows/finish-release.yml
@@ -37,7 +37,6 @@ missing-permissions .github/workflows/scanner-versioned-definitions-update.yaml
 missing-permissions .github/workflows/start-release.yml
 missing-permissions .github/workflows/tag-more-reviewers.yaml
 missing-permissions .github/workflows/tagged-ci.yaml
-missing-permissions .github/workflows/triage-report_periodic.yml
 missing-permissions .github/workflows/unit-tests.yaml
 missing-permissions .github/workflows/update_collector_periodic.yaml
 missing-permissions .github/workflows/update_fact_periodic.yaml
