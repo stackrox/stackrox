@@ -70,6 +70,9 @@ def load_bumps():
         raise RuntimeError(f"cannot open {BUMP_FILE}: {e}") from e
     with f:
         for lineno, line in enumerate(f, 1):
+            # Strip comments so that commented-out entries are ignored, like
+            # a real YAML parser (and thus the Go implementation) would.
+            line = line.split("#", 1)[0]
             match = re.search(r"\b(from|to):\s*\"?(\d+\.\d+)\"?", line)
             if not match:
                 continue
