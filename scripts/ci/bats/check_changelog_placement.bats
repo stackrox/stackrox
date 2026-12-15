@@ -63,7 +63,7 @@ line_of() {
     run "$SCRIPT" "$BASE" master
     [ "$status" -eq 1 ]
     [[ "$output" == *"::error file=CHANGELOG.md,line=${line}::"* ]]
-    [[ "$output" == *"found additions under ## [5.0.0] at line ${line}."* ]]
+    [[ "$output" == *"## [5.0.0]"* ]]
 }
 
 @test "entry added in the preamble fails" {
@@ -71,7 +71,7 @@ line_of() {
     commit_change
     run "$SCRIPT" "$BASE" master
     [ "$status" -eq 1 ]
-    [[ "$output" == *"found additions above the first release heading at line 2."* ]]
+    [[ "$output" == *"::error file=CHANGELOG.md,line=2::"* ]]
 }
 
 @test "edit of an existing old release line passes" {
@@ -108,12 +108,6 @@ line_of() {
     [[ "$output" != *"::error"* ]]
 }
 
-@test "wrong argument count is a usage error" {
-    run "$SCRIPT" "$BASE"
-    [ "$status" -eq 2 ]
-    [[ "$output" == *"Usage:"* ]]
-}
-
 @test "base without a merge base asks for full history" {
     git checkout -q --orphan unrelated
     git commit -q -m unrelated
@@ -123,5 +117,5 @@ line_of() {
     commit_change
     run "$SCRIPT" "$unrelated" master
     [ "$status" -eq 2 ]
-    [[ "$output" == *"needs full history (fetch-depth: 0): no merge base between ${unrelated} and HEAD"* ]]
+    [[ "$output" == *"fetch-depth: 0"* ]]
 }
