@@ -610,7 +610,7 @@ spec:
         value: task
       resolver: bundles
   - name: sast-crypto-scan
-    retries: 2
+    retries: 3
     taskRef:
       resolver: bundles
       params:
