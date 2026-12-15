@@ -36,6 +36,14 @@ const (
 	// retryInterval is the polling interval between successive retry attempts.
 	retryInterval = 5 * time.Second
 
+	// deploymentsConvergenceTimeout is the maximum duration allowed for the
+	// cluster-wide deployment listing comparison to converge. On OCP 5.0 the
+	// Network Observability operator is installed by default and creates
+	// deployments (e.g. netobserv-plugin-static) asynchronously after cluster
+	// installation, so the Kubernetes API list can run ahead of Central's
+	// ingest cache for several minutes before both views match.
+	deploymentsConvergenceTimeout = 10 * time.Minute
+
 	// deploymentsGraphQLQuery requests deployment name and namespace filtered to apps/v1
 	// Deployments so the results can be compared against the Kubernetes API listing.
 	deploymentsGraphQLQuery = `{"query":"{deployments(query:\"Deployment Type:Deployment\"){name namespace}}"}`
@@ -387,6 +395,6 @@ func (s *OCPPluginSuite) TestProxyNamespaceScoping() {
 			}
 			assert.ElementsMatch(c, k8sPairs, graphQLPairs,
 				"proxy should return the same deployments as Kubernetes cluster-wide")
-		}, retryTimeout, retryInterval)
+		}, deploymentsConvergenceTimeout, retryInterval)
 	})
 }
