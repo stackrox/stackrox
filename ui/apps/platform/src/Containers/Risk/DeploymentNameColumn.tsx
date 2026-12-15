@@ -19,23 +19,20 @@ export function DeploymentNameColumn({ original }: DeploymentNameColumnProps) {
         anomalousProcessesExecuted: true,
     });
     const url = `${riskWorkloadsBasePath}/${original.deployment.id}?filteredWorkflowView=${filteredWorkflowView}`;
-    // Borrow layout from IconText component.
     return (
-        <div className="flex items-center">
-            <span className="pf-v6-u-display-inline-flex pf-v6-u-align-items-center">
-                {isSuspicious ? (
-                    <Tooltip content="Abnormal processes discovered">
-                        <ExclamationCircleIcon color="var(--pf-t--global--icon--color--status--danger--default)" />
-                    </Tooltip>
-                ) : (
-                    <Tooltip content="No abnormal processes discovered">
-                        <CheckIcon />
-                    </Tooltip>
-                )}
-                <span className="pf-v6-u-pl-sm pf-v6-u-text-nowrap">
-                    <Link to={url}>{original.deployment.name}</Link>
-                </span>
+        <span className="pf-v6-u-display-inline-flex pf-v6-u-align-items-center">
+            {isSuspicious ? (
+                <Tooltip content="Abnormal processes discovered">
+                    <ExclamationCircleIcon color="var(--pf-t--global--icon--color--status--danger--default)" />
+                </Tooltip>
+            ) : (
+                <Tooltip content="No abnormal processes discovered">
+                    <CheckIcon />
+                </Tooltip>
+            )}
+            <span className="pf-v6-u-pl-sm pf-v6-u-text-nowrap">
+                <Link to={url}>{original.deployment.name}</Link>
             </span>
-        </div>
+        </span>
     );
 }
