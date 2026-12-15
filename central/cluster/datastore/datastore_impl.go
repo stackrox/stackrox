@@ -538,8 +538,15 @@ func (ds *datastoreImpl) UpdateCluster(ctx context.Context, cluster *storage.Clu
 	if conn == nil {
 		return nil
 	}
-	latestCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
-	if err != nil || !exists {
+	// Use a detached context for the re-read: the caller's context may have been cancelled
+	// while waiting for publishMu, but the config has already been committed and must be sent.
+	readCtx := sac.WithAllAccess(context.Background())
+	latestCluster, exists, err := ds.clusterStorage.Get(readCtx, cluster.GetId())
+	if err != nil {
+		log.Errorf("failed to re-read cluster %s for config push after commit: %v", cluster.GetId(), err)
+		return nil
+	}
+	if !exists {
 		return nil
 	}
 	if err := conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
