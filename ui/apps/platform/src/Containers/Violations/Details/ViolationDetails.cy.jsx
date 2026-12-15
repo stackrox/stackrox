@@ -97,6 +97,45 @@ describe(Cypress.spec.relative, () => {
             cy.findByText('Violation events').should('exist');
         });
 
+        it('should render without crashing when the alert policy omits lifecycleStages and eventSource', () => {
+            // The policy embedded in an alert is not guaranteed to carry these fields.
+            // Mounting with them undefined must not throw during render.
+            cy.mount(
+                <FeatureFlagsContext.Provider value={createFeatureFlagsContextValue(true)}>
+                    <ViolationDetails
+                        {...defaultProps}
+                        lifecycleStages={undefined}
+                        eventSource={undefined}
+                    />
+                </FeatureFlagsContext.Provider>
+            );
+
+            cy.findByText('Violation events').should('exist');
+            cy.findByText('Policy filters').should('not.exist');
+        });
+
+        it('should not apply the container type filter when lifecycleStages is missing', () => {
+            const evaluationFilter = {
+                skipContainerTypes: ['INIT'],
+                skipImageLayers: 'SKIP_NONE',
+            };
+
+            cy.mount(
+                <FeatureFlagsContext.Provider value={createFeatureFlagsContextValue(false)}>
+                    <ViolationDetails
+                        {...defaultProps}
+                        evaluationFilter={evaluationFilter}
+                        lifecycleStages={undefined}
+                        eventSource={undefined}
+                    />
+                </FeatureFlagsContext.Provider>
+            );
+
+            cy.findByText('Violation events').should('exist');
+            cy.findByText('Policy filters').should('not.exist');
+            cy.findByText('Skip init containers').should('not.exist');
+        });
+
         it('should render container type filter when skipContainerTypes includes INIT', () => {
             const evaluationFilter = {
                 skipContainerTypes: ['INIT'],

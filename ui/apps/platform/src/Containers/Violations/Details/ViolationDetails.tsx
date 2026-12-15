@@ -12,9 +12,10 @@ type ViolationDetailsProps = {
     processViolation: ProcessViolation | null;
     lifecycleStage: LifecycleStage;
     violations: Violation[];
-    evaluationFilter: EvaluationFilter | null;
-    lifecycleStages: LifecycleStage[];
-    eventSource: PolicyEventSource;
+    evaluationFilter?: EvaluationFilter | null;
+    // Optional because the policy embedded in an alert is not guaranteed to carry them.
+    lifecycleStages?: LifecycleStage[];
+    eventSource?: PolicyEventSource;
 };
 
 function ViolationDetails({

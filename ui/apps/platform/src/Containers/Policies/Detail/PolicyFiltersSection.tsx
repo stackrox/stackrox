@@ -6,13 +6,14 @@ import useFeatureFlags from 'hooks/useFeatureFlags';
 import { containerTypeFilterApplies } from '../policies.utils';
 
 type PolicyFiltersSectionProps = {
-    evaluationFilter: EvaluationFilter | null;
-    lifecycleStages: LifecycleStage[];
-    eventSource: PolicyEventSource;
+    evaluationFilter?: EvaluationFilter | null;
+    // Optional because the policy embedded in an alert is not guaranteed to carry them.
+    lifecycleStages?: LifecycleStage[];
+    eventSource?: PolicyEventSource;
 };
 
 function getContainerTypeLabel(
-    evaluationFilter: EvaluationFilter | null,
+    evaluationFilter: EvaluationFilter | null | undefined,
     lifecycleStages: LifecycleStage[],
     eventSource: PolicyEventSource
 ): string | null {
@@ -27,7 +28,7 @@ function getContainerTypeLabel(
     return null;
 }
 
-function getImageLayerLabel(evaluationFilter: EvaluationFilter | null): string | null {
+function getImageLayerLabel(evaluationFilter: EvaluationFilter | null | undefined): string | null {
     switch (evaluationFilter?.skipImageLayers) {
         case 'SKIP_BASE':
             return 'Skip base layers';
@@ -45,11 +46,11 @@ function PolicyFiltersSection({
 }: PolicyFiltersSectionProps) {
     const { isFeatureFlagEnabled } = useFeatureFlags();
 
-    const containerTypeLabel = getContainerTypeLabel(
-        evaluationFilter,
-        lifecycleStages,
-        eventSource
-    );
+    // The policy embedded in an alert is not guaranteed to carry these fields.
+    const containerTypeLabel =
+        lifecycleStages && eventSource
+            ? getContainerTypeLabel(evaluationFilter, lifecycleStages, eventSource)
+            : null;
 
     const imageLayerLabel = isFeatureFlagEnabled('ROX_IMAGE_LAYER_FILTER')
         ? getImageLayerLabel(evaluationFilter)
