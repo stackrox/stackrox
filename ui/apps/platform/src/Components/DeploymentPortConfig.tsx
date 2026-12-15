@@ -52,7 +52,7 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                         <DescriptionListGroup>
                             <DescriptionListTerm>Exposure</DescriptionListTerm>
                             <DescriptionListDescription>
-                                {portExposureLabels[port.exposure] || portExposureLabels.UNSET}
+                                {portExposureLabels[port.exposure] ?? portExposureLabels.UNSET}
                             </DescriptionListDescription>
                         </DescriptionListGroup>
                         <DescriptionListGroup>
@@ -77,7 +77,7 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                                                 <DescriptionListGroup>
                                                     <DescriptionListTerm>Level</DescriptionListTerm>
                                                     <DescriptionListDescription>
-                                                        {portExposureLabels[exposureInfo.level] ||
+                                                        {portExposureLabels[exposureInfo.level] ??
                                                             portExposureLabels.UNSET}
                                                     </DescriptionListDescription>
                                                 </DescriptionListGroup>
@@ -126,7 +126,9 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                                                         External IPs
                                                     </DescriptionListTerm>
                                                     <DescriptionListDescription>
-                                                        -
+                                                        {exposureInfo.externalIps?.length
+                                                            ? exposureInfo.externalIps.join(', ')
+                                                            : 'None'}
                                                     </DescriptionListDescription>
                                                 </DescriptionListGroup>
                                                 <DescriptionListGroup>
@@ -134,7 +136,11 @@ function DeploymentPortConfig({ port }: DeploymentPortConfigProps) {
                                                         External Hostnames
                                                     </DescriptionListTerm>
                                                     <DescriptionListDescription>
-                                                        -
+                                                        {exposureInfo.externalHostnames?.length
+                                                            ? exposureInfo.externalHostnames.join(
+                                                                  ', '
+                                                              )
+                                                            : 'None'}
                                                     </DescriptionListDescription>
                                                 </DescriptionListGroup>
                                             </DescriptionList>
