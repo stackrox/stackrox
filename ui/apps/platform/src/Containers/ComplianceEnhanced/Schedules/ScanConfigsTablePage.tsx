@@ -26,7 +26,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { OutlinedClockIcon } from '@patternfly/react-icons';
 
 import { complianceEnhancedSchedulesPath } from 'routePaths';
-import DeleteModal from 'Components/PatternFly/DeleteModal';
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import EmptyStateTemplate from 'Components/EmptyStateTemplate';
 import PageTitle from 'Components/PageTitle';
 import useAlert from 'hooks/useAlert';
@@ -393,15 +393,16 @@ function ScanConfigsTablePage({
                         </Thead>
                         <Tbody>{renderTableBodyContent()}</Tbody>
                     </Table>
-                    <DeleteModal
+                    <ConfirmationModal
                         title={`Permanently delete scan (${scanConfigsToDelete.length}) ${pluralize(
                             'schedule',
                             scanConfigsToDelete.length
                         )}?`}
+                        confirmText="Delete"
                         isOpen={scanConfigsToDelete.length > 0}
-                        onClose={closeDeleteScanConfigModal}
-                        isDeleting={isDeletingScanConfigs}
-                        onDelete={onDeleteScanConfig}
+                        onCancel={closeDeleteScanConfigModal}
+                        isLoading={isDeletingScanConfigs}
+                        onConfirm={onDeleteScanConfig}
                     >
                         {scanConfigDeletionErrors.length > 0 ? (
                             <AlertGroup>
@@ -428,13 +429,13 @@ function ScanConfigsTablePage({
                                 {`${pluralize('schedule', scanConfigsToDelete.length)}`} will be
                                 deleted.
                             </Content>
-                            <List>
+                            <List component="ol">
                                 {scanConfigsToDelete.map((scanConfig) => (
                                     <ListItem key={scanConfig.id}>{scanConfig.scanName}</ListItem>
                                 ))}
                             </List>
                         </Content>
-                    </DeleteModal>
+                    </ConfirmationModal>
                 </PageSection>
             )}
         </>

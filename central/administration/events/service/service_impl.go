@@ -130,11 +130,11 @@ func getQueryFromFilter(filter *v1.AdministrationEventsFilter) (*v1.Query, error
 	}
 	if levels := filter.GetLevel(); len(levels) != 0 {
 		baseQuery = baseQuery.AddExactMatches(search.EventLevel,
-			sliceutils.Unique(sliceutils.StringSlice(levels...))...)
+			sliceutils.Unique(sliceutils.SortedStringSlice(levels...))...)
 	}
 	if eventTypes := filter.GetType(); len(eventTypes) != 0 {
 		baseQuery = baseQuery.AddExactMatches(search.EventType,
-			sliceutils.Unique(sliceutils.StringSlice(eventTypes...))...)
+			sliceutils.Unique(sliceutils.SortedStringSlice(eventTypes...))...)
 	}
 
 	resourceTypes := sliceutils.Unique(filter.GetResourceType())

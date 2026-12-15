@@ -58,6 +58,7 @@ export -f retrying_kubectl
 # shellcheck disable=SC2120
 deploy_stackrox() {
     local tls_client_certs=${1:-}
+    local roxie_overrides=${2:-}
 
     info "About to deploy StackRox (Central + Sensor)."
 
@@ -74,6 +75,9 @@ securedCluster:
   pauseReconciliation: true
   resourceProfile: ci
 EOF
+    if [[ -n "$roxie_overrides" ]]; then
+        merge_yaml "$roxie_config" < "$roxie_overrides"
+    fi
 
     deploy_stackrox_with_roxie_compat "$roxie_config"
     rm -f "$roxie_config"
@@ -384,12 +388,10 @@ export_test_environment() {
     ci_export ROX_DECLARATIVE_CONFIGURATION "${ROX_DECLARATIVE_CONFIGURATION:-true}"
     ci_export ROX_COMPLIANCE_ENHANCEMENTS "${ROX_COMPLIANCE_ENHANCEMENTS:-true}"
     ci_export ROX_TELEMETRY_STORAGE_KEY_V1 "DISABLED"
-    ci_export ROX_COMPLIANCE_REPORTING "${ROX_COMPLIANCE_REPORTING:-true}"
     ci_export ROX_COMPLIANCE_SURFACE_STALE_DATA "${ROX_COMPLIANCE_SURFACE_STALE_DATA:-true}"
     ci_export ROX_COMPLIANCE_CUSTOM_NODE_ROLES "${ROX_COMPLIANCE_CUSTOM_NODE_ROLES:-true}"
     ci_export ROX_REGISTRY_RESPONSE_TIMEOUT "${ROX_REGISTRY_RESPONSE_TIMEOUT:-90s}"
     ci_export ROX_REGISTRY_CLIENT_TIMEOUT "${ROX_REGISTRY_CLIENT_TIMEOUT:-120s}"
-    ci_export ROX_SCAN_SCHEDULE_REPORT_JOBS "${ROX_SCAN_SCHEDULE_REPORT_JOBS:-true}"
     ci_export ROX_EXTERNAL_IPS "${ROX_EXTERNAL_IPS:-true}"
     ci_export ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS "${ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS:-true}"
     ci_export ROX_FLATTEN_IMAGE_DATA "${ROX_FLATTEN_IMAGE_DATA:-true}"
@@ -434,6 +436,7 @@ deploy_stackrox_operator() {
         ocp_version=$(retrying_kubectl </dev/null get clusterversion -o=jsonpath='{.items[0].status.desired.version}' | cut -d '.' -f 1,2)
 
         make -C operator kuttl deploy-via-olm \
+          IGNORE_UNSAFE_RBAC=true \
           TEST_NAMESPACE="rhacs-operator-system" \
           INDEX_IMG_BASE="quay.io/rhacs-eng/stackrox-operator-index" \
           INDEX_IMG_TAG="$(< operator/midstream/iib.json jq -r --arg version "$ocp_version" '.iibs[$version]')" \
@@ -442,6 +445,7 @@ deploy_stackrox_operator() {
     else
         info "Deploying ACS operator"
         make -C operator kuttl deploy-via-olm \
+          IGNORE_UNSAFE_RBAC=true \
           TEST_NAMESPACE="rhacs-operator-system" \
           ROX_PRODUCT_BRANDING=RHACS_BRANDING
     fi
@@ -533,8 +537,6 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "5s"'
     customize_envVars+=$'\n      - name: ROX_COMPLIANCE_ENHANCEMENTS'
     customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_COMPLIANCE_REPORTING'
-    customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_COMPLIANCE_SURFACE_STALE_DATA'
     customize_envVars+=$'\n        value: "true"'
     # Shorten the compliance data-freshness timeouts so the freshness tests finish within the
@@ -555,8 +557,6 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n      - name: ROX_REGISTRY_CLIENT_TIMEOUT'
     customize_envVars+=$'\n        value: '"${ROX_REGISTRY_CLIENT_TIMEOUT:-120s}"
     customize_envVars+=$'\n      - name: ROX_VULN_MGMT_LEGACY_SNOOZE'
-    customize_envVars+=$'\n        value: "true"'
-    customize_envVars+=$'\n      - name: ROX_SCAN_SCHEDULE_REPORT_JOBS'
     customize_envVars+=$'\n        value: "true"'
     customize_envVars+=$'\n      - name: ROX_EXTERNAL_IPS'
     customize_envVars+=$'\n        value: "true"'

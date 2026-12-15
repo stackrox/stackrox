@@ -4,9 +4,7 @@ import {
     Flex,
     FlexItem,
     List,
-    ListComponent,
     ListItem,
-    OrderType,
     Panel,
     PanelMain,
     PanelMainBody,
@@ -89,7 +87,7 @@ function DeletePolicyCategoryModal({
                             <Panel variant="bordered" isScrollable>
                                 <PanelMain>
                                     <PanelMainBody>
-                                        <List component={ListComponent.ol} type={OrderType.number}>
+                                        <List component="ol">
                                             {affectedPolicies.map(({ name }) => (
                                                 <ListItem key={name}>{name}</ListItem>
                                             ))}

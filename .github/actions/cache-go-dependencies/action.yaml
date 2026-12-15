@@ -91,7 +91,7 @@ runs:
     # Registered AFTER cache steps so the post-step runs BEFORE cache save
     # (GHA runs post-steps in reverse registration order).
     - name: Trim stale GOCACHE entries (post-step)
-      uses: gacts/run-and-post-run@fc6503862aba998e2f2123225ad63c09a92ed46e # v1.4.0
+      uses: gacts/run-and-post-run@0af4f1e29c809efef1cc51a443b4fbaa7c260414 # v1.4.0
       with:
         post: >
           set +e;

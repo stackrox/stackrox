@@ -41,7 +41,7 @@ func (s *pipelineImpl) Capabilities() []centralsensor.CentralCapability {
 }
 
 func (s *pipelineImpl) Reconcile(ctx context.Context, clusterID string, storeMap *reconciliation.StoreMap) error {
-	if !features.ComplianceRemediationV2.Enabled() || !features.ComplianceEnhancements.Enabled() {
+	if !features.ComplianceEnhancements.Enabled() {
 		return nil
 	}
 	existingIDs := set.NewStringSet()
@@ -67,7 +67,7 @@ func (s *pipelineImpl) Match(msg *central.MsgFromSensor) bool {
 
 // Run runs the pipeline template on the input and returns the output.
 func (s *pipelineImpl) Run(ctx context.Context, clusterID string, msg *central.MsgFromSensor, _ common.MessageInjector) error {
-	if !features.ComplianceRemediationV2.Enabled() || !features.ComplianceEnhancements.Enabled() {
+	if !features.ComplianceEnhancements.Enabled() {
 		return nil
 	}
 

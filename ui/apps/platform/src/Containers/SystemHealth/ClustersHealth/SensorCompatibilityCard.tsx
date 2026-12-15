@@ -8,6 +8,7 @@ import {
     CardTitle,
     Flex,
     FlexItem,
+    Icon,
     pluralize,
 } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
@@ -84,11 +85,18 @@ function TdCompatibilityCount({
     dataLabel: string;
     style: SensorCompatibilityInfo;
 }): ReactElement {
-    const { Icon, fgColor } = style;
+    const { Icon: IconElementType, status } = style;
     return (
         <Td dataLabel={dataLabel}>
             {count !== 0 ? (
-                <IconText icon={<Icon className={fgColor} />} text={String(count)} />
+                <IconText
+                    icon={
+                        <Icon status={status}>
+                            <IconElementType />
+                        </Icon>
+                    }
+                    text={String(count)}
+                />
             ) : (
                 count
             )}

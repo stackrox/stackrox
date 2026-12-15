@@ -65,17 +65,14 @@ function DashboardPage() {
                     direction={{ default: 'column', lg: 'row' }}
                     alignItems={{ default: 'alignItemsFlexStart', lg: 'alignItemsCenter' }}
                 >
-                    <FlexItem>
+                    <FlexItem grow={{ default: 'grow' }}>
                         <Title headingLevel="h1">Dashboard</Title>
                         <Content component="p">
                             Review security metrics across all or select resources
                         </Content>
                     </FlexItem>
                     {hasReadAccessForCluster && hasReadAccessForNamespace && (
-                        <FlexItem
-                            grow={{ default: 'grow' }}
-                            className="pf-v6-u-display-flex pf-v6-u-justify-content-flex-end"
-                        >
+                        <FlexItem align={{ default: 'alignRight' }}>
                             <ScopeBar />
                         </FlexItem>
                     )}

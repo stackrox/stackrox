@@ -47,11 +47,13 @@ This section describes how to add a new field to the Helm values, with unit test
 
 ## Breaking changes
 
-Helm values are similar to public APIs or CLI parameters. When parameters change they might break CI pipelines or existing scripts.
+The charts are no longer installed by users directly; the operator is the only supported installation
+method. The public API is the `Central` / `SecuredCluster` custom resources, and Helm values are an internal
+interface between the operator's CR-to-values translation and the charts (both ship in the same image).
 
-* Helm values structure must be always backward compatible
+* Backward compatibility requirements apply to the CRDs (see [operator/EXTENDING_CRDS.md](../../operator/EXTENDING_CRDS.md)), not to the Helm values
+* When changing a values field, update the operator translation code in the same change
 * Defaults can change when the change is not going to break things
-* Location and names of Helm charts, existing installations can't upgrade without updating to the new Helm chart metadata
 
 ### Notes / Tips
 
@@ -99,17 +101,15 @@ logic.
    The conversion takes in the data read from Sensor from its `helm-cluster-config` secret
 1. Regenerate `proto-srcs` and recompile central and sensor and deploy them. (You may want to mount binaries into pods directly with `./dev-tools/enable-hotreload.sh <component>`
    Add documentation to either the `public-values.yaml` or the `private-values.yaml`
+1. Expose the field in the `SecuredCluster` CRD and map it to the Helm value in the operator translation
+   (see [operator/EXTENDING_CRDS.md](../../operator/EXTENDING_CRDS.md)).
 1. After redeployment test if your field is applied to the Cluster config in Centrals Cluster Config UI.
-   You can uninstall your SecuredCluster instance and reinstall a new one:
+   You can redeploy the SecuredCluster with roxie (see [deploy/AGENTS.md](../../deploy/AGENTS.md)), setting the new
+   field via `securedCluster.spec` in the roxie config, e.g.:
 
-```
-# Uninstall existing helm installations if necessary
-$ helm -n stackrox uninstall stackrox-secured-cluster-services
- 
-# Create a new values.yaml with your desired test values.
-$ cat > test-values.yaml <<- EOM
-helmManaged: true
-clusterLabels:
-  value1: my-value1
-EOM
+```yaml
+securedCluster:
+  spec:
+    clusterLabels:
+      value1: my-value1
 ```

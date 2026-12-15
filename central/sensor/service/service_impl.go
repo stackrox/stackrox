@@ -132,14 +132,12 @@ func (s *serviceImpl) Communicate(server central.SensorService_CommunicateServer
 	installInfo, err := telemetry.FetchInstallInfo(context.Background(), s.installation)
 	utils.Should(err)
 
-	capabilities := sliceutils.StringSlice(eventPipeline.Capabilities()...)
+	capabilities := sliceutils.SortedStringSlice(eventPipeline.Capabilities()...)
 	capabilities = append(capabilities, centralsensor.SecuredClusterCertificatesReissue)
 	capabilities = append(capabilities, centralsensor.SendDeduperStateOnReconnect)
 	if features.ComplianceEnhancements.Enabled() {
 		capabilities = append(capabilities, centralsensor.ComplianceV2Integrations)
 		capabilities = append(capabilities, centralsensor.ComplianceV2TailoredProfiles)
-	}
-	if features.ComplianceRemediationV2.Enabled() {
 		capabilities = append(capabilities, centralsensor.ComplianceV2Remediations)
 	}
 	if features.ScannerV4.Enabled() {

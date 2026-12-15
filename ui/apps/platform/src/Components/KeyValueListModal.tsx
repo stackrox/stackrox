@@ -6,12 +6,17 @@ import {
     FlexItem,
     List,
     ListItem,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
     SearchInput,
     pluralize,
 } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 
 import useModal from 'hooks/useModal';
+
+const ariaLabelledBy = 'KeyValueListModal';
 
 type KeyValue = {
     key: string;
@@ -56,37 +61,43 @@ function KeyValueListModal({ type, keyValues }: KeyValueListModalProps) {
             </Button>
             <Modal
                 variant="medium"
-                title={text}
                 isOpen={isModalOpen}
                 onClose={closeModal}
-                actions={[
-                    <Button key="cancel" variant="primary" onClick={closeModal}>
-                        Cancel
-                    </Button>,
-                ]}
+                aria-labelledby={ariaLabelledBy}
             >
-                <Flex direction={{ default: 'column' }}>
-                    <FlexItem>
-                        <SearchInput
-                            aria-label="Key value list search input"
-                            placeholder={`Search by ${type}`}
-                            value={searchValue}
-                            onChange={(_event, value) => onChange(value)}
-                            onClear={() => onChange('')}
-                        />
-                    </FlexItem>
-                    <FlexItem flex={{ default: 'flex_1' }}>
-                        {filteredKeyValues.length === 0 && <Bullseye>No results</Bullseye>}
-                        {filteredKeyValues.length !== 0 && (
-                            <List isPlain isBordered className="pf-v6-u-py-sm pf-m-scrollable">
-                                {filteredKeyValues.map(({ key, value }) => {
-                                    const labelText = `${key}: ${value}`;
-                                    return <ListItem key={labelText}>{labelText}</ListItem>;
-                                })}
-                            </List>
-                        )}
-                    </FlexItem>
-                </Flex>
+                <ModalHeader title={text} labelId={ariaLabelledBy} />
+                <ModalBody>
+                    <Flex
+                        direction={{ default: 'column' }}
+                        spaceItems={{ default: 'spaceItemsSm' }}
+                    >
+                        <FlexItem>
+                            <SearchInput
+                                aria-label="Key value list search input"
+                                placeholder={`Search by ${type}`}
+                                value={searchValue}
+                                onChange={(_event, value) => onChange(value)}
+                                onClear={() => onChange('')}
+                            />
+                        </FlexItem>
+                        <FlexItem flex={{ default: 'flex_1' }}>
+                            {filteredKeyValues.length === 0 && <Bullseye>No results</Bullseye>}
+                            {filteredKeyValues.length !== 0 && (
+                                <List component="ol" className="pf-m-scrollable">
+                                    {filteredKeyValues.map(({ key, value }) => {
+                                        const labelText = `${key}: ${value}`;
+                                        return <ListItem key={labelText}>{labelText}</ListItem>;
+                                    })}
+                                </List>
+                            )}
+                        </FlexItem>
+                    </Flex>
+                </ModalBody>
+                <ModalFooter>
+                    <Button key="cancel" variant="primary" onClick={closeModal}>
+                        Close
+                    </Button>
+                </ModalFooter>
             </Modal>
         </>
     );

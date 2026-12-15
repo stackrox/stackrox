@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import { Button, Icon, TextInput, Tooltip, ValidatedOptions } from '@patternfly/react-core';
+import { Button, Icon, TextInput, Tooltip } from '@patternfly/react-core';
 import { PlusCircleIcon, TimesCircleIcon } from '@patternfly/react-icons';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
@@ -26,19 +26,16 @@ function ClusterLabelsTable({ labels, handleChangeLabels }: ClusterLabelsTablePr
 
     const isReplace = Object.prototype.hasOwnProperty.call(labels, keyInput); // no-prototype-builtins
 
-    let validatedKey: ValidatedOptions = ValidatedOptions.default;
-    if (keyInput) {
-        if (isReplace) {
-            validatedKey = ValidatedOptions.warning;
-        } else {
-            validatedKey = isValidKey ? ValidatedOptions.success : ValidatedOptions.error;
-        }
-    }
+    const validatedKey = !keyInput
+        ? 'default'
+        : isReplace
+          ? 'warning'
+          : isValidKey
+            ? 'success'
+            : 'error';
 
-    let validatedValue: ValidatedOptions = ValidatedOptions.default;
-    if (keyInput || valueInput) {
-        validatedValue = isValidValue ? ValidatedOptions.success : ValidatedOptions.error;
-    }
+    const validatedValue =
+        !keyInput && !valueInput ? 'default' : isValidValue ? 'success' : 'error';
 
     function onAddLabel() {
         handleChangeLabels({ ...labels, [keyInput]: valueInput });
@@ -111,12 +108,12 @@ function ClusterLabelsTable({ labels, handleChangeLabels }: ClusterLabelsTablePr
                             onChange={(_event, val) => setKeyInput(val)}
                             ref={refKeyInput}
                         />
-                        {validatedKey === ValidatedOptions.error && (
+                        {validatedKey === 'error' && (
                             <p className="pf-v6-u-font-size-sm pf-v6-u-text-color-status-danger">
                                 Invalid label key
                             </p>
                         )}
-                        {validatedKey === ValidatedOptions.warning && (
+                        {validatedKey === 'warning' && (
                             <p className="pf-v6-u-font-size-sm pf-v6-u-text-color-status-warning">
                                 You will replace an existing label which has the same key
                             </p>
@@ -130,7 +127,7 @@ function ClusterLabelsTable({ labels, handleChangeLabels }: ClusterLabelsTablePr
                             onChange={(_event, val) => setValueInput(val)}
                             onKeyPress={onKeyPressValue}
                         />
-                        {validatedValue === ValidatedOptions.error && (
+                        {validatedValue === 'error' && (
                             <p className="pf-v6-u-font-size-sm pf-v6-u-text-color-status-danger">
                                 {valueInput.length === 0
                                     ? 'Label value is required'
