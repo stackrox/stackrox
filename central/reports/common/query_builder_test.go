@@ -8,6 +8,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	mockIdentity "github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -47,6 +48,11 @@ var (
 		Name:        "ns2",
 		ClusterId:   clusters[1].GetId(),
 		ClusterName: "secured",
+	}
+
+	acmAccessControlDelegationEnabledCases = map[string]bool{
+		"ACM Access control delegation enabled":  true,
+		"ACM Access control delegation disabled": false,
 	}
 )
 
@@ -180,16 +186,27 @@ func TestBuildAccessScopeQuery(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			identity := tc.identityGen()
-			scopeRules := ExtractAccessScopeRules(identity)
-			vulnReportFilters := &storage.VulnerabilityReportFilters{
-				AccessScopeRules: scopeRules,
+		t.Run(tc.name, func(it *testing.T) {
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+					}
+					identity := tc.identityGen()
+					ctx := iit.Context()
+					if acmAccessControlDelegationEnabled {
+						ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+					}
+					scopeRules := ExtractAccessScopeRules(ctx, identity)
+					vulnReportFilters := &storage.VulnerabilityReportFilters{
+						AccessScopeRules: scopeRules,
+					}
+					qBuilder := queryBuilder{vulnFilters: vulnReportFilters}
+					scopeQuery, err := qBuilder.buildAccessScopeQuery(clusters, namespaces)
+					assert.NoError(iit, err)
+					tc.assertQueries(iit, tc.expectedQ, scopeQuery)
+				})
 			}
-			qBuilder := queryBuilder{vulnFilters: vulnReportFilters}
-			scopeQuery, err := qBuilder.buildAccessScopeQuery(clusters, namespaces)
-			assert.NoError(t, err)
-			tc.assertQueries(t, tc.expectedQ, scopeQuery)
 		})
 	}
 }
