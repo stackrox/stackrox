@@ -54,6 +54,19 @@ func TestInactiveImagePredicates(t *testing.T) {
 	require.NotNil(t, compiled)
 	require.Contains(t, compiled.Where, "NOT EXISTS")
 
+	t.Run("linked inactive image and vulnerability state", func(t *testing.T) {
+		q := search.NewQueryBuilder().AddLinkedFields(
+			[]search.FieldLabel{search.InactiveImage, search.VulnerabilityState},
+			[]string{"true", "OBSERVED"},
+		).ProtoQuery()
+		compiled, err := standardizeQueryAndPopulatePath(ctx, q, schema.ImagesV2Schema, COUNT)
+		require.NoError(t, err)
+		require.NotNil(t, compiled)
+		const want = "(NOT EXISTS (SELECT 1 FROM deployments_containers AS ref WHERE ref.Image_IdV2 = images_v2.Id)" +
+			" and image_cves_v2.State = $$)"
+		require.Equal(t, want, compiled.Where)
+	})
+
 	for name, raw := range map[string]string{
 		"invalid value":          "Inactive Image:maybe",
 		"missing value sentinel": "Inactive Image:-",
