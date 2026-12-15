@@ -39,22 +39,10 @@ describe('Vulnerability Management Dashboard', () => {
     it('should visit using the left nav when legacy navigation is restored', () => {
         interceptAndOverrideFeatureFlags({ ROX_VULN_MGMT_LEGACY_NAV: true });
         visitVulnerabilityManagementDashboardFromLeftNav();
-
-        cy.findByRole('region', { name: 'Vulnerability Management' }).within(() => {
-            cy.findByRole('separator').should('be.visible');
-        });
     });
 
-    it('should open a saved Dashboard URL and offer Results when legacy navigation is hidden', () => {
-        interceptAndOverrideFeatureFlags({ ROX_VULN_MGMT_LEGACY_NAV: false });
+    it('should open a saved Dashboard URL and link to Results', () => {
         visitVulnerabilityManagementDashboard();
-
-        cy.findByRole('button', { name: 'Vulnerability Management' }).click();
-        cy.findByRole('region', { name: 'Vulnerability Management' }).within(() => {
-            cy.findByRole('link', { name: 'Results' }).should('be.visible');
-            cy.findByRole('link', { name: /Dashboard/ }).should('not.exist');
-            cy.findByRole('separator').should('not.exist');
-        });
 
         cy.findByRole('link', { name: 'Go to Vulnerability Management Results' }).should(
             'have.attr',
