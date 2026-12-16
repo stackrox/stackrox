@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -329,7 +330,8 @@ func TestShutdownPendingHandshake(t *testing.T) {
 
 type blockedStreamService struct {
 	sensor.UnimplementedComplianceServiceServer
-	canceled, release concurrency.Signal
+	onCanceled func()
+	release    concurrency.Signal
 }
 
 func (s *blockedStreamService) Communicate(stream sensor.ComplianceService_CommunicateServer) error {
@@ -338,7 +340,7 @@ func (s *blockedStreamService) Communicate(stream sensor.ComplianceService_Commu
 	}
 	if _, err := stream.Recv(); err != nil {
 		if status.Code(err) == codes.Canceled {
-			s.canceled.Signal()
+			s.onCanceled()
 		}
 		return err
 	}
@@ -353,7 +355,8 @@ func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
 	api := NewAPI(Config{}).(*apiImpl)
 	// Make Stop wait deterministically while the handler owns the only slot.
 	api.grpcServer = grpc.NewServer(grpc.MaxConcurrentStreams(1), grpc.WaitForHandlers(true))
-	svc := &blockedStreamService{canceled: concurrency.NewSignal(), release: concurrency.NewSignal()}
+	canceled := concurrency.NewSignal()
+	svc := &blockedStreamService{onCanceled: func() { canceled.Signal() }, release: concurrency.NewSignal()}
 	defer svc.release.Signal()
 	sensor.RegisterComplianceServiceServer(api.grpcServer, svc)
 	dial := api.listenOnLocalEndpoint(api.grpcServer)
@@ -374,7 +377,7 @@ func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
 	_, err = first.Header()
 	require.NoError(t, err)
 	cancelFirst()
-	require.True(t, concurrency.WaitWithTimeout(&svc.canceled, time.Second), "server did not observe stream cancellation")
+	require.True(t, concurrency.WaitWithTimeout(&canceled, time.Second), "server did not observe stream cancellation")
 
 	replacement, err := client.Communicate(ctx)
 	require.NoError(t, err)
@@ -394,6 +397,82 @@ func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
 	require.ErrorIs(t, drainCtx.Err(), context.DeadlineExceeded)
 	_, err = replacement.Recv()
 	require.Equal(t, codes.Unavailable, status.Code(err))
+}
+
+// A read deadline lets the test park the server's transport reader until the
+// canceled handler releases its slot.
+type parkedReaderConn struct {
+	net.Conn
+	parked  concurrency.Signal
+	release *concurrency.Signal
+}
+
+func (c *parkedReaderConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		c.parked.Signal()
+		c.release.Wait()
+	}
+	return n, err
+}
+
+type parkedReaderCreds struct {
+	credsFromConn
+	accepted chan *parkedReaderConn
+	release  *concurrency.Signal
+}
+
+func (c *parkedReaderCreds) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	reader := &parkedReaderConn{Conn: conn, parked: concurrency.NewSignal(), release: c.release}
+	c.accepted <- reader
+	return reader, nil, nil
+}
+
+func TestShutdownWhileReaderWaitsForCanceledHandler(t *testing.T) {
+	release := concurrency.NewSignal()
+	defer release.Signal()
+	handlerDone := concurrency.NewSignal()
+	canceled := concurrency.NewSignal()
+	svc := &blockedStreamService{onCanceled: func() {
+		canceled.Signal()
+		release.Wait()
+		handlerDone.Signal()
+	}}
+	creds := &parkedReaderCreds{accepted: make(chan *parkedReaderConn, 1), release: &handlerDone}
+	api := NewAPI(Config{}).(*apiImpl)
+	api.grpcServer = grpc.NewServer(grpc.Creds(creds), grpc.MaxConcurrentStreams(1))
+	sensor.RegisterComplianceServiceServer(api.grpcServer, svc)
+	t.Cleanup(func() { api.Stop() })
+	conn, err := api.connectToLocalEndpoint(api.listenOnLocalEndpoint(api.grpcServer))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+	stream, err := sensor.NewComplianceServiceClient(conn).Communicate(streamCtx)
+	require.NoError(t, err)
+	_, err = stream.Header()
+	require.NoError(t, err)
+	reader := <-creds.accepted
+	cancelStream()
+	require.True(t, concurrency.WaitWithTimeout(&canceled, time.Second))
+	require.NoError(t, reader.SetReadDeadline(time.Now()))
+	require.True(t, concurrency.WaitWithTimeout(&reader.parked, time.Second))
+	// net.Pipe rejects deadline changes once either end is closed.
+	require.NoError(t, reader.SetWriteDeadline(time.Time{}))
+
+	drainCtx, cancelDrain := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancelDrain()
+	stopped := concurrency.NewSignal()
+	go func() {
+		api.Shutdown(drainCtx)
+		stopped.Signal()
+	}()
+	require.True(t, concurrency.WaitWithTimeout(&stopped, 3*time.Second), "shutdown waited for the canceled handler")
+	require.ErrorIs(t, drainCtx.Err(), context.DeadlineExceeded)
+	require.ErrorIs(t, reader.SetWriteDeadline(time.Time{}), io.ErrClosedPipe)
+	require.False(t, handlerDone.IsDone())
 }
 
 func (a *APIServerSuite) Test_CantCallStartMultipleTimes() {
