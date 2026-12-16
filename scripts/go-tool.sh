@@ -26,7 +26,7 @@ while read -r line || [[ -n "$line" ]]; do
 	else
 		die "Malformed status.sh output line ${line}"
 	fi
-done < <(cd "${SCRIPT_DIR}/.."; ./status.sh)
+done < <(cd "${SCRIPT_DIR}/.."; GOFLAGS="${GOFLAGS:-} -race=false" ./status.sh)
 
 while read -r line || [[ -n "$line" ]]; do
 	if [[ "$line" =~ ^[[:space:]]*$ ]]; then
@@ -41,7 +41,7 @@ while read -r line || [[ -n "$line" ]]; do
 		[[ -n "${!varname}" ]] || x_def_errors+=(
 			"Variable ${go_var} defined in ${go_file}:${go_line} references status var ${status_var} that is not part of the status.sh output"
 		)
-		go_package="$(cd "${SCRIPT_DIR}/.."; go list -e "./$(dirname "$go_file")")"
+		go_package="$(cd "${SCRIPT_DIR}/.."; go list -race=false -e "./$(dirname "$go_file")")"
 
 		x_defs+=(-X "\"${go_package}.${go_var}=${!varname}\"")
 	fi
@@ -68,10 +68,14 @@ function invoke_go() {
   args+=(-tags "$(tr , ' ' <<<"$GOTAGS")")
 
   if [[ "$RACE" == "true" ]]; then
-    echo >&2 "RACE==true, forcing CGO_ENABLED=1"
-    cgo_enabled=1
     args+=("-race")
+    local target_os="${GOOS:-$(go env GOOS)}"
+    if [[ "$target_os" != darwin ]]; then
+      cgo_enabled=1
+    fi
+  fi
 
+  if [[ "$RACE" == "true" && "$target_os" == linux ]]; then
     if command -v musl-gcc &> /dev/null; then
       echo >&2 "Using musl-gcc for static linking to avoid GLIBC dependencies"
       cc_compiler="musl-gcc"

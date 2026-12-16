@@ -15,10 +15,6 @@ ifneq (,$(findstring -debug,$(shell git rev-parse --abbrev-ref HEAD)))
 endif
 DEBUG_BUILD ?= no
 
-ifeq ($(RACE),true)
-	CGO_ENABLED = 1
-endif
-
 HOST_OS := linux
 ifeq ($(shell uname -s),Darwin)
 	HOST_OS := darwin
