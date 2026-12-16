@@ -57,11 +57,9 @@ func TestGRPCALPN(t *testing.T) {
 			srv.EnableHTTP2 = tc.httpMajor == 2
 			srv.TLS = &tls.Config{GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 				assert.Contains(t, hello.SupportedProtos, "h2")
-				if tc.direct {
-					assert.Contains(t, hello.SupportedProtos, alpn.PureGRPCALPNString)
-				} else {
+				assert.Contains(t, hello.SupportedProtos, alpn.PureGRPCALPNString)
+				if !tc.direct {
 					assert.Contains(t, hello.SupportedProtos, "http/1.1")
-					assert.NotContains(t, hello.SupportedProtos, alpn.PureGRPCALPNString)
 				}
 				conf := srv.TLS.Clone()
 				conf.NextProtos = tc.protocols
