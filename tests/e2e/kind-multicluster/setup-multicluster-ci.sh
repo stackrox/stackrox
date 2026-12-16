@@ -3,7 +3,7 @@
 #
 # Stand up StackRox Central + N secured clusters for multi-cluster e2e on the
 # kind-ocp clusters (github.com/guzalv/kind-ocp) created OUTSIDE this script
-# (CI: .github/actions/create-kind-ocp-clusters; locally: see README.md).
+# (CI: kind-ocp's create action, README.md "CI"; locally: README.md).
 # Suite-agnostic: suites source this file and compose the stages around their
 # own setup (README.md, "Adding a suite on top").
 #

@@ -27,8 +27,8 @@ fan out to.
 - `setup-multicluster-compliance-ci.sh` — idempotent, non-interactive
   entrypoint (`up` | `verify`). Sources the framework script and composes
   its `stage` → `deploy` → `verify` stages around the CO install. Assumes
-  the kind-ocp clusters already exist (CI creates them with the composite
-  action; locally, you create them — see below).
+  the kind-ocp clusters already exist (CI creates them with kind-ocp's
+  create action; locally, you create them — see below).
 - `kind-ocp-config.yaml` — this suite's kind-ocp cluster config: adds
   `openshift-compliance` to the SCC-admission watched namespaces (see the
   file for why, and why the override must keep `openshift-service-ca`).
@@ -63,17 +63,20 @@ kind-ocp delete --config '' --prefix co-ci
 
 ## CI
 `.github/workflows/e2e-multicluster-compliance-kind.yaml` runs the flow on
-GitHub Actions: it creates the kind-ocp clusters (composite action, with
-cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
-(already waited for by the shared dispatcher), then the Go test, and uploads
-diagnostics. It is a reusable workflow dispatched by
-`.github/workflows/e2e-dispatch.yaml`, and it is pilot-only: branch/tag
-pushes never select it (the dispatcher marks the job `pr_only`), and on PRs
-it runs only when the PR carries the `e2e-multicluster-compliance-kind`
-label. The label alone does not start a run — the dispatcher fires only on
-PR events — so after labeling, trigger a run by pushing to the PR branch or
-via a manual `workflow_dispatch` on the branch (both entry points take a
-`tag`).
+GitHub Actions: it creates the kind-ocp clusters (kind-ocp's pinned
+create action, then cloud-provider-kind; see the framework README's
+[CI](../kind-multicluster/README.md#ci) section), runs `up` against the
+PR's `main`/`central-db` images (already waited for by the shared
+dispatcher), then the Go test, and uploads diagnostics. It is a reusable
+workflow dispatched by `.github/workflows/e2e-dispatch.yaml`, and it is
+pilot-only: branch/tag pushes never select it (the dispatcher marks the job
+`pr_only`), forked PRs never select it, and on PRs it runs only when the PR
+carries the `e2e-multicluster-compliance-kind` label. The label alone does
+not start a run — the dispatcher fires only on PR events — so after
+labeling, trigger a run by pushing to the PR branch. A manual
+`workflow_dispatch` (input `tag`) becomes available only once this workflow
+file is on the default branch: GitHub dispatches only workflows that exist
+there.
 
 ## Known limitations / hardening TODO
 - The CO catalog digest pins the catalog, not the mutable-tag operator and
@@ -84,5 +87,6 @@ via a manual `workflow_dispatch` on the branch (both entry points take a
   undetectable by any comparison against the source clusters.
 - kind-ocp is currently a personal repository (`guzalv/kind-ocp`); moving it
   under an org-controlled repository is a precondition for treating this as
-  more than a PoC. (The release binary is SHA-256-verified by the composite
-  action.)
+  more than a PoC. The actions are pinned by commit SHA, but they build the
+  kind-ocp CLI from its release tag with `go install` (integrity from the Go
+  checksum database, not a repository-held SHA-256).

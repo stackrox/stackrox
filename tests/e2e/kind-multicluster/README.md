@@ -51,12 +51,28 @@ State (api-endpoint, admin-password, ca.crt, proof.json) lives under
 - Restart cloud-provider-kind after deleting/recreating the clusters: it
   caches apiserver endpoints and will not serve LoadBalancers for the new
   generation.
-- Pass the same `--config`/state-root everywhere: the script and the
-  create/delete actions must all resolve the same kind-ocp state root.
+- Pass the same `--config`/state-root everywhere: create, delete, and the
+  script's fallback below must all resolve the same kind-ocp state root.
 - With `KUBECONFIG` unset and kind-ocp on PATH, the script derives the
-  kubeconfig concat from kind-ocp's state root; alternatively set
+  kubeconfig concat from kind-ocp's default state root; alternatively set
   `KUBECONFIG` (colon-joined per-cluster kubeconfigs) and
   `MC_CLUSTER_CONTEXTS` — this is what CI does.
+
+## CI
+
+CI uses kind-ocp's own `create`/`delete` GitHub actions
+([docs](https://github.com/guzalv/kind-ocp/blob/039ecde118a5dee3979e3f9e4a19e87579543f44/docs/github-actions.md)),
+pinned by commit SHA, with the kind-ocp CLI version passed explicitly to
+both. Their state root is `$RUNNER_TEMP/kind-ocp`, not kind-ocp's default,
+so CI never relies on the fallback above: `kind-ocp-clusters.sh env` turns
+the create action's `clusters` output into `KUBECONFIG` and
+`MC_CLUSTER_CONTEXTS`, ordered by cluster index (cluster 1 hosts Central),
+and `kind-ocp-clusters.sh targets` lists the clusters for diagnostics after
+a failure. cloud-provider-kind is a separate, SHA-256-verified workflow
+step. The create action runs `actions/setup-go` for its own toolchain,
+which changes `go` and `GOTOOLCHAIN` for every later step, so a workflow
+that builds Go afterwards must re-select its own toolchain (see
+`.github/workflows/e2e-multicluster-compliance-kind.yaml`).
 
 ## Adding a suite on top
 
