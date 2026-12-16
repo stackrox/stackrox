@@ -83,7 +83,9 @@ jobs:
         BASE_REF: ${{ github.event.pull_request.base.ref }}
       # Compares against the merge base with the fetched base branch. The PR head is checked out,
       # so the script is missing on branches that predate it.
-      run: if [ -s scripts/ci/check-changelog-placement.sh ]; then scripts/ci/check-changelog-placement.sh "origin/${BASE_REF}" "$BASE_REF"; fi
+      run: |
+        echo "Checking that new CHANGELOG.md entries are under the right section for ${BASE_REF}"
+        if [ -s scripts/ci/check-changelog-placement.sh ]; then scripts/ci/check-changelog-placement.sh "origin/${BASE_REF}" "$BASE_REF"; fi
 
     - name: Check PR fixes
       run: scripts/ci/jobs/check-pr-fixes.sh
