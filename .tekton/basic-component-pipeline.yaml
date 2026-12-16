@@ -429,6 +429,8 @@ spec:
         value:
         - $(params.build-platforms)
     params:
+    - name: artifact-type
+      value: application
     - name: image-url
       value: $(tasks.build-image-index.results.IMAGE_URL)
     taskRef:
