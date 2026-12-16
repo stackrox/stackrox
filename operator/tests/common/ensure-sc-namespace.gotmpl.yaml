@@ -1,0 +1,70 @@
+# Make kuttl ignore this file unless running in "separate" SecuredCluster namespace mode.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    sc_ns_mode: separate
+---
+# In "separate" mode, SecuredCluster resources are deployed to the hardcoded
+# "kuttl-sc" namespace, which kuttl does not manage. This step makes sure the
+# namespace exists and contains the operand image pull secret.
+#
+# Leftovers of a previous (failed) run are cleaned up first. Central/SecuredCluster
+# CRs must be deleted BEFORE the namespace: deleting the namespace outright would
+# leave cluster-scoped resources behind (ROX-7960). If the CRs are stuck (their
+# finalizers do not clear), we fail loudly instead of working around it.
+apiVersion: kuttl.dev/v1beta1
+kind: TestStep
+commands:
+- script: |
+    set -eu # shell in CI does not grok -o pipefail
+    SC_NS=kuttl-sc
+    # Print the names of Central/SecuredCluster CRs in $SC_NS, and fail if the
+    # inventory query itself fails. Without this distinction, a failed query
+    # would be indistinguishable from "no CRs left", and we could proceed to
+    # delete the namespace while CRs are still in it (see ROX-7960).
+    cr_inventory() {
+      if ! crs=$(retry-kubectl.sh get central,securedcluster -n "$SC_NS" -o name 2>/dev/null); then
+        echo "ERROR: failed to list Central/SecuredCluster CRs in $SC_NS" >&2
+        return 1
+      fi
+    }
+    cr_inventory
+    if [[ -n "$crs" ]]; then
+      echo "Deleting leftover Central/SecuredCluster CRs in $SC_NS"
+      retry-kubectl.sh delete central,securedcluster -n "$SC_NS" --all --ignore-not-found
+      for _ in $(seq 1 36); do
+        if [[ -z "$crs" ]]; then
+          break
+        fi
+        sleep 5
+        cr_inventory
+      done
+      if [[ -n "$crs" ]]; then
+        echo "ERROR: Central/SecuredCluster CRs in $SC_NS appear stuck (finalizers not clearing)."
+        echo "ERROR: Refusing to delete namespace $SC_NS, see ROX-7960."
+        retry-kubectl.sh get central,securedcluster -n "$SC_NS" -o yaml || true
+        exit 1
+      fi
+    fi
+    if retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1; then
+      echo "Deleting leftover namespace $SC_NS"
+      retry-kubectl.sh delete ns "$SC_NS"
+      for _ in $(seq 1 36); do
+        retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1 || break
+        sleep 5
+      done
+      if retry-kubectl.sh get ns "$SC_NS" >/dev/null 2>&1; then
+        echo "ERROR: namespace $SC_NS is stuck terminating."
+        retry-kubectl.sh get ns "$SC_NS" -o yaml || true
+        exit 1
+      fi
+    fi
+    retry-kubectl.sh create ns "$SC_NS"
+    # The SecuredCluster CR references the e2e-test-pull-secret image pull secret.
+    secret=$(mktemp)
+    registry_hostname=quay.io
+    ../../../../scripts/pull-secret.sh e2e-test-pull-secret ${registry_hostname} > $secret
+    retry-kubectl.sh -n "$SC_NS" apply -f $secret
+    echo "Created pull secret for ${registry_hostname} in $SC_NS"
+    rm $secret

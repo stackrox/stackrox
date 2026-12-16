@@ -1,0 +1,31 @@
+# Assert that config-hash annotation is present and matches expected value in all
+# SecuredCluster-side workload pod templates.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sensor
+spec:
+  template:
+    metadata:
+      annotations:
+        app.stackrox.io/config-hash: ${CONFIG_HASH}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admission-control
+spec:
+  template:
+    metadata:
+      annotations:
+        app.stackrox.io/config-hash: ${CONFIG_HASH}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: collector
+spec:
+  template:
+    metadata:
+      annotations:
+        app.stackrox.io/config-hash: ${CONFIG_HASH}
