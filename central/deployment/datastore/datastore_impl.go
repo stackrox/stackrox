@@ -369,7 +369,7 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		return errors.Wrapf(err, "inserting deployment '%s' to store", deployment.GetId())
 	}
 
-	if exists {
+	if features.ImageWorkloadHistory.Enabled() && exists {
 		removedAt := time.Now()
 		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
 			entries := buildHistoryEntries(oldDeployment, removed, removedAt)
