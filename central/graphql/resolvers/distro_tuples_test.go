@@ -58,8 +58,8 @@ func TestDistinctDistroTuples(t *testing.T) {
 				"comp2": "debian:12",
 			},
 			expectedKeys: []distroTupleKey{
-				{operatingSystem: "debian:12", link: "https://security-tracker.debian.org/tracker/CVE-1", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
 				{operatingSystem: "rhel:9", link: "https://access.redhat.com/security/cve/CVE-1", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
+				{operatingSystem: "debian:12", link: "https://security-tracker.debian.org/tracker/CVE-1", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 0, nvdScoreVersion: "UNKNOWN_VERSION"},
 			},
 		},
 		"keeps distinct score versions for the same score": {
@@ -72,8 +72,8 @@ func TestDistinctDistroTuples(t *testing.T) {
 				"comp2": "rhel:8",
 			},
 			expectedKeys: []distroTupleKey{
-				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V2", nvdCvss: 7.8, nvdScoreVersion: "V2"},
 				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V3", nvdCvss: 7.8, nvdScoreVersion: "V3"},
+				{operatingSystem: "rhel:8", link: "https://example.com/cve", summary: "summary", cvss: 7.8, scoreVersion: "V2", nvdCvss: 7.8, nvdScoreVersion: "V2"},
 			},
 		},
 		"missing component yields empty operating system": {

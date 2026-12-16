@@ -1,8 +1,6 @@
 package resolvers
 
 import (
-	"sort"
-
 	"github.com/stackrox/rox/central/views/imagecve"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/pkg/search"
@@ -25,8 +23,7 @@ func occurrenceQueryWithScope(cve string, scope *v1.Query) *v1.Query {
 	return search.ConjunctionQuery(query, sub)
 }
 
-// distroTupleKey groups occurrences by distro, advisory text and scores. The selected
-// occurrence also supplies its own EPSS and exploit metadata to the tuple resolver.
+// Keep occurrences distinguishable when their advisory, scores or risk indicators differ.
 type distroTupleKey struct {
 	operatingSystem string
 	link            string
@@ -35,17 +32,25 @@ type distroTupleKey struct {
 	scoreVersion    string
 	nvdCvss         float32
 	nvdScoreVersion string
+	epssProbability float32 // -1 for a missing score
+	hasExploit      bool
+	ransomwareUse   string
 }
 
 // distinctDistroTuples reduces per-occurrence vulnerability rows to one representative row per
-// distinct distro tuple. The result is ordered deterministically by key.
+// distinct distro tuple. Retain the first occurrence of each tuple in encounter order.
 //
 // The view supplies the component OS, including an empty string when it is unknown.
 func distinctDistroTuples(occurrences []imagecve.DistroOccurrence) []imagecve.DistroOccurrence {
-	byKey := make(map[distroTupleKey]imagecve.DistroOccurrence)
+	seen := make(map[distroTupleKey]struct{})
+	reps := make([]imagecve.DistroOccurrence, 0)
 	for _, occurrence := range occurrences {
 		vuln := occurrence.Vuln
 		cveBaseInfo := vuln.GetCveBaseInfo()
+		epss := float32(-1)
+		if score := cveBaseInfo.GetEpss(); score != nil {
+			epss = score.GetEpssProbability()
+		}
 		key := distroTupleKey{
 			operatingSystem: occurrence.OperatingSystem,
 			link:            cveBaseInfo.GetLink(),
@@ -54,43 +59,15 @@ func distinctDistroTuples(occurrences []imagecve.DistroOccurrence) []imagecve.Di
 			scoreVersion:    cveBaseInfo.GetScoreVersion().String(),
 			nvdCvss:         vuln.GetNvdcvss(),
 			nvdScoreVersion: vuln.GetNvdScoreVersion().String(),
+			epssProbability: epss,
+			hasExploit:      cveBaseInfo.GetExploit() != nil,
+			ransomwareUse:   cveBaseInfo.GetExploit().GetKnownRansomwareCampaignUse(),
 		}
-		if _, ok := byKey[key]; ok {
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		byKey[key] = occurrence
-	}
-
-	keys := make([]distroTupleKey, 0, len(byKey))
-	for k := range byKey {
-		keys = append(keys, k)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		a, b := keys[i], keys[j]
-		if a.operatingSystem != b.operatingSystem {
-			return a.operatingSystem < b.operatingSystem
-		}
-		if a.link != b.link {
-			return a.link < b.link
-		}
-		if a.summary != b.summary {
-			return a.summary < b.summary
-		}
-		if a.cvss != b.cvss {
-			return a.cvss > b.cvss
-		}
-		if a.scoreVersion != b.scoreVersion {
-			return a.scoreVersion < b.scoreVersion
-		}
-		if a.nvdCvss != b.nvdCvss {
-			return a.nvdCvss > b.nvdCvss
-		}
-		return a.nvdScoreVersion < b.nvdScoreVersion
-	})
-
-	reps := make([]imagecve.DistroOccurrence, 0, len(keys))
-	for _, k := range keys {
-		reps = append(reps, byKey[k])
+		seen[key] = struct{}{}
+		reps = append(reps, occurrence)
 	}
 	return reps
 }
