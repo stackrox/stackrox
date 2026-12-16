@@ -890,7 +890,6 @@ export default [
             'src/Containers/Images/**', // deprecated
             'src/Containers/Login/**', // rewrite in PatternFly, and then delete; also in tailwind.config.js file
             'src/Containers/MainPage/Header/Header.tsx', // investigate ignore-react-onclickoutside
-            'src/Containers/Risk/**', // rewrite in PatternFly, and then delete; also in tailwind.config.js file
             'src/Containers/VulnMgmt/**', // deprecated
             'src/Containers/Workflow/**', // deprecated
         ],
@@ -961,7 +960,6 @@ export default [
             'src/Components/visuals/Sunburst.jsx', // deprecated
             'src/Components/visuals/SunburstDetailSection.jsx', // deprecated
             'src/Containers/Login/LoginPage.jsx', // rewrite
-            'src/Containers/Risk/KeyValuePairs.jsx', // rewrite?
         ],
 
         // languageOptions from previous configuration object
@@ -985,7 +983,6 @@ export default [
             'src/Containers/Images/**', // deprecated
             'src/Containers/Login/LoginPage.jsx', // rewrite pending PatternFly 6
             'src/Containers/Login/TestLoginResultsPage.jsx', // rewrite pending PatternFly 6
-            'src/Containers/Risk/**', // rewrite in progress
             'src/Containers/ThemeProvider.jsx', // deleted in PatternFly 6
             'src/Containers/User/UserPage.jsx', // rewrite pending PatternFly 6
             'src/Containers/Violations/useEntitiesByIdsCache.js', // rewrite if still relevant
@@ -1066,10 +1063,6 @@ export default [
             'src/Containers/Login/LoginPage.jsx', // rewrite in TypeScript
             'src/Containers/Login/TestLoginResultsPage.jsx', // rewrite in TypeScript
             'src/Containers/MainPage/Header/UserMenu.tsx', // rewritten in TypeScript
-            'src/Containers/Risk/Process/Binaries.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/Process/BinaryCollapsible.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/Process/Signal.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/KeyValuePairs.jsx', // rewrite in TypeScript?
             'src/Containers/User/UserPage.jsx', // rewrite in TypeScript
             'src/Containers/VulnMgmt/**', // deprecated
             'src/Containers/Workflow//**', // deprecated

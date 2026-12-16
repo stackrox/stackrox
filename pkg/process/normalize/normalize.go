@@ -19,10 +19,12 @@ func Indicator(indicator *storage.ProcessIndicator) {
 		return
 	}
 	signal.ExecFilePath = sanitizeString(signal.GetExecFilePath())
+	signal.ExecFilePathResolved = sanitizeString(signal.GetExecFilePathResolved())
 	signal.Name = sanitizeString(signal.GetName())
 	signal.Args = sanitizeString(signal.GetArgs())
 	for _, lineage := range signal.GetLineageInfo() {
 		lineage.ParentExecFilePath = sanitizeString(lineage.GetParentExecFilePath())
+		lineage.ParentExecFilePathResolved = sanitizeString(lineage.GetParentExecFilePathResolved())
 	}
 }
 
