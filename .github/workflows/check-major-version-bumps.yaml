@@ -46,4 +46,6 @@ jobs:
       # check on every subsequent PR and master push until the bump file is
       # fixed.
       - name: Run the bump history check test
-        run: GOTAGS=test scripts/go-test.sh -run '^TestBumpHistoryCoversInjectedVersion$' -timeout 5m ./pkg/version/versioncompatibility
+        env:
+          GOTAGS: test
+        run: scripts/go-test.sh -run '^TestBumpHistoryCoversInjectedVersion$' -timeout 5m ./pkg/version/versioncompatibility
