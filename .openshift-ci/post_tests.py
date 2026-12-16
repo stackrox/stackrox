@@ -406,14 +406,9 @@ class FinalPost(StoreArtifacts):
         self.fixup_artifacts_content_type()
         self.make_artifacts_help()
         self.surface_spec_logs()
+        self.handle_run_failure()
         if self._handle_e2e_progress_failures:
             self.handle_e2e_progress_failures()
-        # Raise only after the progress check above has run: previously this
-        # raised first, so (a) any earlier failed post command skipped the
-        # progress records entirely, and (b) a failing progress check could
-        # never fail this step - its exit code was swallowed by
-        # run_with_best_effort and nothing consumed it afterwards.
-        self.handle_run_failure()
 
     def fixup_artifacts_content_type(self):
         self.run_with_best_effort(

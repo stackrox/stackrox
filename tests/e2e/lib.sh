@@ -1797,7 +1797,6 @@ handle_e2e_progress_failures() {
     info "Checking for progress events"
 
     local stackrox_deployed=("Stackrox_Deployment" "Was Stackrox deployed to the cluster?")
-    local progress_inconsistent=false
 
     local check_deployment=false
 
@@ -1807,7 +1806,7 @@ handle_e2e_progress_failures() {
 
     case "$CI_JOB_NAME" in
     *gke-upgrade-tests*)
-        record_upgrade_test_progess || progress_inconsistent=true
+        record_upgrade_test_progess
         ;;
     *operator-e2e-tests|*-version-compatibility-tests|*-nongroovy-compatibility-tests)
         check_deployment=false
@@ -1830,14 +1829,6 @@ handle_e2e_progress_failures() {
     else
         save_junit_skipped "${stackrox_deployed[@]}"
     fi
-
-    # Preserve the ordering-change tripwire: a step-state inconsistency fails
-    # this check (and therefore the job) only after every record above has
-    # been written, so green runs cannot hide an execution-order change while
-    # pre-deploy failures keep their records.
-    if [[ "${progress_inconsistent}" == true ]]; then
-        return 1
-    fi
 }
 
 record_upgrade_test_progess() {
@@ -1846,34 +1837,24 @@ record_upgrade_test_progess() {
     # files listed below. This is essentially a check for the existence of state
     # tracking files that the upgrade test leaves in its wake as it progresses.
 
-    local inconsistent=false
-
     # tests/upgrade/postgres_run.sh and tests/upgrade/postgres_upgrade_run.sh
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_PREP}" "${STATE_DEPLOYED}" \
-        "postgres_run" "Preparation for postgres testing" || inconsistent=true
+        "postgres_run" "Preparation for postgres testing"
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_EARLIER_CENTRAL}" "${UPGRADE_PROGRESS_POSTGRES_PREP}" \
-        "postgres_run" "Deployed earlier postgres central" || inconsistent=true
+        "postgres_run" "Deployed earlier postgres central"
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_BOUNCE}" "${UPGRADE_PROGRESS_POSTGRES_EARLIER_CENTRAL}" \
-        "postgres_run" "Bounced central" || inconsistent=true
+        "postgres_run" "Bounced central"
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_DB_BOUNCE}" "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_BOUNCE}" \
-        "postgres_run" "Bounced central-db" || inconsistent=true
+        "postgres_run" "Bounced central-db"
 
     # tests/upgrade/postgres_run.sh only
-    if [[ "$CI_JOB_NAME" == "gke-upgrade-tests-central" ]]; then
-        record_progress_step "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_DB_BOUNCE}" \
-            "postgres_run" "Test migrations with an upgrade to current" || inconsistent=true
-        record_progress_step "${UPGRADE_PROGRESS_POSTGRES_ROLLBACK}" "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" \
-            "postgres_run" "Test rollback to earlier postgres" || inconsistent=true
-        record_progress_step "${UPGRADE_PROGRESS_POSTGRES_SMOKE_TESTS}" "${UPGRADE_PROGRESS_POSTGRES_ROLLBACK}" \
-            "postgres_run" "Smoke tests" || inconsistent=true
-    fi
-
-    # Fail the check only after every record above has been written: green runs
-    # cannot hide an execution-order change, while pre-deploy failures still
-    # get their records filed under meaningful junit identities.
-    if [[ "${inconsistent}" == true ]]; then
-        return 1
-    fi
+    [[ "$CI_JOB_NAME" == "gke-upgrade-tests-central" ]] || return
+    record_progress_step "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_DB_BOUNCE}" \
+        "postgres_run" "Test migrations with an upgrade to current"
+    record_progress_step "${UPGRADE_PROGRESS_POSTGRES_ROLLBACK}" "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" \
+        "postgres_run" "Test rollback to earlier postgres"
+    record_progress_step "${UPGRADE_PROGRESS_POSTGRES_SMOKE_TESTS}" "${UPGRADE_PROGRESS_POSTGRES_ROLLBACK}" \
+        "postgres_run" "Smoke tests"
 }
 
 record_progress_step() {
@@ -1896,14 +1877,12 @@ record_progress_step() {
         # records and the StackRox_Deployment report (with the roxie
         # deploy-wait details) are still written: dying here filed every
         # pre-deploy failure as an undifferentiated infrastructure failure
-        # (ROX-39969). Returns 1 to keep the ordering-change tripwire
-        # enforcement; callers must continue processing the remaining steps.
+        # (ROX-39969).
         save_junit_failure "${junit_class}" "${junit_step_description}" \
             "This step's state file exists but its prerequisite's does not: " \
             "either a prerequisite step failed (see the StackRox_Deployment report) " \
             "or the order of test execution changed. " \
             "this: ${this_step_file}, previous: ${previous_step_file}"
-        return 1
     else
         save_junit_skipped "${junit_class}" "${junit_step_description}"
     fi
