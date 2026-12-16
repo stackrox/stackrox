@@ -681,7 +681,8 @@ poll_for_system_test_images() {
         info "All images exist."
         touch "${STATE_IMAGES_AVAILABLE}"
     else
-        local commit_sha="$(get_commit_sha)"
+        local commit_sha
+        commit_sha="$(get_commit_sha)"
         local build_details="Build results are unknown"
         local build_results
         if build_results="$(check-workflow-run --workflow=build.yaml --head-SHA="${commit_sha}")"; then
