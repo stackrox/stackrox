@@ -1,0 +1,49 @@
+name: Check major version bumps consistency
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'stackrox/stackrox'
+    name: Check bump history covers the build version
+    runs-on: ubuntu-24.04
+    steps:
+      # fetch-depth: 0 is required so that `make tag` (git describe) sees
+      # all tags reachable from the checked-out commit and reports the real
+      # build version.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+
+      - name: Show build version
+        run: make --quiet --no-print-directory tag
+
+      # Runs TestBumpHistoryCoversInjectedVersion with the real version
+      # injected via ldflags (scripts/go-test.sh -> scripts/go-tool.sh ->
+      # status.sh -> `make tag`). Unlike unit-tests.yaml, BUILD_TAG is NOT
+      # pinned here, so the test does not skip. It fails if the version
+      # builds are stamped with is not covered by
+      # pkg/version/productstreams/major_version_bumps.yaml, i.e. if a major
+      # version bump was not recorded.
+      #
+      # The job is intentionally not part of any required check context: it
+      # never blocks PR merges, its failure surfaces as a red non-required
+      # check on every subsequent PR and master push until the bump file is
+      # fixed.
+      - name: Run the bump history check test
+        run: GOTAGS=test scripts/go-test.sh -run '^TestBumpHistoryCoversInjectedVersion$' -timeout 5m ./pkg/version/versioncompatibility
