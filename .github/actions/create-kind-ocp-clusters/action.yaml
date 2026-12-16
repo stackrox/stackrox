@@ -21,16 +21,16 @@ inputs:
     default: full
   kind-ocp-version:
     description: kind-ocp release to install
-    default: v0.4.2
+    default: v0.4.3
   kind-ocp-sha256:
     description: SHA-256 of the kind-ocp-linux-amd64 release binary
-    default: 42cb8eb364932773a0a519276ec8993b3f9b06bd624ef730b440e1761e75f8aa
+    default: 56847255e32c7cc3e9dbb175ca4658b275afcb741eedc1641a21949dc09bec3d
   cloud-provider-kind-version:
     description: cloud-provider-kind release to install
-    default: v0.11.1
+    default: v0.12.0
   cloud-provider-kind-sha256:
     description: SHA-256 of the cloud-provider-kind_<ver>_linux_amd64.tar.gz release archive
-    default: 5454ba985c65ee3ab560192b8e4db799417ee646ffd7222e23fb79515926cc6c
+    default: 5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
   config:
     description: >
       Path to a kind-ocp config file, resolved against the GitHub workspace.
