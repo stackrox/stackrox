@@ -18,9 +18,9 @@ const _Operator_name = "UnsetAndOr"
 var _Operator_index = [...]uint8{0, 5, 8, 10}
 
 func (i Operator) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Operator_index)-1 {
+	if i < 0 || i > 2 {
 		return "Operator(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _Operator_name[_Operator_index[idx]:_Operator_index[idx+1]]
 }

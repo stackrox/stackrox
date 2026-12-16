@@ -20,9 +20,9 @@ const _versionType_name = "unknownVersionTypenormalVersionTypeurlEncodedVersionT
 var _versionType_index = [...]uint8{0, 18, 35, 56, 73, 92}
 
 func (i versionType) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_versionType_index)-1 {
+	if i < 0 || i > 4 {
 		return "versionType(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _versionType_name[_versionType_index[idx]:_versionType_index[idx+1]]
 }

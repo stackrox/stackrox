@@ -18,9 +18,9 @@ const _updaterType_name = "mappingUpdaterTypevulnerabilityUpdaterTypev2UpdaterTy
 var _updaterType_index = [...]uint8{0, 18, 42, 55}
 
 func (i updaterType) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_updaterType_index)-1 {
+	if i < 0 || i > 2 {
 		return "updaterType(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _updaterType_name[_updaterType_index[idx]:_updaterType_index[idx+1]]
 }

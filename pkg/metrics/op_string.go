@@ -46,9 +46,9 @@ const _Op_name = "AddAddManyCountDedupeExistsGetGetAllGetManyGetExternalFlowsFor
 var _Op_index = [...]uint16{0, 3, 10, 15, 21, 27, 30, 36, 43, 72, 93, 103, 113, 138, 142, 147, 152, 158, 164, 174, 197, 203, 207, 213, 223, 229, 238, 242, 253, 272, 277, 284}
 
 func (i Op) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Op_index)-1 {
+	if i < 0 || i > 30 {
 		return "Op(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _Op_name[_Op_index[idx]:_Op_index[idx+1]]
 }

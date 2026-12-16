@@ -19,9 +19,9 @@ const _ScanResult_name = "ScanNotDoneScanTriggeredScanSucceededScanReused"
 var _ScanResult_index = [...]uint8{0, 11, 24, 37, 47}
 
 func (i ScanResult) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_ScanResult_index)-1 {
+	if i < 0 || i > 3 {
 		return "ScanResult(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _ScanResult_name[_ScanResult_index[idx]:_ScanResult_index[idx+1]]
 }
