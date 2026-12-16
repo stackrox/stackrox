@@ -144,9 +144,8 @@ roxie_config_from_environment_compat() {
 
         collect_feature_flags
 
-        # CGO checks. Set in deploy_central_via_operator().
+        # Match the Central mutex watchdog timeout.
         if [[ "${CGO_CHECKS:-}" == "true" ]]; then
-            env_with_default GOEXPERIMENT "cgocheck2"
             env_with_default MUTEX_WATCHDOG_TIMEOUT_SECS "15"
         fi
     )
