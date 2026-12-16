@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: kuttl.dev/v1beta1
 kind: TestAssert
 collectors:
@@ -29,16 +30,19 @@ collectors:
 # Please keep the above lists in sync with central-cr-assert.yaml
 - type: pod
   selector: app=sensor
+  namespace: {{ $sc_namespace }}
   tail: -1
 - type: pod
   selector: app=admission-control
+  namespace: {{ $sc_namespace }}
   tail: -1
 - type: pod
   selector: app=collector
+  namespace: {{ $sc_namespace }}
   tail: -1
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=sensor
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=admission-control
-- command: retry-kubectl.sh describe pod -n $NAMESPACE -l app=collector
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=sensor
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=admission-control
+- command: retry-kubectl.sh describe pod -n {{ $sc_namespace }} -l app=collector
 # Please keep the above lists in sync with secured-cluster-cr-assert.yaml
 - command: retry-kubectl.sh describe pv
-- command: retry-kubectl.sh describe pvc -n $NAMESPACE
+- command: retry-kubectl.sh describe pvc -n {{ $sc_namespace }}

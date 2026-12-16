@@ -1,6 +1,8 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: v1
 kind: Secret
 metadata:
   name: cluster-registration-secret
+  namespace: {{ $sc_namespace }}
   annotations:
     crs.platform.stackrox.io/name: testing-cluster
