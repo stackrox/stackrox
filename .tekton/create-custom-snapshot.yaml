@@ -253,8 +253,8 @@ spec:
         - name: kind
           value: task
         resolver: bundles
-      # The timemout should be kept in sync with the pipeline timeout in the operator-bundle-build.yaml
-      timeout: 3h25m
+      # Keep this in sync with the pipeline timeout in operator-bundle-build.yaml.
+      timeout: 3h20m
       when:
       - input: $(tasks.determine-actual-build.results.SHOULD_REALLY_WORK)
         operator: in

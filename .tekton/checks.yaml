@@ -37,8 +37,8 @@ spec:
 
   timeouts:
     tasks: 10m
-    finally: 2m
-    pipeline: 12m
+    finally: 10m
+    pipeline: 20m
 
   workspaces:
   - name: git-auth
