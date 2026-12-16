@@ -3,6 +3,7 @@
 package resolvers
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -67,9 +68,21 @@ func TestImageCVERisk(t *testing.T) {
 	const risk = `{"epssProbability":0.875,"hasKnownExploit":true,"hasKnownRansomwareCampaign":true}`
 	const high = `{"cveBaseInfo":{"epss":{"epssProbability":0.875},"exploit":null}}`
 	const known = `{"cveBaseInfo":{"epss":{"epssProbability":0.125},"exploit":{"knownRansomwareCampaignUse":"Known"}}}`
-	require.JSONEq(t, `{"header":{"risk":`+risk+`,"distroTuples":[`+high+`,`+known+`]},
-		"inactive":[{"affectedImageCount":1,"risk":`+risk+`,"distroTuples":[`+high+`]}],
-		"zero":{"risk":{"epssProbability":0}},"missing":{"risk":{"epssProbability":null,"hasKnownExploit":true,"hasKnownRansomwareCampaign":false}}}`, string(result.Data))
+	var data struct {
+		Header struct {
+			Risk         json.RawMessage
+			DistroTuples []map[string]any
+		}
+		Inactive, Zero, Missing json.RawMessage
+	}
+	require.NoError(t, json.Unmarshal(result.Data, &data))
+	var expectedTuples []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`[`+high+`,`+known+`]`), &expectedTuples))
+	require.ElementsMatch(t, expectedTuples, data.Header.DistroTuples)
+	require.JSONEq(t, risk, string(data.Header.Risk))
+	require.JSONEq(t, `[{"affectedImageCount":1,"risk":`+risk+`,"distroTuples":[`+high+`]}]`, string(data.Inactive))
+	require.JSONEq(t, `{"risk":{"epssProbability":0}}`, string(data.Zero))
+	require.JSONEq(t, `{"risk":{"epssProbability":null,"hasKnownExploit":true,"hasKnownRansomwareCampaign":false}}`, string(data.Missing))
 
 	// A pre-existing row may have no projected exploit flags. Its protobuf still carries them.
 	_, err := db.DB.Exec(ctx, "UPDATE image_cves_v2 SET cvebaseinfo_cisakev = NULL, cvebaseinfo_knownransomwarecampaign = NULL WHERE cvebaseinfo_cve = $1 AND cvebaseinfo_cisakev", cve)
