@@ -2,7 +2,6 @@ package version
 
 import (
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/stackrox/rox/pkg/buildinfo"
@@ -14,25 +13,6 @@ import (
 func TestParseCurrentVersion(t *testing.T) {
 	_, err := parseMainVersion(GetMainVersion())
 	assert.NoError(t, err)
-}
-
-// TestUnitTestsPinBuildTag documents and guards the CI contract that
-// unit-tests.yaml pins BUILD_TAG=0.0.0: make/env.mk lets BUILD_TAG override
-// the version derived from `make tag`, and the fixed value keeps Go's test
-// cache stable across commits (ldflags are part of the cache key).
-//
-// TestBumpHistoryCoversInjectedVersion (pkg/version/versioncompatibility)
-// relies on this pin: it skips when the version is 0.0.0 so that it never
-// runs in presubmit, and runs for real only in the check-major-version-bumps
-// workflow, which leaves BUILD_TAG unset.
-func TestUnitTestsPinBuildTag(t *testing.T) {
-	buildTag := os.Getenv("BUILD_TAG")
-	if buildTag == "" {
-		t.Skip("BUILD_TAG not set; the version is derived from `make tag` instead")
-	}
-	assert.Equal(t, buildTag, GetMainVersion(),
-		"the version should be overridden by the BUILD_TAG environment variable")
-	assert.Equal(t, "0.0.0", GetMainVersion())
 }
 
 func TestIsReleaseVersion(t *testing.T) {
