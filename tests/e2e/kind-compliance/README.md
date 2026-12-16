@@ -71,9 +71,11 @@ diagnostics. It is a reusable workflow dispatched by
 pushes never select it (the dispatcher marks the job `pr_only`), and on PRs
 it runs only when the PR carries the `e2e-multicluster-compliance-kind`
 label. The label alone does not start a run — the dispatcher fires only on
-PR events — so after labeling, trigger a run by pushing to the PR branch or
-via a manual `workflow_dispatch` on the branch (both entry points take a
-`tag`).
+PR events — so after labeling, trigger a run by pushing to the PR head
+branch. Pre-merge, a manual `workflow_dispatch` is not an option: GitHub
+offers dispatch solely for workflows on the default branch, and this one is
+not on `master` until the PR lands. The dispatch entry point (which takes an
+explicit `tag`) becomes available then.
 
 ## Known limitations / hardening TODO
 - The CO catalog digest pins the catalog, not the mutable-tag operator and

@@ -10,8 +10,10 @@
 # Dispatched by .github/workflows/e2e-dispatch.yaml when the PR carries the
 # e2e-multicluster-compliance-kind label. Branch/tag pushes never select it
 # (the dispatcher marks the job pr_only), and the label alone does not fire
-# the dispatcher: trigger with a push to the PR branch or a manual
-# workflow_dispatch.
+# the dispatcher: trigger with a push to the PR head branch. Manual
+# workflow_dispatch is post-merge only — GitHub offers it solely for
+# workflows on the default branch, which this one does not reach until the
+# PR lands on master.
 name: e2e-multicluster-compliance-kind
 
 on:
