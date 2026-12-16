@@ -5,6 +5,7 @@ load "../../../scripts/test_helpers.bats"
 
 function setup() {
     export SHARED_DIR="${BATS_TEST_TMPDIR}"
+    export QA_DEPLOY_WAIT_INFO="${BATS_TEST_TMPDIR}/wait-for-kubectl-object"
     source "${BATS_TEST_DIRNAME}/../lib.sh"
 
     function save_junit_success() {
