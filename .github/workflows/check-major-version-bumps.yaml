@@ -33,13 +33,19 @@ jobs:
       - name: Show build version
         run: make --quiet --no-print-directory tag
 
-      # Runs TestBumpHistoryCoversInjectedVersion with the real version
+      # Runs the version_bump_check-tagged tests with the real version
       # injected via ldflags (scripts/go-test.sh -> scripts/go-tool.sh ->
       # status.sh -> `make tag`). Unlike unit-tests.yaml, BUILD_TAG is NOT
-      # pinned here, so the test does not skip. It fails if the version
+      # pinned here, so the tests do not skip. They fail if the version
       # builds are stamped with is not covered by
-      # pkg/version/productstreams/major_version_bumps.yaml, i.e. if a major
-      # version bump was not recorded.
+      # pkg/version/productstreams/major_version_bumps.yaml (an unrecorded
+      # major version bump) or is a phantom version (a Y-stream past a
+      # recorded bump point).
+      #
+      # The version_bump_check build tag selects
+      # pkg/version/versioncompatibility/version_bump_check_test.go, which
+      # is not compiled anywhere else: the unit-tests workflow pins
+      # BUILD_TAG=0.0.0 (for Go test caching) and does not use the tag.
       #
       # The job is intentionally not part of any required check context: it
       # never blocks PR merges, its failure surfaces as a red non-required
@@ -47,5 +53,5 @@ jobs:
       # fixed.
       - name: Run the bump history check test
         env:
-          GOTAGS: test
-        run: scripts/go-test.sh -run '^TestBumpHistoryCoversInjectedVersion$' -timeout 5m ./pkg/version/versioncompatibility
+          GOTAGS: version_bump_check
+        run: scripts/go-test.sh -timeout 5m ./pkg/version/versioncompatibility

@@ -14,7 +14,8 @@ import (
 // selects this file via the version_bump_check build tag and leaves
 // BUILD_TAG unset so the real version is injected. The unit-tests workflow
 // pins BUILD_TAG=0.0.0 (for Go test caching) and does not compile this file
-// at all; the skip in injectedMainVersion only guards bare
+// at all (compatibility_test.go is also excluded under this tag, so no
+// other test in this package runs); the skip only guards bare
 // `go test -tags version_bump_check` runs without ldflags.
 
 // injectedMainVersion returns the version the binary was stamped with.
@@ -47,8 +48,18 @@ func isPhantomXYVersion(v productstreams.XYVersion) (bool, error) {
 	return productstreams.GetNextYStream(prev).Compare(v) != 0, nil
 }
 
+func xy(x, y int) productstreams.XYVersion {
+	return productstreams.XYVersion{X: x, Y: y}
+}
+
 func TestIsPhantomXYVersion(t *testing.T) {
-	overrideTestBumps(t)
+	const testBumpsYAML = `bumps:
+  - from: "3.74"
+    to: "4.0"
+  - from: "4.11"
+    to: "5.0"
+`
+	productstreams.OverrideBumpsForTesting(t, testBumpsYAML)
 
 	tests := map[string]struct {
 		input   productstreams.XYVersion
