@@ -50,15 +50,6 @@ else
   pg_rhel_major=9
 
   repo_url="https://download.postgresql.org/pub/repos/yum/${postgres_major}/redhat/rhel-${pg_rhel_major}-${arch}/"
-  # TEMPORARY workaround (2026-12-12), remove once the CDN entry expires:
-  # The download.postgresql.org CDN serves a stale repomd.xml for the
-  # yum/15/redhat/rhel-9-ppc64le repository whose repodata files return 404,
-  # which breaks all ppc64le main image builds. An extra slash after "yum"
-  # resolves to the same repository but is a different cache key, and that
-  # entry currently serves the up-to-date index.
-  if [[ "$arch" == "ppc64le" && "$postgres_major" == "15" ]]; then
-    repo_url="https://download.postgresql.org/pub/repos/yum//${postgres_major}/redhat/rhel-${pg_rhel_major}-${arch}/"
-  fi
   postgres_rpm_url="$(dnf -y download --destdir=. --disablerepo='*' "--repofrompath=temp,${repo_url}" -y "postgresql${postgres_major}.${arch}" --url --quiet)"
   postgres_libs_rpm_url="$(dnf -y download --destdir=. --disablerepo='*' "--repofrompath=temp,${repo_url}" -y "postgresql${postgres_major}-libs.${arch}" --url --quiet)"
 
