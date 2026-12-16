@@ -337,7 +337,7 @@ spec:
         value: task
       resolver: bundles
     # This timeout must be the same as the pipeline timeout in `operator-build.yaml`.
-    timeout: 1h10m
+    timeout: 1h40m
 
   - name: wait-for-main-image
     params:
@@ -353,7 +353,7 @@ spec:
       value: "$(params.scanner-v4-image-build-repo):$(tasks.determine-image-tag.results.IMAGE_TAG)"
     taskRef: *wait-for-image-ref
     # This timeout must be the same as the pipeline timeout in `scanner-v4-build.yaml`.
-    timeout: 1h10m
+    timeout: 1h40m
 
   - name: wait-for-scanner-v4-db-image
     params:
@@ -361,7 +361,7 @@ spec:
       value: "$(params.scanner-v4-db-image-build-repo):$(tasks.determine-image-tag.results.IMAGE_TAG)"
     taskRef: *wait-for-image-ref
     # This timeout must be the same as the pipeline timeout in `scanner-v4-db-build.yaml`.
-    timeout: 1h10m
+    timeout: 1h40m
 
   - name: wait-for-collector-image
     params:
@@ -385,7 +385,7 @@ spec:
       value: "$(params.roxctl-image-build-repo):$(tasks.determine-image-tag.results.IMAGE_TAG)"
     taskRef: *wait-for-image-ref
     # This timeout must be the same as the pipeline timeout in `roxctl-build.yaml`.
-    timeout: 1h10m
+    timeout: 1h40m
 
   - name: wait-for-central-db-image
     params:
