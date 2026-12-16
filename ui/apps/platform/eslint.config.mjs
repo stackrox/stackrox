@@ -87,7 +87,6 @@ export default [
         files: ['*.json', 'cypress/**/*.json', 'src/**/*.json'], // JSON without comments
         ignores: [
             'package-lock.json', // ignore because it is auto-generated
-            'tsconfig.eslint.json', // contains comments, see below
             'cypress/downloads/*.json', // StackRox_Exported_Policies_*.json
             'cypress/tsconfig.json', // contains comments, see below
         ],
@@ -98,7 +97,7 @@ export default [
         ...pluginJSON.configs.recommended,
     },
     {
-        files: ['tsconfig.eslint.json', 'cypress/tsconfig.json'], // JSON with comments
+        files: ['cypress/tsconfig.json'], // JSON with comments
 
         language: 'json/jsonc',
 
@@ -543,7 +542,7 @@ export default [
             'import-x/resolver-next': [
                 createTypeScriptImportResolver({
                     alwaysTryTypes: true,
-                    project: 'tsconfig.eslint.json',
+                    project: ['tsconfig.json'],
                 }),
             ],
             react: {
