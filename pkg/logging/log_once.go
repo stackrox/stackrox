@@ -81,30 +81,34 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 	}
 
 	_, seen := logOnceMemory.LoadOrStore(fullKey, nil)
-	if !seen {
-		logger.Logf(level, template, args...)
 
-		if logOnceMemoryUsed.Add(1) > logOnceMaxMemory {
-			if !logOnceLimitNotified.Swap(true) {
-				logger.Warnf("logOnceMaxMemory=%d limit reached. "+
-					"If you see logs flooded with repeated messages after this, set %s "+
-					"environment variable to a value higher than %d.",
-					logOnceMaxMemory,
-					logOnceMaxMemoryVarName,
-					logOnceMaxMemory)
-			}
-			logOnceMemory.Range(func(randomKey, _ any) bool {
-				if randomKey == fullKey {
-					// Don't forget what we just added, iterate to try another randomKey.
-					return true
-				}
-				if _, deleted := logOnceMemory.LoadAndDelete(randomKey); deleted {
-					logOnceMemoryUsed.Add(-1)
-					return false // Stop iterating.
-				}
-				// Some other thread deleted the same randomKey, keep iterating to try another one.
-				return true
-			})
+	if seen {
+		// Logged already, nothing else to do in this call, returning early.
+		return
+	}
+
+	logger.Logf(level, template, args...)
+
+	if logOnceMemoryUsed.Add(1) > logOnceMaxMemory {
+		if !logOnceLimitNotified.Swap(true) {
+			logger.Warnf("logOnceMaxMemory=%d limit reached. "+
+				"If you see logs flooded with repeated messages after this, set %s "+
+				"environment variable to a value higher than %d.",
+				logOnceMaxMemory,
+				logOnceMaxMemoryVarName,
+				logOnceMaxMemory)
 		}
+		logOnceMemory.Range(func(randomKey, _ any) bool {
+			if randomKey == fullKey {
+				// Don't forget what we just added, iterate to try another randomKey.
+				return true
+			}
+			if _, deleted := logOnceMemory.LoadAndDelete(randomKey); deleted {
+				logOnceMemoryUsed.Add(-1)
+				return false // Stop iterating.
+			}
+			// Some other thread deleted the same randomKey, keep iterating to try another one.
+			return true
+		})
 	}
 }
