@@ -116,7 +116,7 @@ spec:
       - name: name
         value: git-clone-oci-ta
       - name: bundle
-        value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.6@sha256:63c89cd856aca8ae77f39b7d0158b97540b572ecc794c85f23bb9950f6619939
+        value: quay.io/konflux-ci/tekton-catalog/task-git-clone-oci-ta:0.2.7@sha256:394caefeed9b77976e9faac2dccdd77c999e9d9c27cb4689ed88528e4c3262f8
       - name: kind
         value: task
       resolver: bundles
