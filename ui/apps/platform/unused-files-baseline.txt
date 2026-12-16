@@ -11,6 +11,7 @@ cypress/selectors/table.js
 cypress/selectors/tags.js
 cypress/selectors/toast.js
 cypress/selectors/tooltip.js
+src/Components/CollapsibleCard.jsx
 src/Components/CompoundSearchFilter/attributes/complianceScan.ts
 src/Components/ConditionalTooltip.tsx
 src/Components/Header.js
