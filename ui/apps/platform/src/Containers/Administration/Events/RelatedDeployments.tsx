@@ -16,9 +16,12 @@ const sortOption = { field: 'Deployment', reversed: false };
 
 export type RelatedDeploymentsProps = {
     imageId: string;
+    loadOnExpand?: boolean;
 };
 
-function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
+function RelatedDeployments({ imageId, loadOnExpand = false }: RelatedDeploymentsProps) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [shouldLoad, setShouldLoad] = useState(!loadOnExpand);
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
     const fetchPage = useCallback(async () => {
@@ -29,7 +32,7 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
         ]);
         return { deployments, count };
     }, [imageId, page, perPage]);
-    const { data, isLoading, error } = useRestQuery(fetchPage);
+    const { data, isLoading, error } = useRestQuery(fetchPage, { enabled: shouldLoad });
     const count = data?.count;
     const tableState = getTableUIState({
         isLoading,
@@ -38,12 +41,8 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
         searchFilter: {},
     });
 
-    return (
-        <ExpandableSection
-            toggleText={
-                count === undefined ? 'Related deployments' : `Related deployments (${count})`
-            }
-        >
+    const content = isExpanded && (
+        <>
             {count !== undefined && count > 0 && (
                 <Pagination
                     itemCount={count}
@@ -118,6 +117,21 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
                     )}
                 />
             </Table>
+        </>
+    );
+
+    return (
+        <ExpandableSection
+            isExpanded={isExpanded}
+            onToggle={(_event, expanded) => {
+                setIsExpanded(expanded);
+                setShouldLoad(true);
+            }}
+            toggleText={
+                count === undefined ? 'Related deployments' : `Related deployments (${count})`
+            }
+        >
+            {content}
         </ExpandableSection>
     );
 }
