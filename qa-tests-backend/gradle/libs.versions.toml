@@ -28,7 +28,6 @@ rest-assured-xml-path = { module = "io.rest-assured:xml-path", version.ref = "re
 snakeyaml = { module = "org.yaml:snakeyaml", version = "2.7" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version = "1.6.8" }
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
-jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java", version.ref = "protobuf" }
 protobuf-java-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
