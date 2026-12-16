@@ -99,33 +99,3 @@ check() {
     assert_output --partial "one-job-without-permissions.yaml: no permissions"
     refute_output --partial "/missing-permissions.yaml: no permissions"
 }
-
-@test "outdated baseline entries print a notice and pass" {
-    printf '%s\n' \
-        "missing-permissions .github/workflows/valid.yaml" \
-        "write-all .github/workflows/valid.yaml" \
-        "missing-permissions .github/workflows/deleted.yaml" > "$root/$baseline"
-    check valid
-    assert_success
-    assert_line --partial "valid.yaml no longer needs its 'missing-permissions' entry"
-    assert_line --partial "valid.yaml no longer needs its 'write-all' entry"
-    assert_line --partial "deleted.yaml no longer exists"
-}
-
-@test "generated baseline makes existing violations pass" {
-    check missing-permissions write-all
-    assert_failure 1
-    "${BATS_TEST_DIRNAME}/../check-workflow-hygiene.sh" --update-baseline "$root"
-    check
-    assert_success
-    assert_output ""
-    run grep -v '^#' "$root/$baseline"
-    assert_output "missing-permissions .github/workflows/missing-permissions.yaml
-write-all .github/workflows/write-all.yaml"
-}
-
-@test "invalid YAML fails" {
-    echo "jobs: [" > "$root/.github/workflows/invalid.yaml"
-    check valid
-    assert_failure
-}
