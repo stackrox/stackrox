@@ -17,6 +17,9 @@ defaults:
   run:
     shell: bash
 
+env:
+  BUILD_TAG: 6.0.0
+
 jobs:
   check:
     if: github.repository == 'stackrox/stackrox'
