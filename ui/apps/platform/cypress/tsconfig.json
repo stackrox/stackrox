@@ -1,8 +1,6 @@
 {
     "extends": "../tsconfig.base.json",
     "compilerOptions": {
-        // be explicit about types included
-        // to avoid clashing with Jest types
         "types": ["cypress", "@testing-library/cypress"]
     },
     "include": ["../cypress.d.ts", "./**/*.js", "./**/*.ts"]

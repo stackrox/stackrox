@@ -88,7 +88,6 @@ export default [
         ignores: [
             'package-lock.json', // ignore because it is auto-generated
             'cypress/downloads/*.json', // StackRox_Exported_Policies_*.json
-            'cypress/tsconfig.json', // contains comments, see below
         ],
 
         language: 'json/json',
@@ -96,14 +95,16 @@ export default [
         // https://github.com/eslint/json/blob/main/src/index.js
         ...pluginJSON.configs.recommended,
     },
+    /*
     {
-        files: ['cypress/tsconfig.json'], // JSON with comments
+        files: [], // JSON with comments
 
         language: 'json/jsonc',
 
         // https://github.com/eslint/json/blob/main/src/index.js
         ...pluginJSON.configs.recommended,
     },
+    */
     {
         files: ['*.md', 'src/**/*.md'],
         // Beware that ui/README.md file is outside of scope of application lint.
