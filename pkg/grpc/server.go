@@ -113,6 +113,7 @@ type API interface {
 	// Shutdown permanently closes the API listeners and drains active HTTP
 	// requests and gRPC calls. If ctx is canceled or its deadline expires
 	// during the drain, Shutdown force-closes the remaining connections.
+	// gRPC can finish cleaning up blocked handlers after Shutdown returns.
 	// The first call to either Stop or Shutdown returns true. Subsequent
 	// calls return false immediately, even while the first call is draining.
 	Shutdown(ctx context.Context) bool
@@ -223,11 +224,20 @@ func (a *apiImpl) Shutdown(ctx context.Context) bool {
 	case <-drained.Done():
 	case <-ctx.Done():
 		log.Infof("Closing remaining gRPC connections: %v", ctx.Err())
+		// The context may have expired before GracefulStop closed the listeners.
+		for _, listener := range listeners {
+			if listener.srv == grpcServer {
+				if err := listener.listener.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+					log.Warnf("Stopping gRPC listener: %v", err)
+				}
+			}
+		}
 		a.grpcConns.closeAll()
-		grpcServer.Stop()
+		// Stop can wait for a transport reader that is waiting for a handler slot.
+		go grpcServer.Stop()
 	}
 	httpServers.Wait()
-	log.Info("HTTP and gRPC servers stopped")
+	log.Info("API listeners shut down")
 	return true
 }
 

@@ -326,6 +326,49 @@ func TestShutdownPendingHandshake(t *testing.T) {
 	require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
 }
 
+type blockedStreamService struct {
+	sensor.UnimplementedComplianceServiceServer
+	release concurrency.Signal
+}
+
+func (s *blockedStreamService) Communicate(stream sensor.ComplianceService_CommunicateServer) error {
+	if err := stream.SendHeader(metadata.MD{}); err != nil {
+		return err
+	}
+	s.release.Wait()
+	return nil
+}
+
+func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
+	api := NewAPI(Config{}).(*apiImpl)
+	// Make Stop wait deterministically while the handler owns the only slot.
+	api.grpcServer = grpc.NewServer(grpc.MaxConcurrentStreams(1), grpc.WaitForHandlers(true))
+	svc := &blockedStreamService{release: concurrency.NewSignal()}
+	defer svc.release.Signal()
+	sensor.RegisterComplianceServiceServer(api.grpcServer, svc)
+	conn, err := api.connectToLocalEndpoint(api.listenOnLocalEndpoint(api.grpcServer))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	stream, err := sensor.NewComplianceServiceClient(conn).Communicate(ctx)
+	require.NoError(t, err)
+	_, err = stream.Header()
+	require.NoError(t, err)
+
+	drainCtx, cancelDrain := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancelDrain()
+	stopped := concurrency.NewSignal()
+	go func() {
+		api.Shutdown(drainCtx)
+		stopped.Signal()
+	}()
+	require.True(t, concurrency.WaitWithTimeout(&stopped, 3*time.Second))
+	require.ErrorIs(t, drainCtx.Err(), context.DeadlineExceeded)
+	_, err = stream.Recv()
+	require.Equal(t, codes.Unavailable, status.Code(err))
+}
+
 func (a *APIServerSuite) Test_CantCallStartMultipleTimes() {
 	api := newAPIForTest(a.T(), defaultConf(testutils.GetFreeTestPort()))
 	a.Assert().NoError(api.Start().Wait())
