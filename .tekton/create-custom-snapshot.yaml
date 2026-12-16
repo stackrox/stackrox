@@ -31,17 +31,6 @@ spec:
   taskRunTemplate:
     serviceAccountName: build-pipeline-operator-bundle
 
-  taskRunSpecs:
-  - pipelineTaskName: clone-repository
-    stepSpecs:
-    - name: clone
-      computeResources:
-        requests:
-          cpu: 350m
-          memory: 256Mi
-        limits:
-          memory: 256Mi
-
   timeouts:
     tasks: 3h30m
     # Reserve time for final tasks to run.
