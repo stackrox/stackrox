@@ -87,7 +87,6 @@ dependencies {
     testImplementation(libs.snakeyaml)
     implementation(libs.logback.classic)
     testImplementation(libs.jackson.core)
-    testImplementation(libs.jackson.annotations)
     testImplementation(libs.jackson.databind)
     implementation(libs.protobuf.java)
     implementation(libs.protobuf.java.util)
