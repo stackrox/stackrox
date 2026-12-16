@@ -72,6 +72,7 @@ line_of() {
     run "$SCRIPT" "$BASE" master
     [ "$status" -eq 1 ]
     [[ "$output" == *"::error file=CHANGELOG.md,line=2::"* ]]
+    [[ "$output" == *"above the first release heading"* ]]
 }
 
 @test "edit of an existing old release line passes" {
