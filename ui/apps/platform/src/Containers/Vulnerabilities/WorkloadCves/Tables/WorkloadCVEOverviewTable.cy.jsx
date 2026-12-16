@@ -70,6 +70,11 @@ describe(Cypress.spec.relative, () => {
             affectedImageCount: 1,
             firstDiscoveredInSystem: null,
             publishedOn: null,
+            risk: {
+                epssProbability: name === 'mixed' ? 0.875 : null,
+                hasKnownExploit: name === 'mixed',
+                hasKnownRansomwareCampaign: name === 'mixed',
+            },
             pendingExceptionCount: 0,
             distroTuples: scores.map((cvss) => ({
                 summary: 'Example vulnerability',
@@ -78,13 +83,14 @@ describe(Cypress.spec.relative, () => {
                 scoreVersion: 'V3',
                 nvdCvss: typeof topNvdCVSS === 'number' ? cvss : null,
                 nvdScoreVersion: typeof topNvdCVSS === 'number' ? 'V3' : 'UNKNOWN_VERSION',
-                cveBaseInfo: {},
             })),
         }));
 
         cy.mount(
             <ComponentTestProvider>
-                <FeatureFlagsContext.Provider value={{ isFeatureFlagEnabled: () => false }}>
+                <FeatureFlagsContext.Provider
+                    value={{ isFeatureFlagEnabled: (flag) => flag === 'ROX_SCANNER_V4' }}
+                >
                     <WorkloadCveViewContext.Provider
                         value={{ urlBuilder: { cveDetails: (cve) => `/cves/${cve}` } }}
                     >
@@ -93,6 +99,14 @@ describe(Cypress.spec.relative, () => {
                 </FeatureFlagsContext.Provider>
             </ComponentTestProvider>
         );
+
+        cy.findByRole('row', { name: /CVE-mixed/ })
+            .closest('tbody')
+            .within(() => {
+                cy.contains('87.500%');
+                cy.contains('Known exploit');
+                cy.contains('Known ransomware campaign');
+            });
 
         Object.entries(cases).forEach(([name, { expectedCvss, expectedNvd }]) => {
             cy.findByRole('row', { name: new RegExp(`CVE-${name}`) }).within(() => {

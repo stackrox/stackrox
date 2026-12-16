@@ -79,18 +79,15 @@ export const imageCveMetadataQuery = gql`
             cve
             firstDiscoveredInSystem
             publishedOn
+            risk {
+                epssProbability
+                hasKnownExploit
+                hasKnownRansomwareCampaign
+            }
             distroTuples {
                 summary
                 link
                 operatingSystem
-                cveBaseInfo {
-                    epss {
-                        epssProbability
-                    }
-                    exploit {
-                        knownRansomwareCampaignUse
-                    }
-                }
             }
         }
     }

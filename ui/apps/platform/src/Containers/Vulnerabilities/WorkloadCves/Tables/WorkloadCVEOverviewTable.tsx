@@ -18,7 +18,7 @@ import useFeatureFlags from 'hooks/useFeatureFlags';
 import type { UseURLSortResult } from 'hooks/useURLSort';
 import useSet from 'hooks/useSet';
 import type useMap from 'hooks/useMap';
-import type { CveBaseInfo, VulnerabilityState } from 'types/cve.proto';
+import type { VulnerabilityState } from 'types/cve.proto';
 import TooltipTh from 'Components/TooltipTh';
 import { DynamicColumnIcon } from 'Components/DynamicIcon';
 import CvssFormatted from 'Components/CvssFormatted';
@@ -30,7 +30,7 @@ import { ACTION_COLUMN_POPPER_PROPS } from 'constants/tables';
 import { generateVisibilityForColumns, getHiddenColumnCount } from 'hooks/useManagedColumns';
 import type { ManagedColumns } from 'hooks/useManagedColumns';
 import type { VulnerabilitySeverityLabel } from '../../types';
-import { hasKnownExploit, hasKnownRansomwareCampaignUse } from '../../utils/vulnerabilityUtils';
+import type { ImageCveRisk } from '../../components/CvePageHeader';
 import SeverityCountLabels from '../../components/SeverityCountLabels';
 import {
     aggregateByCVSS,
@@ -52,7 +52,7 @@ import ExceptionDetailsCell from '../components/ExceptionDetailsCell';
 import PartialCVEDataAlert from '../../components/PartialCVEDataAlert';
 import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { infoForEpssProbability } from './infoForTh';
-import { formatEpssProbabilityAsPercent, getCveBaseInfoFromDistroTuples } from './table.utils';
+import { formatEpssProbabilityAsPercent } from './table.utils';
 
 export const tableId = 'WorkloadCveOverviewTable';
 export const defaultColumns = {
@@ -141,6 +141,11 @@ export const cveListQuery = gql`
             firstDiscoveredInSystem
             publishedOn
             topNvdCVSS
+            risk {
+                epssProbability
+                hasKnownExploit
+                hasKnownRansomwareCampaign
+            }
             distroTuples {
                 summary
                 operatingSystem
@@ -148,14 +153,6 @@ export const cveListQuery = gql`
                 scoreVersion
                 nvdCvss
                 nvdScoreVersion
-                cveBaseInfo {
-                    epss {
-                        epssProbability
-                    }
-                    exploit {
-                        knownRansomwareCampaignUse
-                    }
-                }
             }
             pendingExceptionCount: exceptionCount(requestStatus: $statusesForExceptionCount)
         }
@@ -186,6 +183,7 @@ export type ImageCVE = {
     firstDiscoveredInSystem: string | null;
     publishedOn: string | null;
     topNvdCVSS: number | null;
+    risk: ImageCveRisk;
     distroTuples: {
         summary: string;
         operatingSystem: string;
@@ -193,7 +191,6 @@ export type ImageCVE = {
         scoreVersion: string;
         nvdCvss: number | null;
         nvdScoreVersion: string; // for example, V3 or UNKNOWN_VERSION
-        cveBaseInfo: CveBaseInfo;
     }[];
     pendingExceptionCount: number;
 };
@@ -326,6 +323,7 @@ function WorkloadCVEOverviewTable({
                                 firstDiscoveredInSystem,
                                 publishedOn,
                                 distroTuples,
+                                risk,
                                 pendingExceptionCount,
                             },
                             rowIndex
@@ -343,18 +341,13 @@ function WorkloadCVEOverviewTable({
                                 topNvdCVSS,
                                 distroTuples
                             );
-                            const cveBaseInfo = getCveBaseInfoFromDistroTuples(distroTuples);
-                            const epssProbability = cveBaseInfo?.epss?.epssProbability;
                             const summary =
                                 prioritizedDistros.length > 0 ? prioritizedDistros[0].summary : '';
 
                             const labels: ReactNode[] = [];
-                            if (
-                                isFeatureFlagEnabled('ROX_SCANNER_V4') &&
-                                hasKnownExploit(cveBaseInfo?.exploit)
-                            ) {
+                            if (isFeatureFlagEnabled('ROX_SCANNER_V4') && risk.hasKnownExploit) {
                                 labels.push(<KnownExploitLabel key="exploit" isCompact />);
-                                if (hasKnownRansomwareCampaignUse(cveBaseInfo?.exploit)) {
+                                if (risk.hasKnownRansomwareCampaign) {
                                     labels.push(
                                         <KnownRansomwareCampaignLabel
                                             key="knownRansomwareCampaignUse"
@@ -448,7 +441,7 @@ function WorkloadCVEOverviewTable({
                                             className={getVisibilityClass('epssProbability')}
                                             dataLabel="EPSS probability"
                                         >
-                                            {formatEpssProbabilityAsPercent(epssProbability)}
+                                            {formatEpssProbabilityAsPercent(risk.epssProbability)}
                                         </Td>
                                         <Td
                                             dataLabel="Affected images"

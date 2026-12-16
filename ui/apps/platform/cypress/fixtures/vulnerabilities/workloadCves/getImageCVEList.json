@@ -39,14 +39,16 @@
                         "scoreVersion": "V3",
                         "nvdCvss": 0,
                         "nvdScoreVersion": "UNKNOWN_VERSION",
-                        "cveBaseInfo": {
-                            "epss": null
-                        },
                         "__typename": "ImageVulnerability"
                     }
                 ],
                 "pendingExceptionCount": 0,
-                "__typename": "ImageCVECore"
+                "__typename": "ImageCVECore",
+                "risk": {
+                    "epssProbability": null,
+                    "hasKnownExploit": false,
+                    "hasKnownRansomwareCampaign": false
+                }
             },
             {
                 "cve": "MOCK-2024-123456",
@@ -86,14 +88,16 @@
                         "scoreVersion": "V3",
                         "nvdCvss": 0,
                         "nvdScoreVersion": "UNKNOWN_VERSION",
-                        "cveBaseInfo": {
-                            "epss": null
-                        },
                         "__typename": "ImageVulnerability"
                     }
                 ],
                 "pendingExceptionCount": 0,
-                "__typename": "ImageCVECore"
+                "__typename": "ImageCVECore",
+                "risk": {
+                    "epssProbability": null,
+                    "hasKnownExploit": false,
+                    "hasKnownRansomwareCampaign": false
+                }
             }
         ]
     }

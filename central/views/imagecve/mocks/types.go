@@ -270,3 +270,18 @@ func (mr *MockCveViewMockRecorder) GetImageIDs(ctx, q any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetImageIDs", reflect.TypeOf((*MockCveView)(nil).GetImageIDs), ctx, q)
 }
+
+// GetRisk mocks base method.
+func (m *MockCveView) GetRisk(ctx context.Context, cves []string) (map[string]*imagecve.Risk, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetRisk", ctx, cves)
+	ret0, _ := ret[0].(map[string]*imagecve.Risk)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetRisk indicates an expected call of GetRisk.
+func (mr *MockCveViewMockRecorder) GetRisk(ctx, cves any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRisk", reflect.TypeOf((*MockCveView)(nil).GetRisk), ctx, cves)
+}

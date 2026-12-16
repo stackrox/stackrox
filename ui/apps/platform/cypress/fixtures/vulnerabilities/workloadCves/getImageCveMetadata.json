@@ -8,10 +8,14 @@
                 {
                     "summary": "Mocked CVE for Cypress testing",
                     "link": "",
-                    "operatingSystem": "debian:11",
-                    "cveBaseInfo": { "epss": null }
+                    "operatingSystem": "debian:11"
                 }
-            ]
+            ],
+            "risk": {
+                "epssProbability": null,
+                "hasKnownExploit": false,
+                "hasKnownRansomwareCampaign": false
+            }
         }
     }
 }

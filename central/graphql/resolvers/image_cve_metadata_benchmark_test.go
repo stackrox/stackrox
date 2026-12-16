@@ -28,9 +28,8 @@ import (
 const benchImageMetadataQuery = `query getImageCveMetadata($cve: String!) {
     imageCVE(cve: $cve) {
         cve firstDiscoveredInSystem publishedOn
-        distroTuples { summary link operatingSystem
-            cveBaseInfo { epss { epssProbability } exploit { knownRansomwareCampaignUse } }
-        }
+        risk { epssProbability hasKnownExploit hasKnownRansomwareCampaign }
+        distroTuples { summary link operatingSystem }
     }
 }`
 

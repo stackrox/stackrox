@@ -38,14 +38,19 @@ func init() {
 				"firstDiscoveredInSystem: Time",
 				"exceptionCount(requestStatus: [String]): Int!",
 				"images(pagination: Pagination): [Image!]!",
-				"topCVSS: Float!",
 				"publishedOn: Time",
+				"risk: ImageCVERisk!",
+				"topCVSS: Float!",
 				"topNvdCVSS: Float",
 			}),
+		schema.AddType("ImageCVERisk", []string{
+			"epssProbability: Float",
+			"hasKnownExploit: Boolean!",
+			"hasKnownRansomwareCampaign: Boolean!",
+		}),
 		schema.AddQuery("imageCVECount(query: String): Int!"),
 		schema.AddQuery("imageCVEs(query: String, pagination: Pagination): [ImageCVECore!]!"),
-		// `subfieldScopeQuery` applies the scope query to all the subfields of the ImageCVE resolver.
-		// This eliminates the need to pass queries to individual resolvers.
+		// The inventory fields use subfieldScopeQuery. Risk is CVE-wide within the caller's image access.
 		schema.AddQuery("imageCVE(cve: String, subfieldScopeQuery: String): ImageCVECore"),
 	)
 }
@@ -55,7 +60,9 @@ type imageCVECoreResolver struct {
 	root *Resolver
 	data imagecve.CveCore
 
-	subFieldQuery *v1.Query
+	subFieldQuery    *v1.Query
+	risk             imagecve.Risk
+	prefetchedTuples []ImageVulnerabilityResolver
 }
 
 func (resolver *Resolver) wrapImageCVECoreWithContext(ctx context.Context, value imagecve.CveCore, err error) (*imageCVECoreResolver, error) {
@@ -121,8 +128,38 @@ func (resolver *Resolver) ImageCVEs(ctx context.Context, q PaginatedQuery) ([]*i
 	for _, r := range ret {
 		r.subFieldQuery = query
 	}
+	if graphql.HasSelectedField(ctx, "risk") {
+		if err := resolver.loadImageCVERisk(ctx, ret); err != nil {
+			return nil, err
+		}
+	}
 
 	return ret, nil
+}
+
+// Only the returned CVE names restrict risk. The view enforces the caller's image access.
+func (resolver *Resolver) loadImageCVERisk(ctx context.Context, rows []*imageCVECoreResolver) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(rows))
+	for _, row := range rows {
+		names = append(names, row.data.GetCVE())
+	}
+	risk, err := resolver.ImageCVEView.GetRisk(ctx, names)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if r := risk[row.data.GetCVE()]; r != nil {
+			row.risk = *r
+		}
+	}
+	return nil
+}
+
+func (resolver *imageCVECoreResolver) Risk() *imagecve.Risk {
+	return &resolver.risk
 }
 
 func (resolver *imageCVECoreResolver) AffectedImageCount(_ context.Context) int32 {
@@ -173,11 +210,18 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
 
+	if resolver.prefetchedTuples != nil {
+		return resolver.prefetchedTuples, nil
+	}
 	query := occurrenceQueryWithScope(resolver.data.GetCVE(), resolver.subFieldQuery)
 	occurrences, err := resolver.root.ImageCVEView.GetDistroOccurrences(ctx, query)
 	if err != nil {
 		return nil, err
 	}
+	return resolver.wrapDistroTuples(ctx, occurrences), nil
+}
+
+func (resolver *imageCVECoreResolver) wrapDistroTuples(ctx context.Context, occurrences []imagecve.DistroOccurrence) []ImageVulnerabilityResolver {
 	reps := distinctDistroTuples(occurrences)
 	ret := make([]ImageVulnerabilityResolver, 0, len(reps))
 	for _, rep := range reps {
@@ -185,7 +229,7 @@ func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]Image
 			ctx: ctx, root: resolver.root, data: rep.Vuln, operatingSystem: new(rep.OperatingSystem),
 		})
 	}
-	return ret, nil
+	return ret
 }
 
 func (resolver *imageCVECoreResolver) FirstDiscoveredInSystem(_ context.Context) *graphql.Time {
@@ -316,8 +360,8 @@ func (resolver *Resolver) ImageCVE(ctx context.Context, args struct {
 	}
 
 	cves, err := resolver.ImageCVEView.Get(ctx, query, views.ReadOptions{})
-	if len(cves) == 0 {
-		return nil, nil
+	if err != nil || len(cves) == 0 {
+		return nil, err
 	}
 	if len(cves) > 1 {
 		utils.Should(errors.Errorf("Retrieved multiple rows when only one row is expected for CVE=%s query", *args.Cve))
@@ -328,6 +372,20 @@ func (resolver *Resolver) ImageCVE(ctx context.Context, args struct {
 		return nil, err
 	}
 	ret.subFieldQuery = query
-
+	if graphql.HasSelectedField(ctx, "risk") {
+		if args.SubfieldScopeQuery == nil && graphql.HasSelectedField(ctx, "distroTuples") {
+			// The detail header needs both fields from the same unfiltered occurrences.
+			rows, err := resolver.ImageCVEView.GetDistroOccurrences(ctx, query)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range rows {
+				ret.risk.Include(row.Vuln.GetCveBaseInfo())
+			}
+			ret.prefetchedTuples = ret.wrapDistroTuples(ctx, rows)
+		} else if err := resolver.loadImageCVERisk(ctx, []*imageCVECoreResolver{ret}); err != nil {
+			return nil, err
+		}
+	}
 	return ret, nil
 }
