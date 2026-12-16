@@ -446,6 +446,7 @@ func (l *loopImpl) reprocessImagesAndResyncDeployments(fetchOpt imageEnricher.Fe
 						logging.ImageID(image.GetId()), logging.Err(err),
 						// Not using logging.ClusterID() to avoid "duplicate resource ID field found" panic.
 						logging.String("dst_cluster", conn.ClusterID()),
+						logging.ClusterName(conn.ClusterName()),
 					)
 				}
 			}
@@ -621,6 +622,7 @@ func (l *loopImpl) reprocessImagesV2AndResyncDeployments(fetchOpt imageEnricher.
 						logging.ImageID(image.GetId()), logging.Err(err),
 						// Not using logging.ClusterID() to avoid "duplicate resource ID field found" panic.
 						logging.String("dst_cluster", conn.ClusterID()),
+						logging.ClusterName(conn.ClusterName()),
 					)
 				}
 			}
@@ -759,6 +761,7 @@ func (l *loopImpl) sendReprocessDeployments(state *reprocessingState) {
 				metrics.IncrementMsgToSensorNotSentCounter(clusterID, msg, metrics.NotSentSkip)
 				log.Errorw("Not sending reprocess deployments to cluster due to prior errors",
 					logging.ClusterID(clusterID),
+					logging.ClusterName(conn.ClusterName()),
 				)
 				continue
 			}
@@ -779,6 +782,7 @@ func (l *loopImpl) sendReprocessDeployments(state *reprocessingState) {
 			if err != nil {
 				log.Errorw("Error sending reprocess deployments message to cluster",
 					logging.ClusterID(clusterID),
+					logging.ClusterName(conn.ClusterName()),
 					logging.Err(err),
 				)
 			}

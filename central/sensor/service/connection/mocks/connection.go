@@ -59,6 +59,20 @@ func (mr *MockSensorConnectionMockRecorder) ClusterID() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClusterID", reflect.TypeOf((*MockSensorConnection)(nil).ClusterID))
 }
 
+// ClusterName mocks base method.
+func (m *MockSensorConnection) ClusterName() string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ClusterName")
+	ret0, _ := ret[0].(string)
+	return ret0
+}
+
+// ClusterName indicates an expected call of ClusterName.
+func (mr *MockSensorConnectionMockRecorder) ClusterName() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ClusterName", reflect.TypeOf((*MockSensorConnection)(nil).ClusterName))
+}
+
 // HasCapability mocks base method.
 func (m *MockSensorConnection) HasCapability(capability centralsensor.SensorCapability) bool {
 	m.ctrl.T.Helper()
