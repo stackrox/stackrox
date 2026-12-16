@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -328,11 +329,20 @@ func TestShutdownPendingHandshake(t *testing.T) {
 
 type blockedStreamService struct {
 	sensor.UnimplementedComplianceServiceServer
-	release concurrency.Signal
+	canceled, release concurrency.Signal
 }
 
 func (s *blockedStreamService) Communicate(stream sensor.ComplianceService_CommunicateServer) error {
 	if err := stream.SendHeader(metadata.MD{}); err != nil {
+		return err
+	}
+	if _, err := stream.Recv(); err != nil {
+		if status.Code(err) == codes.Canceled {
+			s.canceled.Signal()
+		}
+		return err
+	}
+	if err := stream.Send(&sensor.MsgToCompliance{}); err != nil {
 		return err
 	}
 	s.release.Wait()
@@ -343,18 +353,35 @@ func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
 	api := NewAPI(Config{}).(*apiImpl)
 	// Make Stop wait deterministically while the handler owns the only slot.
 	api.grpcServer = grpc.NewServer(grpc.MaxConcurrentStreams(1), grpc.WaitForHandlers(true))
-	svc := &blockedStreamService{release: concurrency.NewSignal()}
+	svc := &blockedStreamService{canceled: concurrency.NewSignal(), release: concurrency.NewSignal()}
 	defer svc.release.Signal()
 	sensor.RegisterComplianceServiceServer(api.grpcServer, svc)
-	conn, err := api.connectToLocalEndpoint(api.listenOnLocalEndpoint(api.grpcServer))
+	dial := api.listenOnLocalEndpoint(api.grpcServer)
+	var dials atomic.Int32
+	conn, err := api.connectToLocalEndpoint(func(ctx context.Context) (net.Conn, error) {
+		dials.Add(1)
+		return dial(ctx)
+	})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	stream, err := sensor.NewComplianceServiceClient(conn).Communicate(ctx)
+	client := sensor.NewComplianceServiceClient(conn)
+	firstCtx, cancelFirst := context.WithCancel(ctx)
+	defer cancelFirst()
+	first, err := client.Communicate(firstCtx)
 	require.NoError(t, err)
-	_, err = stream.Header()
+	_, err = first.Header()
 	require.NoError(t, err)
+	cancelFirst()
+	require.True(t, concurrency.WaitWithTimeout(&svc.canceled, time.Second), "server did not observe stream cancellation")
+
+	replacement, err := client.Communicate(ctx)
+	require.NoError(t, err)
+	require.NoError(t, replacement.Send(&sensor.MsgFromCompliance{}))
+	_, err = replacement.Recv()
+	require.NoError(t, err, "replacement handler did not acquire the slot")
+	require.EqualValues(t, 1, dials.Load(), "replacement should reuse the original transport")
 
 	drainCtx, cancelDrain := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancelDrain()
@@ -365,7 +392,7 @@ func TestShutdownWithOccupiedHandlerSlot(t *testing.T) {
 	}()
 	require.True(t, concurrency.WaitWithTimeout(&stopped, 3*time.Second))
 	require.ErrorIs(t, drainCtx.Err(), context.DeadlineExceeded)
-	_, err = stream.Recv()
+	_, err = replacement.Recv()
 	require.Equal(t, codes.Unavailable, status.Code(err))
 }
 
