@@ -85,25 +85,25 @@ makes deployments self-documenting and reproducible.
 **Before (environment variables):**
 
 ```bash
-ROX_COMPLIANCE_SURFACE_STALE_DATA=true ./deploy/deploy.sh
+ROX_IMAGE_LAYER_FILTER=true ./deploy/deploy.sh
 ```
 
 **After (roxie CLI):**
 
 ```bash
-roxie deploy --features ROX_COMPLIANCE_SURFACE_STALE_DATA
+roxie deploy --features ROX_IMAGE_LAYER_FILTER
 ```
 
 The `--features` flag accepts a comma-separated list. Prefix with `-` to disable:
 
 ```bash
-roxie deploy --features ROX_COMPLIANCE_SURFACE_STALE_DATA,-ROX_CISA_KEV
+roxie deploy --features ROX_IMAGE_LAYER_FILTER,-ROX_CISA_KEV
 ```
 
 **Via deploy.sh with roxie under the hood:**
 
 ```bash
-./deploy/deploy.sh --features ROX_COMPLIANCE_SURFACE_STALE_DATA
+./deploy/deploy.sh --features ROX_IMAGE_LAYER_FILTER
 ```
 
 ### Deployment

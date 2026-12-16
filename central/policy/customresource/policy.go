@@ -61,7 +61,7 @@ func convertExclusion_ExcludeByKind(p *storage.Exclusion_ExcludeByKind) *Exclusi
 	}
 
 	return &Exclusion_ExcludeByKind{
-		Kinds: sliceutils.StringSlice(p.GetKinds()...),
+		Kinds: sliceutils.SortedStringSlice(p.GetKinds()...),
 	}
 }
 
@@ -147,7 +147,7 @@ func convertEvaluationFilter(p *storage.EvaluationFilter) *EvaluationFilter {
 	}
 
 	return &EvaluationFilter{
-		SkipContainerTypes: sliceutils.StringSlice(p.GetSkipContainerTypes()...),
+		SkipContainerTypes: sliceutils.SortedStringSlice(p.GetSkipContainerTypes()...),
 		SkipImageLayers:    skipImageLayers,
 	}
 }
@@ -188,12 +188,12 @@ func convertPolicy(p *storage.Policy) *Policy {
 		Remediation:        p.GetRemediation(),
 		Disabled:           p.GetDisabled(),
 		Categories:         p.GetCategories(),
-		LifecycleStages:    sliceutils.StringSlice(p.GetLifecycleStages()...),
+		LifecycleStages:    sliceutils.SortedStringSlice(p.GetLifecycleStages()...),
 		EventSource:        p.GetEventSource().String(),
 		Exclusions:         sliceutils.ConvertSlice(p.GetExclusions(), convertExclusion),
 		Scope:              sliceutils.ConvertSlice(p.GetScope(), convertScope),
 		Severity:           p.GetSeverity().String(),
-		EnforcementActions: sliceutils.StringSlice(p.GetEnforcementActions()...),
+		EnforcementActions: sliceutils.SortedStringSlice(p.GetEnforcementActions()...),
 		Notifiers:          p.GetNotifiers(),
 		PolicySections:     sliceutils.ConvertSlice(p.GetPolicySections(), convertPolicySection),
 		MitreAttackVectors: p.GetMitreAttackVectors(),

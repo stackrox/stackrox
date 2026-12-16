@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Popover, PopoverPosition } from '@patternfly/react-core';
+import { Button, Popover } from '@patternfly/react-core';
 import { CaretDownIcon, CogIcon } from '@patternfly/react-icons';
 
 import './WidgetOptionsMenu.css';
@@ -14,7 +14,7 @@ function WidgetOptionsMenu({ bodyContent }: OptionsMenuProps) {
             aria-label="Options menu"
             className="widget-options-menu"
             minWidth="0px"
-            position={PopoverPosition.bottomEnd}
+            position="bottom-end"
             enableFlip={false}
             bodyContent={bodyContent}
         >
@@ -25,7 +25,7 @@ function WidgetOptionsMenu({ bodyContent }: OptionsMenuProps) {
                 icon={<CaretDownIcon />}
                 iconPosition="right"
             >
-                <CogIcon className="pf-v6-u-display-inline" />
+                <CogIcon />
             </Button>
         </Popover>
     );

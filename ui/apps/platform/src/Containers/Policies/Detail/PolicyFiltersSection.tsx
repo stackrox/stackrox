@@ -2,16 +2,18 @@ import { Card, CardBody, DescriptionList, Stack, Title } from '@patternfly/react
 
 import type { EvaluationFilter, LifecycleStage, PolicyEventSource } from 'types/policy.proto';
 import DescriptionListItem from 'Components/DescriptionListItem';
+import useFeatureFlags from 'hooks/useFeatureFlags';
 import { containerTypeFilterApplies } from '../policies.utils';
 
 type PolicyFiltersSectionProps = {
-    evaluationFilter: EvaluationFilter | null;
-    lifecycleStages: LifecycleStage[];
-    eventSource: PolicyEventSource;
+    evaluationFilter?: EvaluationFilter | null;
+    // Optional because the policy embedded in an alert is not guaranteed to carry them.
+    lifecycleStages?: LifecycleStage[];
+    eventSource?: PolicyEventSource;
 };
 
 function getContainerTypeLabel(
-    evaluationFilter: EvaluationFilter | null,
+    evaluationFilter: EvaluationFilter | null | undefined,
     lifecycleStages: LifecycleStage[],
     eventSource: PolicyEventSource
 ): string | null {
@@ -26,18 +28,35 @@ function getContainerTypeLabel(
     return null;
 }
 
+function getImageLayerLabel(evaluationFilter: EvaluationFilter | null | undefined): string | null {
+    switch (evaluationFilter?.skipImageLayers) {
+        case 'SKIP_BASE':
+            return 'Skip base layers';
+        case 'SKIP_APP':
+            return 'Skip application layers';
+        default:
+            return null;
+    }
+}
+
 function PolicyFiltersSection({
     evaluationFilter,
     lifecycleStages,
     eventSource,
 }: PolicyFiltersSectionProps) {
-    const containerTypeLabel = getContainerTypeLabel(
-        evaluationFilter,
-        lifecycleStages,
-        eventSource
-    );
+    const { isFeatureFlagEnabled } = useFeatureFlags();
 
-    if (!containerTypeLabel) {
+    // The policy embedded in an alert is not guaranteed to carry these fields.
+    const containerTypeLabel =
+        lifecycleStages && eventSource
+            ? getContainerTypeLabel(evaluationFilter, lifecycleStages, eventSource)
+            : null;
+
+    const imageLayerLabel = isFeatureFlagEnabled('ROX_IMAGE_LAYER_FILTER')
+        ? getImageLayerLabel(evaluationFilter)
+        : null;
+
+    if (!containerTypeLabel && !imageLayerLabel) {
         return null;
     }
 
@@ -47,7 +66,12 @@ function PolicyFiltersSection({
             <Card>
                 <CardBody>
                     <DescriptionList isCompact isHorizontal>
-                        <DescriptionListItem term="Container types" desc={containerTypeLabel} />
+                        {containerTypeLabel && (
+                            <DescriptionListItem term="Container types" desc={containerTypeLabel} />
+                        )}
+                        {imageLayerLabel && (
+                            <DescriptionListItem term="Image layers" desc={imageLayerLabel} />
+                        )}
                     </DescriptionList>
                 </CardBody>
             </Card>

@@ -1,15 +1,14 @@
 import type { ReactElement } from 'react';
 import {
     Alert,
-    Button,
     DescriptionList,
     DescriptionListDescription,
     DescriptionListGroup,
     DescriptionListTerm,
     Flex,
 } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 
+import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import useAnalytics, { REVOKE_CLUSTER_REGISTRATION_SECRET } from 'hooks/useAnalytics';
 import useRestMutation from 'hooks/useRestMutation';
 import { revokeClusterRegistrationSecrets } from 'services/ClustersService';
@@ -48,24 +47,13 @@ function RevokeClusterRegistrationSecretModal({
 
     // showClose={false} to prevent clicking close while isRevokingClusterRegistrationSecret.
     return (
-        <Modal
+        <ConfirmationModal
             title="Revoke cluster registration secret"
-            variant="small"
+            confirmText="Revoke"
+            isLoading={isLoading}
             isOpen
-            showClose={false}
-            actions={[
-                <Button
-                    key="Revoke cluster registration secret"
-                    variant="primary"
-                    onClick={onRevokeClusterRegistrationSecret}
-                    isDisabled={isLoading}
-                >
-                    Revoke cluster registration secret
-                </Button>,
-                <Button key="Cancel" variant="secondary" onClick={onCancel} isDisabled={isLoading}>
-                    Cancel
-                </Button>,
-            ]}
+            onConfirm={onRevokeClusterRegistrationSecret}
+            onCancel={onCancel}
         >
             <Flex direction={{ default: 'column' }}>
                 <DescriptionList isHorizontal>
@@ -87,7 +75,7 @@ function RevokeClusterRegistrationSecretModal({
                     </Alert>
                 )}
             </Flex>
-        </Modal>
+        </ConfirmationModal>
     );
 }
 

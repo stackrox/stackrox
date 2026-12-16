@@ -43,7 +43,7 @@ func convert{{.TypeName}}(p *storage.{{.TypeName}}) *{{.TypeName}} {
          {{ .Name }}:
          {{- if .IsStringer -}}
              {{- if .IsSlice -}}
-                 sliceutils.StringSlice({{ $fieldName }}...)
+                 sliceutils.SortedStringSlice({{ $fieldName }}...)
              {{- else if .OmitEmpty -}}
                  {{ .Name | lowerFirst }}
              {{- else -}}

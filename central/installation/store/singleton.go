@@ -24,7 +24,7 @@ func createInitial() {
 			sac.AccessModeScopeKeys(storage.Access_READ_ACCESS, storage.Access_READ_WRITE_ACCESS),
 			sac.ResourceScopeKeys(resources.InstallationInfo)))
 
-	_, exists, err := storeSingleton.Get(ctx)
+	exists, err := storeSingleton.Exists(ctx)
 	if err != nil {
 		panic(err)
 	}

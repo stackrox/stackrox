@@ -15,10 +15,14 @@ import (
 	permissionMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/auth/tokens"
 	tokenMocks "github.com/stackrox/rox/pkg/auth/tokens/mocks"
+	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/grpc/authn"
+	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/grpc/requestinfo"
 	"github.com/stackrox/rox/pkg/protoassert"
+	"github.com/stackrox/rox/pkg/sac/resources"
+	"github.com/stackrox/rox/pkg/testutils/roletest"
 	"github.com/stackrox/rox/pkg/timeutil"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
@@ -133,6 +137,7 @@ func TestExtractorIdentityForRequest(t *testing.T) {
 	testRole2 := getTestRole2(mockCtrl)
 
 	// Requests that yield neither identity nor error
+	// These allow for the next extractor to provide identity information.
 	for name, tc := range map[string]struct {
 		requestInfo requestinfo.RequestInfo
 	}{
@@ -550,6 +555,26 @@ func TestExtractorIdentityForRequest(t *testing.T) {
 			id, err := identityExtractor.IdentityForRequest(it.Context(), tc.request)
 			assert.Nil(it, err)
 			validateIdentity(it, tc.identity, id)
+		})
+	}
+}
+
+func TestTokenClusterReadAuthorization(t *testing.T) {
+	emptyRole := roletest.NewResolvedRoleWithDenyAll("empty", nil)
+	anotherEmptyRole := roletest.NewResolvedRoleWithDenyAll("also-empty", nil)
+	check := user.With(permissions.View(resources.Cluster))
+	for name, tc := range map[string]struct {
+		roles []permissions.ResolvedRole
+		want  error
+	}{
+		"no roles":             {nil, errox.NoCredentials},
+		"one empty role":       {[]permissions.ResolvedRole{emptyRole}, errox.NotAuthorized},
+		"multiple empty roles": {[]permissions.ResolvedRole{emptyRole, anotherEmptyRole}, errox.NotAuthorized},
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := &roleBasedIdentity{resolvedRoles: tc.roles}
+			ctx := authn.ContextWithIdentity(t.Context(), id, t)
+			assert.ErrorIs(t, check.Authorized(ctx, ""), tc.want)
 		})
 	}
 }

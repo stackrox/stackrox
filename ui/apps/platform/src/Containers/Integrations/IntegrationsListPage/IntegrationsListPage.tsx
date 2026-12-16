@@ -229,13 +229,12 @@ function IntegrationsListPage({ source, type }: IntegrationsListPageProps): Reac
             </PageSection>
             {isAPIToken && (
                 <ConfirmationModal
-                    ariaLabel="Confirm delete"
+                    title="Delete API token?"
                     confirmText="Delete"
                     isOpen={deletingIntegrationIds.length !== 0}
                     isLoading={deleteMutation.isLoading}
                     onConfirm={onConfirmDeletingIntegrationIds}
                     onCancel={onCancelDeleteIntegrationIds}
-                    title="Delete API token"
                 >
                     <Flex
                         direction={{ default: 'column' }}
@@ -254,7 +253,7 @@ function IntegrationsListPage({ source, type }: IntegrationsListPageProps): Reac
             )}
             {!isAPIToken && (
                 <ConfirmationModal
-                    ariaLabel="Confirm delete"
+                    title="Delete integration?"
                     confirmText="Delete"
                     isOpen={deletingIntegrationIds.length !== 0}
                     isLoading={deleteMutation.isLoading}

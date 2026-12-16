@@ -10,6 +10,7 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/grpc/testutils"
 	"github.com/stackrox/rox/pkg/images/enricher"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stretchr/testify/assert"
@@ -559,6 +560,10 @@ spec:
                 - date; echo Hello from the Kubernetes cluster
           restartPolicy: OnFailure
 `
+
+func TestDetectionServiceAuthorization(t *testing.T) {
+	testutils.AssertRPCsDenySensors(t, &serviceImpl{})
+}
 
 func TestParseList_Success(t *testing.T) {
 	for name, yaml := range map[string]string{
