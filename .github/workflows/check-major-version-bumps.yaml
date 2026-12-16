@@ -54,4 +54,29 @@ jobs:
       - name: Run the bump history check test
         env:
           GOTAGS: version_bump_check
-        run: scripts/go-test.sh -timeout 5m ./pkg/version/versioncompatibility
+        # tee feeds make generate-junit-reports (expecting test-output/test.log);
+        # the job's bash uses -o pipefail, so the tee pipeline still fails the step.
+        run: |
+          mkdir -p test-output
+          scripts/go-test.sh -v -timeout 5m ./pkg/version/versioncompatibility 2>&1 | tee test-output/test.log
+
+      # junit2jira deduplicates: while master is broken every PR fails this
+      # check, but the failures accumulate as comments on a single ticket
+      # instead of filing duplicates. Following unit-tests.yaml, Jira issues
+      # are only created from master pushes; PR runs stay dry-run (a PR
+      # failure is never caused by the PR itself, as PRs cannot create
+      # tags, and the master push after merge files the ticket anyway).
+      - name: Generate junit report
+        if: failure()
+        run: make generate-junit-reports
+
+      - name: Report test failures to Jira
+        if: failure()
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+        with:
+          dry-run: ${{ github.event_name != 'push' }}
+          enable-auto-priority: true
+          jira-user: ${{ secrets.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+          directory: 'junit-reports'
