@@ -17,9 +17,6 @@ defaults:
   run:
     shell: bash
 
-env:
-  BUILD_TAG: 4.12.0
-
 jobs:
   check:
     if: github.repository == 'stackrox/stackrox'
@@ -32,6 +29,11 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
         with:
           fetch-depth: 0
+
+      # Avoids re-downloading the module graph on every run; the cache is
+      # saved on master pushes (this workflow runs there) and restored on
+      # PR runs, same as the unit-tests workflow.
+      - uses: ./.github/actions/cache-go-dependencies
 
       - name: Show build version
         run: make --quiet --no-print-directory tag
