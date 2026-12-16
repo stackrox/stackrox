@@ -101,6 +101,8 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 		logOnceMemory.Range(func(randomKey, _ any) bool {
 			if randomKey == fullKey {
 				// Don't forget what we just added, iterate to try another randomKey.
+				// It can happen that another goroutine will find and delete the key just inserted by this one due to
+				// the random iteration order. It's fine.
 				return true
 			}
 			if _, deleted := logOnceMemory.LoadAndDelete(randomKey); deleted {
