@@ -85,10 +85,7 @@ function invoke_go() {
     fi
   fi
 
-  # -linkmode=external must be set for all CGO builds so the external linker
-  # (gcc or musl-gcc) is used. This check is inside invoke_go rather than at
-  # the top level because race builds override cgo_enabled to 1 after the
-  # environment is read.
+  # Race detection can enable CGO after the environment is read.
   if [[ "$cgo_enabled" != 0 ]]; then
     echo >&2 "CGO_ENABLED=$cgo_enabled, adding -linkmode=external"
     cgo_ldflags+=('-linkmode=external')

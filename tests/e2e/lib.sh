@@ -455,7 +455,7 @@ deploy_central() {
     local central_namespace=${1:-stackrox}
     info "Deploying central to namespace ${central_namespace}"
 
-    # Shorten the mutex watchdog timeout for nightly and race jobs.
+    # Allow extra time for mutex operations in nightly and race jobs.
     if [[ "${CI:-}" == "true" ]]; then
         if is_nightly_run || pr_has_label ci-race-tests || [[ "${CI_JOB_NAME:-}" =~ race-condition ]]; then
             ci_export CGO_CHECKS "true"
