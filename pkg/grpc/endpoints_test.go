@@ -3,12 +3,16 @@ package grpc
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/stackrox/rox/pkg/grpc/alpn"
 	"github.com/stackrox/rox/pkg/mtls/verifier"
 	"github.com/stackrox/rox/pkg/netutil"
 	"github.com/stackrox/rox/pkg/testutils"
@@ -18,6 +22,10 @@ import (
 	"github.com/stretchr/testify/suite"
 	"golang.org/x/net/http2"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/peer"
 )
 
 type misdirectedRequestSuite struct {
@@ -258,4 +266,50 @@ func makeRequestWithSNI(t *testing.T, endpoint net.Addr, targetURL, serverName s
 
 func TestMisdirectedRequests(t *testing.T) {
 	suite.Run(t, new(misdirectedRequestSuite))
+}
+
+func TestGRPCALPNRoutes(t *testing.T) {
+	s := new(misdirectedRequestSuite)
+	s.SetT(t)
+	s.grpcSrv = grpc.NewServer()
+	s.httpHandler = http.NotFoundHandler()
+	defer s.grpcSrv.Stop()
+	service := health.NewServer()
+	healthpb.RegisterHealthServer(s.grpcSrv, service)
+	fixture := httptest.NewTLSServer(nil)
+	fixture.Close()
+	cfg := EndpointConfig{ServeHTTP: true, ServeGRPC: true, TLS: verifier.TLSConfigurerFunc(func() (*tls.Config, error) {
+		return &tls.Config{Certificates: fixture.TLS.Certificates}, nil
+	})}
+	roots := x509.NewCertPool()
+	roots.AddCert(fixture.Certificate())
+	s.testWithEndpoint("multiplexed", cfg, func(t *testing.T, addr net.Addr) {
+		for name, proto := range map[string]string{"pure gRPC": alpn.PureGRPCALPNString, "HTTP/2": "h2"} {
+			t.Run(name, func(t *testing.T) {
+				creds := credentials.NewTLS(&tls.Config{RootCAs: roots, NextProtos: []string{proto}})
+				conn, err := grpc.NewClient(addr.String(), grpc.WithTransportCredentials(creds))
+				require.NoError(t, err)
+				defer func() { assert.NoError(t, conn.Close()) }()
+				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+				defer cancel()
+				client := healthpb.NewHealthClient(conn)
+				req := &healthpb.HealthCheckRequest{Service: name}
+				service.SetServingStatus(name, healthpb.HealthCheckResponse_SERVING)
+				var remote peer.Peer
+				resp, err := client.Check(ctx, req, grpc.Peer(&remote))
+				require.NoError(t, err)
+				require.Equal(t, proto, remote.AuthInfo.(credentials.TLSInfo).State.NegotiatedProtocol)
+				require.Equal(t, healthpb.HealthCheckResponse_SERVING, resp.GetStatus())
+				stream, err := client.Watch(ctx, req)
+				require.NoError(t, err)
+				resp, err = stream.Recv()
+				require.NoError(t, err)
+				require.Equal(t, healthpb.HealthCheckResponse_SERVING, resp.GetStatus())
+				service.SetServingStatus(name, healthpb.HealthCheckResponse_NOT_SERVING)
+				resp, err = stream.Recv()
+				require.NoError(t, err)
+				require.Equal(t, healthpb.HealthCheckResponse_NOT_SERVING, resp.GetStatus())
+			})
+		}
+	})
 }
