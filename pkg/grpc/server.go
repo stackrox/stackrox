@@ -128,6 +128,7 @@ type apiImpl struct {
 	tlsHandshakeTimeout time.Duration
 
 	grpcServer         *grpc.Server
+	grpcConns          grpcConnections
 	shutdownInProgress *atomic.Bool
 
 	debugLog *debugLoggerImpl
@@ -167,6 +168,7 @@ func NewAPI(config Config) API {
 	shutdownRequested.Store(false)
 	return &apiImpl{
 		config:              config,
+		grpcConns:           grpcConnections{open: make(map[*grpcConn]struct{})},
 		requestInfoHandler:  requestinfo.NewRequestInfoHandler(),
 		shutdownInProgress:  &shutdownRequested,
 		listenersLock:       sync.Mutex{},
@@ -221,6 +223,7 @@ func (a *apiImpl) Shutdown(ctx context.Context) bool {
 	case <-drained.Done():
 	case <-ctx.Done():
 		log.Infof("Closing remaining gRPC connections: %v", ctx.Err())
+		a.grpcConns.closeAll()
 		grpcServer.Stop()
 	}
 	httpServers.Wait()
@@ -325,7 +328,7 @@ func (a *apiImpl) listenOnLocalEndpoint(server *grpc.Server) pipeconn.DialContex
 
 	log.Info("Launching backend gRPC listener")
 	go func() {
-		if err := server.Serve(lis); err != nil {
+		if err := server.Serve(grpcListener{lis, &a.grpcConns}); err != nil {
 			// If gRPC shutdown was requested, then we should only log that the endpoint is stopping. Otherwise, this is happening
 			// for unknown reasons, so we report a fatal error.
 			if a.shutdownInProgress.Load() {
@@ -541,6 +544,9 @@ func (a *apiImpl) run(startedSig *concurrency.ErrorSignal) {
 }
 
 func (a *apiImpl) serveBlocking(srvAndLis serverAndListener) {
+	if srvAndLis.srv == a.grpcServer {
+		srvAndLis.listener = grpcListener{srvAndLis.listener, &a.grpcConns}
+	}
 	if err := srvAndLis.srv.Serve(srvAndLis.listener); err != nil {
 		// If gRPC shutdown was requested, then we should only log that the endpoint is stopping. Otherwise, this is happening
 		// for unknown reasons, so we report an error.

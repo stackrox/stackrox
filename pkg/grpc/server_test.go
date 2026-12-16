@@ -29,6 +29,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 )
 
@@ -171,6 +172,13 @@ func (*shutdownStreamService) RegisterServiceHandler(context.Context, *runtime.S
 }
 
 func (*shutdownStreamService) AuthFuncOverride(ctx context.Context, _ string) (context.Context, error) {
+	p, _ := peer.FromContext(ctx)
+	if p == nil {
+		return ctx, errors.New("missing peer")
+	}
+	if _, ok := p.AuthInfo.(credentials.TLSInfo); !ok {
+		return ctx, errors.New("missing TLS peer information")
+	}
 	return ctx, nil
 }
 
@@ -280,6 +288,42 @@ func (a *APIServerSuite) Test_ShutdownActiveHTTP() {
 	err := <-done
 	a.Require().Error(err)
 	a.Require().NotErrorIs(err, context.DeadlineExceeded, "the server should close the connection before the client times out")
+}
+
+// Hold transport initialization until the server closes the in-process connection.
+type pendingHandshakeCreds struct {
+	credsFromConn
+	started concurrency.Signal
+}
+
+func (c *pendingHandshakeCreds) ServerHandshake(conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	c.started.Signal()
+	_, err := io.Copy(io.Discard, conn)
+	if err == nil {
+		err = io.EOF
+	}
+	return nil, nil, err
+}
+
+func TestShutdownPendingHandshake(t *testing.T) {
+	api := NewAPI(Config{}).(*apiImpl)
+	creds := &pendingHandshakeCreds{started: concurrency.NewSignal()}
+	api.grpcServer = grpc.NewServer(grpc.Creds(creds))
+	dial := api.listenOnLocalEndpoint(api.grpcServer)
+	client, err := dial(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	require.True(t, concurrency.WaitWithTimeout(&creds.started, 3*time.Second))
+
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	stopped := concurrency.NewSignal()
+	go func() {
+		api.Shutdown(ctx)
+		stopped.Signal()
+	}()
+	require.True(t, concurrency.WaitWithTimeout(&stopped, 3*time.Second))
+	require.ErrorIs(t, ctx.Err(), context.DeadlineExceeded)
 }
 
 func (a *APIServerSuite) Test_CantCallStartMultipleTimes() {
