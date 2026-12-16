@@ -204,7 +204,7 @@ const rules = {
 
     'no-Tailwind': {
         // Forbid Tailwind classes outside legacy folders.
-        // See ignores array in eslint.config.js file.
+        // See ignores array in eslint configuration file.
         // See purge array in tailwind.config.js file.
         meta: {
             type: 'problem',
@@ -355,7 +355,7 @@ const rules = {
     },
     'no-feather-icons': {
         // Forbid feather icons outside legacy folders.
-        // See ignores array in eslint.config.js file.
+        // See ignores array in eslint configuration file.
         // See purge array in tailwind.config.js file.
         meta: {
             type: 'problem',
@@ -568,7 +568,7 @@ const rules = {
     },
     'no-patternfly-react-core-deprecated': {
         // Forbid deprecated PatternFly elements.
-        // See ignores array in eslint.config.js file.
+        // See ignores array in eslint configuration file.
         meta: {
             type: 'problem',
             docs: {
@@ -763,7 +763,7 @@ const rules = {
     },
 };
 
-// Use limited as key of pluginLimited in eslint.config.js file.
+// Use limited as key of pluginLimited in eslint configuration file.
 
 const pluginLimited = {
     meta: {
