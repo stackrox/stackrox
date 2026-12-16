@@ -363,3 +363,27 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsertDeployment_CronJobImageMerg
 	suite.storage.EXPECT().Get(gomock.Any(), "d5").Return(nil, false, errors.New("read failed"))
 	suite.Error(ds.UpsertDeployment(suite.ctx, deployment))
 }
+
+func (suite *DeploymentDataStoreTestSuite) TestUpsertDeployment_CronJobMergeDoesNotWriteHistoryWhenDisabled() {
+	suite.T().Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
+	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, nil)
+
+	oldDeployment := &storage.Deployment{
+		Id:         "d1",
+		Type:       kubernetes.CronJob,
+		Containers: []*storage.Container{{Name: "c", Image: &storage.ContainerImage{IdV2: "image-a"}}},
+	}
+	deployment := &storage.Deployment{
+		Id:         "d1",
+		Type:       kubernetes.CronJob,
+		Containers: []*storage.Container{{Name: "c", Image: &storage.ContainerImage{}}},
+	}
+
+	suite.storage.EXPECT().Get(gomock.Any(), "d1").Return(oldDeployment, true, nil)
+	suite.matcher.EXPECT().MatchDeployment(gomock.Any()).Return(false, nil)
+	suite.storage.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(nil)
+
+	// The CronJob merge reads the stored deployment, so exists is true even though the
+	// feature is off; the nil history datastore must not be dereferenced.
+	suite.NoError(ds.UpsertDeployment(suite.ctx, deployment))
+}
