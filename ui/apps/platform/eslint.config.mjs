@@ -543,7 +543,8 @@ export default [
             'import-x/resolver-next': [
                 createTypeScriptImportResolver({
                     alwaysTryTypes: true,
-                    project: ['tsconfig.json'],
+                    noWarnOnMultipleProjects: true,
+                    project: ['tsconfig.json', 'cypress/tsconfig.json'],
                 }),
             ],
             react: {
