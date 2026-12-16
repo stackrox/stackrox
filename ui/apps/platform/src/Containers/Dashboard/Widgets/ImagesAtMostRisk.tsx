@@ -142,13 +142,14 @@ function ImagesAtMostRisk() {
     const { pathname } = useLocation();
     const { isFeatureFlagEnabled } = useFeatureFlags();
     const isRouteEnabled = useIsRouteEnabled();
-    // VM 2.0's image list and detail queries require the flattened image datastore.
-    const useVulnerabilityResults = isFeatureFlagEnabled('ROX_FLATTEN_IMAGE_DATA');
+    // Legacy navigation restores VM 1.0, so keep linking there when it is enabled.
+    const isLegacyNavEnabled = isFeatureFlagEnabled('ROX_VULN_MGMT_LEGACY_NAV');
+    const useVulnerabilityResults = !isLegacyNavEnabled;
     const canOpenImageLinks = isRouteEnabled(
         useVulnerabilityResults ? 'vulnerabilities/all-images' : 'vulnerability-management'
     );
     const getImageLink = useVulnerabilityResults ? getResultsImageLink : getLegacyImageLink;
-    const viewAllLabel = useVulnerabilityResults ? 'View all vulnerable images' : 'View all images';
+    const viewAllLabel = useVulnerabilityResults ? 'View all vulnerable images' : 'View all';
 
     const [config, updateConfig] = useWidgetConfig<Config>(
         'ImagesAtMostRisk',

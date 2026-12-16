@@ -57,11 +57,11 @@ const mock = {
     },
 };
 
-function setup({ search = '', flattenImageData = true, canReadDeployments = true } = {}) {
+function setup({ search = '', legacyNavigation = false, canReadDeployments = true } = {}) {
     window.history.pushState({}, document.title, window.location.pathname + search);
 
     const featureFlags = {
-        isFeatureFlagEnabled: (flag) => flag === 'ROX_FLATTEN_IMAGE_DATA' && flattenImageData,
+        isFeatureFlagEnabled: (flag) => flag === 'ROX_VULN_MGMT_LEGACY_NAV' && legacyNavigation,
     };
     const permissions = {
         userRolePermissions: {
@@ -204,15 +204,15 @@ describe(Cypress.spec.relative, () => {
         });
     });
 
-    it('keeps working image links when the flattened image data model is disabled', () => {
-        setup({ flattenImageData: false });
+    it('links to VM 1.0 when legacy navigation is enabled', () => {
+        setup({ legacyNavigation: true });
 
         const firstImage = mockImages[0];
         cy.findByRole('link', { name: firstImage.name.remote }).click();
         cy.location('pathname').should('eq', `${vulnManagementPath}/image/${firstImage.id}`);
         cy.location('hash').should('eq', '#image-findings');
 
-        cy.findByRole('link', { name: 'View all images' }).click();
+        cy.findByRole('link', { name: 'View all' }).click();
         cy.location('pathname').should('eq', vulnManagementImagesPath);
     });
 
