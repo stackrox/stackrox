@@ -121,9 +121,9 @@ describe('BaseImagesModal', () => {
     });
 
     describe('alert rendering', () => {
-        it('should show success alert after successful submission', () => {
+        it('should report success to the parent without an inline success alert', () => {
             const onClose = cy.stub();
-            const onSuccess = cy.stub();
+            const onSuccess = cy.stub().as('onSuccess');
 
             cy.mount(
                 <TestWrapper>
@@ -135,7 +135,8 @@ describe('BaseImagesModal', () => {
             cy.findByRole('button', { name: 'Save' }).click();
 
             cy.wait('@addBaseImage');
-            cy.contains('Base image successfully added').should('be.visible');
+            cy.get('@onSuccess').should('have.been.calledOnce');
+            cy.contains('Base image successfully added').should('not.exist');
         });
 
         it('should show error alert when submission fails', () => {

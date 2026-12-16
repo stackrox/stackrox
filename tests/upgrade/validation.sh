@@ -36,12 +36,3 @@ checkForPostgresAccessScopes() {
     test_equals_non_silent "$(echo "$accessScopes" | jq '.accessScopes[] | select(.name == "PostgresScope1") | .name' -r)" "PostgresScope1"
     test_equals_non_silent "$(echo "$accessScopes" | jq '.accessScopes[] | select(.name == "PostgresScope2") | .name' -r)" "PostgresScope2"
 }
-
-verifyNoPostgresAccessScopes() {
-    info "verifyNoPostgresAccessScopes"
-    local accessScopes
-    accessScopes=$(curl --retry 3 -sSk -X GET --config <(curl_cfg user "admin:${ROX_ADMIN_PASSWORD}") https://"${API_ENDPOINT}"/v1/simpleaccessscopes)
-    echo "access scopes: ${accessScopes}"
-    test_empty_non_silent "$(echo "$accessScopes" | jq '.accessScopes[] | select(.name == "PostgresScope1") | .name' -r)"
-    test_empty_non_silent "$(echo "$accessScopes" | jq '.accessScopes[] | select(.name == "PostgresScope2") | .name' -r)"
-}

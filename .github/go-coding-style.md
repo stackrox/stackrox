@@ -97,11 +97,10 @@ code, for example:
 ```go
 var (
 	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
-		// When this endpoint was public, Sensor relied on it to check Central's
-		// availability. While Sensor might not do so today, we need to ensure
-		// backward compatibility with older Sensors.
-		or.SensorOr(user.Authenticated()): {
-			"/v1.MetadataService/GetMetadata",
+		// The login page displays banners from the public configuration
+		// before the user signs in.
+		allow.Anonymous(): {
+			v1.ConfigService_GetPublicConfig_FullMethodName,
 		},
 	})
 )
@@ -190,6 +189,16 @@ func split(sum int) (x, y int) {
   or `concurrency.WithRLock()`.
 - When you add the `go` keyword to a function call, check the function's
   concurrent correctness. 
+
+### Cryptographic randomness in synctest
+
+Generate cryptographic fixtures outside the synctest bubble. When verifying a
+certificate inside the bubble, set `x509.VerifyOptions.CurrentTime` to a time
+within the fixture's validity period.
+
+Use `testutils.PrepareRandomForSynctest(t)` only in serial tests with no parallel
+ancestors that tolerate deterministic randomness. Call it before starting workers
+and stop them before test cleanup.
 
 ### Error handling
  

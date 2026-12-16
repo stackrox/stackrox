@@ -45,7 +45,6 @@ This document covers TLS certificate management in StackRox, primarily the inter
 - TLS challenge endpoint: `central/metadata/service/service_impl.go`
 - Cert issuance for Secured Clusters: `central/securedclustercertgen/certificates.go`
 - CentralHello cert bundle: `central/sensor/service/service_impl.go` — Central proactively issues certs and includes them in the CentralHello handshake message. Used by the CRS registration flow; typically ignored by Sensor during normal reconnects.
-- Legacy manual cert download (UI/API): `central/certgen/` — generates YAML files for users to `kubectl apply`
 - CA rotation logic: `operator/internal/central/carotation/rotation.go`
 - Operator TLS reconciliation: `operator/internal/central/extensions/reconcile_tls.go`
 - Sensor cert init (copy at startup, watch `certs-new` for updates): `sensor/kubernetes/certinit/init_tls_certs.go`

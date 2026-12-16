@@ -77,7 +77,7 @@ func (t *azureTransport) refreshNoLock(ctx context.Context) error {
 	log.Debugf("Refreshing Azure container registry token for image integration %q", t.name)
 	// First obtain an Azure AD access token via the default credentials chain.
 	aadToken, err := t.creds.GetToken(ctx,
-		policy.TokenRequestOptions{Scopes: []string{"https://management.azure.com/.default"}},
+		policy.TokenRequestOptions{Scopes: []string{"https://containerregistry.azure.net/.default"}},
 	)
 	if err != nil {
 		return errors.Wrap(err, "getting Azure access token")

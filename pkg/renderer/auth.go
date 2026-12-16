@@ -14,15 +14,6 @@ const (
 	autogenPasswordLength = 25
 )
 
-// GenerateHtpasswd creates a password for admin user if it was not created during the install
-func GenerateHtpasswd(c *Config) ([]byte, error) {
-	if c.Password == "" {
-		c.Password = CreatePassword()
-		c.PasswordAuto = true
-	}
-	return CreateHtpasswd(c.Password)
-}
-
 // CreateHtpasswd creates the contents for the htpasswd secret.
 func CreateHtpasswd(password string) ([]byte, error) {
 	hf := htpasswd.New()

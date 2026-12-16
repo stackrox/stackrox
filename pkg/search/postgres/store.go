@@ -182,11 +182,7 @@ func (s *genericStore[T, PT]) Exists(ctx context.Context, id string) (bool, erro
 	defer s.setPostgresOperationDurationTime(time.Now(), ops.Exists)
 
 	q := search.NewQueryBuilder().AddDocIDs(id).ProtoQuery()
-
-	count, err := RunCountRequestForSchema(ctx, s.schema, q, s.db)
-	// With joins and multiple paths to the scoping resources, it can happen that the Count query for an object identifier
-	// returns more than 1, despite the fact that the identifier is unique in the table.
-	return count > 0, err
+	return RunExistsRequestForSchema(ctx, s.schema, q, s.db)
 }
 
 // Count returns the number of objects in the store.

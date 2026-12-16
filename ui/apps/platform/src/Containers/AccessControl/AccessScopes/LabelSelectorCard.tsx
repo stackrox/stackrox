@@ -250,7 +250,7 @@ function LabelSelectorCard({
                                             key="Add rule"
                                             variant="link"
                                             isInline
-                                            icon={<PlusCircleIcon className="pf-v6-u-mr-sm" />}
+                                            icon={<PlusCircleIcon />}
                                             onClick={onAddRequirement}
                                             isDisabled={indexRequirementActive !== -1}
                                         >

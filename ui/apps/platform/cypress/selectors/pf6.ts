@@ -23,6 +23,11 @@ const dropdownSelectors = {
     dropdownItem: '*[data-ouia-component-type="PF6/DropdownItem"]',
 } as const;
 
+const labelSelectors = {
+    label: '.pf-v6-c-label',
+    labelGroup: '.pf-v6-c-label-group',
+} as const;
+
 const menu = 'div[data-ouia-component-type="PF6/Menu"]';
 const menuSelectors = {
     menu,
@@ -51,6 +56,10 @@ const tabsSelectors = {
     tabButton: '[data-ouia-component-type="PF6/TabButton"]',
 } as const;
 
+const tableSelectors = {
+    tableCell: (column: string) => `td[data-label="${column}"]`,
+} as const;
+
 const titleSelectors = {
     title: '[data-ouia-component-type="PF6/Title"]',
 } as const;
@@ -69,11 +78,13 @@ export default {
     ...cardSelectors,
     ...columnManagementSelectors,
     ...dropdownSelectors,
+    ...labelSelectors,
     ...menuSelectors,
     ...navSelectors,
     ...pageHeaderSelectors,
     ...selectSelectors,
     ...switchSelectors,
+    ...tableSelectors,
     ...tabsSelectors,
     ...titleSelectors,
     ...wizardSelectors,

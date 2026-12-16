@@ -53,49 +53,45 @@ class ProcessBaselineService extends BaseService {
 
     static List<ProcessBaselineOuterClass.ProcessBaseline> lockProcessBaselines(
             String clusterId, Deployment deployment, String containerName, boolean lock) {
-        try {
-            String cName = containerName ?: deployment.getName()
-            ProcessBaselineKey keyToLock = ProcessBaselineKey
-                    .newBuilder()
-                        .setClusterId(clusterId)
-                        .setNamespace(deployment.getNamespace())
-                        .setDeploymentId(deployment.getDeploymentUid())
-                        .setContainerName(cName)
-                    .build()
+        String cName = containerName ?: deployment.getName()
+        ProcessBaselineKey keyToLock = ProcessBaselineKey
+                .newBuilder()
+                    .setClusterId(clusterId)
+                    .setNamespace(deployment.getNamespace())
+                    .setDeploymentId(deployment.getDeploymentUid())
+                    .setContainerName(cName)
+                .build()
 
-            ProcessBaselineServiceOuterClass.LockProcessBaselinesRequest lockRequest =
-                     ProcessBaselineServiceOuterClass.LockProcessBaselinesRequest
-                             .newBuilder()
-                               .addKeys(keyToLock)
-                               .setLocked(lock)
-                             .build()
+        ProcessBaselineServiceOuterClass.LockProcessBaselinesRequest lockRequest =
+                 ProcessBaselineServiceOuterClass.LockProcessBaselinesRequest
+                         .newBuilder()
+                           .addKeys(keyToLock)
+                           .setLocked(lock)
+                         .build()
 
-            def fromUpdate = getProcessBaselineService().lockProcessBaselines(lockRequest).baselinesList
+        def fromUpdate = getProcessBaselineService().lockProcessBaselines(lockRequest).baselinesList
 
-            ProcessBaselineServiceOuterClass.GetProcessBaselineRequest getRequest =
-                    ProcessBaselineServiceOuterClass.GetProcessBaselineRequest
-                            .newBuilder()
-                                .setKey(keyToLock)
-                            .build()
+        ProcessBaselineServiceOuterClass.GetProcessBaselineRequest getRequest =
+                ProcessBaselineServiceOuterClass.GetProcessBaselineRequest
+                        .newBuilder()
+                            .setKey(keyToLock)
+                        .build()
 
-            ProcessBaselineOuterClass.ProcessBaseline wl =
-                    getProcessBaselineService().getProcessBaseline(getRequest)
+        ProcessBaselineOuterClass.ProcessBaseline wl =
+                getProcessBaselineService().getProcessBaseline(getRequest)
 
-            if (wl.hasUserLockedTimestamp()) {
-                if (!lock) {
-                    throw new RuntimeException("Asked to unlock but the lock is still set")
-                }
+        if (wl.hasUserLockedTimestamp()) {
+            if (!lock) {
+                throw new RuntimeException("Asked to unlock but the lock is still set")
             }
-            else {
-                if (lock) {
-                    throw new RuntimeException("Asked to lock but the lock is not set")
-                }
-            }
-
-            return fromUpdate
-        } catch (Exception e) {
-            log.warn("Error locking process baselines ", e)
         }
+        else {
+            if (lock) {
+                throw new RuntimeException("Asked to lock but the lock is not set")
+            }
+        }
+
+        return fromUpdate
     }
 
     static deleteProcessBaselines(String query) {
@@ -105,34 +101,22 @@ class ProcessBaselineService extends BaseService {
     }
 
     static List<ProcessBaselineOuterClass.ProcessBaseline> updateProcessBaselines(
-            ProcessBaselineKey[] keys,
-            String [] toBeAddedProcesses,
-            String[] toBeRemovedProcesses) {
-        try {
-            ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.Builder requestBuilder =
+            List<ProcessBaselineKey> keys,
+            List<String> toBeAddedProcesses,
+            List<String> toBeRemovedProcesses) {
+        ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest request =
                 ProcessBaselineServiceOuterClass.UpdateProcessBaselinesRequest.newBuilder()
-            for ( ProcessBaselineKey key : keys) {
-                requestBuilder.addKeys(key)
-            }
-            ProcessBaselineOuterClass.BaselineItemOrBuilder itemBuilder =
-                    ProcessBaselineOuterClass.BaselineItem.newBuilder()
-            for ( String processToBeAdded : toBeAddedProcesses) {
-                ProcessBaselineOuterClass.BaselineItem   item  =
-                        itemBuilder.setProcessName(processToBeAdded).build()
-                requestBuilder.addAddElements(item)
-            }
+                        .addAllKeys(keys)
+                        .addAllAddElements(toBeAddedProcesses.collect { toBaselineItem(it) })
+                        .addAllRemoveElements(toBeRemovedProcesses.collect { toBaselineItem(it) })
+                        .build()
+        return getProcessBaselineService().updateProcessBaselines(request).baselinesList
+    }
 
-            for ( String processToBeRemoved : toBeRemovedProcesses) {
-                ProcessBaselineOuterClass.BaselineItem   item  =
-                        itemBuilder.setProcessName(processToBeRemoved).build()
-                requestBuilder.addRemoveElements(item)
-            }
-            List<ProcessBaselineOuterClass.ProcessBaseline> updatedLst = getProcessBaselineService()
-                .updateProcessBaselines(requestBuilder.build()).baselinesList
-            return updatedLst
-        } catch (Exception e) {
-            log.warn("Error updating process baselines", e)
-        }
+    private static ProcessBaselineOuterClass.BaselineItem toBaselineItem(String processName) {
+        return ProcessBaselineOuterClass.BaselineItem.newBuilder()
+                .setProcessName(processName)
+                .build()
     }
 
     static ProcessBaselineOuterClass.ProcessBaseline getBaselineProcesses(

@@ -342,13 +342,11 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		return errors.Wrapf(err, "error merging deployment %s", deployment.GetId())
 	}
 
-	if features.PlatformComponents.Enabled() {
-		match, err := ds.platformMatcher.MatchDeployment(deployment)
-		if err != nil {
-			return err
-		}
-		deployment.PlatformComponent = match
+	match, err := ds.platformMatcher.MatchDeployment(deployment)
+	if err != nil {
+		return err
 	}
+	deployment.PlatformComponent = match
 
 	if err := ds.deploymentStore.Upsert(ctx, deployment); err != nil {
 		return errors.Wrapf(err, "inserting deployment '%s' to store", deployment.GetId())

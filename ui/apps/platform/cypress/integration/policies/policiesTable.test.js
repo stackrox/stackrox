@@ -94,10 +94,10 @@ describe('Policies table', () => {
             '?sortOption[field]=Severity&sortOption[direction]=desc'
         );
 
-        cy.wait(1000);
-
         cy.get(thSelector).should('have.attr', 'aria-sort', 'descending');
-        cy.get(tdSelector).then((items) => {
+        // Retry with should, because sorted rows render after a request, unlike aria-sort.
+        cy.get(tdSelector).should((items) => {
+            expect(items).to.have.length.greaterThan(0);
             assertSortedItems(items, callbackForPairOfDescendingPolicySeverityValuesFromElements);
         });
 
@@ -105,11 +105,9 @@ describe('Policies table', () => {
         cy.get(thSelector).click();
         cy.location('search').should('eq', '?sortOption[field]=Severity&sortOption[direction]=asc');
 
-        // There is no request because front-end sorting.
-        cy.wait(1000);
-
         cy.get(thSelector).should('have.attr', 'aria-sort', 'ascending');
-        cy.get(tdSelector).then((items) => {
+        cy.get(tdSelector).should((items) => {
+            expect(items).to.have.length.greaterThan(0);
             assertSortedItems(items, callbackForPairOfAscendingPolicySeverityValuesFromElements);
         });
 

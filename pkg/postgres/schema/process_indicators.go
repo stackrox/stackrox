@@ -58,19 +58,20 @@ const (
 
 // ProcessIndicators holds the Gorm model for Postgres table `process_indicators`.
 type ProcessIndicators struct {
-	ID                 string     `gorm:"column:id;type:uuid;primaryKey"`
-	DeploymentID       string     `gorm:"column:deploymentid;type:uuid"`
-	ContainerName      string     `gorm:"column:containername;type:varchar"`
-	PodID              string     `gorm:"column:podid;type:varchar"`
-	PodUID             string     `gorm:"column:poduid;type:uuid"`
-	SignalContainerID  string     `gorm:"column:signal_containerid;type:varchar"`
-	SignalTime         *time.Time `gorm:"column:signal_time;type:timestamp"`
-	SignalName         string     `gorm:"column:signal_name;type:varchar"`
-	SignalArgs         string     `gorm:"column:signal_args;type:varchar"`
-	SignalExecFilePath string     `gorm:"column:signal_execfilepath;type:varchar"`
-	SignalUID          uint32     `gorm:"column:signal_uid;type:bigint"`
-	ClusterID          string     `gorm:"column:clusterid;type:uuid"`
-	Namespace          string     `gorm:"column:namespace;type:varchar"`
-	ContainerStartTime *time.Time `gorm:"column:containerstarttime;type:timestamp"`
-	Serialized         []byte     `gorm:"column:serialized;type:bytea"`
+	ID                         string     `gorm:"column:id;type:uuid;primaryKey"`
+	DeploymentID               string     `gorm:"column:deploymentid;type:uuid"`
+	ContainerName              string     `gorm:"column:containername;type:varchar"`
+	PodID                      string     `gorm:"column:podid;type:varchar"`
+	PodUID                     string     `gorm:"column:poduid;type:uuid"`
+	SignalContainerID          string     `gorm:"column:signal_containerid;type:varchar"`
+	SignalTime                 *time.Time `gorm:"column:signal_time;type:timestamp"`
+	SignalName                 string     `gorm:"column:signal_name;type:varchar"`
+	SignalArgs                 string     `gorm:"column:signal_args;type:varchar"`
+	SignalExecFilePath         string     `gorm:"column:signal_execfilepath;type:varchar"`
+	SignalExecFilePathResolved string     `gorm:"column:signal_execfilepathresolved;type:varchar"`
+	SignalUID                  uint32     `gorm:"column:signal_uid;type:bigint"`
+	ClusterID                  string     `gorm:"column:clusterid;type:uuid"`
+	Namespace                  string     `gorm:"column:namespace;type:varchar"`
+	ContainerStartTime         *time.Time `gorm:"column:containerstarttime;type:timestamp"`
+	Serialized                 []byte     `gorm:"column:serialized;type:bytea"`
 }

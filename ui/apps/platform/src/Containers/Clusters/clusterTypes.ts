@@ -1,11 +1,7 @@
 export type SensorHealthStatus = 'HEALTHY' | 'UNHEALTHY' | 'DEGRADED' | 'UNINITIALIZED';
 
 export type ClusterHealthItemStatus =
-    | 'HEALTHY'
-    | 'UNHEALTHY'
-    | 'DEGRADED'
-    | 'UNINITIALIZED'
-    | 'UNAVAILABLE';
+    'HEALTHY' | 'UNHEALTHY' | 'DEGRADED' | 'UNINITIALIZED' | 'UNAVAILABLE';
 
 export type ClusterHealthStatus = {
     admissionControlHealthStatus?: ClusterHealthItemStatus;
@@ -47,11 +43,6 @@ export type DynamicConfig = {
         scanInline: boolean;
         timeoutSeconds: number;
     };
-};
-
-export type CentralEnv = {
-    kernelSupportAvailable?: boolean;
-    successfullyFetched?: boolean;
 };
 
 export type CertExpiryStatus = {

@@ -1,5 +1,4 @@
 const table = {
-    header: '[data-testid="filtered-header"]',
     body: '.rt-tbody',
     group: '.rt-tr-group',
     column: {

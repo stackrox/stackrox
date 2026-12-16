@@ -16,4 +16,4 @@ os.environ["KUBERNETES_PROVIDER"] = "gke"
 os.environ["SCANNER_V4_DB_STORAGE_CLASS"] = "stackrox-gke-ssd"
 
 # Run supported central and sensor version tuples against QaE2eGoCompatibilityTest (nongroovy compatibility tests)
-run_compatibility_tests(QaE2eGoCompatibilityTest, "nongroovy-compat-test")
+run_compatibility_tests(QaE2eGoCompatibilityTest, "nongroovy-compat-test", num_nodes=1)

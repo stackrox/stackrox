@@ -83,7 +83,7 @@ func TestGetClustersSkewFilteringPostgres(t *testing.T) {
 		}
 	}
 
-	svc := New(ds, nil, nil, nil)
+	svc := New(ds, nil, nil)
 
 	t.Run("filter by compatible behind", func(t *testing.T) {
 		query := fmt.Sprintf("%s:%s", search.SensorVersionCompatibility,

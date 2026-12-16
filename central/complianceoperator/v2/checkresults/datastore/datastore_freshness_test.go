@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
+	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac/testconsts"
 	"github.com/stackrox/rox/pkg/sync"
@@ -17,7 +17,6 @@ import (
 // result's LastStartedTime relative to the stored row, under the KeyFence shared with
 // MarkScanChecksStale.
 func (s *complianceCheckResultDataStoreTestSuite) TestUpsertResultDerivesFreshness() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	older := now.Add(-10 * time.Hour)
 	newer := now.Add(-5 * time.Minute)
@@ -145,7 +144,9 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 		s.Require().Equal(int64(1), updated)
 		s.assertFreshness(priorRec.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
 		s.assertFreshness(refreshedRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
-		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan is untouched by the stale marking; it is CURRENT because UpsertResult
+		// derives freshness on first sighting, not because the marking touched it.
+		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 	})
 
 	s.Run("second call is idempotent", func() {
@@ -196,7 +197,6 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 // other's result with a stale snapshot. The fence makes each side re-read under the lock, so the
 // outcome below is deterministic regardless of which goroutine's critical section runs first.
 func (s *complianceCheckResultDataStoreTestSuite) TestConcurrentUpsertVsStaleMarking() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	pivot := now.Add(-5 * time.Minute)
 	oldTime := now.Add(-10 * time.Hour)
@@ -279,6 +279,161 @@ func (s *complianceCheckResultDataStoreTestSuite) TestConcurrentUpsertVsStaleMar
 			}
 		})
 	}
+}
+
+// TestMarkScanChecksStaleByConfig covers the time-driven sweeper's datastore method: keyed by scan
+// configuration name (not scan ref), it marks STALE only the matched rows whose LastStartedTime
+// predates the cutoff, leaving recent rows, nil-timestamp rows, and other configurations untouched.
+func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfig() {
+	now := time.Now()
+	// cutoff sits between the old results (which predate it) and the recent one (which does not).
+	cutoff := now.Add(-1 * time.Hour)
+	oldTime := now.Add(-10 * time.Hour)
+	recentTime := now.Add(-5 * time.Minute)
+
+	s.Run("write context required", func() {
+		_, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasReadCtx, "cfgA", cutoff)
+		s.Require().Error(err)
+	})
+
+	s.Run("empty config name is a no-op", func() {
+		updated, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, "", cutoff)
+		s.Require().NoError(err)
+		s.Require().Zero(updated)
+	})
+
+	s.Run("marks only matching old rows stale, keeps recent, nil, and other config untouched", func() {
+		const cfgA = "cfgA"
+		const cfgB = "cfgB"
+
+		// cfgA spans two clusters with mixed LastStartedTime: old (should go STALE), recent (newer
+		// than the cutoff, must stay), and nil (freshness cannot be evaluated, must stay).
+		oldA1 := getTestRecForScan(cfgA, testconsts.Cluster1, "scan-a-old")
+		oldA1.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+		oldA2 := getTestRecForScan(cfgA, testconsts.Cluster2, "scan-a-old")
+		oldA2.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+		recentA := getTestRecForScan(cfgA, testconsts.Cluster1, "scan-a-recent")
+		recentA.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&recentTime)
+		nilA := getTestRecForScan(cfgA, testconsts.Cluster2, "scan-a-nil")
+		nilA.LastStartedTime = nil
+
+		// cfgB predates the cutoff too, but a different scan configuration must never be touched.
+		oldB := getTestRecForScan(cfgB, testconsts.Cluster1, "scan-b-old")
+		oldB.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+
+		for _, rec := range []*storage.ComplianceOperatorCheckResultV2{oldA1, oldA2, recentA, nilA, oldB} {
+			s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, rec))
+		}
+
+		updated, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfgA, cutoff)
+		s.Require().NoError(err)
+		s.Require().Equal(int64(2), updated)
+		s.assertFreshness(oldA1.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+		s.assertFreshness(oldA2.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+		// The recent row is CURRENT because UpsertResult derives freshness on first sighting;
+		// the nil-timestamp row keeps UNKNOWN since freshness cannot be evaluated.
+		s.assertFreshness(recentA.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+		s.assertFreshness(nilA.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan configuration is untouched by the stale marking even though its row
+		// predates the cutoff; it is CURRENT because UpsertResult derived freshness on insert.
+		s.assertFreshness(oldB.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+	})
+
+	s.Run("second call is idempotent", func() {
+		const cfg = "cfg-idem"
+		oldRec := getTestRecForScan(cfg, testconsts.Cluster1, "scan-idem-old")
+		oldRec.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+		s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, oldRec))
+
+		updated, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfg, cutoff)
+		s.Require().NoError(err)
+		s.Require().Equal(int64(1), updated)
+
+		updated, err = s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfg, cutoff)
+		s.Require().NoError(err)
+		s.Require().Zero(updated)
+	})
+
+	s.Run("sub-second boundary: before pivot in the same second is STALE, after is CURRENT", func() {
+		const cfg = "cfg-subsecond"
+		base := time.Date(2024, 1, 1, 12, 0, 0, 0, time.UTC)
+		subPivot := base.Add(700 * time.Millisecond)    // 12:00:00.700
+		beforePivot := base.Add(300 * time.Millisecond) // 12:00:00.300, same second, before pivot
+		afterPivot := base.Add(900 * time.Millisecond)  // 12:00:00.900, same second, after pivot
+
+		beforeRec := getTestRecForScan(cfg, testconsts.Cluster1, "scan-subsecond-before")
+		beforeRec.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&beforePivot)
+		beforeRec.DataFreshness = storage.ComplianceOperatorCheckResultV2_CURRENT
+		afterRec := getTestRecForScan(cfg, testconsts.Cluster1, "scan-subsecond-after")
+		afterRec.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&afterPivot)
+		afterRec.DataFreshness = storage.ComplianceOperatorCheckResultV2_CURRENT
+		s.Require().NoError(s.storage.Upsert(s.hasWriteCtx, beforeRec))
+		s.Require().NoError(s.storage.Upsert(s.hasWriteCtx, afterRec))
+
+		updated, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfg, subPivot)
+		s.Require().NoError(err)
+		s.Require().Equal(int64(1), updated)
+		s.assertFreshness(beforeRec.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+		s.assertFreshness(afterRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+	})
+}
+
+// TestMarkScanChecksStaleByConfigAgreesWithWriteHooks verifies the time-driven sweeper never
+// disagrees with the write-time hooks: with a sweeper-style cutoff (expected refresh minus the two
+// scan-watcher timeouts), a row the ingest hook made CURRENT with a recent timestamp is not
+// reverted, and a row the timeout hook already made STALE stays STALE. The net effect is zero
+// changes, and re-running is a no-op.
+func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfigAgreesWithWriteHooks() {
+	now := time.Now()
+	// grace mirrors the freshness sweeper's: the sum of the two scan-watcher timeouts.
+	grace := env.ComplianceScanScheduleWatcherTimeout.DurationSetting() + env.ComplianceScanWatcherTimeout.DurationSetting()
+	// Sweeper-style cutoff: a result refreshed within one grace window of the expected refresh
+	// (taken as now here) is fresh and must not be swept.
+	cutoff := now.Add(-grace)
+	recentTime := now.Add(-10 * time.Minute) // after the cutoff: genuinely fresh
+	oldTime := now.Add(-10 * time.Hour)      // before the cutoff
+	pivot := now.Add(-5 * time.Minute)
+
+	const cfg = "cfg-agree"
+
+	// Fresh rows: ingested with a recent LastStartedTime, so the write-time hook derives CURRENT.
+	fresh1 := getTestRecForScan(cfg, testconsts.Cluster1, "scan-fresh-1")
+	fresh1.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&recentTime)
+	fresh2 := getTestRecForScan(cfg, testconsts.Cluster2, "scan-fresh-2")
+	fresh2.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&recentTime)
+	s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, fresh1))
+	s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, fresh2))
+	s.assertFreshness(fresh1.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+	s.assertFreshness(fresh2.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+
+	// Stale rows: share one scan ref, ingested CURRENT, then marked STALE by the timeout hook.
+	staleA := getTestRecForScan(cfg, testconsts.Cluster3, "scan-stale")
+	staleA.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+	staleB := getTestRecForScan(cfg, testconsts.Cluster3, "scan-stale")
+	staleB.LastStartedTime = protocompat.ConvertTimeToTimestampOrNil(&oldTime)
+	s.Require().Equal(staleA.GetScanRefId(), staleB.GetScanRefId())
+	s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, staleA))
+	s.Require().NoError(s.dataStore.UpsertResult(s.hasWriteCtx, staleB))
+	marked, err := s.dataStore.MarkScanChecksStale(s.hasWriteCtx, staleA.GetScanRefId(), pivot)
+	s.Require().NoError(err)
+	s.Require().Equal(int64(2), marked)
+	s.assertFreshness(staleA.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+	s.assertFreshness(staleB.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+
+	// The sweeper agrees with both hooks: fresh rows stay CURRENT (newer than the cutoff), already
+	// STALE rows stay STALE, so nothing changes.
+	updated, err := s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfg, cutoff)
+	s.Require().NoError(err)
+	s.Require().Zero(updated)
+	s.assertFreshness(fresh1.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+	s.assertFreshness(fresh2.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
+	s.assertFreshness(staleA.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+	s.assertFreshness(staleB.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
+
+	// Re-running is a no-op.
+	updated, err = s.dataStore.MarkScanChecksStaleByConfig(s.hasWriteCtx, cfg, cutoff)
+	s.Require().NoError(err)
+	s.Require().Zero(updated)
 }
 
 // newRaceGate returns a WaitGroup that n racing goroutines should call Done() on immediately after

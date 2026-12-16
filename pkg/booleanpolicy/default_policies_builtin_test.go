@@ -8,7 +8,6 @@ import (
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/booleanpolicy/fieldnames"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	policyUtils "github.com/stackrox/rox/pkg/policies"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -27,7 +26,6 @@ type DefaultPoliciesTestSuite struct {
 }
 
 func TestDefaultPolicies(t *testing.T) {
-	t.Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
 	suite.Run(t, new(DefaultPoliciesTestSuite))
 }
 

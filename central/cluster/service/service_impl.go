@@ -8,17 +8,14 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/central/cluster/datastore"
 	configDatastore "github.com/stackrox/rox/central/config/datastore"
-	"github.com/stackrox/rox/central/probesources"
 	"github.com/stackrox/rox/central/risk/manager"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
-	"github.com/stackrox/rox/pkg/images/defaults"
 	"github.com/stackrox/rox/pkg/maputil"
 	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -30,19 +27,15 @@ import (
 )
 
 var (
-	authorizer = or.SensorOr(perrpc.FromMap(map[authz.Authorizer][]string{
+	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 		user.With(permissions.View(resources.Cluster)): {
 			v1.ClustersService_GetClusters_FullMethodName,
 			v1.ClustersService_GetCluster_FullMethodName,
-			v1.ClustersService_GetKernelSupportAvailable_FullMethodName,
-			v1.ClustersService_GetClusterDefaultValues_FullMethodName,
 		},
 		user.With(permissions.Modify(resources.Cluster)): {
-			v1.ClustersService_PostCluster_FullMethodName,
-			v1.ClustersService_PutCluster_FullMethodName,
 			v1.ClustersService_DeleteCluster_FullMethodName,
 		},
-	}))
+	})
 
 	// skewOptionsMap contains only the SensorVersionCompatibility field. It is
 	// computed at runtime in the datastore layer and has no DB column
@@ -63,7 +56,6 @@ type serviceImpl struct {
 
 	datastore          datastore.DataStore
 	riskManager        manager.Manager
-	probeSources       probesources.ProbeSources
 	sysConfigDatastore configDatastore.DataStore
 }
 
@@ -80,31 +72,6 @@ func (s *serviceImpl) RegisterServiceHandler(ctx context.Context, mux *runtime.S
 // AuthFuncOverride specifies the auth criteria for this API.
 func (s *serviceImpl) AuthFuncOverride(ctx context.Context, fullMethodName string) (context.Context, error) {
 	return ctx, authorizer.Authorized(ctx, fullMethodName)
-}
-
-// PostCluster creates a new cluster.
-func (s *serviceImpl) PostCluster(ctx context.Context, request *storage.Cluster) (*v1.ClusterResponse, error) {
-	if request.GetId() != "" {
-		return nil, errors.Wrap(errox.InvalidArgs, "Id field should be empty when posting a new cluster")
-	}
-	id, err := s.datastore.AddCluster(ctx, request)
-	if err != nil {
-		return nil, err
-	}
-	request.Id = id
-	return s.getCluster(ctx, request.GetId())
-}
-
-// PutCluster updates an existing cluster.
-func (s *serviceImpl) PutCluster(ctx context.Context, request *storage.Cluster) (*v1.ClusterResponse, error) {
-	if request.GetId() == "" {
-		return nil, errors.Wrap(errox.InvalidArgs, "Id must be provided")
-	}
-	err := s.datastore.UpdateCluster(ctx, request)
-	if err != nil {
-		return nil, err
-	}
-	return s.getCluster(ctx, request.GetId())
 }
 
 // GetCluster returns the specified cluster.
@@ -269,30 +236,4 @@ func (s *serviceImpl) DeleteCluster(ctx context.Context, request *v1.ResourceByI
 		return nil, err
 	}
 	return &v1.Empty{}, nil
-}
-
-// Deprecated: Use GetClusterDefaultValues instead.
-func (s *serviceImpl) GetKernelSupportAvailable(ctx context.Context, _ *v1.Empty) (*v1.KernelSupportAvailableResponse, error) {
-	anyAvailable, err := s.probeSources.AnyAvailable(ctx)
-	if err != nil {
-		return nil, err
-	}
-	result := &v1.KernelSupportAvailableResponse{
-		KernelSupportAvailable: anyAvailable,
-	}
-	return result, nil
-}
-
-func (s *serviceImpl) GetClusterDefaultValues(ctx context.Context, _ *v1.Empty) (*v1.ClusterDefaultsResponse, error) {
-	kernelSupport, err := s.probeSources.AnyAvailable(ctx)
-	if err != nil {
-		return nil, err
-	}
-	flavor := defaults.GetImageFlavorFromEnv()
-	defaults := &v1.ClusterDefaultsResponse{
-		MainImageRepository:      flavor.MainImageNoTag(),
-		CollectorImageRepository: flavor.CollectorImageNoTag(),
-		KernelSupportAvailable:   kernelSupport,
-	}
-	return defaults, nil
 }

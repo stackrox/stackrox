@@ -14,23 +14,51 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 
 ### Added Features
 
+- ROX-39757: Policies can now be mapped to MITRE ATT&CK technique T1543.005 (Create or Modify System Process: Container Service) under tactics TA0003 and TA0004.
+- ROX-39409: Permission sets can now be constrained to read access and/or cluster- and namespace-scoped resources. New UI toggles remove incompatible grants; the API rejects conflicting grants.
 - ROX-30427: Added an EPSS policy criterion for image vulnerabilities. The Splunk TA vulnerability feed now includes `epssProbability` and `epssPercentile` on each CVE event, when available.
-- ROX-33524: New predefined User PKI auth provider, role, empty permission set and a Central cluster access scope for OpenShift Prometheus server access to custom metrics. Administrator action required: grant the permission set read access to the resources user by custom metrics you want to collect.
+- ROX-37580: Authenticated clients can scrape Central custom metrics without View(Administration) when granted read access to the resources needed for the desired metrics. Metrics for global resources still require corresponding global read permissions.
 - ROX-37597: The compliance CSV report now includes a "Node Role" column showing which node role (for example `master`, `worker`, or a custom MachineConfigPool-derived role) a check result applies to. The column reads "N/A" for results that don't target a specific node role (platform scans, or node scans using the Compliance Operator's `@all` role selector).
 - ROX-34293: Policies can exclude all workloads of kind CronJob and Job.
 
 ### Removed Features
 
-- The Sensor auto-upgrader has been removed. Central no longer automatically upgrades secured-cluster components, and the in-cluster `sensor-upgrader` binary and privileged `sensor-upgrader` service account are no longer built or deployed. The deprecated `SensorUpgradeService` (`/v1/sensorupgrades/*`) and its config/trigger/cert-rotation endpoints have been removed; use operator-based installation, which handles sensor upgrades and certificate rotation. Manual sensor certificate rotation via the upgrader is no longer available. The `Upgradability` label on the cluster custom Prometheus metric has been removed. The `roxctl sensor generate|get-bundle --create-upgrader-sa` flag is now a hidden, deprecated no-op kept for backward compatibility.
+- The legacy manifest-based and Helm-based installation methods have been removed. The operator is now the
+  only supported installation method. See product documentation for migration instructions.
+  Secured clusters installed via manifests or Helm that are still connected when Central is upgraded to 5.1
+  no longer receive automatic component upgrades and have no remaining certificate renewal rotation mechanism.
+  Refresh their certificates *before* the central upgrade (for example with `roxctl sensor generate-certs`, which still
+  exists in pre-5.1 versions); the refreshed certificates are valid for one year, giving that much time
+  to migrate the clusters to operator-based installation.
+  Specifically, the following have been removed:
+  - All `roxctl` commands that generated or processed installation files for manifest- or Helm-based
+    installation: `roxctl central generate`, `roxctl sensor generate`, `roxctl sensor get-bundle`,
+    `roxctl sensor generate-certs`, `roxctl scanner generate`, and the `roxctl helm` command tree
+    (ROX-37647, ROX-39954, ROX-37648, ROX-39907)
+  - The REST and gRPC equivalents of the above, and other APIs that only served manifest- or Helm-based
+    installation: the `PostCluster` and `PutCluster` RPCs, the `/api/extensions/clusters/zip`,
+    `/api/extensions/clusters/helm-config.yaml`, `/api/extensions/helm-charts/`, `/api/extensions/certgen/*`
+    and `/api/extensions/scanner/zip` endpoints, the `SensorUpgradeService` (`/v1/sensorupgrades/*`) with its
+    config, trigger and cert-rotation endpoints, the `GetClusterDefaultValues` and `GetKernelSupportAvailable`
+    RPCs, and the `central_can_update_cert` capability reported by `GetCentralCapabilities`
+    (ROX-37646, ROX-37648, ROX-40068)
+  - The Sensor auto-upgrader: the in-cluster `sensor-upgrader` binary and its privileged service account
+    are no longer built or deployed, and the `Upgradability` label is gone from the cluster custom
+    Prometheus metric (ROX-37646)
 - ROX-35079: The `app.k8s.io/v1beta1/Application` CR is no longer shipped.
+- ROX-25678: JSON requests to `/v1/nodecves/suppress` and `/v1/clustercves/suppress` now require durations in protobuf seconds format. For example, send `"86400s"` for 24 hours. Legacy values such as `"24h"` return HTTP 400.
 - ROX-36856: The Compliance 1.0 API has been removed. The `ComplianceService` and `ComplianceManagementService` gRPC services, their `/v1/compliance/*` REST equivalents, and the `/api/compliance/export/csv` export endpoint are no longer served. Use Compliance (v2), backed by the Compliance Operator, instead.
 - ROX-36856: The Splunk TA Compliance feed at `/api/splunk/ta/compliance` has been retired and now responds with HTTP 410 Gone rather than returning data, so that stale feed configurations fail loudly instead of silently reporting zero compliance findings. Remove the Compliance modular input from your Splunk TA configuration. **There is no Splunk replacement for this feed.** Note that this also affects Compliance Operator results: those were previously routed into Compliance 1.0 storage and surfaced through this feed, and they are no longer delivered to Splunk. Compliance Operator results remain available in the product through Compliance (v2).
 
 ### Deprecated Features
 
+- ROX-39905: The `roxctl central migrate-to-operator` and `roxctl sensor migrate-to-operator` commands are now deprecated and will be removed in a future release.
+
 ### Technical Changes
 
 - ROX-36223: Scanner V4 DB init container detects version downgrades (major.minor decrease) and automatically reinitializes the database, preventing schema incompatibility when ACS is rolled back to an older minor version. Rollback reinitialization is supported only when the target version is 5.1 or later.
+- ROX-30599: The internal GraphQL API now returns `null` for unavailable CVSS scores on image, node, and cluster vulnerabilities, and unavailable NVD CVSS scores on image vulnerabilities. These fields are now nullable. CSV vulnerability exports and v2 reports display "Not Available" for unavailable scores, consistent with EPSS.
+
 - ROX-33976: Virtual machine components now report pending scans and distinguish missing CPEs from missing repository metadata.
 - ROX-36950: Central DB cleans up recognized physical backups from earlier PostgreSQL major-version upgrades after verifying the new backup, or earlier if needed to reclaim upgrade space. The current upgrade's rollback backup is retained without age-based expiration.
 - ROX-36534: roxctl binaries in the Central image are now stored as `.tar.gz` archives. Central extracts and streams the binary on download, so the user-facing download behavior is unchanged.
@@ -38,11 +66,16 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-37048: Central writes its version in `Rh-Central-Version` gRPC response header to authenticated clients. `roxctl` compares this version with its own version and reports a warning to stderr if the version skew is outside of a supported range.
 - ROX-37315: Image exclusions no longer turn off deploy-time checks. Previously, an image exclusion on a policy with Build and Deploy stages stopped that policy from raising deploy-time violations or blocking any deployment. Image exclusions now apply only at Build, so after upgrading, affected policies raise deploy-time violations again and block deployments if enforcement is on. To skip apps at deploy time, use deployment exclusions.
 - ROX-37265: Feature flag `ROX_SCANNER_V4_RED_HAT_LAYERS_RED_HAT_VULNS_ONLY` will now correctly filter non Red Hat vulnerabilities from RH image layers in newer Konflux built images where it previously had no affect. The flag must now be set on Central INSTEAD of Scanner V4 Matcher.
+- ROX-40056: Scanner V4 no longer reports OSV.dev vulnerabilities for Go packages found in Red Hat image layers, because Red Hat fixes Go vulnerabilities through backports and upstream OSV data keeps reporting affected versions after a fix ships. Image scans report Red Hat VEX data for these packages instead. Enabled by default; set `ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS=false` on Central to restore the previous behavior. Already-stored scans reflect this after the next rescan.
 - ROX-37385: Scanner V4 node scans now record the operating system (for example `rhcos:9.6`) for OpenShift 4.19 and later nodes. RHCOS switched to RHEL-based dotted versions such as `9.6.20250701-0` in OpenShift 4.19, and Central previously stored an empty operating system for these nodes.
 - ROX-37149: `roxctl` now honors the `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` environment variables when connecting to Central over HTTP, so it works where direct egress to Central is blocked but a proxy is available.
 - ROX-37383: Scanner V4 DB now runs PostgreSQL 16, upgraded from 15. The data directory is upgraded in place the first time the new image starts, and the vulnerability store is preserved, so no re-download is needed. If the upgrade cannot be completed, Scanner V4 DB keeps serving with PostgreSQL 15 and retries on the next restart.
 - ROX-37861: Omitted `RELATED_IMAGE` entries in operator helm chart. Note that two consecutive upgrade runs are necessary to fix `manager.envOverrides` unless using server-side apply.
 - ROX-39442: Declarative configuration no longer rejects auth providers without a `uiEndpoint`. In 5.0.0, config validation required `uiEndpoint` for every auth provider type, breaking OpenShift, user PKI, and IAP providers that do not use a UI endpoint (these worked without one before 5.0). OIDC and SAML auth providers still require a UI endpoint.
+- ROX-37916: Auth provider UI endpoints given without a port are stored without one again, as before 5.0.0. In 5.0.0 they were stored with `:443`, so OIDC and SAML logins sent redirect and ACS URLs with `:443`, which identity providers that match redirect URIs exactly rejected. Auth providers saved with 5.0.0 keep the stored `:443`, and saving one unchanged keeps it: remove `:443` from each affected UI endpoint, then save. Declarative configuration that gives the endpoint without a port is updated on its next reconciliation.
+- ROX-37719: Increase Node.js requirement in ui folder from 22.13.0 EOL to 24 LTS
+- ROX-40093: An audit of CVE-2026-139998 vulnerability points determined that there is no current path to an attack in the existing code. Safeguards have been put in place to statically prevent code changes that would expose this vulnerability before the affected dependency is removed in the following release.
+- `central-db` and `scanner-v4-db` containers now include `pg_repack` Postgres extension for manually invoking tables and indexes cleanup in certain cases.
 
 ## [5.0.0]
 

@@ -5,7 +5,6 @@ import (
 
 	"github.com/stackrox/rox/central/cluster/datastore"
 	configDatastore "github.com/stackrox/rox/central/config/datastore"
-	"github.com/stackrox/rox/central/probesources"
 	"github.com/stackrox/rox/central/risk/manager"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/pkg/grpc"
@@ -24,13 +23,11 @@ type Service interface {
 func New(
 	datastore datastore.DataStore,
 	riskManager manager.Manager,
-	probeSources probesources.ProbeSources,
 	sysConfigDatastore configDatastore.DataStore,
 ) Service {
 	return &serviceImpl{
 		datastore:          datastore,
 		riskManager:        riskManager,
-		probeSources:       probeSources,
 		sysConfigDatastore: sysConfigDatastore,
 	}
 }

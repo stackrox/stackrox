@@ -6,7 +6,7 @@ import (
 
 	versionUtils "github.com/stackrox/rox/central/version/utils"
 	"github.com/stackrox/rox/pkg/postgres"
-	"go.yaml.in/yaml/v3"
+	"go.yaml.in/yaml/v4"
 )
 
 // NewPostgresVersion returns a generator for Postgres backups.

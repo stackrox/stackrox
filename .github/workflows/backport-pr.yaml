@@ -49,13 +49,13 @@ jobs:
           echo "Original author: ${ORIGINAL_AUTHOR}"
 
           # Check if the original author can be assigned
-          if gh api --silent "repos/${{ github.repository }}/assignees/${ORIGINAL_AUTHOR}" 2>/dev/null; then
+          if gh api --silent "repos/${GITHUB_REPOSITORY}/assignees/${ORIGINAL_AUTHOR}" 2>/dev/null; then
             echo "Author ${ORIGINAL_AUTHOR} is eligible for assignment"
 
             # Parse the JSON object and extract PR numbers
             for pr_number in $(echo "${CREATED_PRS}" | jq -r '.[]'); do
               echo "Assigning PR #${pr_number} to ${ORIGINAL_AUTHOR}"
-              if ! gh pr edit "${pr_number}" --add-assignee "${ORIGINAL_AUTHOR}" --repo "${{ github.repository }}"; then
+              if ! gh pr edit "${pr_number}" --add-assignee "${ORIGINAL_AUTHOR}" --repo "${GITHUB_REPOSITORY}"; then
                 >&2 echo "Warning: Failed to assign PR #${pr_number} to ${ORIGINAL_AUTHOR}"
               fi
             done

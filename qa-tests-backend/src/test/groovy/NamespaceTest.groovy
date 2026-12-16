@@ -13,7 +13,7 @@ import spock.lang.Tag
 class NamespaceTest extends BaseSpecification {
 
     @Tag("BAT")
-    @IgnoreIf({ System.getenv("OPENSHIFT_CI_CLUSTER_CLAIM") == "openshift-4" })
+    @IgnoreIf({ System.getenv("OPENSHIFT_CI_CLUSTER_CLAIM") in ["openshift-4", "openshift-ipi"] })
     def "Verify namespace details"() {
         // https://issues.redhat.com/browse/ROX-6844
         Assume.assumeFalse(ClusterService.isOpenShift4())

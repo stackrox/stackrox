@@ -69,12 +69,11 @@ var (
 			v1.ImageService_ListImages_FullMethodName,
 			v1.ImageService_ExportImages_FullMethodName,
 		},
-		or.SensorOr(idcheck.AdmissionControlOnly()): {
+		or.Or(idcheck.SensorsOnly(), idcheck.AdmissionControlOnly()): {
 			v1.ImageService_ScanImageInternal_FullMethodName,
 			v1.ImageService_ScanImageInternalForAdmission_FullMethodName,
 		},
 		idcheck.SensorsOnly(): {
-			v1.ImageService_GetImageVulnerabilitiesInternal_FullMethodName,
 			v1.ImageService_EnrichLocalImageInternal_FullMethodName,
 			v1.ImageService_UpdateLocalScanStatusInternal_FullMethodName,
 		},
@@ -144,6 +143,9 @@ func (s *serviceImpl) RegisterServiceHandler(ctx context.Context, mux *runtime.S
 
 // AuthFuncOverride specifies the auth criteria for this API.
 func (s *serviceImpl) AuthFuncOverride(ctx context.Context, fullMethodName string) (context.Context, error) {
+	if fullMethodName == v1.ImageService_GetImageVulnerabilitiesInternal_FullMethodName {
+		return ctx, errox.NotAuthorized.CausedBy("GetImageVulnerabilitiesInternal was retired in favor of EnrichLocalImageInternal")
+	}
 	return ctx, authorizer.Authorized(ctx, fullMethodName)
 }
 

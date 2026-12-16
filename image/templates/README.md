@@ -1,10 +1,11 @@
 # Working with helm
 
-The currently maintained helm charts consists of the `stackrox-central-services`
-and `stackrox-secured-cluster-services` charts.
+This directory contains the `stackrox-central-services` and `stackrox-secured-cluster-services` charts.
 
-Helm charts are distributed by `https://mirror.openshift.com/pub/rhacs/charts/`, `https://charts.stackrox.io` and [stackrox/helm-charts](https://github.com/stackrox/helm-charts).
-The [stackrox/release-artifacts](https://github.com/stackrox/release-artifacts) repository takes care of the publishing automation.
+These charts are **not a user-facing installation method**. Helm-based and manifest-based installation
+have been removed; the operator is the only supported installation method. The charts are embedded in the
+operator image and rendered by the operator from the `Central` / `SecuredCluster` custom resources, which are
+the public API. See [operator/ARCHITECTURE.md](../../operator/ARCHITECTURE.md).
 
 ## StackRox central services
 
@@ -31,9 +32,7 @@ Installs:
 
 To extend templating to, e.g., `Chart.yaml`, which in a normal helm chart cannot be templated `.htpl` files are used, which we call "meta templating".
 The main difference is that `.htpl` files are rendered before loading the files as a Helm chart
-(i.e., the rendered `.htpl` file is loaded for the helm chart). This pre-rendering takes place whenever the Helm charts are instantiated, e.g. during use by the operator or via roxctl.
-
-To render files at the meta templating stage the `roxctl helm output` commands are used.
+(i.e., the rendered `.htpl` file is loaded for the helm chart). This pre-rendering takes place whenever the Helm charts are instantiated, e.g. during use by the operator or in chart tests.
 
 Meta templating does the following:
 
@@ -62,29 +61,12 @@ Example:
 
 ### Workflow
 
-This example shows how to work with the `stackrox central services` chart.
+Chart templates are instantiated by the StackRox Operator, which renders the charts embedded
+in the operator image. To deploy a development instance of Central, use `roxie deploy`
+(see `deploy/README.md`).
 
+To access central, forward port 443:
 ```
-# Go to rox root
-$ cdrox
-
-# Receive the rendered helm chart from roxctl
-# To use a custom template path use the `--debug-path=</path/to/templates>` argument.
-$ ./bin/darwin_amd64/roxctl helm output central-services --image-defaults=development_build --debug
-
-# Install the helm chart
-$ helm upgrade --install -n stackrox stackrox-central-services --create-namespace  ./stackrox-central-services-chart \
-    -f ./dev-tools/helm/central-services/docker-values-public.yaml \
-    --set imagePullSecrets.username=<USERNAME> \
-    --set imagePullSecrets.password=<PASSWORD>
-
-# List all helm releases
-$ helm list -n stackrox
-
-# To uninstall central, run:
-$ helm uninstall stackrox-central-services -n stackrox
-
-# To access central, forward port 443:
 $ kubectl -n stackrox port-forward svc/central 8000:443 &
 ```
 

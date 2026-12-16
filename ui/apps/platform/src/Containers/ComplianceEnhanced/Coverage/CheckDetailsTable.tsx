@@ -19,6 +19,7 @@ import CompoundSearchFilter from 'Components/CompoundSearchFilter/components/Com
 import CompoundSearchFilterLabels from 'Components/CompoundSearchFilter/components/CompoundSearchFilterLabels';
 import SearchFilterSelectInclusive from 'Components/CompoundSearchFilter/components/SearchFilterSelectInclusive';
 import type { OnSearchCallback } from 'Components/CompoundSearchFilter/types';
+import { getSearchFilterConfigWithFeatureFlagDependency } from 'Components/CompoundSearchFilter/utils/utils';
 import type { SearchFilter } from 'types/search';
 
 import { coverageClusterDetailsPath } from './compliance.coverage.routes';
@@ -32,9 +33,10 @@ import useScanConfigRouter from './hooks/useScanConfigRouter';
 import {
     attributeForComplianceCheckStatus,
     clusterSearchFilterConfig,
+    complianceDataSearchFilterConfig,
 } from '../searchFilterConfig';
 
-const searchFilterConfig = [clusterSearchFilterConfig];
+const searchFilterConfig = [clusterSearchFilterConfig, complianceDataSearchFilterConfig];
 
 export const tabContentIdForResults = 'check-details-Results-tab-section';
 
@@ -67,15 +69,18 @@ function CheckDetailsTable({
     const { page, perPage, setPage, setPerPage } = pagination;
 
     const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isScanStatusEnabled = isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
-    const colSpan = isScanStatusEnabled ? 4 : 3;
+    const searchFilterConfigWithFeatureFlags = getSearchFilterConfigWithFeatureFlagDependency(
+        isFeatureFlagEnabled,
+        searchFilterConfig
+    ).filter(({ attributes }) => attributes.length !== 0);
+    const colSpan = 4;
 
     return (
         <div id={tabContentIdForResults}>
             <Toolbar>
                 <ToolbarContent>
                     <CompoundSearchFilter
-                        config={searchFilterConfig}
+                        config={searchFilterConfigWithFeatureFlags}
                         searchFilter={searchFilter}
                         onSearch={onSearch}
                     />
@@ -88,7 +93,7 @@ function CheckDetailsTable({
                     <ToolbarGroup className="pf-v6-u-w-100">
                         <CompoundSearchFilterLabels
                             attributesSeparateFromConfig={[attributeForComplianceCheckStatus]}
-                            config={searchFilterConfig}
+                            config={searchFilterConfigWithFeatureFlags}
                             onFilterChange={onFilterChange}
                             searchFilter={searchFilter}
                         />
@@ -111,7 +116,7 @@ function CheckDetailsTable({
                     <Tr>
                         <Th sort={getSortParams('Cluster')}>Cluster</Th>
                         <Th>Last scanned</Th>
-                        {isScanStatusEnabled && <Th modifier="fitContent">Scan status</Th>}
+                        <Th modifier="fitContent">Data freshness</Th>
                         <Th>Compliance status</Th>
                     </Tr>
                 </Thead>
@@ -157,11 +162,10 @@ function CheckDetailsTable({
                                             </Link>
                                         </Td>
                                         <Td dataLabel="Last scanned">{lastScanTimeAsPhrase}</Td>
-                                        {isScanStatusEnabled && (
-                                            <Td dataLabel="Scan status">
-                                                {getCheckScanStatus(dataFreshness)}
-                                            </Td>
-                                        )}
+                                        <Td dataLabel="Data freshness">
+                                            {getCheckScanStatus(dataFreshness)}
+                                        </Td>
+
                                         <Td dataLabel="Compliance status">
                                             <StatusIcon clusterStatusObject={clusterStatusObject} />
                                         </Td>

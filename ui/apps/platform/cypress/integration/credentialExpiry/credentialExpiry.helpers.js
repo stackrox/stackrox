@@ -1,21 +1,10 @@
-import {
-    interactAndWaitForResponses,
-    interceptRequests,
-    waitForResponses,
-} from '../../helpers/request';
+import { interceptRequests, waitForResponses } from '../../helpers/request';
 
-import {
-    visitSystemConfiguration,
-    visitSystemConfigurationWithStaticResponseForPermissions,
-} from '../systemConfig/systemConfig.helpers';
+import { visitSystemConfiguration } from '../systemConfig/systemConfig.helpers';
 
 // credentialexpiry
 
-function visitSystemConfigurationWithCredentialExpiryBanner(
-    componentUpperCase,
-    expiry,
-    staticResponseForPermissions
-) {
+function visitSystemConfigurationWithCredentialExpiryBanner(componentUpperCase, expiry) {
     const credentialExpiryAlias = 'credentialexpiry';
 
     const routeMatcherMap = {
@@ -33,56 +22,16 @@ function visitSystemConfigurationWithCredentialExpiryBanner(
 
     interceptRequests(routeMatcherMap, staticResponseMap);
 
-    if (staticResponseForPermissions) {
-        visitSystemConfigurationWithStaticResponseForPermissions(staticResponseForPermissions);
-    } else {
-        visitSystemConfiguration();
-    }
+    // Visit a page that has minimal chance for false positive.
+    visitSystemConfiguration();
 
     waitForResponses(routeMatcherMap);
 }
 
-export function visitSystemConfigurationWithCentralCredentialExpiryBanner(
-    expiry,
-    staticResponseForPermissions
-) {
-    visitSystemConfigurationWithCredentialExpiryBanner(
-        'CENTRAL',
-        expiry,
-        staticResponseForPermissions
-    );
+export function visitSystemConfigurationWithCentralCredentialExpiryBanner(expiry) {
+    visitSystemConfigurationWithCredentialExpiryBanner('CENTRAL', expiry);
 }
 
-export function visitSystemConfigurationWithScannerV4CredentialExpiryBanner(
-    expiry,
-    staticResponseForPermissions
-) {
-    visitSystemConfigurationWithCredentialExpiryBanner(
-        'SCANNER_V4',
-        expiry,
-        staticResponseForPermissions
-    );
-}
-
-// certgen
-
-function interactAndWaitForCertificateDownload(componentLowerCase, interactionCallback) {
-    const certgenAlias = 'certgen';
-
-    const routeMatcherMap = {
-        [certgenAlias]: {
-            method: 'POST',
-            url: `api/extensions/certgen/${componentLowerCase}`,
-        },
-    };
-
-    interactAndWaitForResponses(interactionCallback, routeMatcherMap);
-}
-
-export function interactAndWaitForCentralCertificateDownload(interactionCallback) {
-    interactAndWaitForCertificateDownload('central', interactionCallback);
-}
-
-export function interactAndWaitForScannerV4CertificateDownload(interactionCallback) {
-    interactAndWaitForCertificateDownload('scanner?v=4', interactionCallback);
+export function visitSystemConfigurationWithScannerV4CredentialExpiryBanner(expiry) {
+    visitSystemConfigurationWithCredentialExpiryBanner('SCANNER_V4', expiry);
 }

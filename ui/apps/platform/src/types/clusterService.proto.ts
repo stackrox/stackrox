@@ -1,7 +1,5 @@
 import type { Cluster } from './cluster.proto';
 
-export type DeploymentFormat = 'KUBECTL' | 'HELM' | 'HELM_VALUES';
-
 export type LoadBalancerType = 'NONE' | 'LOAD_BALANCER' | 'NODE_PORT' | 'ROUTE';
 
 export type DecommissionedClusterRetentionInfo =

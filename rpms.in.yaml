@@ -5,6 +5,8 @@ packages:
 # builder stage in image/rhel/konflux.Dockerfile
 - jq
 - pigz
+# final stage in image/postgres/konflux.Dockerfile and scanner/image/db/konflux.Dockerfile
+- pg_repack
 # final stage in image/rhel/konflux.Dockerfile
 - findutils
 - postgresql
@@ -13,6 +15,7 @@ packages:
 - python3.12-pyyaml
 # package_installer stage in operator/konflux.Dockerfile, image/roxctl/konflux.Dockerfile, and scanner/image/scanner/konflux.Dockerfile
 - ca-certificates
+- crypto-policies-scripts
 - gzip
 - less
 - openssl

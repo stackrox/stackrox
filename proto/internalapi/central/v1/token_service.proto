@@ -2,7 +2,6 @@ syntax = "proto3";
 
 package central.v1;
 
-import weak "google/api/annotations.proto";
 import "google/protobuf/duration.proto";
 
 option go_package = "./internalapi/central/v1;v1";
@@ -63,7 +62,5 @@ message GenerateTokenForPermissionsAndScopeResponse {
 service TokenService {
   // GenerateTokenForPermissionsAndScope creates a role that grants the requested access,
   // and issues a ROX (JWT) token for that role, valid for the requested duration.
-  rpc GenerateTokenForPermissionsAndScope(GenerateTokenForPermissionsAndScopeRequest) returns (GenerateTokenForPermissionsAndScopeResponse) {
-    option (google.api.http) = {get: "/internal/v1/token"};
-  }
+  rpc GenerateTokenForPermissionsAndScope(GenerateTokenForPermissionsAndScopeRequest) returns (GenerateTokenForPermissionsAndScopeResponse);
 }

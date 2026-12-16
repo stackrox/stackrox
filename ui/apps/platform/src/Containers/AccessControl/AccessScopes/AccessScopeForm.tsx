@@ -206,7 +206,7 @@ function AccessScopeForm({ hasAction, alertSubmit, formik }: AccessScopeFormProp
                     direction={{ default: 'row' }}
                     spaceItems={{ default: 'spaceItemsSm', xl: 'spaceItemsLg' }}
                 >
-                    <FlexItem className="pf-v6-u-flex-basis-0" flex={{ default: 'flex_1' }}>
+                    <FlexItem flex={{ default: 'flex_1' }}>
                         <FormGroup
                             label="Allowed resources"
                             fieldId="effectiveAccessScope"
@@ -222,7 +222,7 @@ function AccessScopeForm({ hasAction, alertSubmit, formik }: AccessScopeFormProp
                             />
                         </FormGroup>
                     </FlexItem>
-                    <FlexItem className="pf-v6-u-flex-basis-0" flex={{ default: 'flex_1' }}>
+                    <FlexItem flex={{ default: 'flex_1' }}>
                         <FormGroup
                             label="Label selection rules"
                             fieldId="labelInclusion"

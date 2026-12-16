@@ -35,7 +35,6 @@ func dumpCommand(cliEnvironment environment.Environment) *cobra.Command {
 				Method:     http.MethodGet,
 				Timeout:    flags.Timeout(c),
 				BundleType: "debug",
-				ExpandZip:  false,
 				OutputDir:  outputDir,
 			}, cliEnvironment)
 		}),

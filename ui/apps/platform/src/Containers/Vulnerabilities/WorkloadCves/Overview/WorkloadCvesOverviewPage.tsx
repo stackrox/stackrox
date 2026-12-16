@@ -301,48 +301,40 @@ function WorkloadCvesOverviewPage() {
     return (
         <>
             <PageTitle title={`${pageTitle} Overview`} />
-            <PageSection
-                hasBodyWrapper={false}
-                className="pf-v6-u-display-flex pf-v6-u-flex-direction-row pf-v6-u-align-items-center"
-            >
-                <Flex
-                    direction={{
-                        default: 'row',
-                    }}
-                    alignItems={{
-                        default: 'alignItemsCenter',
-                    }}
-                    spaceItems={{
-                        default: 'spaceItemsNone',
-                    }}
-                    className="pf-v6-u-flex-grow-1"
-                >
-                    <Title headingLevel="h1">{pageTitle}</Title>
-                    {pageTitleDescription && (
-                        <Popover
-                            aria-label="More information about the current page"
-                            bodyContent={pageTitleDescription}
-                        >
-                            <Button
-                                icon={<OutlinedQuestionCircleIcon />}
-                                title="Page description"
-                                variant="plain"
-                            />
-                        </Popover>
-                    )}
-                </Flex>
-                <Flex>
+            <PageSection hasBodyWrapper={false}>
+                <Flex direction={{ default: 'row' }} alignItems={{ default: 'alignItemsCenter' }}>
+                    <Flex
+                        direction={{ default: 'row' }}
+                        alignItems={{ default: 'alignItemsCenter' }}
+                        spaceItems={{ default: 'spaceItemsNone' }}
+                    >
+                        <Title headingLevel="h1">{pageTitle}</Title>
+                        {pageTitleDescription && (
+                            <Popover
+                                aria-label="More information about the current page"
+                                bodyContent={pageTitleDescription}
+                            >
+                                <Button
+                                    icon={<OutlinedQuestionCircleIcon />}
+                                    title="Page description"
+                                    variant="plain"
+                                />
+                            </Popover>
+                        )}
+                    </Flex>
                     {hasWriteAccessForWatchedImage && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => {
-                                setDefaultWatchedImageName('');
-                                watchedImagesModalToggle.openSelect();
-                                analyticsTrack(WATCH_IMAGE_MODAL_OPENED);
-                            }}
-                        >
-                            Manage watched images
-                        </Button>
+                        <FlexItem align={{ default: 'alignRight' }}>
+                            <Button
+                                variant="secondary"
+                                onClick={() => {
+                                    setDefaultWatchedImageName('');
+                                    watchedImagesModalToggle.openSelect();
+                                    analyticsTrack(WATCH_IMAGE_MODAL_OPENED);
+                                }}
+                            >
+                                Manage watched images
+                            </Button>
+                        </FlexItem>
                     )}
                 </Flex>
             </PageSection>

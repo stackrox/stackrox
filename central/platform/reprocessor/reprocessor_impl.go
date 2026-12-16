@@ -13,7 +13,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/search"
@@ -26,8 +25,6 @@ var (
 	log = logging.LoggerForModule()
 
 	reprocessorCtx = sac.WithAllAccess(context.Background())
-
-	unsetPlatformComponentQuery = search.NewQueryBuilder().AddNullField(search.PlatformComponent).ProtoQuery()
 )
 
 type platformReprocessorImpl struct {
@@ -40,8 +37,6 @@ type platformReprocessorImpl struct {
 	stopSignal concurrency.Signal
 	// isStarted will make sure only one reprocessing routine runs for an instance of reprocessor
 	isStarted atomic.Bool
-
-	customized bool
 }
 
 func New(alertDatastore alertDS.DataStore,
@@ -56,7 +51,6 @@ func New(alertDatastore alertDS.DataStore,
 		platformMatcher:     platformMatcher,
 		semaphore:           semaphore.NewWeighted(1),
 		stopSignal:          concurrency.NewSignal(),
-		customized:          features.CustomizablePlatformComponents.Enabled(),
 	}
 }
 
@@ -83,15 +77,11 @@ func (pr *platformReprocessorImpl) RunReprocessor() {
 		return
 	}
 	defer pr.semaphore.Release(1)
-	flag := true
-	if pr.customized {
-		config, _, err := pr.configDatastore.GetPlatformComponentConfig(reprocessorCtx)
-		if err != nil {
-			log.Errorf("Error getting platform component config: %v", err)
-		}
-		flag = config.GetNeedsReevaluation()
+	config, _, err := pr.configDatastore.GetPlatformComponentConfig(reprocessorCtx)
+	if err != nil {
+		log.Errorf("Error getting platform component config: %v", err)
 	}
-	if flag {
+	if config.GetNeedsReevaluation() {
 		err := pr.reprocessAlerts()
 		if err != nil {
 			log.Errorf("Error reprocessing alerts with platform rules: %v", err)
@@ -101,22 +91,15 @@ func (pr *platformReprocessorImpl) RunReprocessor() {
 		if err != nil {
 			log.Errorf("Error reprocessing deployments with platform rules: %v", err)
 		}
-		if pr.customized {
-			err = pr.configDatastore.MarkPCCReevaluated(reprocessorCtx)
-			if err != nil {
-				log.Errorf("Error marking platform component config as reevaluated: %v", err)
-			}
+		err = pr.configDatastore.MarkPCCReevaluated(reprocessorCtx)
+		if err != nil {
+			log.Errorf("Error marking platform component config as reevaluated: %v", err)
 		}
 	}
 }
 
 func (pr *platformReprocessorImpl) reprocessAlerts() error {
-	var q *v1.Query
-	if pr.customized {
-		q = search.EmptyQuery()
-	} else {
-		q = unsetPlatformComponentQuery
-	}
+	q := search.EmptyQuery()
 	q.Pagination = &v1.QueryPagination{
 		Limit: batchSize,
 	}
@@ -156,12 +139,7 @@ func (pr *platformReprocessorImpl) reprocessAlerts() error {
 }
 
 func (pr *platformReprocessorImpl) reprocessDeployments() error {
-	var q *v1.Query
-	if pr.customized {
-		q = search.EmptyQuery()
-	} else {
-		q = unsetPlatformComponentQuery
-	}
+	q := search.EmptyQuery()
 	q.Pagination = &v1.QueryPagination{
 		Limit: batchSize,
 	}

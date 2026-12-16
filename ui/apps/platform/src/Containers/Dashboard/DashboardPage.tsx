@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 import {
     Content,
     Divider,
@@ -66,17 +65,14 @@ function DashboardPage() {
                     direction={{ default: 'column', lg: 'row' }}
                     alignItems={{ default: 'alignItemsFlexStart', lg: 'alignItemsCenter' }}
                 >
-                    <FlexItem>
+                    <FlexItem grow={{ default: 'grow' }}>
                         <Title headingLevel="h1">Dashboard</Title>
                         <Content component="p">
                             Review security metrics across all or select resources
                         </Content>
                     </FlexItem>
                     {hasReadAccessForCluster && hasReadAccessForNamespace && (
-                        <FlexItem
-                            grow={{ default: 'grow' }}
-                            className="pf-v6-u-display-flex pf-v6-u-justify-content-flex-end"
-                        >
+                        <FlexItem align={{ default: 'alignRight' }}>
                             <ScopeBar />
                         </FlexItem>
                     )}
@@ -86,12 +82,10 @@ function DashboardPage() {
             <PageSection hasBodyWrapper={false}>
                 <Gallery
                     id="main-dashboard-widget-gallery"
-                    style={
-                        {
-                            // Ensure the grid has never grows large enough to show 4 columns
-                            maxWidth: `calc(calc(${minWidgetWidth}px * 4) + calc(var(--pf-v6-l-gallery--m-gutter--GridGap) * 3) - 1px)`,
-                        } as CSSProperties
-                    }
+                    style={{
+                        // Ensure the grid has never grows large enough to show 4 columns
+                        maxWidth: `calc(calc(${minWidgetWidth}px * 4) + calc(var(--pf-v6-l-gallery--m-gutter--GridGap) * 3) - 1px)`,
+                    }}
                     hasGutter
                     minWidths={{ default: `${minWidgetWidth}px` }}
                 >

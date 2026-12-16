@@ -9,6 +9,8 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
 )
 
+var _ authz.Authorizer = (*or)(nil)
+
 type or struct {
 	authorizers []authz.Authorizer
 }
@@ -30,15 +32,6 @@ func Or(authorizers ...authz.Authorizer) authz.Authorizer {
 	return &or{
 		authorizers: authorizers,
 	}
-}
-
-// SensorOr returns an Authorizer that authorizes any sensor,
-// or anything that the passed authorizer authorizes.
-func SensorOr(authorizer authz.Authorizer) authz.Authorizer {
-	return Or(
-		idcheck.SensorsOnly(),
-		authorizer,
-	)
 }
 
 // ScannerOr returns an Authorizer that authorizes the scanner,

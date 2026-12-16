@@ -20,7 +20,10 @@ import CompoundSearchFilter from 'Components/CompoundSearchFilter/components/Com
 import CompoundSearchFilterLabels from 'Components/CompoundSearchFilter/components/CompoundSearchFilterLabels';
 import SearchFilterSelectInclusive from 'Components/CompoundSearchFilter/components/SearchFilterSelectInclusive';
 import type { OnSearchCallback } from 'Components/CompoundSearchFilter/types';
-import { updateSearchFilter } from 'Components/CompoundSearchFilter/utils/utils';
+import {
+    getSearchFilterConfigWithFeatureFlagDependency,
+    updateSearchFilter,
+} from 'Components/CompoundSearchFilter/utils/utils';
 import PageTitle from 'Components/PageTitle';
 import useFeatureFlags from 'hooks/useFeatureFlags';
 import { useBooleanLocalStorage } from 'hooks/useLocalStorage';
@@ -45,10 +48,15 @@ import { ScanConfigurationsContext } from './ScanConfigurationsProvider';
 import {
     attributeForComplianceCheckStatus,
     clusterSearchFilterConfig,
+    complianceDataSearchFilterConfig,
     profileCheckSearchFilterConfig,
 } from '../searchFilterConfig';
 
-const searchFilterConfig = [clusterSearchFilterConfig, profileCheckSearchFilterConfig];
+const searchFilterConfig = [
+    clusterSearchFilterConfig,
+    profileCheckSearchFilterConfig,
+    complianceDataSearchFilterConfig,
+];
 
 type StaleScanAlertProps = {
     staleClusterCount: number;
@@ -87,6 +95,10 @@ function CoveragesPage() {
     >(undefined);
 
     const { searchFilter, setSearchFilter } = useURLSearch();
+    const searchFilterConfigWithFeatureFlags = getSearchFilterConfigWithFeatureFlagDependency(
+        isFeatureFlagEnabled,
+        searchFilterConfig
+    ).filter(({ attributes }) => attributes.length !== 0);
 
     const fetchProfilesStats = useCallback(async () => {
         setSelectedProfileStats(undefined);
@@ -119,9 +131,7 @@ function CoveragesPage() {
     const staleClusterCount = selectedProfileStats?.staleClusterCount ?? 0;
     const staleCheckResultCount = selectedProfileStats?.staleCheckResultCount ?? 0;
 
-    const showStaleScanAlert =
-        (staleClusterCount > 0 || staleCheckResultCount > 0) &&
-        isFeatureFlagEnabled('ROX_COMPLIANCE_SURFACE_STALE_DATA');
+    const showStaleScanAlert = staleClusterCount > 0 || staleCheckResultCount > 0;
 
     return (
         <>
@@ -200,7 +210,7 @@ function CoveragesPage() {
                     <Toolbar>
                         <ToolbarContent>
                             <CompoundSearchFilter
-                                config={searchFilterConfig}
+                                config={searchFilterConfigWithFeatureFlags}
                                 defaultEntity="Profile check"
                                 searchFilter={searchFilter}
                                 onSearch={onSearch}
@@ -216,7 +226,7 @@ function CoveragesPage() {
                                     attributesSeparateFromConfig={[
                                         attributeForComplianceCheckStatus,
                                     ]}
-                                    config={searchFilterConfig}
+                                    config={searchFilterConfigWithFeatureFlags}
                                     onFilterChange={setSearchFilter}
                                     searchFilter={searchFilter}
                                 />

@@ -44,7 +44,7 @@ func (ds *datastoreImpl) RemoveDeclarativeConfig(ctx context.Context, id string)
 		return err
 	}
 
-	_, exists, err := ds.GetDeclarativeConfig(ctx, id)
+	exists, err := ds.store.Exists(ctx, id)
 	if err != nil {
 		return errors.Errorf("failed to retrieve config health %q", id)
 	}
@@ -53,6 +53,11 @@ func (ds *datastoreImpl) RemoveDeclarativeConfig(ctx context.Context, id string)
 	}
 
 	return ds.store.Delete(ctx, id)
+}
+
+// DeclarativeConfigHealthExists returns whether health exists for the given declarative config ID.
+func (ds *datastoreImpl) DeclarativeConfigHealthExists(ctx context.Context, id string) (bool, error) {
+	return ds.store.Exists(ctx, id)
 }
 
 func (ds *datastoreImpl) GetDeclarativeConfig(ctx context.Context, id string) (*storage.DeclarativeConfigHealth, bool, error) {

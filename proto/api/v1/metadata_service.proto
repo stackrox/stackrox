@@ -112,8 +112,9 @@ message CentralServicesCapabilities {
   // sets, notifiers) to the user.
   CapabilityStatus central_can_display_declarative_config_health = 3;
 
-  // Ability to trigger generation of new certificates
-  CapabilityStatus central_can_update_cert = 4;
+  // Field 4 formerly held CapabilityStatus central_can_update_cert, removed with the certificate download feature.
+  reserved 4;
+  reserved "central_can_update_cert";
 
   // Ability to use integration of type acscsEmail
   CapabilityStatus central_can_use_acscs_email_integration = 5;

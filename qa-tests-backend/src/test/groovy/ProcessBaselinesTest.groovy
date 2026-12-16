@@ -44,6 +44,14 @@ class ProcessBaselinesTest extends BaseSpecification {
 
     static final private Integer RISK_WAIT_TIME = 240
 
+    // Sensor's detector processes process indicators serially from a buffered queue.
+    // Under concurrent QA load the queue can take several minutes to drain: in build
+    // 2127397620576948224 the violation was first detected 569s after the probe.
+    static final private Integer BASELINE_VIOLATION_WAIT_TIME = 900
+
+    // After resolving, the replay of the process can also sit behind the detector queue.
+    static final private Integer BASELINE_RESOLVE_WAIT_TIME = 300
+
     static final private List<Deployment> DEPLOYMENTS =
             [
                 DEPLOYMENTNGINX,
@@ -232,8 +240,11 @@ class ProcessBaselinesTest extends BaseSpecification {
 
         log.info "Locked Process Baseline after pwd: ${lockProcessBaselines}"
 
-        // check for process baseline violation
-        assert waitForViolation(containerName, unauthorizedProcessExecution.getName(), RISK_WAIT_TIME)
+        // Sensor's detector processes process indicators serially. Under concurrent QA
+        // load the queue can take several minutes to drain; wait for the violation
+        // instead of sampling state.
+        assert waitForViolation(containerName, unauthorizedProcessExecution.getName(),
+                BASELINE_VIOLATION_WAIT_TIME)
         List<AlertOuterClass.ListAlert> alertList = AlertService.getViolations(AlertServiceOuterClass.ListAlertsRequest
                  .newBuilder().build())
         String alertId
@@ -251,7 +262,8 @@ class ProcessBaselinesTest extends BaseSpecification {
             waitForViolation(containerName, unauthorizedProcessExecution.getName(), 15)
         }
         else {
-            assert waitForViolation(containerName, unauthorizedProcessExecution.getName(), 15)
+            assert waitForViolation(containerName, unauthorizedProcessExecution.getName(),
+                    BASELINE_RESOLVE_WAIT_TIME)
         }
         then:
         "Verify for violation or no violation after resolve/resolve and baseline"
@@ -343,13 +355,13 @@ class ProcessBaselinesTest extends BaseSpecification {
         assert (initialBaseline != null)
 
         // Add the process to the baseline
-        ProcessBaselineOuterClass.ProcessBaselineKey [] keys = [
+        List<ProcessBaselineOuterClass.ProcessBaselineKey> keys = [
                 ProcessBaselineOuterClass.ProcessBaselineKey
                 .newBuilder().setContainerName(containerName)
                 .setDeploymentId(deploymentId).setClusterId(clusterId).setNamespace(namespace).build(),
         ]
-        String [] toBeAddedProcesses = ["/bin/pwd"]
-        String [] toBeRemovedProcesses = []
+        List<String> toBeAddedProcesses = ["/bin/pwd"]
+        List<String> toBeRemovedProcesses = []
         List<ProcessBaselineOuterClass.ProcessBaseline> updatedList = ProcessBaselineService
                 .updateProcessBaselines(keys, toBeAddedProcesses, toBeRemovedProcesses)
         assert ( updatedList!= null)

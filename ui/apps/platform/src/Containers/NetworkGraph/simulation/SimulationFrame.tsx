@@ -9,7 +9,7 @@ type SimulationFrameProps = {
 };
 
 function SimulationFrame({ isSimulating, children }: SimulationFrameProps): ReactElement {
-    let style = {};
+    let style;
     if (isSimulating) {
         style = {
             position: 'relative',
@@ -38,7 +38,7 @@ function SimulationFrame({ isSimulating, children }: SimulationFrameProps): Reac
                     spaceItems={{ default: 'spaceItemsSm' }}
                 >
                     <FlexItem>
-                        <ScreenIcon className="pf-v6-u-info-color-100" />
+                        <ScreenIcon />
                     </FlexItem>
                     <FlexItem>Simulated view</FlexItem>
                 </Flex>

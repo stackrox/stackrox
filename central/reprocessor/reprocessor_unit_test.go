@@ -168,94 +168,54 @@ func Test_loopImpl_reprocessNode(t *testing.T) {
 
 func TestReprocessWatchedImageDelegation(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.FlattenImageData, false)
-	t.Run("delegation disabled", func(t *testing.T) {
-		testutils.MustUpdateFeature(t, features.DelegateWatchedImageReprocessing, false)
 
-		enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
-			// Ensure that the enrichment isn't delegable.
-			ectx := ctxRaw.(imageEnricher.EnrichmentContext)
-			return !ectx.Delegable
-		})
+	ctx := gomock.Cond(func(ctxRaw any) bool {
+		// Delegation will fail if context does not have image read access.
+		ctx := ctxRaw.(context.Context)
+		scopeChecker := sac.GlobalAccessScopeChecker(ctx).
+			AccessMode(storage.Access_READ_ACCESS).
+			Resource(resources.Image)
 
-		ctrl := gomock.NewController(t)
-		enricher := mocks.NewMockImageEnricher(ctrl)
-		enricher.EXPECT().EnrichImage(emptyCtx, enrichmentCtx, gomock.Any())
-
-		loop := &loopImpl{imageEnricher: enricher}
-		loop.reprocessWatchedImage("example.com/repo/path:tag")
+		return scopeChecker.IsAllowed()
+	})
+	enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
+		// The enrichment must be delegable.
+		ectx := ctxRaw.(imageEnricher.EnrichmentContext)
+		return ectx.Delegable
 	})
 
-	t.Run("delegation enabled", func(t *testing.T) {
-		testutils.MustUpdateFeature(t, features.DelegateWatchedImageReprocessing, true)
+	ctrl := gomock.NewController(t)
+	enricher := mocks.NewMockImageEnricher(ctrl)
+	enricher.EXPECT().EnrichImage(ctx, enrichmentCtx, gomock.Any())
 
-		ctx := gomock.Cond(func(ctxRaw any) bool {
-			// Delegation will fail if context does not have image read access.
-			ctx := ctxRaw.(context.Context)
-			scopeChecker := sac.GlobalAccessScopeChecker(ctx).
-				AccessMode(storage.Access_READ_ACCESS).
-				Resource(resources.Image)
-
-			return scopeChecker.IsAllowed()
-		})
-		enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
-			// The enrichment must be delegable.
-			ectx := ctxRaw.(imageEnricher.EnrichmentContext)
-			return ectx.Delegable
-		})
-
-		ctrl := gomock.NewController(t)
-		enricher := mocks.NewMockImageEnricher(ctrl)
-		enricher.EXPECT().EnrichImage(ctx, enrichmentCtx, gomock.Any())
-
-		loop := &loopImpl{imageEnricher: enricher}
-		loop.reprocessWatchedImage("example.com/repo/path:tag")
-	})
+	loop := &loopImpl{imageEnricher: enricher}
+	loop.reprocessWatchedImage("example.com/repo/path:tag")
 }
 
 func TestReprocessWatchedImageV2Delegation(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.FlattenImageData, true)
-	t.Run("delegation disabled", func(t *testing.T) {
-		testutils.MustUpdateFeature(t, features.DelegateWatchedImageReprocessing, false)
 
-		enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
-			// Ensure that the enrichment isn't delegable.
-			ectx := ctxRaw.(imageEnricher.EnrichmentContext)
-			return !ectx.Delegable
-		})
+	ctx := gomock.Cond(func(ctxRaw any) bool {
+		// Delegation will fail if context does not have image read access.
+		ctx := ctxRaw.(context.Context)
+		scopeChecker := sac.GlobalAccessScopeChecker(ctx).
+			AccessMode(storage.Access_READ_ACCESS).
+			Resource(resources.Image)
 
-		ctrl := gomock.NewController(t)
-		enricher := mocks.NewMockImageEnricherV2(ctrl)
-		enricher.EXPECT().EnrichImage(emptyCtx, enrichmentCtx, gomock.Any())
-
-		loop := &loopImpl{imageEnricherV2: enricher}
-		loop.reprocessWatchedImageV2("example.com/repo/path:tag")
+		return scopeChecker.IsAllowed()
+	})
+	enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
+		// The enrichment must be delegable.
+		ectx := ctxRaw.(imageEnricher.EnrichmentContext)
+		return ectx.Delegable
 	})
 
-	t.Run("delegation enabled", func(t *testing.T) {
-		testutils.MustUpdateFeature(t, features.DelegateWatchedImageReprocessing, true)
+	ctrl := gomock.NewController(t)
+	enricher := mocks.NewMockImageEnricherV2(ctrl)
+	enricher.EXPECT().EnrichImage(ctx, enrichmentCtx, gomock.Any())
 
-		ctx := gomock.Cond(func(ctxRaw any) bool {
-			// Delegation will fail if context does not have image read access.
-			ctx := ctxRaw.(context.Context)
-			scopeChecker := sac.GlobalAccessScopeChecker(ctx).
-				AccessMode(storage.Access_READ_ACCESS).
-				Resource(resources.Image)
-
-			return scopeChecker.IsAllowed()
-		})
-		enrichmentCtx := gomock.Cond(func(ctxRaw any) bool {
-			// The enrichment must be delegable.
-			ectx := ctxRaw.(imageEnricher.EnrichmentContext)
-			return ectx.Delegable
-		})
-
-		ctrl := gomock.NewController(t)
-		enricher := mocks.NewMockImageEnricherV2(ctrl)
-		enricher.EXPECT().EnrichImage(ctx, enrichmentCtx, gomock.Any())
-
-		loop := &loopImpl{imageEnricherV2: enricher}
-		loop.reprocessWatchedImageV2("example.com/repo/path:tag")
-	})
+	loop := &loopImpl{imageEnricherV2: enricher}
+	loop.reprocessWatchedImageV2("example.com/repo/path:tag")
 }
 
 func TestReprocessImage(t *testing.T) {

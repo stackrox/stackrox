@@ -60,6 +60,8 @@ jobs:
         key-suffix: ${{ matrix.gotags }}
 
     - name: Go Unit Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make go-unit-tests
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
@@ -78,12 +80,18 @@ jobs:
         paths: 'junit-reports/report.xml'
 
     - name: Go Integration Unit Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make integration-unit-tests
 
     - name: Go Operator Integration Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-integration
 
     - name: Go Operator Helm Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make -C operator/ test-helm
 
     - name: Generate junit report
@@ -99,9 +107,10 @@ jobs:
     - name: Report test failures to Jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -171,6 +180,8 @@ jobs:
         fi
 
     - name: Go Unit Tests
+      env:
+        GODEBUG: fips140=on
       run: ${{ matrix.gotags }} make go-postgres-unit-tests
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
@@ -191,9 +202,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -304,9 +316,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -347,7 +360,7 @@ jobs:
       run: touch ui/deps
 
     - name: UI Component Tests
-      uses: cypress-io/github-action@18016a55674bd02cabf197de5762a1710cb5577c # ratchet:cypress-io/github-action@v7
+      uses: cypress-io/github-action@0ed14f5d30c4ad6e5e8ffb6f57dbb69150137a3f # ratchet:cypress-io/github-action@v7
       with:
         working-directory: ui/apps/platform
         install: false
@@ -369,9 +382,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -383,11 +397,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
-    container:
-      image: quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11@sha256:df3459cf038e73775314b3a5d36d14dda41e6df438a0273c9efa8d23e0f2358a # ratchet:quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11
-      volumes:
-        - /usr:/mnt/usr
-        - /opt:/mnt/opt
     steps:
     - name: Checkout
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -397,6 +406,9 @@ jobs:
     - uses: ./.github/actions/job-preamble
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+
+    - name: Install Bats
+      uses: ./.github/actions/setup-bats
 
     - name: Cache Go dependencies
       uses: ./.github/actions/cache-go-dependencies
@@ -415,9 +427,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -429,8 +442,6 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
-    container:
-      image: quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11@sha256:df3459cf038e73775314b3a5d36d14dda41e6df438a0273c9efa8d23e0f2358a # ratchet:quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11
     steps:
     - name: Checkout
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -440,6 +451,18 @@ jobs:
     - uses: ./.github/actions/job-preamble
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+
+    - name: Install Bats
+      uses: ./.github/actions/setup-bats
+
+    # TODO(ROX-33131): Remove this guard with the scanner-v4-install tests.
+    - name: Check scanner-v4-install test case count
+      run: |
+        actual=$(bats --count tests/e2e/run-scanner-v4-install.bats)
+        if [[ "$actual" != 3 ]]; then
+          echo "Expected 3 scanner-v4-install tests, found $actual. Add new cases to operator e2e (ROX-33131)." >&2
+          exit 1
+        fi
 
     - name: Shell Unit Tests
       run: make shell-unit-tests
@@ -453,9 +476,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -465,8 +489,6 @@ jobs:
     needs: detect-changes
     if: ${{ !needs.detect-changes.outputs.ui_only }}
     runs-on: ubuntu-24.04
-    container:
-      image: quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11@sha256:df3459cf038e73775314b3a5d36d14dda41e6df438a0273c9efa8d23e0f2358a # ratchet:quay.io/stackrox-io/apollo-ci:stackrox-test-0.5.11
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -477,6 +499,12 @@ jobs:
       - uses: ./.github/actions/job-preamble
         with:
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+
+      - name: Install test dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openshift-ci-venv"
+          "$RUNNER_TEMP/openshift-ci-venv/bin/pip" install --retries 5 -r .openshift-ci/dev-requirements.txt
+          echo "$RUNNER_TEMP/openshift-ci-venv/bin" >> "$GITHUB_PATH"
 
       - name: OpenShift CI Wrapper Unit Tests
         run: make -C .openshift-ci test
@@ -501,18 +529,21 @@ jobs:
       uses: ./.github/actions/cache-go-dependencies
 
     - name: Login to Quay.io
-      uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # ratchet:docker/login-action@v4
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # ratchet:docker/login-action@v4
       with:
         registry: quay.io
         username: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
         password: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
 
     - name: Create k8s Kind Cluster
-      uses: helm/kind-action@06c1ae10762d3b9c1644e7fe69596ae519e015a2 # ratchet:helm/kind-action@v1.15.0
+      uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # ratchet:helm/kind-action@v1.15.2
       with:
         kubeconfig: "${{ env.KUBECONFIG }}"
 
     - name: Load test images into Kind
+      env:
+        QUAY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+        QUAY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
       run: |
         source scripts/lib.sh
         # Read images from prefetch list (single source of truth)
@@ -525,12 +556,14 @@ jobs:
           # GitHub Actions runners are linux/amd64, so we only need that platform
           # Use --user flag to pass quay.io credentials to ctr
           retry 5 true docker exec chart-testing-control-plane ctr -n k8s.io images pull \
-            --user "${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}:${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}" \
+            --user "${QUAY_USERNAME}:${QUAY_PASSWORD}" \
             --platform linux/amd64 \
             "$image"
         done < sensor/tests/images-to-prefetch.txt
 
     - name: Run sensor integration tests
+      env:
+        GODEBUG: fips140=on
       run: make sensor-integration-test
 
     - name: Generate junit report
@@ -546,9 +579,10 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: ./.github/actions/junit2jira
+      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
       with:
-        create-jiras: ${{ github.event_name == 'push' }}
+        dry-run: ${{ github.event_name != 'push' }}
+        enable-auto-priority: true
         jira-user: ${{ secrets.JIRA_USER }}
         jira-token: ${{ secrets.JIRA_TOKEN }}
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}

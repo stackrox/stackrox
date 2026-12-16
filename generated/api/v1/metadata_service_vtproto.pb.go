@@ -208,7 +208,6 @@ func (m *CentralServicesCapabilities) CloneVT() *CentralServicesCapabilities {
 	r.CentralScanningCanUseContainerIamRoleForEcr = m.CentralScanningCanUseContainerIamRoleForEcr
 	r.CentralCanUseCloudBackupIntegrations = m.CentralCanUseCloudBackupIntegrations
 	r.CentralCanDisplayDeclarativeConfigHealth = m.CentralCanDisplayDeclarativeConfigHealth
-	r.CentralCanUpdateCert = m.CentralCanUpdateCert
 	r.CentralCanUseAcscsEmailIntegration = m.CentralCanUseAcscsEmailIntegration
 	if len(m.unknownFields) > 0 {
 		r.unknownFields = make([]byte, len(m.unknownFields))
@@ -439,9 +438,6 @@ func (this *CentralServicesCapabilities) EqualVT(that *CentralServicesCapabiliti
 		return false
 	}
 	if this.CentralCanDisplayDeclarativeConfigHealth != that.CentralCanDisplayDeclarativeConfigHealth {
-		return false
-	}
-	if this.CentralCanUpdateCert != that.CentralCanUpdateCert {
 		return false
 	}
 	if this.CentralCanUseAcscsEmailIntegration != that.CentralCanUseAcscsEmailIntegration {
@@ -901,11 +897,6 @@ func (m *CentralServicesCapabilities) MarshalToSizedBufferVT(dAtA []byte) (int, 
 		i--
 		dAtA[i] = 0x28
 	}
-	if m.CentralCanUpdateCert != 0 {
-		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.CentralCanUpdateCert))
-		i--
-		dAtA[i] = 0x20
-	}
 	if m.CentralCanDisplayDeclarativeConfigHealth != 0 {
 		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.CentralCanDisplayDeclarativeConfigHealth))
 		i--
@@ -1100,9 +1091,6 @@ func (m *CentralServicesCapabilities) SizeVT() (n int) {
 	}
 	if m.CentralCanDisplayDeclarativeConfigHealth != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.CentralCanDisplayDeclarativeConfigHealth))
-	}
-	if m.CentralCanUpdateCert != 0 {
-		n += 1 + protohelpers.SizeOfVarint(uint64(m.CentralCanUpdateCert))
 	}
 	if m.CentralCanUseAcscsEmailIntegration != 0 {
 		n += 1 + protohelpers.SizeOfVarint(uint64(m.CentralCanUseAcscsEmailIntegration))
@@ -2166,25 +2154,6 @@ func (m *CentralServicesCapabilities) UnmarshalVT(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.CentralCanDisplayDeclarativeConfigHealth |= CentralServicesCapabilities_CapabilityStatus(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 4:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CentralCanUpdateCert", wireType)
-			}
-			m.CentralCanUpdateCert = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.CentralCanUpdateCert |= CentralServicesCapabilities_CapabilityStatus(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}
@@ -3305,25 +3274,6 @@ func (m *CentralServicesCapabilities) UnmarshalVTUnsafe(dAtA []byte) error {
 				b := dAtA[iNdEx]
 				iNdEx++
 				m.CentralCanDisplayDeclarativeConfigHealth |= CentralServicesCapabilities_CapabilityStatus(b&0x7F) << shift
-				if b < 0x80 {
-					break
-				}
-			}
-		case 4:
-			if wireType != 0 {
-				return fmt.Errorf("proto: wrong wireType = %d for field CentralCanUpdateCert", wireType)
-			}
-			m.CentralCanUpdateCert = 0
-			for shift := uint(0); ; shift += 7 {
-				if shift >= 64 {
-					return protohelpers.ErrIntOverflow
-				}
-				if iNdEx >= l {
-					return io.ErrUnexpectedEOF
-				}
-				b := dAtA[iNdEx]
-				iNdEx++
-				m.CentralCanUpdateCert |= CentralServicesCapabilities_CapabilityStatus(b&0x7F) << shift
 				if b < 0x80 {
 					break
 				}

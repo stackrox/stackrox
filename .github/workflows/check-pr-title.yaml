@@ -34,7 +34,12 @@ jobs:
           fi
 
       - name: Check PR title length
-        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        # Skip on backports: the backport workflow appends " (<base>)" to the
+        # title (see backport-pr.yaml), which inflates the length beyond our
+        # control. Release-branch PRs are effectively always backports.
+        if: >
+          github.event.pull_request.user.login != 'dependabot[bot]'
+          && !startsWith(github.event.pull_request.base.ref, 'release-')
         env:
           LENGTH: '70'
         run: |

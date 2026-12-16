@@ -302,7 +302,6 @@ function ViolationsTablePage(): ReactElement {
                     direction={{ default: 'row' }}
                     alignItems={{ default: 'alignItemsCenter' }}
                     spaceItems={{ default: 'spaceItemsNone' }}
-                    className="pf-v6-u-flex-grow-1"
                 >
                     <Title headingLevel="h1">{title}</Title>
                     <Popover

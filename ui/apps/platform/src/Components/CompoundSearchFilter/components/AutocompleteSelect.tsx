@@ -22,6 +22,7 @@ import {
     formatKeyValue,
     getRequestQueryStringForSearchFilter,
     isKeyValueSearchTerm,
+    isNumericSearchTerm,
     wrapInQuotes,
 } from 'utils/searchUtils';
 import type { SearchFilter } from 'types/search';
@@ -121,6 +122,9 @@ function AutocompleteSelect({
     let autocompleteFilterValue = filterValue ? `r/${filterValue}` : '';
     if (filterValue && isKeyValueSearchTerm(searchTerm)) {
         autocompleteFilterValue = formatKeyValue(filterValue, (v) => `r/${v}`).join(',');
+    } else if (filterValue && isNumericSearchTerm(searchTerm)) {
+        // Numeric fields reject the r/ (Regex) modifier; send the typed value as-is.
+        autocompleteFilterValue = filterValue;
     }
     const autocompleteSearchString = `${searchTerm}:${autocompleteFilterValue}`;
 
@@ -133,7 +137,16 @@ function AutocompleteSelect({
         // included in the query.
         // We also need to exclude the current search term from the autocomplete query otherwise following
         // autocomplete requests will return only the current search term as a suggestion.
-        if (key !== 'Fixable' && key.toLowerCase() !== searchTerm.toLowerCase()) {
+        // Cluster search binds Image CVE Count and Severity to the wrong tables, so the name list is empty.
+        // The namespace filter drops those same terms and keeps Platform Component, which selects entities
+        // that contain a user-workload deployment.
+        const omitFromClusterSuggestions =
+            searchCategory === 'CLUSTERS' && (key === 'Image CVE Count' || key === 'Severity');
+        if (
+            key !== 'Fixable' &&
+            key.toLowerCase() !== searchTerm.toLowerCase() &&
+            !omitFromClusterSuggestions
+        ) {
             acc[key] = searchContext[key];
         }
         return acc;
@@ -171,11 +184,13 @@ function AutocompleteSelect({
 
     // Wraps the value in quotes if it's an actual autocomplete suggestion from the backend,
     // otherwise returns it unchanged. This provides exact-match search for suggestions
-    // and regex search for manual/fallback entries.
+    // and regex search for manual/fallback entries. Numeric fields are excluded (they reject the
+    // exact-match quote modifier).
     const applySelectedText = (rawValue: string | number) => {
         const value = ensureString(rawValue);
         const isAutocompleteSuggestion = data.searchAutocomplete.includes(value);
-        const valueToApply = isAutocompleteSuggestion ? wrapInQuotes(value) : value;
+        const useExactMatch = isAutocompleteSuggestion && !isNumericSearchTerm(searchTerm);
+        const valueToApply = useExactMatch ? wrapInQuotes(value) : value;
         onChange(valueToApply);
         onSearch(valueToApply);
         setFilterValue('');

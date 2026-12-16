@@ -45,6 +45,10 @@ func (s *ConfigsStoreSuite) TestStore() {
 	s.False(exists)
 	s.Nil(foundConfig)
 
+	exists, err = store.Exists(ctx)
+	s.NoError(err)
+	s.False(exists)
+
 	withNoAccessCtx := sac.WithNoAccess(ctx)
 
 	s.NoError(store.Upsert(ctx, config))
@@ -53,11 +57,23 @@ func (s *ConfigsStoreSuite) TestStore() {
 	s.True(exists)
 	protoassert.Equal(s.T(), config, foundConfig)
 
+	exists, err = store.Exists(ctx)
+	s.NoError(err)
+	s.True(exists)
+
 	s.NoError(store.Delete(ctx))
 	foundConfig, exists, err = store.Get(ctx)
 	s.NoError(err)
 	s.False(exists)
 	s.Nil(foundConfig)
+
+	exists, err = store.Exists(ctx)
+	s.NoError(err)
+	s.False(exists)
+
+	exists, err = store.Exists(withNoAccessCtx)
+	s.NoError(err)
+	s.False(exists)
 
 	s.ErrorIs(store.Delete(withNoAccessCtx), sac.ErrResourceAccessDenied)
 
@@ -100,4 +116,8 @@ func (s *ConfigsStoreSuite) TestGetWithTransactionContext() {
 	s.NoError(err)
 	s.True(exists)
 	protoassert.Equal(s.T(), config, retrieved)
+
+	exists, err = store.Exists(txCtx)
+	s.NoError(err)
+	s.True(exists)
 }

@@ -1,3 +1,6 @@
+import { Flex } from '@patternfly/react-core';
+
+import type { AlertVariantType } from 'hooks/patternfly/useToasts';
 import type { ProcessBaseline } from 'types/processBaseline.proto';
 
 import ProcessBaselineList from './ProcessBaselineList';
@@ -5,27 +8,28 @@ import ProcessBaselineList from './ProcessBaselineList';
 export type SpecificationBaselineListProps = {
     processBaselines: ProcessBaseline[];
     processEpoch: number;
-    setProcessEpoch: (number) => void;
+    setProcessEpoch: (epoch: number) => void;
+    addToast: (title: string, variant?: AlertVariantType) => void;
 };
 
 function SpecificationBaselineList({
     processBaselines,
     processEpoch,
     setProcessEpoch,
+    addToast,
 }: SpecificationBaselineListProps) {
     return (
-        <div className="pl-3 pr-3">
-            <ul className="border-b border-base-300 leading-normal hover:bg-primary-100">
-                {processBaselines.map((data) => (
-                    <ProcessBaselineList
-                        process={data}
-                        key={data.key.containerName}
-                        processEpoch={processEpoch}
-                        setProcessEpoch={setProcessEpoch}
-                    />
-                ))}
-            </ul>
-        </div>
+        <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsMd' }}>
+            {processBaselines.map((baseline) => (
+                <ProcessBaselineList
+                    process={baseline}
+                    key={baseline.key.containerName}
+                    processEpoch={processEpoch}
+                    setProcessEpoch={setProcessEpoch}
+                    addToast={addToast}
+                />
+            ))}
+        </Flex>
     );
 }
 

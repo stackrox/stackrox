@@ -386,12 +386,8 @@ func (s *ImageFlatPostgresDataStoreTestSuite) TestImageDeletes() {
 	s.True(found)
 	for compI, component := range testImage.GetScan().GetComponents() {
 		for cveI, cve := range component.GetVulns() {
-			if features.CVEFixTimestampCriteria.Enabled() {
-				cve.FirstSystemOccurrence = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFirstSystemOccurrence()
-				cve.FixAvailableTimestamp = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFixAvailableTimestamp()
-			} else {
-				cve.FirstSystemOccurrence = storedImage.GetLastUpdated()
-			}
+			cve.FirstSystemOccurrence = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFirstSystemOccurrence()
+			cve.FixAvailableTimestamp = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFixAvailableTimestamp()
 			cve.FirstImageOccurrence = storedImage.GetLastUpdated()
 			cve.VulnerabilityTypes = []storage.EmbeddedVulnerability_VulnerabilityType{storage.EmbeddedVulnerability_IMAGE_VULNERABILITY}
 		}
@@ -480,12 +476,8 @@ func (s *ImageFlatPostgresDataStoreTestSuite) TestImageDeletes() {
 	for compI, component := range testImage2.GetScan().GetComponents() {
 		// Components and Vulns are deduped, therefore, update testImage structure.
 		for cveI, cve := range component.GetVulns() {
-			if features.CVEFixTimestampCriteria.Enabled() {
-				cve.FirstSystemOccurrence = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFirstSystemOccurrence()
-				cve.FixAvailableTimestamp = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFixAvailableTimestamp()
-			} else {
-				cve.FirstSystemOccurrence = storedImage.GetLastUpdated()
-			}
+			cve.FirstSystemOccurrence = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFirstSystemOccurrence()
+			cve.FixAvailableTimestamp = storedImage.GetScan().GetComponents()[compI].GetVulns()[cveI].GetFixAvailableTimestamp()
 			cve.FirstImageOccurrence = storedImage.GetLastUpdated()
 		}
 	}
@@ -584,11 +576,6 @@ func (s *ImageFlatPostgresDataStoreTestSuite) TestGetManyImageMetadata() {
 }
 
 func (s *ImageFlatPostgresDataStoreTestSuite) TestCVETimestampPersistence() {
-	s.T().Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		s.T().Skip("CVEFixTimestampCriteria feature must be enabled for this test")
-	}
-
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Scanner-provided timestamp for when the shared CVE was first discovered
@@ -778,11 +765,6 @@ func (s *ImageFlatPostgresDataStoreTestSuite) TestCVETimestampPersistence() {
 }
 
 func (s *ImageFlatPostgresDataStoreTestSuite) TestCVETimestampAggregation() {
-	s.T().Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		s.T().Skip("CVEFixTimestampCriteria feature must be enabled for this test")
-	}
-
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Two images with the same CVE name but different components and operating systems

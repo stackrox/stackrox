@@ -22,6 +22,7 @@ const (
 	baseTable = "configs"
 
 	getStmt    = "SELECT serialized FROM configs LIMIT 1"
+	existsStmt = "SELECT EXISTS(SELECT 1 FROM configs)"
 	deleteStmt = "DELETE FROM configs"
 )
 
@@ -34,6 +35,7 @@ var (
 // Store is the interface to interact with the storage for storage.Config
 type Store interface {
 	Get(ctx context.Context) (*storage.Config, bool, error)
+	Exists(ctx context.Context) (bool, error)
 	Upsert(ctx context.Context, obj *storage.Config) error
 	Delete(ctx context.Context) error
 }
@@ -132,6 +134,28 @@ func (s *storeImpl) retryableGet(ctx context.Context) (*storage.Config, bool, er
 		return nil, false, err
 	}
 	return &msg, true, nil
+}
+
+// Exists tells whether the singleton exists in the store.
+func (s *storeImpl) Exists(ctx context.Context) (bool, error) {
+	defer metrics.SetPostgresOperationDurationTime(time.Now(), ops.Exists, "Config")
+
+	scopeChecker := sac.GlobalAccessScopeChecker(ctx).AccessMode(storage.Access_READ_ACCESS).Resource(targetResource)
+	if !scopeChecker.IsAllowed() {
+		return false, nil
+	}
+
+	return pgutils.Retry2(ctx, func() (bool, error) {
+		return s.retryableExists(ctx)
+	})
+}
+
+func (s *storeImpl) retryableExists(ctx context.Context) (bool, error) {
+	var exists bool
+	if err := s.db.QueryRow(ctx, existsStmt).Scan(&exists); err != nil {
+		return false, err
+	}
+	return exists, nil
 }
 
 func (s *storeImpl) begin(ctx context.Context) (*postgres.Tx, context.Context, error) {

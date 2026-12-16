@@ -4,7 +4,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stackrox/rox/roxctl/common/environment"
 	"github.com/stackrox/rox/roxctl/scanner/downloaddb"
-	"github.com/stackrox/rox/roxctl/scanner/generate"
 	"github.com/stackrox/rox/roxctl/scanner/uploaddb"
 )
 
@@ -15,7 +14,6 @@ func Command(cliEnvironment environment.Environment) *cobra.Command {
 		Short: "Commands related to the Scanner service",
 	}
 	c.AddCommand(
-		generate.Command(cliEnvironment),
 		uploaddb.Command(cliEnvironment),
 		downloaddb.Command(cliEnvironment),
 	)

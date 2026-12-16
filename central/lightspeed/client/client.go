@@ -27,9 +27,26 @@ var (
 		env.WithDefault("https://lightspeed-app-server.openshift-lightspeed.svc:8443"))
 )
 
+const (
+	// AttachmentTypeConfiguration is the OLS type for configuration payloads.
+	AttachmentTypeConfiguration = "configuration"
+	// AttachmentContentTypeJSON is the MIME type for a JSON attachment.
+	// OLS limits attachment content to 100000 characters.
+	AttachmentContentTypeJSON = "application/json"
+)
+
+// QueryAttachment is a file sent with an OLS query.
+// OLS requires attachment_type and content_type. A filename field is rejected.
+type QueryAttachment struct {
+	AttachmentType string `json:"attachment_type"`
+	ContentType    string `json:"content_type"`
+	Content        string `json:"content"`
+}
+
 // QueryRequest is the request payload for the OLS query API.
 type QueryRequest struct {
-	Query string `json:"query"`
+	Query       string            `json:"query"`
+	Attachments []QueryAttachment `json:"attachments,omitempty"`
 }
 
 // QueryResponse is the response payload from the OLS query API.

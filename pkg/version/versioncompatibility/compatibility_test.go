@@ -386,6 +386,15 @@ func TestCompatibleVersionsWhenMissingBumpData(t *testing.T) {
 	}
 }
 
+func TestDisplayName(t *testing.T) {
+	assert.Equal(t, "Matched", Matched.DisplayName())
+	assert.Equal(t, "Compatible (Behind)", CompatibleBehind.DisplayName())
+	assert.Equal(t, "Compatible (Ahead)", CompatibleAhead.DisplayName())
+	assert.Equal(t, "Incompatible (Behind)", IncompatibleBehind.DisplayName())
+	assert.Equal(t, "Incompatible (Ahead)", IncompatibleAhead.DisplayName())
+	assert.Equal(t, "Unknown", Unknown.DisplayName())
+}
+
 func overrideTestBumps(t *testing.T) {
 	const testBumpsYAML = `bumps:
   - from: "3.74"

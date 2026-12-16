@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react';
-import { Flex, Title } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '@patternfly/react-core';
 
 import FormSaveButton from 'Components/PatternFly/FormSaveButton';
 import FormCancelButton from 'Components/PatternFly/FormCancelButton';
@@ -15,6 +14,8 @@ import useFormModal from 'hooks/patternfly/useFormModal';
 import { createIntegration } from 'services/IntegrationsService';
 import type { IntegrationBase } from 'services/IntegrationsService';
 import EmailNotifierForm from './EmailNotifierForm';
+
+const ariaLabelledBy = 'email-notifier-title';
 
 type FormResponseMessageWithData = FormResponseMessage & { data?: IntegrationBase };
 
@@ -53,29 +54,28 @@ function EmailNotifierModal({
         onToggleEmailNotifierModal();
     }
 
-    const title = 'Create email notifier';
-    const descriptionText = 'Configure the setting for a new email notifier integration.';
-
-    const header = (
-        <Flex direction={{ default: 'column' }} spaceItems={{ default: 'spaceItemsSm' }}>
-            <Title id="custom-header-label" headingLevel="h1">
-                {title}
-            </Title>
-            <p>{descriptionText}</p>
-        </Flex>
-    );
-
     const { values, touched, errors, isSubmitting, dirty, isValid, setFieldValue, handleBlur } =
         formik;
 
     return (
         <Modal
-            aria-label="Create new email notifier"
             variant="medium"
-            header={header}
             isOpen={isOpen}
             onClose={onHandleCancel}
-            actions={[
+            aria-labelledby={ariaLabelledBy}
+        >
+            <ModalHeader title="Create email notifier" labelId={ariaLabelledBy} />
+            <ModalBody>
+                <FormMessage message={message} />
+                <EmailNotifierForm
+                    values={values}
+                    setFieldValue={setFieldValue}
+                    handleBlur={handleBlur}
+                    touched={touched}
+                    errors={errors}
+                />
+            </ModalBody>
+            <ModalFooter>
                 <FormSaveButton
                     key="save"
                     onSave={onHandleSubmit}
@@ -84,20 +84,11 @@ function EmailNotifierModal({
                     isDisabled={!dirty || !isValid}
                 >
                     Save integration
-                </FormSaveButton>,
+                </FormSaveButton>
                 <FormCancelButton key="cancel" onCancel={onHandleCancel}>
                     Cancel
-                </FormCancelButton>,
-            ]}
-        >
-            <FormMessage message={message} />
-            <EmailNotifierForm
-                values={values}
-                setFieldValue={setFieldValue}
-                handleBlur={handleBlur}
-                touched={touched}
-                errors={errors}
-            />
+                </FormCancelButton>
+            </ModalFooter>
         </Modal>
     );
 }

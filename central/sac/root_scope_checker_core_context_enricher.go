@@ -5,9 +5,11 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/central/auth/userpass"
+	"github.com/stackrox/rox/central/globaldb"
 	"github.com/stackrox/rox/central/sac/authorizer"
 	"github.com/stackrox/rox/pkg/contextutil"
 	"github.com/stackrox/rox/pkg/grpc/authn"
+	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/observe"
 	"github.com/stackrox/rox/pkg/sync"
@@ -19,7 +21,9 @@ var (
 )
 
 func initialize() {
-	enricher = &Enricher{}
+	enricher = &Enricher{
+		DB: globaldb.GetPostgres,
+	}
 }
 
 // GetEnricher returns the singleton Enricher object.
@@ -30,6 +34,7 @@ func GetEnricher() *Enricher {
 
 // Enricher returns a object which will enrich a context with a cached root scope checker core
 type Enricher struct {
+	DB func() postgres.DB
 }
 
 // getRootScopeCheckerCore adds a scope checker to the context for later use in
@@ -49,11 +54,23 @@ func (se *Enricher) getRootScopeCheckerCore(ctx context.Context) (context.Contex
 		// User has no valid role => deny all.
 		return sac.WithGlobalAccessScopeChecker(ctx, sac.DenyAllAccessScopeChecker()), observe.ScopeCheckerDenyForNoID, nil
 	}
-	scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, id.Roles())
+	scopeChecker, err := authorizer.NewBuiltInScopeChecker(ctx, id.Roles(), se.DB())
 	if err != nil {
 		return nil, observe.ScopeCheckerNone, errors.Wrap(err, "creating scoped authorizer for identity")
 	}
 	return sac.WithGlobalAccessScopeChecker(ctx, scopeChecker), observe.ScopeCheckerBuiltIn, nil
+}
+
+// EnrichContext creates a scope checker from the identity in ctx. Its SQL lookups
+// use ctx's lifetime; detached work must create its own checker rather than copy
+// a checker bound to the original request.
+func (se *Enricher) EnrichContext(ctx context.Context) (context.Context, error) {
+	ctxWithSCC, sccType, err := se.getRootScopeCheckerCore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	observe.AuthzTraceFromContext(ctx).RecordScopeCheckerCoreType(sccType)
+	return ctxWithSCC, nil
 }
 
 // GetPreAuthContextEnricher returns a contextutil.ContextUpdater which adds a
@@ -71,11 +88,6 @@ func (se *Enricher) GetPreAuthContextEnricher(authzTraceSink observe.AuthzTraceS
 			ctx = observe.ContextWithAuthzTrace(ctx, trace)
 		}
 
-		ctxWithSCC, sccType, err := se.getRootScopeCheckerCore(ctx)
-		if err != nil {
-			return nil, err
-		}
-		trace.RecordScopeCheckerCoreType(sccType)
-		return ctxWithSCC, nil
+		return se.EnrichContext(ctx)
 	}
 }

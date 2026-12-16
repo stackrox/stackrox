@@ -1,6 +1,6 @@
 ARG PG_VERSION=16
 
-FROM registry.access.redhat.com/ubi9:latest@sha256:87f66688da4e206d5a1877088626c542288a5ccd97898cf363b588d57817e6be AS ubi-base
+FROM registry.access.redhat.com/ubi9:latest AS ubi-base
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest AS ubi-micro-base
 
 FROM ubi-base AS downloads
@@ -35,6 +35,7 @@ RUN rpm --import /tmp/RPM-GPG-KEY-CentOS-Official && \
         --nodocs \
         findutils \
         ca-certificates \
+        crypto-policies-scripts \
         gzip \
         less \
         tar \
@@ -48,6 +49,8 @@ FROM ubi-micro-base AS runtime-base
 ARG PG_VERSION
 
 COPY --from=package_installer /out/ /
+
+RUN update-crypto-policies --set DEFAULT:PQ
 
 # Execute the clients in the final runtime to check their version and libraries.
 RUN set -eu; \

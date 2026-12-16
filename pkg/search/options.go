@@ -230,6 +230,7 @@ var (
 	// ProcessIndicator Search fields
 	ProcessID                 = newFieldLabel("Process ID")
 	ProcessExecPath           = newFieldLabel("Process Path")
+	ProcessResolvedPath       = newFieldLabel("Process Resolved Path")
 	ProcessName               = newFieldLabel("Process Name")
 	ProcessArguments          = newFieldLabel("Process Arguments")
 	ProcessAncestor           = newFieldLabel("Process Ancestor")
@@ -250,16 +251,6 @@ var (
 	SecretType       = newFieldLabel("Secret Type")
 	SecretExpiration = newFieldLabel("Cert Expiration")
 	SecretRegistry   = newFieldLabel("Image Pull Secret Registry")
-
-	// Compliance search fields
-	Standard   = newFieldLabel("Standard")
-	StandardID = newFieldLabel("Standard ID")
-
-	ControlGroupID = newFieldLabel("Control Group ID")
-	ControlGroup   = newFieldLabel("Control Group")
-
-	ControlID = newFieldLabel("Control ID")
-	Control   = newFieldLabel("Control")
 
 	ComplianceOperatorIntegrationID            = newFieldLabel("Compliance Operator Integration ID")
 	ComplianceOperatorVersion                  = newFieldLabel("Compliance Operator Version")
@@ -431,6 +422,7 @@ var (
 	AreaOfConcern = newFieldLabel("Area Of Concern")
 
 	// Resource alerts search fields
+	ResourceID   = newFieldLabel("Resource ID")
 	ResourceName = newFieldLabel("Resource")
 	ResourceType = newFieldLabel("Resource Type")
 

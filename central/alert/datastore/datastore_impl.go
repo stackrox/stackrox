@@ -18,7 +18,6 @@ import (
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/errorhelpers"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
@@ -505,14 +504,12 @@ func (ds *datastoreImpl) updateAlertNoLock(ctx context.Context, alerts ...*stora
 		// from the column without deserializing the full alert blob.
 		alert.EnforcementCount = convert.EnforcementCount(alert)
 
-		if features.PlatformComponents.Enabled() {
-			alert.EntityType = alertutils.GetEntityType(alert)
-			match, err := ds.platformMatcher.MatchAlert(alert)
-			if err != nil {
-				return err
-			}
-			alert.PlatformComponent = match
+		alert.EntityType = alertutils.GetEntityType(alert)
+		match, err := ds.platformMatcher.MatchAlert(alert)
+		if err != nil {
+			return err
 		}
+		alert.PlatformComponent = match
 	}
 
 	return ds.storage.UpsertMany(ctx, alerts)

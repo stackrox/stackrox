@@ -637,8 +637,6 @@ type CentralServicesCapabilities struct {
 	// Ability to present health of declarative config resources (e.g. auth providers, roles, access scopes, permission
 	// sets, notifiers) to the user.
 	CentralCanDisplayDeclarativeConfigHealth CentralServicesCapabilities_CapabilityStatus `protobuf:"varint,3,opt,name=central_can_display_declarative_config_health,json=centralCanDisplayDeclarativeConfigHealth,proto3,enum=v1.CentralServicesCapabilities_CapabilityStatus" json:"central_can_display_declarative_config_health,omitempty"`
-	// Ability to trigger generation of new certificates
-	CentralCanUpdateCert CentralServicesCapabilities_CapabilityStatus `protobuf:"varint,4,opt,name=central_can_update_cert,json=centralCanUpdateCert,proto3,enum=v1.CentralServicesCapabilities_CapabilityStatus" json:"central_can_update_cert,omitempty"`
 	// Ability to use integration of type acscsEmail
 	CentralCanUseAcscsEmailIntegration CentralServicesCapabilities_CapabilityStatus `protobuf:"varint,5,opt,name=central_can_use_acscs_email_integration,json=centralCanUseAcscsEmailIntegration,proto3,enum=v1.CentralServicesCapabilities_CapabilityStatus" json:"central_can_use_acscs_email_integration,omitempty"`
 	unknownFields                      protoimpl.UnknownFields
@@ -692,13 +690,6 @@ func (x *CentralServicesCapabilities) GetCentralCanUseCloudBackupIntegrations() 
 func (x *CentralServicesCapabilities) GetCentralCanDisplayDeclarativeConfigHealth() CentralServicesCapabilities_CapabilityStatus {
 	if x != nil {
 		return x.CentralCanDisplayDeclarativeConfigHealth
-	}
-	return CentralServicesCapabilities_CapabilityAvailable
-}
-
-func (x *CentralServicesCapabilities) GetCentralCanUpdateCert() CentralServicesCapabilities_CapabilityStatus {
-	if x != nil {
-		return x.CentralCanUpdateCert
 	}
 	return CentralServicesCapabilities_CapabilityAvailable
 }
@@ -757,16 +748,15 @@ const file_api_v1_metadata_service_proto_rawDesc = "" +
 	"backupInfo\"R\n" +
 	"\x18LightspeedStatusResponse\x12\x1c\n" +
 	"\tavailable\x18\x01 \x01(\bR\tavailable\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x90\x06\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xc6\x05\n" +
 	"\x1bCentralServicesCapabilities\x12\x9a\x01\n" +
 	"3central_scanning_can_use_container_iam_role_for_ecr\x18\x01 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR+centralScanningCanUseContainerIamRoleForEcr\x12\x89\x01\n" +
 	")central_can_use_cloud_backup_integrations\x18\x02 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR$centralCanUseCloudBackupIntegrations\x12\x91\x01\n" +
-	"-central_can_display_declarative_config_health\x18\x03 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR(centralCanDisplayDeclarativeConfigHealth\x12g\n" +
-	"\x17central_can_update_cert\x18\x04 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR\x14centralCanUpdateCert\x12\x85\x01\n" +
+	"-central_can_display_declarative_config_health\x18\x03 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR(centralCanDisplayDeclarativeConfigHealth\x12\x85\x01\n" +
 	"'central_can_use_acscs_email_integration\x18\x05 \x01(\x0e20.v1.CentralServicesCapabilities.CapabilityStatusR\"centralCanUseAcscsEmailIntegration\"C\n" +
 	"\x10CapabilityStatus\x12\x17\n" +
 	"\x13CapabilityAvailable\x10\x00\x12\x16\n" +
-	"\x12CapabilityDisabled\x10\x012\xa0\x04\n" +
+	"\x12CapabilityDisabled\x10\x01J\x04\b\x04\x10\x05R\x17central_can_update_cert2\xa0\x04\n" +
 	"\x0fMetadataService\x12<\n" +
 	"\vGetMetadata\x12\t.v1.Empty\x1a\f.v1.Metadata\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/v1/metadata\x12\\\n" +
 	"\fTLSChallenge\x12\x17.v1.TLSChallengeRequest\x1a\x18.v1.TLSChallengeResponse\"\x19\x82\xd3\xe4\x93\x02\x13\x12\x11/v1/tls-challenge\x12O\n" +
@@ -812,25 +802,24 @@ var file_api_v1_metadata_service_proto_depIdxs = []int32{
 	2,  // 3: v1.CentralServicesCapabilities.central_scanning_can_use_container_iam_role_for_ecr:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
 	2,  // 4: v1.CentralServicesCapabilities.central_can_use_cloud_backup_integrations:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
 	2,  // 5: v1.CentralServicesCapabilities.central_can_display_declarative_config_health:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
-	2,  // 6: v1.CentralServicesCapabilities.central_can_update_cert:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
-	2,  // 7: v1.CentralServicesCapabilities.central_can_use_acscs_email_integration:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
-	12, // 8: v1.MetadataService.GetMetadata:input_type -> v1.Empty
-	6,  // 9: v1.MetadataService.TLSChallenge:input_type -> v1.TLSChallengeRequest
-	12, // 10: v1.MetadataService.GetDatabaseStatus:input_type -> v1.Empty
-	12, // 11: v1.MetadataService.GetDatabaseBackupStatus:input_type -> v1.Empty
-	12, // 12: v1.MetadataService.GetCentralCapabilities:input_type -> v1.Empty
-	12, // 13: v1.MetadataService.GetLightspeedStatus:input_type -> v1.Empty
-	3,  // 14: v1.MetadataService.GetMetadata:output_type -> v1.Metadata
-	5,  // 15: v1.MetadataService.TLSChallenge:output_type -> v1.TLSChallengeResponse
-	7,  // 16: v1.MetadataService.GetDatabaseStatus:output_type -> v1.DatabaseStatus
-	8,  // 17: v1.MetadataService.GetDatabaseBackupStatus:output_type -> v1.DatabaseBackupStatus
-	10, // 18: v1.MetadataService.GetCentralCapabilities:output_type -> v1.CentralServicesCapabilities
-	9,  // 19: v1.MetadataService.GetLightspeedStatus:output_type -> v1.LightspeedStatusResponse
-	14, // [14:20] is the sub-list for method output_type
-	8,  // [8:14] is the sub-list for method input_type
-	8,  // [8:8] is the sub-list for extension type_name
-	8,  // [8:8] is the sub-list for extension extendee
-	0,  // [0:8] is the sub-list for field type_name
+	2,  // 6: v1.CentralServicesCapabilities.central_can_use_acscs_email_integration:type_name -> v1.CentralServicesCapabilities.CapabilityStatus
+	12, // 7: v1.MetadataService.GetMetadata:input_type -> v1.Empty
+	6,  // 8: v1.MetadataService.TLSChallenge:input_type -> v1.TLSChallengeRequest
+	12, // 9: v1.MetadataService.GetDatabaseStatus:input_type -> v1.Empty
+	12, // 10: v1.MetadataService.GetDatabaseBackupStatus:input_type -> v1.Empty
+	12, // 11: v1.MetadataService.GetCentralCapabilities:input_type -> v1.Empty
+	12, // 12: v1.MetadataService.GetLightspeedStatus:input_type -> v1.Empty
+	3,  // 13: v1.MetadataService.GetMetadata:output_type -> v1.Metadata
+	5,  // 14: v1.MetadataService.TLSChallenge:output_type -> v1.TLSChallengeResponse
+	7,  // 15: v1.MetadataService.GetDatabaseStatus:output_type -> v1.DatabaseStatus
+	8,  // 16: v1.MetadataService.GetDatabaseBackupStatus:output_type -> v1.DatabaseBackupStatus
+	10, // 17: v1.MetadataService.GetCentralCapabilities:output_type -> v1.CentralServicesCapabilities
+	9,  // 18: v1.MetadataService.GetLightspeedStatus:output_type -> v1.LightspeedStatusResponse
+	13, // [13:19] is the sub-list for method output_type
+	7,  // [7:13] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_api_v1_metadata_service_proto_init() }

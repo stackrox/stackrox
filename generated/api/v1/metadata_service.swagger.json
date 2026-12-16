@@ -270,10 +270,6 @@
           "$ref": "#/definitions/CentralServicesCapabilitiesCapabilityStatus",
           "description": "Ability to present health of declarative config resources (e.g. auth providers, roles, access scopes, permission\nsets, notifiers) to the user."
         },
-        "centralCanUpdateCert": {
-          "$ref": "#/definitions/CentralServicesCapabilitiesCapabilityStatus",
-          "title": "Ability to trigger generation of new certificates"
-        },
         "centralCanUseAcscsEmailIntegration": {
           "$ref": "#/definitions/CentralServicesCapabilitiesCapabilityStatus",
           "title": "Ability to use integration of type acscsEmail"

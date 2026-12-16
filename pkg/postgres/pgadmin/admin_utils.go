@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/config"
 	"github.com/stackrox/rox/pkg/env"
@@ -206,17 +207,44 @@ func TerminateConnection(config *postgres.Config, dbName string) error {
 	return err
 }
 
-// GetAdminPool - returns a pool to connect to the admin database.
-// This is useful for renaming databases such as a restore to active.
-// THIS POOL SHOULD BE CLOSED ONCE ITS PURPOSE HAS BEEN FULFILLED.
-func GetAdminPool(postgresConfig *postgres.Config) (postgres.DB, error) {
-	// Clone config to connect to template DB
+// adminPoolConfig returns a copied config suitable for short-lived single-query admin pools.
+// Pre-warming idle connections (MinConns) and allocating per-connection statement caches are
+// disabled because admin pools are closed immediately after a single administrative operation.
+func adminPoolConfig(postgresConfig *postgres.Config) *postgres.Config {
 	tempConfig := postgresConfig.Copy()
+	tempConfig.MinConns = 0
+	tempConfig.MinIdleConns = 0
+	tempConfig.MaxConns = 2
+	tempConfig.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeExec
 
 	if !pgconfig.IsExternalDatabase() {
 		// Need to connect on a static DB so we can rename the used DBs.
 		tempConfig.ConnConfig.Database = AdminDB
 	}
+
+	return tempConfig
+}
+
+// clonePoolConfig returns a copied config for connecting to a specific database clone
+// without pre-warming idle connections.
+func clonePoolConfig(postgresConfig *postgres.Config, clone string) *postgres.Config {
+	tempConfig := postgresConfig.Copy()
+	tempConfig.MinConns = 0
+	tempConfig.MinIdleConns = 0
+
+	if !pgconfig.IsExternalDatabase() {
+		// Need to connect on a static DB so we can rename the used DBs.
+		tempConfig.ConnConfig.Database = clone
+	}
+
+	return tempConfig
+}
+
+// GetAdminPool - returns a pool to connect to the admin database.
+// This is useful for renaming databases such as a restore to active.
+// THIS POOL SHOULD BE CLOSED ONCE ITS PURPOSE HAS BEEN FULFILLED.
+func GetAdminPool(postgresConfig *postgres.Config) (postgres.DB, error) {
+	tempConfig := adminPoolConfig(postgresConfig)
 
 	postgresDB, err := GetPool(tempConfig)
 	if err != nil {
@@ -232,13 +260,7 @@ func GetAdminPool(postgresConfig *postgres.Config) (postgres.DB, error) {
 func GetClonePool(postgresConfig *postgres.Config, clone string) (postgres.DB, error) {
 	log.Debugf("GetClonePool -- %q", clone)
 
-	// Clone config to connect to template DB
-	tempConfig := postgresConfig.Copy()
-
-	if !pgconfig.IsExternalDatabase() {
-		// Need to connect on a static DB so we can rename the used DBs.
-		tempConfig.ConnConfig.Database = clone
-	}
+	tempConfig := clonePoolConfig(postgresConfig, clone)
 
 	postgresDB, err := GetPool(tempConfig)
 	if err != nil {
@@ -268,7 +290,7 @@ func GetPool(postgresConfig *postgres.Config) (postgres.DB, error) {
 	return postgresDB, nil
 }
 
-// getAvailablePostgresCapacity - retrieves the capacity for Postgres
+// getAvailablePostgresCapacity - retrieves the capacity for Postgres using a temporary admin pool.
 func getAvailablePostgresCapacity(postgresConfig *postgres.Config) (int64, error) {
 	// When using managed services, Postgres space is not a concern at this time.
 	if env.ManagedCentral.BooleanSetting() || pgconfig.IsExternalDatabase() {
@@ -286,10 +308,15 @@ func getAvailablePostgresCapacity(postgresConfig *postgres.Config) (int64, error
 	// Close the admin connection pool
 	defer connectPool.Close()
 
+	return getAvailablePostgresCapacityWithDB(context.Background(), connectPool)
+}
+
+// getAvailablePostgresCapacityWithDB - retrieves the capacity for Postgres using an existing DB pool.
+func getAvailablePostgresCapacityWithDB(parentCtx context.Context, db postgres.DB) (int64, error) {
 	// Wrap in a transaction
-	ctx, cancel := context.WithTimeout(context.Background(), PostgresQueryTimeout)
+	ctx, cancel := context.WithTimeout(parentCtx, PostgresQueryTimeout)
 	defer cancel()
-	conn, err := connectPool.Acquire(ctx)
+	conn, err := db.Acquire(ctx)
 	if err != nil {
 		return 0, err
 	}
@@ -376,15 +403,31 @@ func GetRemainingCapacity(postgresConfig *postgres.Config) (int64, error) {
 		return pgconfig.GetPostgresCapacity(), nil
 	}
 
-	sizeUsed, err := GetTotalPostgresSize(postgresConfig)
-	if err != nil {
-		return 0, err
-	}
-
 	capacity, err := getAvailablePostgresCapacity(postgresConfig)
 	if err != nil {
+		sizeUsed, sizeErr := GetTotalPostgresSize(postgresConfig)
+		if sizeErr != nil {
+			return 0, sizeErr
+		}
 		// If we cannot calculate the capacity, assume it based on the recommended starting
 		// capacity
+		return pgconfig.GetPostgresCapacity() - sizeUsed, err
+	}
+
+	return capacity, nil
+}
+
+// GetRemainingCapacityWithDB - retrieves the amount of space left in Postgres using an existing DB pool.
+// sizeUsed is only used as a fallback if volume capacity cannot be queried directly.
+func GetRemainingCapacityWithDB(ctx context.Context, db postgres.DB, sizeUsed int64) (int64, error) {
+	if env.ManagedCentral.BooleanSetting() || pgconfig.IsExternalDatabase() {
+		utils.Should(errors.New("unexpected call, cannot yet determine managed capacity.  Calculation is an estimate based on suggested size."))
+
+		return pgconfig.GetPostgresCapacity(), nil
+	}
+
+	capacity, err := getAvailablePostgresCapacityWithDB(ctx, db)
+	if err != nil {
 		return pgconfig.GetPostgresCapacity() - sizeUsed, err
 	}
 

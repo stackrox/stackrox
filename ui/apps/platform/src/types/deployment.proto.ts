@@ -80,13 +80,7 @@ export type EnvironmentConfig = {
 };
 
 export type EnvVarSource =
-    | 'UNSET'
-    | 'RAW'
-    | 'SECRET_KEY'
-    | 'CONFIG_MAP_KEY'
-    | 'FIELD'
-    | 'RESOURCE_FIELD'
-    | 'UNKNOWN';
+    'UNSET' | 'RAW' | 'SECRET_KEY' | 'CONFIG_MAP_KEY' | 'FIELD' | 'RESOURCE_FIELD' | 'UNKNOWN';
 
 export type ContainerImage = {
     id: string;
@@ -139,7 +133,7 @@ export type PortConfig = {
     exposureInfos: ExposureInfo[];
 };
 
-export type ExposureLevel = 'UNSET' | 'EXTERNAL' | 'NODE' | 'INTERNAL' | 'HOST';
+export type ExposureLevel = 'UNSET' | 'EXTERNAL' | 'NODE' | 'INTERNAL' | 'HOST' | 'ROUTE';
 
 export type ExposureInfo = {
     level: ExposureLevel;

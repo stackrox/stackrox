@@ -7,7 +7,6 @@ import (
 	datastoreMocks "github.com/stackrox/rox/central/config/datastore/mocks"
 	storeMocks "github.com/stackrox/rox/central/config/store/mocks"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protomock"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -430,8 +429,6 @@ var (
 
 func TestValidateConfigAndPopulateMissingDefaults(t *testing.T) {
 	testCases := map[string]struct {
-		enabledFlags   []string
-		disabledFlags  []string
 		initialConfig  *storage.Config
 		upsertedConfig *storage.Config
 	}{
@@ -546,7 +543,6 @@ func TestValidateConfigAndPopulateMissingDefaults(t *testing.T) {
 			},
 		},
 		"Configure administration event management when missing": {
-			enabledFlags: []string{features.PlatformComponents.EnvVar()},
 			initialConfig: &storage.Config{
 				PublicConfig: samplePublicConfig,
 				PrivateConfig: &storage.PrivateConfig{
@@ -592,12 +588,6 @@ func TestValidateConfigAndPopulateMissingDefaults(t *testing.T) {
 						protomock.GoMockMatcherEqualMessage(testCase.upsertedConfig),
 					).
 					Return(nil)
-			}
-			for _, featureFlag := range testCase.disabledFlags {
-				t.Setenv(featureFlag, "false")
-			}
-			for _, featureFlag := range testCase.enabledFlags {
-				t.Setenv(featureFlag, "true")
 			}
 
 			validateConfigAndPopulateMissingDefaults(datastore)

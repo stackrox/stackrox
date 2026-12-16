@@ -581,11 +581,6 @@ func (s *ImageV2DataStoreTestSuite) TestGetImageNames() {
 }
 
 func (s *ImageV2DataStoreTestSuite) TestCVETimestampPersistence() {
-	s.T().Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		s.T().Skip("CVEFixTimestampCriteria feature must be enabled for this test")
-	}
-
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Scanner-provided timestamp for when the shared CVE was first discovered
@@ -781,11 +776,6 @@ func (s *ImageV2DataStoreTestSuite) TestCVETimestampPersistence() {
 }
 
 func (s *ImageV2DataStoreTestSuite) TestCVETimestampAggregation() {
-	s.T().Setenv(features.CVEFixTimestampCriteria.EnvVar(), "true")
-	if !features.CVEFixTimestampCriteria.Enabled() {
-		s.T().Skip("CVEFixTimestampCriteria feature must be enabled for this test")
-	}
-
 	ctx := sac.WithAllAccess(context.Background())
 
 	// Two images with the same CVE name but different components and operating systems
