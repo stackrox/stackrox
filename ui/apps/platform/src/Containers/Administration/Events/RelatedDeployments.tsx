@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom-v5-compat';
-import { ExpandableSection, Pagination } from '@patternfly/react-core';
+import { Content, ExpandableSection, Pagination, Title } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import DateDistance from 'Components/DateDistance';
@@ -41,6 +41,19 @@ function RelatedDeployments({ imageId, loadOnExpand = false }: RelatedDeployment
         searchFilter: {},
     });
 
+    if (tableState.type === 'EMPTY' && count === 0) {
+        return (
+            <div>
+                <Title headingLevel="h3" size="md">
+                    No deployments currently use this image
+                </Title>
+                <Content component="p">
+                    Deployments that previously used this image may have been deleted or updated.
+                </Content>
+            </div>
+        );
+    }
+
     const content = isExpanded && (
         <>
             {count !== undefined && count > 0 && (
@@ -69,18 +82,10 @@ function RelatedDeployments({ imageId, loadOnExpand = false }: RelatedDeployment
                     tableState={tableState}
                     colSpan={4}
                     errorProps={{ title: 'Unable to load related deployments' }}
-                    emptyProps={
-                        count
-                            ? {
-                                  title: 'No deployments on this page',
-                                  message: 'Select an earlier page to see related deployments.',
-                              }
-                            : {
-                                  title: 'No deployments currently use this image',
-                                  message:
-                                      'Deployments that previously used this image may have been deleted or updated.',
-                              }
-                    }
+                    emptyProps={{
+                        title: 'No deployments on this page',
+                        message: 'Select an earlier page to see related deployments.',
+                    }}
                     renderer={({ data: deployments }) => (
                         <Tbody>
                             {deployments.map(
