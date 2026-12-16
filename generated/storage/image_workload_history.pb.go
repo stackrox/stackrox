@@ -24,8 +24,14 @@ const (
 
 // Next tag: 11
 type ImageWorkloadHistory struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" sql:"pk,type(uuid)"`                                  // @gotags: sql:"pk,type(uuid)"
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" sql:"pk,type(uuid)"` // @gotags: sql:"pk,type(uuid)"
+	// The composite (image_id_v2, removed_at) index serves per-image reads ordered newest-first
+	// and keep-K pruning.
+	//
+	// fk(ImageV2:id) is logical only, without a database constraint: in rare cases a deployment
+	// can exist and be deleted before its image has been scanned and persisted, so a real foreign
+	// key would reject a valid deployment write.
 	ImageIdV2     string                 `protobuf:"bytes,2,opt,name=image_id_v2,json=imageIdV2,proto3" json:"image_id_v2,omitempty" search:"History Image ID,hidden" sql:"fk(ImageV2:id),no-fk-constraint,index=name:img_workload_history_image_time;type=btree"` // @gotags: search:"History Image ID,hidden" sql:"fk(ImageV2:id),no-fk-constraint,index=name:img_workload_history_image_time;type=btree"
 	WorkloadName  string                 `protobuf:"bytes,3,opt,name=workload_name,json=workloadName,proto3" json:"workload_name,omitempty"`
 	WorkloadId    string                 `protobuf:"bytes,4,opt,name=workload_id,json=workloadId,proto3" json:"workload_id,omitempty" sql:"type(uuid)"` // @gotags: sql:"type(uuid)"
