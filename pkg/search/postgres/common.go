@@ -740,6 +740,8 @@ func entriesFromQueries(
 	return entries, nil
 }
 
+// compileFieldMatch builds the SQL predicate for one field in a direct or linked match.
+// A field such as Inactive Image is true when no container references the image.
 func compileFieldMatch(
 	match *v1.MatchFieldQuery,
 	queryFields map[string]searchFieldMetadata,

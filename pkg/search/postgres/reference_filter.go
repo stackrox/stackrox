@@ -32,8 +32,8 @@ func compileReferenceFilter(ref *referenceFilter, value string) (*pgsearch.Query
 	if unreferenced {
 		exists = "NOT " + exists
 		if ref.nullableOwner {
-			// tableoid is non-NULL for every stored row, even if the
-			// relationship's columns are nullable.
+			// A LEFT JOIN can leave the owner missing, which would also satisfy NOT EXISTS.
+			// tableoid identifies a stored row even when its relationship columns are NULL.
 			exists = fmt.Sprintf("(%s.tableoid IS NOT NULL AND %s)", ref.ownerTable, exists)
 		}
 	}

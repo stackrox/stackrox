@@ -132,6 +132,8 @@ function getWorkloadCveContextFromView(
             pageTitleDescription =
                 'Findings for watched images and images not currently deployed as workloads based on your image retention settings';
             baseSearchFilter = { 'Inactive Image': ['true'] };
+            // Inactive images have no deployments to count or namespaces to reach through them.
+            // Shared pages use these tabs to skip those queries and drill-downs.
             overviewEntityTabs = ['CVE', 'Image'];
             viewContext = 'Inactive images';
             break;
