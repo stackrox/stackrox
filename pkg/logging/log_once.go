@@ -35,16 +35,16 @@ const (
 )
 
 func getLogOnceMaxMemory() int32 {
+	result := logOnceDefaultMaxMemory
 	envValue := logOnceMaxMemorySetting.Setting()
-	if envValue == "" {
-		return logOnceDefaultMaxMemory
+	if envValue != "" {
+		v, err := strconv.ParseInt(envValue, 10, 32)
+		if err == nil && v > 0 {
+			result = int32(v)
+		}
 	}
-	v, err := strconv.ParseInt(envValue, 10, 32)
-	if err != nil || v <= 0 {
-		// Not sure if we should try log here.
-		return logOnceDefaultMaxMemory
-	}
-	return int32(v)
+	thisModuleLogger.Debugf("Using logOnceMaxMemory=%d", result)
+	return result
 }
 
 // LogOncef logs a message only once per template string (before formatting message).
