@@ -75,12 +75,19 @@ If **stackrox/ui** is your workspace root folder, you can create or edit stackro
 Run `npm run lint:unused-files` from `ui/apps/platform` to run Knip. The UI Makefile runs this check after ESLint.
 Knip follows imports from the app, tests and other entry points. It reports unused files only.
 
+To list all currently unused files, including suppressed ones, run the following command.
+It leaves the suppressions file unchanged and exits successfully even when Knip finds unused files.
+
+```sh
+npm run lint:unused-files -- --no-suppressions --no-exit-code
+```
+
 - If a file lost its last import by mistake, restore the import or delete the obsolete file.
 - If a tool loads the file outside the import graph, add it to `entry` in [knip.jsonc](knip.jsonc).
   For example, include new OpenShift console modules listed in `exposedModules` in `webpack.ocp-plugin.config.js`.
 - If a follow-up PR will use the file, review the findings before running `npm run lint:unused-files -- --suppress-all`.
   This records **all** current findings. Review the diff in [`.knip-suppressions.json`](.knip-suppressions.json),
-  keep only the intended additions and add a `ticket` field with the follow-up Jira key to each new finding.
+  keep only the intended additions and explain them in the PR description.
 - When you import or delete a suppressed file, Knip reports the stale entry without failing the check.
   Run `npm run lint:unused-files -- --prune-suppressions` and commit the updated file.
 
