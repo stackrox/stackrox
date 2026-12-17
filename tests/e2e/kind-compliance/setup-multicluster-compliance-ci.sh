@@ -66,7 +66,7 @@ TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 # kind-ocp's OLM resolves Subscriptions only against CatalogSources in its
 # own namespace.
 install_co_olm() {
-  log "installing Compliance Operator via OLM (catalog=$CO_CATALOG_IMAGE)"
+  info "installing Compliance Operator via OLM (catalog=$CO_CATALOG_IMAGE)"
   kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f - <<EOF
 apiVersion: operators.coreos.com/v1alpha1
@@ -100,7 +100,7 @@ spec:
   sourceNamespace: olm
   installPlanApproval: Automatic
 EOF
-  log "waiting for Subscription/compliance-operator-sub to resolve a CSV"
+  info "waiting for Subscription/compliance-operator-sub to resolve a CSV"
   local deadline="" csv phase
   deadline=$(( $(date +%s) + TIMEOUT_ROLLOUT ))
   csv=""
@@ -118,14 +118,14 @@ EOF
     (( $(date +%s) >= deadline )) && die "Subscription/compliance-operator-sub did not resolve an installable CSV"
     sleep 5
   done
-  log "waiting for CSV/$csv to reach phase Succeeded"
+  info "waiting for CSV/$csv to reach phase Succeeded"
   while :; do
     phase="$(kubectl -n "$CO_NS" get csv "$csv" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
     [[ "$phase" == "Succeeded" ]] && break
     (( $(date +%s) >= deadline )) && die "CSV/$csv did not reach Succeeded (last: ${phase:-none})"
     sleep 10
   done
-  log "CSV/$csv Succeeded"
+  info "CSV/$csv Succeeded"
   kubectl -n "$CO_NS" rollout status deploy/compliance-operator --timeout="${TIMEOUT_ROLLOUT}s"
 }
 
@@ -134,11 +134,11 @@ EOF
 wait_profilebundles_valid() {
   local pb deadline st
   for pb in ocp4 rhcos4; do
-    log "waiting for ProfileBundle/$pb to become VALID"
+    info "waiting for ProfileBundle/$pb to become VALID"
     deadline=$(( $(date +%s) + TIMEOUT_ROLLOUT ))
     while :; do
       st="$(kubectl -n "$CO_NS" get profilebundle "$pb" -o jsonpath='{.status.dataStreamStatus}' 2>/dev/null || true)"
-      [[ "$st" == "VALID" ]] && { log "  ProfileBundle/$pb VALID"; break; }
+      [[ "$st" == "VALID" ]] && { info "  ProfileBundle/$pb VALID"; break; }
       (( $(date +%s) >= deadline )) && die "ProfileBundle/$pb did not become VALID (last: ${st:-none})"
       sleep 10
     done
@@ -160,21 +160,19 @@ install_co() {
 # collide with the Go test's -- the test creates its own.
 cluster_ready() {
   local name="$1" cid="${2:-}" deadline status profiles
-  log "waiting for cluster '$name' to be compliance-ready in Central"
+  info "waiting for cluster '$name' to be compliance-ready in Central"
+  # The framework's verify passes the Central record id already validated
+  # against the cluster's live identity; no name->id lookup is needed here.
+  [[ -n "$cid" ]] || die "cluster_ready needs the validated Central cluster id"
   deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
   while :; do
-    if [[ -z "$cid" ]]; then
-      cid="$(cluster_id_for "$name" 2>/dev/null || true)"
-    fi
-    if [[ -n "$cid" ]]; then
-      status="$(central_api GET /v2/compliance/integrations 2>/dev/null \
-        | jq -r --arg c "$cid" '.integrations[]? | select(.clusterId==$c) | .status' | head -1)"
-      profiles="$(central_api GET "/v2/compliance/profiles/cluster?clusterId=$cid" 2>/dev/null \
-        | jq -r '.profiles[]?.name' 2>/dev/null)"
-      if [[ "$status" == "HEALTHY" ]] && echo "$profiles" | grep -qx "$REAL_PROFILE_NAME"; then
-        log "  cluster '$name' ($cid): CO HEALTHY, profiles synced"
-        return 0
-      fi
+    status="$(roxcurl /v2/compliance/integrations --connect-timeout 10 --max-time 30 2>/dev/null \
+      | jq -r --arg c "$cid" '.integrations[]? | select(.clusterId==$c) | .status' | head -1)"
+    profiles="$(roxcurl "/v2/compliance/profiles/cluster?clusterId=$cid" --connect-timeout 10 --max-time 30 2>/dev/null \
+      | jq -r '.profiles[]?.name' 2>/dev/null)"
+    if [[ "$status" == "HEALTHY" ]] && echo "$profiles" | grep -qx "$REAL_PROFILE_NAME"; then
+      info "  cluster '$name' ($cid): CO HEALTHY, profiles synced"
+      return 0
     fi
     (( $(date +%s) >= deadline )) && { warn "cluster '$name' not ready (cid=${cid:-none}, CO=${status:-none})"; return 1; }
     sleep 10
@@ -186,7 +184,7 @@ up() {
 
   local name
   for name in $(cluster_names); do
-    log "[kind-${name}] installing Compliance Operator"
+    info "[kind-${name}] installing Compliance Operator"
     (
       # shellcheck disable=SC2030,SC2031 # subshell isolation is the point
       export KUBECONFIG="$WORK/kc/$name"
