@@ -14,13 +14,15 @@ var (
 	logOnceMemoryUsed    atomic.Int32
 	logOnceLimitNotified atomic.Bool
 
-	// logOnceMaxMemory sets the maximum number of unique entries to track.
+	// logOnceMaxMemory defines the maximum number of unique entries to track.
 	// When the use exceeds this amount, some previously logOnceMemory entries will be randomly dropped and so
 	// subsequent calls to LogOnce* will result in previously seen messages again appearing in the log.
 	// If we see a warning in the logs (ref logOnceLimitNotified) that we reached this limit, we should check our use of
 	// LogOncef / LogOncePerKeyf and remove any cases when the same line sends varying templates, or bump the limit if
 	// there are no such cases.
-	logOnceMaxMemory int32
+	// Wrapped in sync.OnceValue so that the environment variable is read and parsed only once, otherwise it's going to
+	// be done on every call adding overhead.
+	logOnceMaxMemory = sync.OnceValue(getLogOnceMaxMemory)
 
 	// logOnceMaxMemorySetting defines environment variable for users to be able to override the default
 	// logOnceMaxMemory value.
@@ -31,11 +33,6 @@ const (
 	logOnceDefaultMaxMemory int32 = 10_000
 	logOnceMaxMemoryVarName       = "ROX_MAX_LOG_ONCE_MEMORY"
 )
-
-func init() {
-	// Read and parse environment variable only once, otherwise it's going to be done on every call adding overhead.
-	logOnceMaxMemory = getLogOnceMaxMemory()
-}
 
 func getLogOnceMaxMemory() int32 {
 	envValue := logOnceMaxMemorySetting.Setting()
@@ -89,14 +86,14 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 
 	logger.Logf(level, template, args...)
 
-	if logOnceMemoryUsed.Add(1) > logOnceMaxMemory {
+	if logOnceMemoryUsed.Add(1) > logOnceMaxMemory() {
 		if !logOnceLimitNotified.Swap(true) {
 			thisModuleLogger.Warnf("logOnceMaxMemory=%d limit reached. "+
 				"If you see logs flooded with repeated messages after this, set %s "+
 				"environment variable to a value higher than %d.",
-				logOnceMaxMemory,
+				logOnceMaxMemory(),
 				logOnceMaxMemoryVarName,
-				logOnceMaxMemory)
+				logOnceMaxMemory())
 		}
 		logOnceMemory.Range(func(randomKey, _ any) bool {
 			if randomKey == fullKey {

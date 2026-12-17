@@ -51,7 +51,6 @@ func clearMemory() {
 	logOnceMemory.Clear()
 	logOnceMemoryUsed.Store(0)
 	logOnceLimitNotified.Store(false)
-	logOnceMaxMemory = logOnceDefaultMaxMemory
 }
 
 func (s *logOnceTestSuite) TestLogOncef() {
