@@ -12,6 +12,9 @@ For each supported version, the script:
 
 Supported versions are resolved from the RH Product Lifecycle API or
 from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
+
+Local runs are safe by default: outside CI the script forces dry-run mode;
+set ALLOW_NON_CI_RUN=true to allow real runs (e.g. testing against a fork).
 """
 
 import json
@@ -54,13 +57,19 @@ def main():
     override = os.environ.get("SUPPORTED_VERSIONS_OVERRIDE", "")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
 
+    # Outside CI, default to dry-run so local runs cannot push branches,
+    # create/close PRs, or delete anything. Opting in with ALLOW_NON_CI_RUN=1
+    # (e.g. to test against a fork) is a deliberate act.
+    if os.environ.get("CI") != "true" and os.environ.get("ALLOW_NON_CI_RUN") != "true":
+        if not dry_run:
+            logging.warning("Not running in CI and ALLOW_NON_CI_RUN is unset; forcing dry-run mode.")
+        dry_run = True
+
     versions = get_supported_versions(override)
     master_content = git_show_safe("origin/master", BUMP_FILE)
     if master_content is None:
         logging.error(f"{BUMP_FILE} not found on master")
         return 1
-
-    configure_git()
 
     results = []
     for version in versions:
@@ -222,7 +231,10 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
             with open(bump_path, "w") as f:
                 f.write(master_content)
             run(["git", "-C", worktree, "add", BUMP_FILE])
-            run(["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
+            run(
+                ["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"],
+                env=git_identity_env(),
+            )
             run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
         finally:
             # Best-effort cleanup; must not mask the original error.
@@ -276,11 +288,24 @@ def open_pr(sync_branch, base_branch):
     return stdout.strip()
 
 
-def configure_git():
-    name = os.environ.get("GIT_AUTHOR_NAME", "rhacs-bot")
-    email = os.environ.get("GIT_AUTHOR_EMAIL", "rhacs-bot@redhat.com")
-    run(["git", "config", "user.name", name])
-    run(["git", "config", "user.email", email])
+def git_identity_env():
+    """Author/committer identity for the sync commit, passed via env vars
+    instead of `git config` so the user's git configuration is never touched.
+
+    In CI, the workflow provides GIT_AUTHOR_NAME/EMAIL. Locally they are
+    usually absent and git falls back to the user's own identity, which is
+    only reached in opt-in (ALLOW_NON_CI_RUN=true) non-dry runs.
+    """
+    name = os.environ.get("GIT_AUTHOR_NAME")
+    email = os.environ.get("GIT_AUTHOR_EMAIL")
+    if not name or not email:
+        return None
+    return {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": os.environ.get("GIT_COMMITTER_NAME", name),
+        "GIT_COMMITTER_EMAIL": os.environ.get("GIT_COMMITTER_EMAIL", email),
+    }
 
 
 def branch_exists(ref):
@@ -305,7 +330,7 @@ def git_show_safe(ref, path):
     return stdout if ok else None
 
 
-def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
+def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT, env=None):
     logging.debug(f"Running: {' '.join(cmd)}")
     result = subprocess.run(
         cmd,
@@ -314,6 +339,7 @@ def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
         text=True,
         check=False,
         timeout=timeout,
+        env={**os.environ, **env} if env else None,
     )
     logging.debug(f"Exit code: {result.returncode}")
     stderr = (result.stderr or "").strip()
