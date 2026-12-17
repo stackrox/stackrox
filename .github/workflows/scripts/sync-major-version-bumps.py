@@ -196,7 +196,6 @@ def open_pr(sync_branch, base_branch):
         "gh", "pr", "create",
         "--head", sync_branch,
         "--base", base_branch,
-        "--draft",
         "--title", f"chore({base_branch}): sync major version bumps file from master",
         "--body", (
             f"Automated sync of `{BUMP_FILE}` from `master` to `{base_branch}`.\n\n"
