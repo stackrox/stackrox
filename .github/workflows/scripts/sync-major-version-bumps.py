@@ -16,8 +16,10 @@ from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -154,22 +156,41 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
     """Recreate the sync branch from scratch: current base branch plus one
     commit with the new file content, then force-push it.
 
-    The fetch (check=False, as the branch may not exist yet) refreshes the
-    remote-tracking ref so that --force-with-lease can verify it; if the
-    remote branch was created after the fetch, the lease check fails safely
-    with "stale info" instead of silently overwriting it.
+    All modifications happen in a temporary, disposable worktree so the
+    main checkout is never touched; only remote refs change.
+
+    Fetching both branches refreshes the remote-tracking refs so that
+    --force-with-lease can verify them. The sync branch is only fetched
+    when it exists on the remote; if it was created between the check and
+    the push, the lease check fails safely with "stale info" instead of
+    silently overwriting it.
     """
-    try:
-        run(["git", "fetch", "origin", base_branch])
-        run(["git", "fetch", "origin", sync_branch], check=False)
-        run(["git", "checkout", "-B", sync_branch, f"origin/{base_branch}"])
-        with open(BUMP_FILE, "w") as f:
-            f.write(master_content)
-        run(["git", "add", BUMP_FILE])
-        run(["git", "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
-        run(["git", "push", "--force-with-lease", "-u", "origin", sync_branch])
-    finally:
-        reset_worktree()
+    with tempfile.TemporaryDirectory(
+        prefix="sync-version-bumps-", ignore_cleanup_errors=True
+    ) as worktree:
+        try:
+            run(["git", "fetch", "origin", base_branch])
+            # The sync branch may not exist yet on the first run; only fetch
+            # (strictly) when it does, so a real network error stays loud.
+            if remote_branch_exists(sync_branch):
+                run(["git", "fetch", "origin", sync_branch])
+            run(["git", "worktree", "add", "-B", sync_branch, worktree, f"origin/{base_branch}"])
+            bump_path = os.path.join(worktree, BUMP_FILE)
+            os.makedirs(os.path.dirname(bump_path), exist_ok=True)
+            with open(bump_path, "w") as f:
+                f.write(master_content)
+            run(["git", "-C", worktree, "add", BUMP_FILE])
+            run(["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
+            run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
+        finally:
+            # Best-effort cleanup; must not mask the original error.
+            # Mostly for local runs: leftover worktree state would break
+            # every subsequent run, while CI runners are disposable.
+            # Order matters: delete the directory first, then prune drops
+            # the stale registration, then the branch can be deleted.
+            shutil.rmtree(worktree, ignore_errors=True)
+            run(["git", "worktree", "prune"], check=False)
+            run(["git", "branch", "-D", sync_branch], check=False)
 
 
 def find_open_pr(head, base):
@@ -220,15 +241,20 @@ def configure_git():
     run(["git", "config", "user.email", email])
 
 
-def reset_worktree():
-    run(["git", "reset", "HEAD", "--", "."], check=False)
-    run(["git", "checkout", "--", "."], check=False)
-    run(["git", "clean", "-fd"], check=False)
-
-
 def branch_exists(ref):
     # -q suppresses the resolved hash on stdout and errors on stderr.
     ok, _ = run(["git", "rev-parse", "--verify", "-q", ref], check=False)
+    return ok
+
+
+def remote_branch_exists(branch):
+    """Check whether the branch exists on origin.
+
+    git ls-remote --exit-code exits 2 when no refs match, so check=False is
+    used and "not found" is reported as a normal negative result, not an
+    error.
+    """
+    ok, _ = run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch], check=False)
     return ok
 
 
