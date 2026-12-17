@@ -72,7 +72,7 @@ npm run tsc                # TypeScript type checking
 
 **Important:** If an LSP is available, prefer that instead of `npm run tsc` as the method of type checking.
 
-**Important:** When you add an OpenShift console plugin module to `exposedModules` in `webpack.ocp-plugin.config.js`, or add a script, Cypress config or mock that nothing imports, add it to the `entry` list in `ui/apps/platform/knip.jsonc` too. Otherwise the unused-files check will flag it.
+**Important:** When you add an OpenShift console plugin module to `exposedModules` in `webpack.ocp-plugin.config.js`, or add a script, Cypress config or mock that nothing imports, add it to the `entry` list in `ui/apps/platform/knip.jsonc` too. Otherwise the unused-files check will flag it. When adding files that a follow-up PR will wire up, add them to `ui/apps/platform/unused-files-baseline.txt` and remove them in the PR that imports them.
 
 ---
 
