@@ -72,14 +72,17 @@ If **stackrox/ui** is your workspace root folder, you can create or edit stackro
 
 #### Unused files
 
-Run `npm run lint:unused-files` from `ui/apps/platform` to check for unused files with Knip.
+Knip identifies files that are unreachable from the app, tests, and other entry points.
+Run `npm run lint:unused-files` from `ui/apps/platform`.
 The UI Makefile runs this check after ESLint.
+
+When Knip reports an unused file, check how the project uses it.
 
 - Restore missing imports or delete obsolete files.
 - Add externally loaded files, such as OpenShift console modules listed in `exposedModules`, to `entry` in [knip.jsonc](knip.jsonc).
 - For files intended for a future PR, review the findings before suppressing them. Explain the suppressions in the PR description.
 
-Append `-- <flags>` to the command to pass flags to Knip.
+Use `npm run lint:unused-files -- <flags>` for additional options.
 
 | Flag | Purpose |
 | --- | --- |
