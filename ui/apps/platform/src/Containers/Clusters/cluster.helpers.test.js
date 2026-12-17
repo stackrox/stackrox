@@ -1,4 +1,5 @@
 import {
+    buildScannerDbVersionMessage,
     formatBuildDate,
     formatCloudProvider,
     formatKubernetesVersion,
@@ -296,6 +297,57 @@ describe('cluster helpers', () => {
             );
 
             expect(status).toBe('UNHEALTHY');
+        });
+    });
+
+    describe('buildScannerDbVersionMessage', () => {
+        it('should report the version when the database runs the major expected', () => {
+            const message = buildScannerDbVersionMessage({
+                mode: 'MODE_NORMAL',
+                runningPostgresVersion: '16',
+                expectedPostgresVersion: '16',
+            });
+
+            expect(message).toBe('PostgreSQL 16');
+        });
+
+        it('should explain the mismatch and where to look when the database fell back', () => {
+            const message = buildScannerDbVersionMessage({
+                mode: 'MODE_FALLBACK',
+                runningPostgresVersion: '15',
+                expectedPostgresVersion: '16',
+            });
+
+            expect(message).toContain('PostgreSQL 15, expected 16');
+            expect(message).toContain('scanner-v4-db init container logs');
+        });
+
+        it('should return null when the database did not report a version', () => {
+            const message = buildScannerDbVersionMessage({
+                mode: 'MODE_INVALID',
+                runningPostgresVersion: '',
+                expectedPostgresVersion: '',
+            });
+
+            expect(message).toBeNull();
+        });
+
+        it('should return null when there is no database status at all', () => {
+            // A Sensor too old to report one must not add an empty row to the panel.
+            expect(buildScannerDbVersionMessage(undefined)).toBeNull();
+            // The field is null rather than absent, because Central emits unpopulated fields.
+            expect(buildScannerDbVersionMessage(null)).toBeNull();
+        });
+
+        it('should return null for an unrecognized mode', () => {
+            // A mode added after this release must not be described as a running version.
+            const message = buildScannerDbVersionMessage({
+                mode: 'MODE_SOMETHING_NEWER',
+                runningPostgresVersion: '17',
+                expectedPostgresVersion: '17',
+            });
+
+            expect(message).toBeNull();
         });
     });
 });

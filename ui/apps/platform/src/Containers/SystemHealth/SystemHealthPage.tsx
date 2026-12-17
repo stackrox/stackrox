@@ -17,6 +17,7 @@ import NotifierIntegrationHealthWidget from './Components/NotifierIntegrationHea
 import BackupIntegrationHealthWidget from './Components/BackupIntegrationHealthWidget';
 import ShowAdministrationUsage from './UsageStatistics/ShowAdministrationUsage';
 import CentralDatabaseHealthCard from './CentralDatabaseHealth/CentralDatabaseHealthCard';
+import ScannerV4DatabaseHealthCard from './ScannerV4DatabaseHealth/ScannerV4DatabaseHealthCard';
 
 function SystemHealthPage() {
     const { isCentralCapabilityAvailable } = useCentralCapabilities();
@@ -72,12 +73,17 @@ function SystemHealthPage() {
                         <CentralDatabaseHealthCard />
                     </GridItem>
                     {isScannerV4Enabled && hasReadAccessForAdministration && (
-                        <GridItem span={12}>
-                            <VulnerabilityDefinitionsHealthCard
-                                component="SCANNER_V4"
-                                pollingCount={pollingCountSlower}
-                            />
-                        </GridItem>
+                        <>
+                            <GridItem span={12}>
+                                <ScannerV4DatabaseHealthCard pollingCount={pollingCountSlower} />
+                            </GridItem>
+                            <GridItem span={12}>
+                                <VulnerabilityDefinitionsHealthCard
+                                    component="SCANNER_V4"
+                                    pollingCount={pollingCountSlower}
+                                />
+                            </GridItem>
+                        </>
                     )}
                     {hasReadAccessForIntegration && (
                         <>
