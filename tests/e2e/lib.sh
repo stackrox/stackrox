@@ -1805,7 +1805,7 @@ handle_e2e_progress_failures() {
     fi
 
     case "$CI_JOB_NAME" in
-    *gke-upgrade-tests*)
+    *gke-upgrade-tests*|*kind-ocp-upgrade-tests*)
         record_upgrade_test_progess
         ;;
     *operator-e2e-tests|*-version-compatibility-tests|*-nongroovy-compatibility-tests)
@@ -1848,7 +1848,10 @@ record_upgrade_test_progess() {
         "postgres_run" "Bounced central-db"
 
     # tests/upgrade/postgres_run.sh only
-    [[ "$CI_JOB_NAME" == "gke-upgrade-tests-central" ]] || return
+    case "$CI_JOB_NAME" in
+        gke-upgrade-tests-central|kind-ocp-upgrade-tests-central) ;;
+        *) return ;;
+    esac
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" "${UPGRADE_PROGRESS_POSTGRES_CENTRAL_DB_BOUNCE}" \
         "postgres_run" "Test migrations with an upgrade to current"
     record_progress_step "${UPGRADE_PROGRESS_POSTGRES_ROLLBACK}" "${UPGRADE_PROGRESS_POSTGRES_MIGRATIONS}" \

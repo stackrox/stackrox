@@ -89,10 +89,12 @@ jobs:
     timeout-minutes: ${{ inputs.job-timeout-minutes }}
     steps:
       - name: Validate workflow input
+        env:
+          CLUSTER_PROVISIONING_METHOD: ${{ inputs.cluster-provisioning-method }}
         run: |
-          case "${{ inputs.cluster-provisioning-method }}" in
-            direct-gke|infra) ;;
-            *) echo "::error::Unknown cluster-provisioning-method: '${{ inputs.cluster-provisioning-method }}'. Supported: direct-gke, infra"; exit 1 ;;
+          case "$CLUSTER_PROVISIONING_METHOD" in
+            direct-gke|infra|kind-ocp) ;;
+            *) echo "::error::Unknown cluster provisioner"; exit 1 ;;
           esac
 
           if [[ "${#CLUSTER_NAME_PREFIX}" -gt "$CLUSTER_NAME_PREFIX_MAX" ]]; then
@@ -168,6 +170,13 @@ jobs:
           scripts/ci/gke.sh provision_gke_cluster "$CLUSTER_NAME_PREFIX"
           echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
 
+      - name: Create kind-ocp cluster
+        if: inputs.cluster-provisioning-method == 'kind-ocp'
+        id: kind-ocp
+        uses: ./.github/actions/create-kind-ocp
+        with:
+          prefix: ke-${{ github.run_id }}-${{ github.run_attempt }}-qa
+
       - name: Docker login to Quay.io
         env:
           REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
@@ -196,11 +205,8 @@ jobs:
           gh-token: ${{ github.token }}
 
       - name: Install oc
-        if: startsWith(inputs.infra-flavor, 'openshift')
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors https://mirror.openshift.com/pub/openshift-v5/clients/ocp/stable/openshift-client-linux.tar.gz \
-            | tar xz -C /usr/local/bin oc
-          oc version --client
+        if: startsWith(inputs.infra-flavor, 'openshift') || inputs.cluster-provisioning-method == 'kind-ocp'
+        uses: ./.github/actions/setup-oc
 
       - uses: stackrox/actions/infra/install-infractl@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/install-infractl@v1
         if: inputs.cluster-provisioning-method == 'infra'
@@ -227,6 +233,8 @@ jobs:
           kubectl get nodes
           if [[ "$CLUSTER_PROVISIONING_METHOD" == "direct-gke" ]]; then
             scripts/ci/gke.sh wait_for_cluster
+          elif [[ "$CLUSTER_PROVISIONING_METHOD" == "kind-ocp" ]]; then
+            kubectl wait --for=condition=Ready nodes --all --timeout=5m
           fi
 
       - name: Create artifact directory
@@ -252,7 +260,7 @@ jobs:
 
       - name: Start node monitor (part-1)
         id: start-node-monitor-part-1
-        if: inputs.cluster-provisioning-method == 'direct-gke' || inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')
+        if: inputs.cluster-provisioning-method == 'direct-gke' || (inputs.cluster-provisioning-method == 'infra' && (inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')))
         continue-on-error: true
         timeout-minutes: 1
         run: |
@@ -318,7 +326,7 @@ jobs:
 
       - name: Start node monitor (part-2)
         id: start-node-monitor-part-2
-        if: inputs.cluster-provisioning-method == 'direct-gke' || inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')
+        if: inputs.cluster-provisioning-method == 'direct-gke' || (inputs.cluster-provisioning-method == 'infra' && (inputs.infra-flavor == 'gke-default' || startsWith(inputs.infra-flavor, 'openshift')))
         continue-on-error: true
         timeout-minutes: 1
         run: |
@@ -410,3 +418,11 @@ jobs:
           INFRA_TOKEN: ${{ secrets.INFRA_TOKEN }}
         run: |
           infractl delete "${CLUSTER_NAME}"
+
+      - name: Delete kind-ocp cluster
+        if: always() && steps.kind-ocp.outputs.prefix != ''
+        uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
+        with:
+          prefix: ${{ steps.kind-ocp.outputs.prefix }}
+          state_root: ${{ steps.kind-ocp.outputs.state_root }}
+          kind_ocp_version: v0.4.4

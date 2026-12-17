@@ -1,0 +1,190 @@
+name: e2e-kind-ocp
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: StackRox image tag to test.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: e2e-kind-ocp-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  wait-for-images:
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.action == 'labeled'
+          && github.event.label.name == 'ci-kind-ocp-e2e'
+          && !github.event.pull_request.head.repo.fork)
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.image-tag.outputs.tag }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Resolve image tag
+        id: image-tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$(make --quiet --no-print-directory tag)}"
+          scripts/ci/lib.sh validate_image_tag "$tag"
+          operator_tag="$(BUILD_TAG="$tag" make -C operator --quiet --no-print-directory tag)"
+          scripts/ci/lib.sh validate_image_tag "$operator_tag"
+          {
+            echo "tag=$tag"
+            echo "operator_tag=$operator_tag"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wait for StackRox images
+        uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
+        with:
+          token: ${{ secrets.QUAY_RHACS_ENG_BEARER_TOKEN }}
+          limit: 1800
+          image: |
+            rhacs-eng/central-db:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/collector:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/fact:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/main:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/roxctl:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/scanner-v4-db:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/scanner-v4:${{ steps.image-tag.outputs.tag }}
+            rhacs-eng/stackrox-operator-bundle:v${{ steps.image-tag.outputs.operator_tag }}
+            rhacs-eng/stackrox-operator:${{ steps.image-tag.outputs.operator_tag }}
+            rhacs-eng/stackrox-operator-index:v${{ steps.image-tag.outputs.operator_tag }}
+
+  e2e-nongroovy:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-nongroovy-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      ci-job-name: kind-ocp-nongroovy-e2e-tests
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-qa:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-qa-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      ci-job-name: kind-ocp-qa-e2e-tests
+      cluster-name-prefix: kind-e2e-qa
+      cluster-provisioning-method: kind-ocp
+      extra-env-vars: |
+        ORCHESTRATOR_FLAVOR=k8s
+        KUBERNETES_PROVIDER=kind
+        STORAGE_CLASS=standard
+        SCANNER_V4_DB_STORAGE_CLASS=standard
+    secrets: inherit
+
+  e2e-ui:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-ui-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      ci-job-name: kind-ocp-ui-e2e-tests
+      cluster-name-prefix: kind-e2e-ui
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-byodb:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-byodb-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-db-backup-restore:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-db-backup-restore-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      ci-job-name: kind-ocp-db-backup-restore-tests
+      cluster-name-prefix: kind-e2e-dbbr
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-upgrade:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-gke-upgrade-tests.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-tls-compliance:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-tls-compliance-ocp.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      use-konflux-images: false
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-scanner:
+    needs: wait-for-images
+    uses: ./.github/workflows/scanner-e2e-test.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+      cluster-provisioning-method: kind-ocp
+    secrets: inherit
+
+  e2e-prow-only-suites:
+    needs: wait-for-images
+    uses: ./.github/workflows/e2e-kind-ocp-prow.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+      should-run: true
+    secrets:
+      GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+      QUAY_RHACS_ENG_BEARER_TOKEN: ${{ secrets.QUAY_RHACS_ENG_BEARER_TOKEN }}
+      QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+      QUAY_RHACS_ENG_RO_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+      REDHAT_USERNAME: ${{ secrets.REDHAT_USERNAME }}
+      REDHAT_PASSWORD: ${{ secrets.REDHAT_PASSWORD }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_ECR_REGISTRY_NAME: ${{ secrets.AWS_ECR_REGISTRY_NAME }}
+      AWS_ECR_REGISTRY_REGION: ${{ secrets.AWS_ECR_REGISTRY_REGION }}
+      AWS_ASSUME_ROLE_ACCESS_KEY_ID: ${{ secrets.AWS_ASSUME_ROLE_ACCESS_KEY_ID }}
+      AWS_ASSUME_ROLE_SECRET_ACCESS_KEY: ${{ secrets.AWS_ASSUME_ROLE_SECRET_ACCESS_KEY }}
+      AWS_ASSUME_ROLE_ROLE_ID: ${{ secrets.AWS_ASSUME_ROLE_ROLE_ID }}
+      AWS_ASSUME_ROLE_EXTERNAL_ID: ${{ secrets.AWS_ASSUME_ROLE_EXTERNAL_ID }}
+      AWS_ASSUME_ROLE_TEST_CONDITION_ID: ${{ secrets.AWS_ASSUME_ROLE_TEST_CONDITION_ID }}
+      GOOGLE_CREDENTIALS_GCR_SCANNER_V2: ${{ secrets.GOOGLE_CREDENTIALS_GCR_SCANNER_V2 }}
+      GOOGLE_CREDENTIALS_GCR_NO_ACCESS_KEY_V2: ${{ secrets.GOOGLE_CREDENTIALS_GCR_NO_ACCESS_KEY_V2 }}
+      GOOGLE_ARTIFACT_REGISTRY_SERVICE_ACCOUNT_V2: ${{ secrets.GOOGLE_ARTIFACT_REGISTRY_SERVICE_ACCOUNT_V2 }}
+      CLOUD_SOURCES_TEST_OCM_CLIENT_ID: ${{ secrets.CLOUD_SOURCES_TEST_OCM_CLIENT_ID }}
+      CLOUD_SOURCES_TEST_OCM_CLIENT_SECRET: ${{ secrets.CLOUD_SOURCES_TEST_OCM_CLIENT_SECRET }}
+      SLACK_FIXABLE_VULNS_CHANNEL: ${{ secrets.SLACK_FIXABLE_VULNS_CHANNEL }}
+      SLACK_ALT_WEBHOOK: ${{ secrets.SLACK_ALT_WEBHOOK }}
+      SLACK_MAIN_WEBHOOK: ${{ secrets.SLACK_MAIN_WEBHOOK }}
+      GCP_SERVICE_ACCOUNT_EMAIL_STACKROX_CI_WORKLOAD_IDENTITY: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL_STACKROX_CI_WORKLOAD_IDENTITY }}
+      GCP_PROJECT_NUMBER_WORKLOAD_IDENTITY: ${{ secrets.GCP_PROJECT_NUMBER_WORKLOAD_IDENTITY }}
+      AZURE_REGISTRY_PASSWORD: ${{ secrets.AZURE_REGISTRY_PASSWORD }}
+      GHCR_REGISTRY_USER: ${{ secrets.GHCR_REGISTRY_USER }}
+      GHCR_REGISTRY_PASSWORD: ${{ secrets.GHCR_REGISTRY_PASSWORD }}
