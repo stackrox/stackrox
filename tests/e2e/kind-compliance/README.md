@@ -31,7 +31,7 @@ fan out to.
   action; locally, you create them — see below).
 - `kind-ocp-config.yaml` — this suite's kind-ocp cluster config: adds
   `openshift-compliance` to the SCC-admission watched namespaces (see the
-  file for why, and why the override must keep `openshift-service-ca`).
+  file for why; kind-ocp appends `openshift-service-ca` itself).
 
 ## Run it locally
 Prerequisites and shared steps (docker, kubectl, jq, `kind-ocp` >= v0.3.0,
