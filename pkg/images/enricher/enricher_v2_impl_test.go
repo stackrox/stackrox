@@ -69,8 +69,6 @@ func (m *baseImageV2GetterMock) get(_ context.Context, _ []string) ([]*storage.B
 
 func TestEnricherV2Flow(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.FlattenImageData, true)
-	// Ensure base image detection logic is toggled on for the test
-	t.Setenv(features.BaseImageDetection.EnvVar(), "true")
 
 	cases := []struct {
 		name                   string
@@ -1456,9 +1454,7 @@ func TestMetadataUpToDateV2(t *testing.T) {
 }
 
 func TestEnrichImageWithBaseImagesV2(t *testing.T) {
-	// Enable the Feature Flags
 	testutils.MustUpdateFeature(t, features.FlattenImageData, true)
-	t.Setenv(features.BaseImageDetection.EnvVar(), "true")
 
 	ctrl := gomock.NewController(t)
 

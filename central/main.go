@@ -376,9 +376,7 @@ func startServices() {
 		complianceFreshness.Singleton().Start()
 	}
 	pruning.Singleton().Start()
-	if baseImageWatcher.Enabled() {
-		baseImageWatcher.Singleton().Start()
-	}
+	baseImageWatcher.Singleton().Start()
 	gatherer.Singleton().Start()
 	vulnRequestManager.Singleton().Start()
 	apiTokenExpiration.Singleton().Start()
@@ -496,9 +494,7 @@ func servicesToRegister() []pkgGRPC.APIService {
 		}
 	}
 
-	if features.BaseImageDetection.Enabled() {
-		servicesToRegister = append(servicesToRegister, baseImageService.Singleton())
-	}
+	servicesToRegister = append(servicesToRegister, baseImageService.Singleton())
 
 	if features.OCPConsoleIntegration.Enabled() {
 		servicesToRegister = append(servicesToRegister, internalTokenAuthService.Singleton())
@@ -1020,6 +1016,7 @@ func waitForTerminationSignal() {
 		{suppress.Singleton(), "cve unsuppress loop"},
 		{platformReprocessor.Singleton(), "platform components reprocessor"},
 		{pruning.Singleton(), "garbage collector"},
+		{baseImageWatcher.Singleton(), "base image watcher"},
 		{gatherer.Singleton(), "network graph default external sources gatherer"},
 		{vulnRequestManager.Singleton(), "vuln deferral requests expiry loop"},
 		{phonehomeClient.Singleton().Gatherer(), "telemetry gatherer"},
@@ -1029,10 +1026,6 @@ func waitForTerminationSignal() {
 		{gcp.Singleton(), "GCP cloud credentials manager"},
 		{cloudSourcesManager.Singleton(), "cloud sources manager"},
 		{administrationEventHandler.Singleton(), "administration events handler"},
-	}
-
-	if baseImageWatcher.Enabled() {
-		stoppables = append(stoppables, stoppableWithName{baseImageWatcher.Singleton(), "base image watcher"})
 	}
 
 	if !env.CentralWorkerEnabled.BooleanSetting() {
