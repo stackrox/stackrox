@@ -234,6 +234,8 @@ func getJoinsAndFields(src *walker.Schema, q *v1.Query, arrayFields map[string]b
 			}
 		}
 
+		// Record which table owns the row and which table may reference it. The filter
+		// can then check for references without joining the referencing table here.
 		for name, relationship := range currElem.schema.UnreferencedFilters {
 			if unreachedFields.Remove(name) {
 				reachableFields[name] = searchFieldMetadata{unreferenced: &referenceFilter{
