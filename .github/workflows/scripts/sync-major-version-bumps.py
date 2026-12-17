@@ -33,6 +33,13 @@ LIFECYCLE_API_RETRY_DELAY = 5  # seconds
 LIFECYCLE_API_TIMEOUT = 30  # seconds
 RUN_TIMEOUT = 120  # seconds
 
+# GitHub Actions always sets these; fall back to the canonical repo for local runs.
+REPO_URL = (
+    f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+    f"{os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')}"
+)
+BUMP_FILE_URL = f"{REPO_URL}/blob/master/{BUMP_FILE}"
+
 logging.basicConfig(
     stream=sys.stderr, level=logging.DEBUG, format="%(levelname)s: %(message)s"
 )
@@ -198,7 +205,7 @@ def open_pr(sync_branch, base_branch):
         "--base", base_branch,
         "--title", f"chore({base_branch}): sync major version bumps file from master",
         "--body", (
-            f"Automated sync of `{BUMP_FILE}` from `master` to `{base_branch}`.\n\n"
+            f"Automated sync of [`{BUMP_FILE}`]({BUMP_FILE_URL}) from `master` to `{base_branch}`.\n\n"
             "This keeps the major version bump history up to date so that builds "
             "from this release branch compute correct version compatibility ranges."
         ),
@@ -258,7 +265,7 @@ def write_summary(results, master_content, summary_path, dry_run):
     if dry_run:
         lines.append("> **Dry-run mode** — no PRs were created or updated.\n")
 
-    lines.append(f"Source of truth for the sync is `{BUMP_FILE}` on `master`:\n")
+    lines.append(f"Source of truth for the sync is [`{BUMP_FILE}`]({BUMP_FILE_URL}) on `master`:\n")
     lines.append(f"```yaml\n{master_content.rstrip()}\n```\n")
 
     lines.append("| Version | Branch | Status |")
