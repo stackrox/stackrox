@@ -254,9 +254,6 @@ collect_feature_flags() {
     env_with_default ROX_UI_SECRETS_PAGE_MIGRATION "true"
     env_with_default ROX_AI_INTEGRATIONS "true"
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
-
-    # Defaults unchanged, but can be modified by test suites.
-    env_with_default ROX_BASE_IMAGE_DETECTION
 }
 
 handle_konflux_images() {
