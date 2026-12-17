@@ -187,41 +187,14 @@ jobs:
         timeout-minutes: 2
         run: python3 .openshift-ci/node_disruption.py finish --outcome "$TEST_OUTCOME"
 
-      - name: Ensure Central stability before post-test
-        if: always()
-        run: |
-          source tests/e2e/lib.sh
-          wait_for_api
-
-      - name: Run post-test
-        if: always()
-        shell: python
-        env:
-          ROX_USERNAME: admin
-        run: |
-          import os, sys
-          sys.path.append('.openshift-ci')
-          from post_tests import PostClusterTest
-          PostClusterTest(check_stackrox_logs=False).run(
-              ['/tmp/e2e-test-logs', os.environ['ARTIFACT_DIR']])
-
-      - name: Run final-post
-        if: always()
-        shell: python
-        run: |
-          import sys
-          sys.path.append('.openshift-ci')
-          from post_tests import FinalPost
-          FinalPost(store_qa_tests_data=False).run()
-
       - name: Collect cluster diagnostics
         if: always() && env.KUBECONFIG != ''
         run: |
           mkdir -p /tmp/diag
-          kubectl get pods -A -o wide > /tmp/diag/pods.txt 2>&1 || true
-          kubectl describe nodes > /tmp/diag/nodes.txt 2>&1 || true
-          kubectl get events -A --sort-by=.lastTimestamp > /tmp/diag/events.txt 2>&1 || true
-          kubectl -n stackrox get all > /tmp/diag/stackrox.txt 2>&1 || true
+          kubectl --request-timeout=20s get pods -A -o wide > /tmp/diag/pods.txt 2>&1 || true
+          kubectl --request-timeout=20s describe nodes > /tmp/diag/nodes.txt 2>&1 || true
+          kubectl --request-timeout=20s get events -A --sort-by=.lastTimestamp > /tmp/diag/events.txt 2>&1 || true
+          kubectl --request-timeout=20s -n stackrox get all > /tmp/diag/stackrox.txt 2>&1 || true
           cp /tmp/cloud-provider-kind.log /tmp/diag/ 2>/dev/null || true
 
       - name: Upload safe cluster diagnostics
