@@ -83,7 +83,7 @@ jobs:
 
       - name: Create kind-ocp clusters
         id: kindocp
-        uses: stackrox/kind-ocp/.github/actions/create@v0.4.4
+        uses: stackrox/kind-ocp/.github/actions/create@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/create@v0.4.4
         with:
           count: ${{ env.MC_CLUSTER_COUNT }}
           prefix: ${{ env.MC_CLUSTER_PREFIX }}
@@ -97,14 +97,18 @@ jobs:
       # Runs under always() so diagnostics can reach the clusters whenever
       # they exist, even when a later step failed.
       - name: Export cluster kubeconfig and contexts
-        if: always() && steps.kindocp.outputs.clusters != ''
+        if: always() && steps.kindocp.outputs.clusters != '' && steps.kindocp.outputs.clusters != '{}'
         env:
           CLUSTERS: ${{ steps.kindocp.outputs.clusters }}
         run: |
           set -euo pipefail
+          # Assign before writing: a failed jq must abort the step, not
+          # export empty values while reporting success.
+          kubeconfig="$(jq -r 'to_entries | map(.value.kubeconfig) | join(":")' <<<"$CLUSTERS")"
+          contexts="$(jq -r 'to_entries | map(.value.context) | join(" ")' <<<"$CLUSTERS")"
           {
-            echo "KUBECONFIG=$(jq -r 'to_entries | map(.value.kubeconfig) | join(":")' <<<"$CLUSTERS")"
-            echo "MC_CLUSTER_CONTEXTS=$(jq -r 'to_entries | map(.value.context) | join(" ")' <<<"$CLUSTERS")"
+            echo "KUBECONFIG=$kubeconfig"
+            echo "MC_CLUSTER_CONTEXTS=$contexts"
           } >> "$GITHUB_ENV"
 
 
@@ -147,8 +151,9 @@ jobs:
       - name: Collect diagnostics
         if: always()
         env:
-          # Empty when create never reached its inventory step (then there
-          # are no clusters to collect from either).
+          # Empty when create never emitted its inventory (an interrupted
+          # create can still leave live clusters, but their contexts are
+          # unknown here; the ephemeral runner makes those moot).
           MC_CONTEXTS: ${{ env.MC_CLUSTER_CONTEXTS }}
         run: |
           mkdir -p /tmp/diag
@@ -183,7 +188,10 @@ jobs:
           paths: 'tests/report.xml'
 
       - name: Delete kind-ocp clusters
+        # v0.4.4 refuses to delete clusters it cannot prove ownership of
+        # (e.g. after an interrupted create); orphaned clusters on an
+        # ephemeral runner cost nothing, so no local recovery path.
         if: always() && steps.kindocp.outputs.prefix != ''
-        uses: stackrox/kind-ocp/.github/actions/delete@v0.4.4
+        uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
         with:
           prefix: ${{ steps.kindocp.outputs.prefix }}

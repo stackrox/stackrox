@@ -63,8 +63,8 @@ kind-ocp delete --config '' --prefix co-ci
 
 ## CI
 `.github/workflows/e2e-multicluster-compliance-kind.yaml` runs the flow on
-GitHub Actions: it creates the kind-ocp clusters (composite action, with
-cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
+GitHub Actions: it creates the kind-ocp clusters (kind-ocp's own create
+action, plus cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
 (already waited for by the shared dispatcher), then the Go test, and uploads
 diagnostics. It is a reusable workflow dispatched by
 `.github/workflows/e2e-dispatch.yaml`, and it is pilot-only: branch/tag
@@ -84,7 +84,3 @@ explicit `tag`) becomes available then.
   StackRox-controlled registry is the follow-up that closes the gap.
 - Identical result payloads copied onto the correct destination UIDs are
   undetectable by any comparison against the source clusters.
-- kind-ocp is currently a personal repository (`guzalv/kind-ocp`); moving it
-  under an org-controlled repository is a precondition for treating this as
-  more than a PoC. (The release binary is SHA-256-verified by the composite
-  action.)
