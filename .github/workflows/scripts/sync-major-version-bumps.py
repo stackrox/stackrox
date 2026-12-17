@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Syncs pkg/version/productstreams/major_version_bumps.yaml from master
+Syncs major version bumps file (see BUMP_FILE value below) from master
 to supported release branches.
 
 For each supported version, the script:
