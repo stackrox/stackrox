@@ -253,7 +253,7 @@ def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
 
 
 def write_summary(results, master_content, summary_path, dry_run):
-    lines = ["## Version bump sync summary\n"]
+    lines = ["## Sync major version bumps to release branches - summary\n"]
 
     if dry_run:
         lines.append("> **Dry-run mode** — no PRs were created or updated.\n")
