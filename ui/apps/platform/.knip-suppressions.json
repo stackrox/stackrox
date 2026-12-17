@@ -146,6 +146,11 @@
         "src/Containers/VulnMgmt/widgets/NumberedGrid.jsx": {}
       }
     },
+    "src/Containers/Vulnerabilities/Reports/components/ReportScheduleHint.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/components/ReportScheduleHint.tsx": {}
+      }
+    },
     "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityFiltersView.tsx": {
       "files": {
         "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityFiltersView.tsx": {"ticket":"ROX-40474"}
