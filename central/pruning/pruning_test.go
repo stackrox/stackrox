@@ -27,6 +27,7 @@ import (
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
 	imageV2DatastoreMocks "github.com/stackrox/rox/central/imagev2/datastore/mocks"
 	imageV2Postgres "github.com/stackrox/rox/central/imagev2/datastore/store/postgres"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	logimbueDataStore "github.com/stackrox/rox/central/logimbue/store"
 	namespaceMocks "github.com/stackrox/rox/central/namespace/datastore/mocks"
 	networkBaselineMocks "github.com/stackrox/rox/central/networkbaseline/manager/mocks"
@@ -3182,4 +3183,32 @@ func (s *PruningTestSuite) TestPruneImageV1BatchCursor() {
 	remaining, err := images.SearchListImages(ctx, search.EmptyQuery())
 	s.Require().NoError(err)
 	s.Assert().Empty(remaining, "all 0-CVE images should be pruned")
+}
+
+func TestPruneImageWorkloadHistoryFlagOff(t *testing.T) {
+	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
+
+	testDB := pgtest.ForT(t)
+	ctx := sac.WithAllAccess(context.Background())
+	ds := workloadhistory.GetTestPostgresDataStore(t, testDB.DB)
+
+	now := time.Now()
+	earlier := now.Add(-time.Minute)
+	entries := []*storage.ImageWorkloadHistory{
+		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
+		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&earlier)},
+		{Id: uuid.NewV4().String(), ImageIdV2: "missing-image", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
+	}
+	require.NoError(t, ds.Insert(ctx, entries...))
+
+	gc := &garbageCollectorImpl{postgres: testDB.DB}
+	gc.pruneImageWorkloadHistory()
+
+	history, err := ds.GetByImageID(ctx, "image-1")
+	require.NoError(t, err)
+	require.Len(t, history, 2)
+
+	history, err = ds.GetByImageID(ctx, "missing-image")
+	require.NoError(t, err)
+	require.Len(t, history, 1)
 }

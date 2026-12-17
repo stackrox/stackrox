@@ -16,6 +16,8 @@ import (
 	clusterHealthPostgresStore "github.com/stackrox/rox/central/cluster/store/clusterhealth/postgres"
 	deploymentStore "github.com/stackrox/rox/central/deployment/datastore"
 	discoveredClustersDS "github.com/stackrox/rox/central/discoveredclusters/datastore"
+	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	podStore "github.com/stackrox/rox/central/pod/datastore"
 	processIndicatorDatastore "github.com/stackrox/rox/central/processindicator/datastore"
 	"github.com/stackrox/rox/generated/storage"
@@ -599,4 +601,109 @@ func newIndicatorWithDeploymentAndPod(id string, age time.Duration, deploymentID
 	indicator := newIndicatorWithDeployment(id, age, deploymentID)
 	indicator.PodUid = podUID
 	return indicator
+}
+
+func (s *PostgresPruningSuite) TestPruneImageWorkloadHistory() {
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	now := time.Now()
+	oldest := newImageWorkloadHistory("image-1", now.Add(-2*time.Minute))
+	middle := newImageWorkloadHistory("image-1", now.Add(-time.Minute))
+	newest := newImageWorkloadHistory("image-1", now)
+	otherImage := newImageWorkloadHistory("image-2", now.Add(-time.Hour))
+	s.Require().NoError(ds.Insert(s.ctx, oldest, middle, newest, otherImage))
+
+	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 1)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(newest.GetId(), history[0].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-2")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(otherImage.GetId(), history[0].GetId())
+}
+
+func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryKeepsNewestK() {
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	now := time.Now()
+	oldest := newImageWorkloadHistory("image-1", now.Add(-4*time.Minute))
+	secondOldest := newImageWorkloadHistory("image-1", now.Add(-3*time.Minute))
+	thirdOldest := newImageWorkloadHistory("image-1", now.Add(-2*time.Minute))
+	newest := newImageWorkloadHistory("image-1", now.Add(-time.Minute))
+	// Exactly K entries: unchanged.
+	image2Older := newImageWorkloadHistory("image-2", now.Add(-2*time.Minute))
+	image2Newer := newImageWorkloadHistory("image-2", now.Add(-time.Minute))
+	// Fewer than K entries: unchanged.
+	image3 := newImageWorkloadHistory("image-3", now)
+	s.Require().NoError(ds.Insert(s.ctx, oldest, secondOldest, thirdOldest, newest, image2Older, image2Newer, image3))
+
+	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 2)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 2)
+	s.Equal(newest.GetId(), history[0].GetId())
+	s.Equal(thirdOldest.GetId(), history[1].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-2")
+	s.Require().NoError(err)
+	s.Require().Len(history, 2)
+	s.Equal(image2Newer.GetId(), history[0].GetId())
+	s.Equal(image2Older.GetId(), history[1].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-3")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(image3.GetId(), history[0].GetId())
+}
+
+func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryTieBreaksByID() {
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	removedAt := time.Now()
+	first := newImageWorkloadHistory("image-1", removedAt)
+	second := newImageWorkloadHistory("image-1", removedAt)
+	// Ties on removed_at are ordered by id descending, so the larger id is kept.
+	keep := first
+	if second.GetId() > first.GetId() {
+		keep = second
+	}
+	s.Require().NoError(ds.Insert(s.ctx, first, second))
+
+	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 1)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(keep.GetId(), history[0].GetId())
+}
+
+func (s *PostgresPruningSuite) TestPruneOrphanedImageWorkloadHistory() {
+	imageV2DS := imageV2Datastore.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	s.Require().NoError(imageV2DS.UpsertImage(s.ctx, &storage.ImageV2{Id: "image-1"}))
+
+	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	existing := newImageWorkloadHistory("image-1", time.Now())
+	orphaned := newImageWorkloadHistory("image-2", time.Now())
+	s.Require().NoError(ds.Insert(s.ctx, existing, orphaned))
+
+	PruneOrphanedImageWorkloadHistory(s.ctx, s.testDB.DB)
+
+	history, err := ds.GetByImageID(s.ctx, "image-1")
+	s.Require().NoError(err)
+	s.Require().Len(history, 1)
+	s.Equal(existing.GetId(), history[0].GetId())
+
+	history, err = ds.GetByImageID(s.ctx, "image-2")
+	s.Require().NoError(err)
+	s.Empty(history)
+}
+
+func newImageWorkloadHistory(imageID string, removedAt time.Time) *storage.ImageWorkloadHistory {
+	return &storage.ImageWorkloadHistory{
+		Id:        uuid.NewV4().String(),
+		ImageIdV2: imageID,
+		RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&removedAt),
+	}
 }
