@@ -11,4 +11,5 @@ import (
 	_ "github.com/jstemmer/go-junit-report/v2"
 	_ "github.com/stackrox/image-prefetcher/deploy"
 	_ "github.com/stackrox/prometheus-metric-parser"
+	_ "sigs.k8s.io/cloud-provider-kind"
 )

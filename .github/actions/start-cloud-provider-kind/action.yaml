@@ -1,12 +1,14 @@
 name: Start cloud-provider-kind
 description: >
-  Installs a pinned, SHA-256-verified cloud-provider-kind release and starts
-  it detached, so Service type=LoadBalancer on the kind-ocp clusters gets a
-  real IP on the shared kind Docker network — reachable from the runner and
-  from every other cluster's pods (the cross-cluster path Sensors use). Run
-  it after the kind-ocp create action; the ephemeral GitHub-hosted runner
-  makes a stop step pointless. kind-ocp does not ship a provider action yet
-  — replace this with kind-ocp's own when it does.
+  Installs the pinned cloud-provider-kind (built by make from the
+  dependabot-updated tools/test module) and starts it detached, so Service
+  type=LoadBalancer on the kind-ocp clusters gets a real IP on the shared
+  kind Docker network — reachable from the runner and from every other
+  cluster's pods (the cross-cluster path Sensors use). Run it after the
+  kind-ocp create action: it reuses the Go toolchain that action sets up,
+  and the ephemeral GitHub-hosted runner makes a stop step pointless.
+  kind-ocp does not ship a provider action yet — replace this with kind-ocp's
+  own when it does.
 
 runs:
   using: composite
@@ -15,13 +17,6 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        version=v0.12.0
-        sha256=5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
-        ver="${version#v}"
-        curl -fsSL --retry 5 --retry-all-errors \
-          -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
-          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${version}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
-        echo "${sha256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
-        sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
+        bin="$(make --quiet --no-print-directory which-cloud-provider-kind)"
         # Detached (setsid) so it survives across steps for the job's lifetime.
-        setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+        setsid nohup "$bin" > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &

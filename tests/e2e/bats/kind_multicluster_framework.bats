@@ -78,6 +78,16 @@ stub_central() {
     assert_success
 }
 
+@test "verify fails when fewer contexts than expected are provided" {
+    MC_CLUSTER_COUNT=2
+    MC_CLUSTER_CONTEXTS="kind-a"
+    stub_kubectl "uid-a" "uid-b"
+    stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    run verify
+    assert_failure
+    assert_output --partial "MC_CLUSTER_CONTEXTS has 1 contexts, MC_CLUSTER_COUNT=2"
+}
+
 @test "verify fails when two contexts alias one live cluster" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-same" "uid-same"

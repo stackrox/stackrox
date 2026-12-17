@@ -62,19 +62,16 @@ STATE_DIR="$WORK/state"
 mkdir -p "$STATE_DIR" "$WORK/kc"
 chmod 0700 "$STATE_DIR" "$WORK/kc"
 
-# To stderr, so stdout captured via $( ... ) is never corrupted by log lines.
-log()  { printf '>> %s\n' "$*" >&2; }
-warn() { printf '!! %s\n' "$*" >&2; }
-die()  { printf 'XX %s\n' "$*" >&2; exit 1; }
+# scripts/lib.sh provides info/warn/die (with GitHub Actions annotations),
+# github_group, require_executable/require_environment, and roxcurl.
+# shellcheck source=../../../scripts/lib.sh
+source "$REPO_ROOT/scripts/lib.sh"
 
 require_tools() {
-  local t
-  for t in kubectl jq; do
-    command -v "$t" >/dev/null 2>&1 || die "required tool '$t' not found on PATH"
-  done
-  [[ -n "$MAIN_IMAGE_TAG" ]] || die "MAIN_IMAGE_TAG is required (roxie derives all images from it)"
-  [[ -x "$ROXIE" || -n "$(command -v "$ROXIE" 2>/dev/null || true)" ]] \
-    || die "roxie ('$ROXIE') not found/executable"
+  require_executable kubectl
+  require_executable jq
+  require_executable "$ROXIE"
+  require_environment MAIN_IMAGE_TAG "roxie derives all images from it"
 }
 
 derive_contexts() {
@@ -84,7 +81,7 @@ derive_contexts() {
     ctxs+=("kind-${MC_CLUSTER_PREFIX}-${i}")
   done
   MC_CLUSTER_CONTEXTS="${ctxs[*]}"
-  log "derived contexts from prefix: ${MC_CLUSTER_CONTEXTS}"
+  info "derived contexts from prefix: ${MC_CLUSTER_CONTEXTS}"
 }
 
 resolve_kubeconfig() {
@@ -99,7 +96,7 @@ resolve_kubeconfig() {
   done
   KUBECONFIG="$(IFS=:; echo "${paths[*]}")"
   export KUBECONFIG
-  log "derived KUBECONFIG from kind-ocp state: $KUBECONFIG"
+  info "derived KUBECONFIG from kind-ocp state: $KUBECONFIG"
 }
 
 # One self-contained kubeconfig per cluster, so per-cluster phases run in a
@@ -113,7 +110,7 @@ stage_kubeconfigs() {
     kubectl config view --raw --minify --flatten --context "$ctx" >"$WORK/kc/$name"
     kubectl --kubeconfig "$WORK/kc/$name" get --raw /readyz >/dev/null 2>&1 \
       || die "cluster for context '$ctx' is not answering (kind-ocp create finished?)"
-    log "staged kubeconfig for $name"
+    info "staged kubeconfig for $name"
   done
 }
 
@@ -131,6 +128,14 @@ require_unique_contexts() {
     fi
     seen[$ctx]=1
   done
+}
+
+# stage() and verify() both enforce it: a suite must not silently test fewer
+# clusters than it asked for.
+require_count_matches_contexts() {
+  (( MC_CLUSTER_COUNT >= 1 )) || die "MC_CLUSTER_COUNT must be >= 1"
+  local n_ctx; n_ctx=$(wc -w <<<"$MC_CLUSTER_CONTEXTS")
+  (( n_ctx == MC_CLUSTER_COUNT )) || die "MC_CLUSTER_CONTEXTS has $n_ctx contexts, MC_CLUSTER_COUNT=$MC_CLUSTER_COUNT"
 }
 
 # The kube-system namespace UID is the live cluster identity: minted once at
@@ -224,7 +229,7 @@ EOF
 
 deploy_central_roxie() {
   local name; name="$(central_name)"
-  log "deploying Central on ${name} via roxie (resourceProfile=ci, LB exposure)"
+  info "deploying Central on ${name} via roxie (resourceProfile=ci, LB exposure)"
   write_central_config
   (
     # shellcheck disable=SC2030,SC2031 # subshell isolation is the point
@@ -243,12 +248,12 @@ deploy_central_roxie() {
     cp -f "$ROX_CA_CERT_FILE" "$STATE_DIR/ca.crt"
     ROX_CA_CERT_FILE="$STATE_DIR/ca.crt"
   fi
-  log "Central endpoint: $API_ENDPOINT"
+  info "Central endpoint: $API_ENDPOINT"
 }
 
 deploy_spoke_roxie() {
   local name="$1"
-  log "deploying SecuredCluster on ${name} via roxie"
+  info "deploying SecuredCluster on ${name} via roxie"
   write_spoke_config "$name" "$API_ENDPOINT"
   (
     # shellcheck disable=SC2030,SC2031 # subshell isolation is the point
@@ -258,28 +263,15 @@ deploy_spoke_roxie() {
   )
 }
 
-central_api() {
-  # $1 = METHOD, $2 = path, $3 = optional json body.
-  local method="$1" path="$2" body="${3:-}"
-  # Bounded well below TIMEOUT_RESULTS so a stalled Central returns control
-  # to the caller's deadline check.
-  local -a curlargs=(-sk --connect-timeout 10 --max-time 30 -u "admin:${ROX_ADMIN_PASSWORD}" -X "$method" "https://${API_ENDPOINT}${path}")
-  [[ -n "$body" ]] && curlargs+=(-H 'Content-Type: application/json' -d "$body")
-  curl "${curlargs[@]}"
-}
-
-cluster_id_for() {
-  local name="$1"
-  central_api GET /v1/clusters | jq -r \
-    --arg n "$name" '.clusters[] | select(.name==$n) | .id' | head -1
-}
-
 # "<id><TAB><systemNamespaceId>" of the Central record named $1, empty when
 # absent. Sensor reports its cluster's kube-system namespace UID on connect
 # and Central stores it as mostRecentSensorId.systemNamespaceId: the only
 # observable join between a Central record and a live cluster identity.
+# roxcurl (scripts/lib.sh) carries the credentials without exposing them in
+# the process arguments; its timeouts bound one poll well below
+# TIMEOUT_RESULTS, so a stalled request returns control to the deadline check.
 central_record_state() {
-  central_api GET /v1/clusters | jq -r --arg n "$1" \
+  roxcurl /v1/clusters --connect-timeout 10 --max-time 30 | jq -r --arg n "$1" \
     '.clusters[] | select(.name==$n) | [(.id // ""), (.mostRecentSensorId.systemNamespaceId // "")] | @tsv' \
     | head -1
 }
@@ -290,14 +282,15 @@ central_record_state() {
 # same read, so no second lookup can race. Returns 1 on deadline expiry.
 validated_cluster_id() {
   local name="$1" deadline="$2" uid="$3" rec cid nsid
-  log "waiting for a Central record for '$name' bound to live UID $uid"
+  # To stderr: the caller captures this function's stdout ($(...)).
+  info "waiting for a Central record for '$name' bound to live UID $uid" >&2
   while :; do
     rec="$(central_record_state "$name" 2>/dev/null || true)"
     if [[ -n "$rec" ]]; then
       cid="${rec%%$'\t'*}"
       nsid="${rec##*$'\t'}"
       if [[ -n "$cid" && "$nsid" == "$uid" ]]; then
-        log "  Central record for '$name' is bound to $uid ($cid)"
+        info "  Central record for '$name' is bound to $uid ($cid)" >&2
         echo "$cid"
         return 0
       fi
@@ -321,20 +314,22 @@ stage() {
   require_tools
   derive_contexts
   require_unique_contexts
+  require_count_matches_contexts
   resolve_kubeconfig
   stage_kubeconfigs
-  (( MC_CLUSTER_COUNT >= 1 )) || die "MC_CLUSTER_COUNT must be >= 1"
-  local n_ctx; n_ctx=$(wc -w <<<"$MC_CLUSTER_CONTEXTS")
-  (( n_ctx == MC_CLUSTER_COUNT )) || die "MC_CLUSTER_CONTEXTS has $n_ctx contexts, MC_CLUSTER_COUNT=$MC_CLUSTER_COUNT"
 }
 
 deploy() {
+  github_group "deploy Central on $(central_name)"
   deploy_central_roxie
+  github_endgroup
   # Every cluster, including the Central one: the SecuredCluster is
   # co-located there.
   local name
   for name in $(cluster_names); do
+    github_group "deploy SecuredCluster on $name"
     deploy_spoke_roxie "$name"
+    github_endgroup
   done
 }
 
@@ -347,6 +342,7 @@ up() {
 verify() {
   [[ -s "$STATE_DIR/api-endpoint" ]] || die "no api-endpoint state; run 'up' first"
   require_unique_contexts
+  require_count_matches_contexts
   API_ENDPOINT="$(cat "$STATE_DIR/api-endpoint")"
   ROX_ADMIN_PASSWORD="$(cat "$STATE_DIR/admin-password")"
   local rc=0 ctx name uid cid rec_state rec_id rec_nsid reason
@@ -403,12 +399,12 @@ verify() {
     cid_owner[$cid]="$name"
     add_cluster_row "$name" true "$uid" "$cid"
   done
-  log "proof written: $STATE_DIR/proof.json"; cat "$STATE_DIR/proof.json"
+  info "proof written: $STATE_DIR/proof.json"; cat "$STATE_DIR/proof.json"
   if (( rc != 0 )); then
     warn "readiness FAILED for one or more clusters"
     return 1
   fi
-  log "ALL secured clusters ready in Central"
+  info "ALL secured clusters ready in Central"
 }
 
 main() {
