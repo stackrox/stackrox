@@ -94,8 +94,8 @@ jobs:
 
       # The create action emits per-cluster kubeconfig paths and contexts;
       # the setup script wants them as KUBECONFIG and MC_CLUSTER_CONTEXTS.
-      # Runs under always() so diagnostics can reach the clusters whenever
-      # they exist, even when a later step failed.
+      # Runs under always() so diagnostics keep the inventory whenever the
+      # create action emitted one, even when a later step failed.
       - name: Export cluster kubeconfig and contexts
         if: always() && steps.kindocp.outputs.clusters != '' && steps.kindocp.outputs.clusters != '{}'
         env:
