@@ -147,7 +147,7 @@ def find_open_pr(head, base):
     """Find the open PR from the given head branch into base and return
     its number and URL.
 
-    At most one PR is expected; raise an error if the selection matches
+    At most one PR is expected; raises an error if the selection matches
     more than one, since that means our filtering logic is broken.
     """
     _, stdout = run(
