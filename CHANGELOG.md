@@ -20,6 +20,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-37580: Authenticated clients can scrape Central custom metrics without View(Administration) when granted read access to the resources needed for the desired metrics. Metrics for global resources still require corresponding global read permissions.
 - ROX-37597: The compliance CSV report now includes a "Node Role" column showing which node role (for example `master`, `worker`, or a custom MachineConfigPool-derived role) a check result applies to. The column reads "N/A" for results that don't target a specific node role (platform scans, or node scans using the Compliance Operator's `@all` role selector).
 - ROX-34293: Policies can exclude all workloads of kind CronJob and Job.
+- ROX-37431: Scanner V4 now reports the PostgreSQL major version its database is actually running. When an in-place major upgrade of `scanner-v4-db` does not complete, the database falls back to the previous major and keeps serving; this was previously silent. Such a cluster's scanner health is now reported as DEGRADED, and a new Scanner V4 Database card on Platform Configuration -> System Health reports it for the Central cluster. The status is also included in the debug bundle.
 
 ### Removed Features
 
