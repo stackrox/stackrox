@@ -136,14 +136,16 @@ def create_or_update_pr(branch, master_content):
     # for this head/base pair, so check first.
     existing_pr = find_open_pr(sync_branch, branch)
     if existing_pr:
-        return f":arrows_counterclockwise: PR #{existing_pr['number']} updated"
+        return f":arrows_counterclockwise: [PR #{existing_pr['number']}]({existing_pr['url']}) updated"
 
-    pr_number = open_pr(sync_branch, branch)
-    return f":arrow_right: PR #{pr_number} created"
+    pr_url = open_pr(sync_branch, branch)
+    pr_number = pr_url.rstrip("/").split("/")[-1]
+    return f":arrow_right: [PR #{pr_number}]({pr_url}) created"
 
 
 def find_open_pr(head, base):
-    """Find the open PR from the given head branch into base.
+    """Find the open PR from the given head branch into base and return
+    its number and URL.
 
     At most one PR is expected; raise an error if the selection matches
     more than one, since that means our filtering logic is broken.
@@ -154,7 +156,7 @@ def find_open_pr(head, base):
          "--base", base,
          "--head", head,
          "--limit", "2",
-         "--json", "number",
+         "--json", "number,url",
          "--jq", "."],
         capture_output=True,
     )
@@ -162,9 +164,9 @@ def find_open_pr(head, base):
     if len(prs) > 1:
         raise RuntimeError(
             f"Expected at most one open PR from {head} into {base}, "
-            f"but found {len(prs)}: {[pr['number'] for pr in prs]}"
+            f"but found {len(prs)}: {[pr['url'] for pr in prs]}"
         )
-    return {"number": prs[0]["number"]} if prs else None
+    return prs[0] if prs else None
 
 
 def rebuild_sync_branch(sync_branch, base_branch, master_content):
@@ -202,9 +204,7 @@ def open_pr(sync_branch, base_branch):
             "from this release branch compute correct version compatibility ranges."
         ),
     ], capture_output=True)
-    pr_url = stdout.strip()
-    pr_number = pr_url.rstrip("/").split("/")[-1]
-    return pr_number
+    return stdout.strip()
 
 
 def configure_git():
