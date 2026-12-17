@@ -55,6 +55,7 @@ func init() {
 		&storage.ImageCVEV2{}:                                   resources.Image,
 		&storage.ImageIntegration{}:                             resources.Integration,
 		&storage.ImageV2{}:                                      resources.Image,
+		&storage.ImageWorkloadHistory{}:                         resources.Deployment,
 		&storage.InitBundleMeta{}:                               resources.InitBundleMeta,
 		&storage.InstallationInfo{}:                             resources.InstallationInfo,
 		&storage.IntegrationHealth{}:                            resources.Integration,
