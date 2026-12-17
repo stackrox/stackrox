@@ -1086,6 +1086,7 @@ func registerGeneratedTypes(builder generator.SchemaBuilder) {
 		"args: String!",
 		"containerId: String!",
 		"execFilePath: String!",
+		"execFilePathResolved: String!",
 		"gid: Int!",
 		"id: ID!",
 		"lineage: [String!]!",
@@ -1098,6 +1099,7 @@ func registerGeneratedTypes(builder generator.SchemaBuilder) {
 	}))
 	utils.Must(builder.AddType("ProcessSignal_LineageInfo", []string{
 		"parentExecFilePath: String!",
+		"parentExecFilePathResolved: String!",
 		"parentUid: Int!",
 	}))
 	utils.Must(builder.AddType("ProviderMetadata", []string{
@@ -11777,6 +11779,11 @@ func (resolver *processSignalResolver) ExecFilePath(ctx context.Context) string 
 	return value
 }
 
+func (resolver *processSignalResolver) ExecFilePathResolved(ctx context.Context) string {
+	value := resolver.data.GetExecFilePathResolved()
+	return value
+}
+
 func (resolver *processSignalResolver) Gid(ctx context.Context) int32 {
 	value := resolver.data.GetGid()
 	return int32(value)
@@ -11866,6 +11873,11 @@ func (resolver *Resolver) wrapProcessSignal_LineageInfosWithContext(ctx context.
 
 func (resolver *processSignal_LineageInfoResolver) ParentExecFilePath(ctx context.Context) string {
 	value := resolver.data.GetParentExecFilePath()
+	return value
+}
+
+func (resolver *processSignal_LineageInfoResolver) ParentExecFilePathResolved(ctx context.Context) string {
+	value := resolver.data.GetParentExecFilePathResolved()
 	return value
 }
 

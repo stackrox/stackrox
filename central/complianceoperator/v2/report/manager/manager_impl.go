@@ -23,7 +23,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -491,9 +490,7 @@ func (m *managerImpl) handleReadyScan() {
 			log.Debugf("Skipping DeleteOldResults for scan %s: %v", scanWatcherResult.Scan.GetScanName(), scanWatcherResult.Error)
 			// Stale marking: prior results the failed scan did NOT refresh are now stale.
 			// The fresh results it delivered carry this run's start time and remain fresh.
-			if features.ComplianceSurfaceStaleData.Enabled() {
-				m.markPriorResultsStale(scanWatcherResult)
-			}
+			m.markPriorResultsStale(scanWatcherResult)
 		}
 		if errors.Is(scanWatcherResult.Error, watcher.ErrScanRemoved) {
 			log.Debugf("Scan %s was removed", scanWatcherResult.Scan.GetScanName())

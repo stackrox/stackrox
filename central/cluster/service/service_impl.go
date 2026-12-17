@@ -14,7 +14,6 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/maputil"
@@ -28,7 +27,7 @@ import (
 )
 
 var (
-	authorizer = or.SensorOr(perrpc.FromMap(map[authz.Authorizer][]string{
+	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 		user.With(permissions.View(resources.Cluster)): {
 			v1.ClustersService_GetClusters_FullMethodName,
 			v1.ClustersService_GetCluster_FullMethodName,
@@ -36,7 +35,7 @@ var (
 		user.With(permissions.Modify(resources.Cluster)): {
 			v1.ClustersService_DeleteCluster_FullMethodName,
 		},
-	}))
+	})
 
 	// skewOptionsMap contains only the SensorVersionCompatibility field. It is
 	// computed at runtime in the datastore layer and has no DB column
