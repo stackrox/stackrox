@@ -13,6 +13,7 @@ import {
 import type {
     ClusterHealthStatusLabel,
     ClusterProviderMetadata,
+    ScannerV4DatabaseStatus,
     SensorVersionCompatibility,
 } from 'types/cluster.proto';
 import { getDate, getDistanceStrict } from 'utils/dateUtils';
@@ -286,6 +287,28 @@ export function buildStatusMessage(
         message += ` ${formatDelayedText(distance)}`;
     }
     return message;
+}
+
+// buildScannerDbVersionMessage describes the PostgreSQL version behind a local Scanner
+// V4. A database running a major version other than the one expected is why an otherwise
+// healthy scanner reports as degraded, so the panel has to say so. It returns null when
+// the scanner did not report a version, which is not something to show the user.
+export function buildScannerDbVersionMessage(
+    databaseStatus: ScannerV4DatabaseStatus | null | undefined
+): string | null {
+    if (databaseStatus?.mode === 'MODE_FALLBACK') {
+        return (
+            `PostgreSQL ${databaseStatus.runningPostgresVersion}, expected ${databaseStatus.expectedPostgresVersion}. ` +
+            'The in-place upgrade did not complete. Check the scanner-v4-db init container logs; ' +
+            'the usual cause is not enough free space on the database volume.'
+        );
+    }
+
+    if (databaseStatus?.mode === 'MODE_NORMAL') {
+        return `PostgreSQL ${databaseStatus.runningPostgresVersion}`;
+    }
+
+    return null;
 }
 
 const defaultSensorCompatibility = sensorCompatibilityMap.SENSOR_VERSION_COMPATIBILITY_UNKNOWN;

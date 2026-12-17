@@ -11,7 +11,7 @@ import {
 import type { ClusterHealthStatus } from 'types/cluster.proto';
 
 import { healthStatusLabels } from '../../cluster.constants';
-import { buildStatusMessage } from '../../cluster.helpers';
+import { buildScannerDbVersionMessage, buildStatusMessage } from '../../cluster.helpers';
 import ClusterHealthPanel from '../ClusterHealthPanel';
 import ScannerStatus from './ScannerStatus';
 
@@ -34,6 +34,8 @@ function ScannerPanel({ healthStatus }: ScannerPanelProps) {
         () => buildStatusMessage(scannerHealthStatus, lastContact, sensorHealthStatus),
         [scannerHealthStatus, sensorHealthStatus, lastContact]
     );
+
+    const dbVersion = buildScannerDbVersionMessage(scannerHealthInfo?.databaseStatus);
 
     return (
         <ClusterHealthPanel header={<ScannerStatus healthStatus={healthStatus} />}>
@@ -65,6 +67,12 @@ function ScannerPanel({ healthStatus }: ScannerPanelProps) {
                                 )}
                             </DescriptionListDescription>
                         </DescriptionListGroup>
+                        {dbVersion && (
+                            <DescriptionListGroup>
+                                <DescriptionListTerm>Database version</DescriptionListTerm>
+                                <DescriptionListDescription>{dbVersion}</DescriptionListDescription>
+                            </DescriptionListGroup>
+                        )}
                     </>
                 )}
                 {scannerHealthInfo?.statusErrors && scannerHealthInfo.statusErrors.length > 0 && (
