@@ -2,8 +2,8 @@
 # @language: bash
 #
 # Stand up StackRox Central + N secured clusters for multi-cluster e2e on the
-# kind-ocp clusters (github.com/guzalv/kind-ocp) created OUTSIDE this script
-# (CI: .github/actions/create-kind-ocp-clusters; locally: see README.md).
+# kind-ocp clusters (github.com/stackrox/kind-ocp) created OUTSIDE this script
+# (CI: kind-ocp's own create/delete actions; locally: see README.md).
 # Suite-agnostic: suites source this file and compose the stages around their
 # own setup (README.md, "Adding a suite on top").
 #

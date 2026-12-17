@@ -11,25 +11,26 @@ its stages (see [Adding a suite on top](#adding-a-suite-on-top)).
 
 ## Division of labor
 
-[kind-ocp](https://github.com/guzalv/kind-ocp) (external, pinned) creates the
+[kind-ocp](https://github.com/stackrox/kind-ocp) (pinned) creates the
 N kind clusters and applies the OpenShift layers each needs (config
 CRDs + singletons, the `master` node label, upstream OLM, the real
 `openshift/api` CRDs, platform objects/SCCs, the SCC-UID admission webhook,
 the service-ca operator that mints the serving-cert secrets) — nothing
-OpenShift-related is emulated here.
+OpenShift-related is emulated here. In CI its own composite actions
+(`stackrox/kind-ocp/.github/actions/create` and `delete`, referenced at a
+release tag) create, verify, and tear down the clusters.
 [cloud-provider-kind](https://github.com/kubernetes-sigs/cloud-provider-kind)
 gives `Service type=LoadBalancer` a real IP on the shared kind Docker
 network, reachable from the runner and from every other cluster's pods (the
 cross-cluster path Sensors use — hence no NodePort or port-forward tricks).
+CI starts it with this repo's
+`.github/actions/start-cloud-provider-kind` — the one piece kind-ocp does
+not provide yet.
 roxie (repo-pinned via `scripts/roxie.sh`) deploys Central on cluster 1 and a
 SecuredCluster on every cluster, waits for readiness, and wires
 endpoints/credentials/init-bundles. This directory
 (`setup-multicluster-ci.sh`, `up` | `stage` | `verify`) drives roxie and gates
 on every cluster being registered.
-
-kind-ocp is currently a personal repository; moving it under an
-org-controlled repository is a precondition for broader use (decision pending
-with the maintainer).
 
 ## Run it locally
 
@@ -51,8 +52,10 @@ State (api-endpoint, admin-password, ca.crt, proof.json) lives under
 - Restart cloud-provider-kind after deleting/recreating the clusters: it
   caches apiserver endpoints and will not serve LoadBalancers for the new
   generation.
-- Pass the same `--config`/state-root everywhere: the script and the
-  create/delete actions must all resolve the same kind-ocp state root.
+- Pass the same `--config`/state-root everywhere: the script's kind-ocp
+  fallback and the create/delete calls must all resolve the same kind-ocp
+  state root. (CI is unaffected: the create action's kubeconfig paths are
+  exported as `KUBECONFIG` before this script runs.)
 - With `KUBECONFIG` unset and kind-ocp on PATH, the script derives the
   kubeconfig concat from kind-ocp's state root; alternatively set
   `KUBECONFIG` (colon-joined per-cluster kubeconfigs) and
