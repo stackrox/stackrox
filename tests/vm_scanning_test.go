@@ -228,15 +228,13 @@ func (s *VMScanningSuite) TestScanPipeline() {
 				require.NoError(t, err)
 
 				require.NoError(t, vmhelpers.RemoveGuestRPMPackage(s.ctx, virt, vm.Namespace, vm.Name, removed))
-				// Two Central scan_time advances past the baseline: the first
+				// Allow time for two cycles because the first
 				// post-removal agent cycle can still race the erase, and each
 				// agent cycle also needs a Sensor scrape (1m in VM e2e) before
 				// Central moves scan_time.
-				const minScanAdvances = 2
 				waitTimeout := max(s.cfg.ScanTimeout, 2*vmhelpers.E2ERescanInterval+2*vmhelpers.E2EScraperPollInterval+3*time.Minute)
-				t.Logf("removed package %q; waiting for %d scan_time advances (rescan=%s scraper=%s timeout=%s; baseline components=%d)",
-					removed, minScanAdvances, vmhelpers.E2ERescanInterval, vmhelpers.E2EScraperPollInterval, waitTimeout,
-					baselineCount)
+				t.Logf("removed package %q; waiting for its removal in Central (timeout=%s, baseline components=%d)",
+					removed, waitTimeout, baselineCount)
 
 				opts := vmhelpers.WaitOptions{
 					Timeout:      waitTimeout,
@@ -247,7 +245,7 @@ func (s *VMScanningSuite) TestScanPipeline() {
 					require.NotNil(t, snapshot.Detail.GetLatestScan().GetScanTime())
 					baselineScanTime := snapshot.Detail.GetLatestScan().GetScanTime().AsTime()
 					updated, err := vmhelpers.WaitForV2ScanMissingComponent(
-						s.ctx, s.vmV2Client, opts, snapshot.ID, removed, baselineScanTime, minScanAdvances)
+						s.ctx, s.vmV2Client, opts, snapshot.ID, removed, baselineScanTime)
 					require.NoError(t, err)
 					require.Equal(t, baselineCount-1, len(updated),
 						"exactly one component should disappear after removing %q", removed)
@@ -255,7 +253,7 @@ func (s *VMScanningSuite) TestScanPipeline() {
 					require.NotNil(t, snapshot.Legacy.GetScan().GetScanTime())
 					baselineScanTime := snapshot.Legacy.GetScan().GetScanTime().AsTime()
 					updated, err := vmhelpers.WaitForScanMissingComponent(
-						s.ctx, s.vmClient, opts, snapshot.ID, removed, baselineScanTime, minScanAdvances)
+						s.ctx, s.vmClient, opts, snapshot.ID, removed, baselineScanTime)
 					require.NoError(t, err)
 					require.Equal(t, baselineCount-1, len(updated.GetScan().GetComponents()),
 						"exactly one component should disappear after removing %q", removed)
