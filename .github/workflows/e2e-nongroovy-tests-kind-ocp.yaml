@@ -1,0 +1,242 @@
+name: e2e-nongroovy-tests-kind-ocp
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Image tag to test.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  kind-ocp-nongroovy-e2e-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 361
+    env:
+      MAIN_IMAGE_TAG: ${{ inputs.tag }}
+      BUILD_TAG: ${{ inputs.tag }}
+      CI_JOB_NAME: kind-ocp-nongroovy-e2e-tests
+      ARTIFACT_DIR: ./junit-reports
+      # Run the shared suite with its Kubernetes flavor. OCP-only cases that
+      # need image builds or router behavior stay on the real-OCP Prow jobs.
+      DEPLOY_STACKROX_VIA_OPERATOR: "true"
+      LOAD_BALANCER: lb
+      ORCHESTRATOR_FLAVOR: k8s
+      KUBERNETES_PROVIDER: ocp
+      SENSOR_SCANNER_V4_SUPPORT: "true"
+      ROX_DEPLOY_SENSOR_WITH_CRS: "true"
+      SENSOR_HELM_MANAGED: "true"
+      ROX_SCANNER_V4: "true"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Validate input tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: scripts/ci/lib.sh validate_image_tag "$TAG"
+
+      - uses: ./.github/actions/job-preamble
+        with:
+          gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+          free-disk-space: "40"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - uses: ./.github/actions/cache-go-dependencies
+
+      - name: Log in to Quay.io
+        env:
+          REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+        run: docker login -u "$REGISTRY_USERNAME" --password-stdin quay.io <<<"$REGISTRY_PASSWORD"
+
+      - name: Create kind-ocp cluster
+        id: kindocp
+        uses: stackrox/kind-ocp/.github/actions/create@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/create@v0.4.4
+        with:
+          count: "1"
+          profile: full
+          kind_ocp_version: v0.4.4
+          go_version: "1.27.4"
+
+      - name: Export cluster kubeconfig
+        if: always() && steps.kindocp.outputs.clusters != ''
+        env:
+          CLUSTERS: ${{ steps.kindocp.outputs.clusters }}
+        run: |
+          set -euo pipefail
+          kubeconfig="$(jq -er 'to_entries | if length != 1 then error("expected one cluster") else .[0].value.kubeconfig end' <<<"$CLUSTERS")"
+          echo "KUBECONFIG=$kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Install and start cloud-provider-kind
+        run: |
+          set -euo pipefail
+          version=v0.12.0
+          sha256=5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
+          curl -fsSL --retry 5 --retry-all-errors \
+            -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
+            "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${version}/cloud-provider-kind_${version#v}_linux_amd64.tar.gz"
+          echo "${sha256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
+          sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
+          setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+
+      - name: Retrieve roxie version
+        id: roxie-version
+        run: echo "version=$(cat ROXIE_VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Install roxie
+        uses: stackrox/actions/roxie/install-cli@3462c838ec9882349ee5464a184f7596e3793248 # ratchet:stackrox/actions@v1
+        with:
+          version: v${{ steps.roxie-version.outputs.version }}
+
+      - name: Build roxctl
+        run: |
+          if [[ "${GITHUB_REF}" =~ ^refs/tags/ ]] || [[ "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci-release-build') }}" == "true" ]]; then
+            export GOTAGS=release
+          fi
+          make roxctl_linux-amd64
+          sudo cp bin/linux_amd64/roxctl /usr/local/bin/roxctl
+          echo "${HOME}/go/bin" >> "$GITHUB_PATH"
+
+      - name: Verify cluster connectivity
+        run: |
+          kubectl cluster-info
+          kubectl get nodes
+
+      - name: Prepare artifacts
+        run: mkdir -p "$ARTIFACT_DIR"
+
+      - name: Run pre-test
+        shell: python
+        env:
+          QUAY_RHACS_ENG_BEARER_TOKEN: ${{ secrets.QUAY_RHACS_ENG_BEARER_TOKEN }}
+          QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+          QUAY_RHACS_ENG_RO_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+        run: |
+          import sys
+          sys.path.append('.openshift-ci')
+          from pre_tests import PreSystemTests
+          PreSystemTests().run()
+
+      - uses: ./.github/actions/setup-bats
+
+      - name: Start node monitor
+        id: start-node-monitor
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 .openshift-ci/node_disruption.py start
+
+      - name: Run OCP nongroovy e2e suite
+        id: run-product-tests
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_S3_BACKUP_TEST_BUCKET_NAME: ${{ secrets.AWS_S3_BACKUP_TEST_BUCKET_NAME }}
+          AWS_S3_BACKUP_TEST_BUCKET_REGION: ${{ secrets.AWS_S3_BACKUP_TEST_BUCKET_REGION }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          BUILD_ID: ${{ github.run_id }}
+          CLOUDFLARE_R2_BACKUP_TEST_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_BACKUP_TEST_ACCESS_KEY_ID }}
+          CLOUDFLARE_R2_BACKUP_TEST_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_R2_BACKUP_TEST_ACCOUNT_ID }}
+          CLOUDFLARE_R2_BACKUP_TEST_BUCKET_NAME: ${{ secrets.CLOUDFLARE_R2_BACKUP_TEST_BUCKET_NAME }}
+          CLOUDFLARE_R2_BACKUP_TEST_REGION: ${{ secrets.CLOUDFLARE_R2_BACKUP_TEST_REGION }}
+          CLOUDFLARE_R2_BACKUP_TEST_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_BACKUP_TEST_SECRET_ACCESS_KEY }}
+          GCP_GCS_BACKUP_TEST_BUCKET_NAME_V2: ${{ secrets.GCP_GCS_BACKUP_TEST_BUCKET_NAME_V2 }}
+          GOOGLE_GCS_BACKUP_SERVICE_ACCOUNT_V2: ${{ secrets.GOOGLE_GCS_BACKUP_SERVICE_ACCOUNT_V2 }}
+          ODF_S3_BACKUP_TEST_ACCESS_KEY_ID: ${{ secrets.ODF_S3_BACKUP_TEST_ACCESS_KEY_ID }}
+          ODF_S3_BACKUP_TEST_BUCKET_NAME: ${{ secrets.ODF_S3_BACKUP_TEST_BUCKET_NAME }}
+          ODF_S3_BACKUP_TEST_ENDPOINT: ${{ secrets.ODF_S3_BACKUP_TEST_ENDPOINT }}
+          ODF_S3_BACKUP_TEST_REGION: ${{ secrets.ODF_S3_BACKUP_TEST_REGION }}
+          ODF_S3_BACKUP_TEST_SECRET_ACCESS_KEY: ${{ secrets.ODF_S3_BACKUP_TEST_SECRET_ACCESS_KEY }}
+          QUAY_RHACS_ENG_RO_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+          QUAY_RHACS_ENG_RO_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+          REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
+        timeout-minutes: 245
+        run: |
+          start=$(date +%s)
+          if tests/e2e/run.sh /tmp/e2e-test-logs; then
+            status=success
+          else
+            status=failure
+          fi
+          elapsed=$(( $(date +%s) - start ))
+          printf 'Nongroovy suite: %s in %dm %ds on kind-ocp.\n' \
+            "$status" "$((elapsed / 60))" "$((elapsed % 60))" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$status" == success ]]
+
+      - name: Finish node monitor
+        if: always() && steps.start-node-monitor.outcome != 'skipped'
+        env:
+          TEST_OUTCOME: ${{ steps.run-product-tests.outcome }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 .openshift-ci/node_disruption.py finish --outcome "$TEST_OUTCOME"
+
+      - name: Ensure Central stability before post-test
+        if: always()
+        run: |
+          source tests/e2e/lib.sh
+          wait_for_api
+
+      - name: Run post-test
+        if: always()
+        shell: python
+        env:
+          ROX_USERNAME: admin
+        run: |
+          import os, sys
+          sys.path.append('.openshift-ci')
+          from post_tests import PostClusterTest
+          PostClusterTest(check_stackrox_logs=False).run(
+              ['/tmp/e2e-test-logs', os.environ['ARTIFACT_DIR']])
+
+      - name: Run final-post
+        if: always()
+        shell: python
+        run: |
+          import sys
+          sys.path.append('.openshift-ci')
+          from post_tests import FinalPost
+          FinalPost(store_qa_tests_data=False).run()
+
+      - name: Collect cluster diagnostics
+        if: always() && env.KUBECONFIG != ''
+        run: |
+          mkdir -p /tmp/diag
+          kubectl get pods -A -o wide > /tmp/diag/pods.txt 2>&1 || true
+          kubectl describe nodes > /tmp/diag/nodes.txt 2>&1 || true
+          kubectl get events -A --sort-by=.lastTimestamp > /tmp/diag/events.txt 2>&1 || true
+          kubectl -n stackrox get all > /tmp/diag/stackrox.txt 2>&1 || true
+          cp /tmp/cloud-provider-kind.log /tmp/diag/ 2>/dev/null || true
+
+      - name: Upload safe cluster diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # ratchet:actions/upload-artifact@v4
+        with:
+          name: kind-ocp-nongroovy-diagnostics-${{ github.run_id }}
+          path: /tmp/diag/*
+          retention-days: 3
+
+      - name: Teardown kind-ocp cluster
+        if: always() && steps.kindocp.outputs.prefix != ''
+        uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
+        with:
+          prefix: ${{ steps.kindocp.outputs.prefix }}
+          state_root: ${{ steps.kindocp.outputs.state_root }}
+          kind_ocp_version: v0.4.4
+          go_version: "1.27.4"
