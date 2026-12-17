@@ -177,6 +177,7 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
     with "stale info" instead of silently overwriting it.
     """
     try:
+        run(["git", "fetch", "origin", base_branch])
         run(["git", "fetch", "origin", sync_branch], check=False)
         run(["git", "checkout", "-B", sync_branch, f"origin/{base_branch}"])
         with open(BUMP_FILE, "w") as f:
