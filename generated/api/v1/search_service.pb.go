@@ -22,7 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Next available tag: 85
+// Next available tag: 86
 type SearchCategory int32
 
 const (
