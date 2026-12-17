@@ -162,6 +162,34 @@ check_scanner_v4_db_upgraded() {
     info "scanner-v4-db is on PostgreSQL $version."
 }
 
+# check_scanner_v4_db_reported_mode asserts Central reports the given mode for the
+# Scanner V4 database in its own cluster (ROX-37431). Central refreshes the status on a
+# timer, so this retries rather than reading once.
+check_scanner_v4_db_reported_mode() {
+    local expected="$1"
+    local response=""
+    local mode=""
+
+    for _ in $(seq 60); do
+        # Central answers with an error while scanner-v4-indexer is still rolling. That is
+        # a transient to retry, not a failure, but roxcurl uses curl -f, so the command
+        # itself fails and would take the whole run down with it under set -e.
+        if response="$(roxcurl /v1/integrationhealth/scannerv4db 2>&1)"; then
+            mode="$(jq -r '.status.mode // ""' <<<"$response" 2>/dev/null || true)"
+            [[ "$mode" == "$expected" ]] && break
+        fi
+        sleep 10
+    done
+
+    if [[ "$mode" != "$expected" ]]; then
+        # Printed before dying: die exits, so anything after it never runs.
+        info "Last response from /v1/integrationhealth/scannerv4db: ${response}"
+        die "Scanner V4 database mode \"${mode}\" != \"${expected}\""
+    fi
+
+    info "Central reports Scanner V4 database mode ${mode}."
+}
+
 test_upgrade() {
     info "Starting postgres upgrade test"
 
@@ -536,6 +564,9 @@ test_scanner_v4_db_upgrade_fallback() {
 
     test_equals_non_silent "$(scanner_v4_db_pg_version)" "$SCANNER_V4_DB_EARLIER_PG"
 
+    # The whole point of the fallback detection: the user has to be able to see this.
+    check_scanner_v4_db_reported_mode MODE_FALLBACK
+
     info "Removing the blocker and restarting scanner-v4-db"
     scanner_v4_db_psql "DROP DATABASE $SCANNER_V4_UPGRADE_BLOCKER"
     kubectl -n stackrox rollout restart deploy/scanner-v4-db
@@ -543,6 +574,7 @@ test_scanner_v4_db_upgrade_fallback() {
 
     wait_for_scanner_v4_readiness
     check_scanner_v4_db_upgraded
+    check_scanner_v4_db_reported_mode MODE_NORMAL
 
     local old_pod new_pod=""
     old_pod="$(scanner_v4_db_pod)"
