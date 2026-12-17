@@ -143,6 +143,28 @@ def create_or_update_pr(branch, master_content):
     return f":arrow_right: [PR #{pr_number}]({pr_url}) created"
 
 
+def rebuild_sync_branch(sync_branch, base_branch, master_content):
+    """Recreate the sync branch from scratch: current base branch plus one
+    commit with the new file content, then force-push it.
+
+    The fetch (check=False, as the branch may not exist yet) refreshes the
+    remote-tracking ref so that --force-with-lease can verify it; if the
+    remote branch was created after the fetch, the lease check fails safely
+    with "stale info" instead of silently overwriting it.
+    """
+    try:
+        run(["git", "fetch", "origin", base_branch])
+        run(["git", "fetch", "origin", sync_branch], check=False)
+        run(["git", "checkout", "-B", sync_branch, f"origin/{base_branch}"])
+        with open(BUMP_FILE, "w") as f:
+            f.write(master_content)
+        run(["git", "add", BUMP_FILE])
+        run(["git", "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
+        run(["git", "push", "--force-with-lease", "-u", "origin", sync_branch])
+    finally:
+        reset_worktree()
+
+
 def find_open_pr(head, base):
     """Find the open PR from the given head branch into base and return
     its number and URL.
@@ -167,28 +189,6 @@ def find_open_pr(head, base):
             f"but found {len(prs)}: {[pr['url'] for pr in prs]}"
         )
     return prs[0] if prs else None
-
-
-def rebuild_sync_branch(sync_branch, base_branch, master_content):
-    """Recreate the sync branch from scratch: current base branch plus one
-    commit with the new file content, then force-push it.
-
-    The fetch (check=False, as the branch may not exist yet) refreshes the
-    remote-tracking ref so that --force-with-lease can verify it; if the
-    remote branch was created after the fetch, the lease check fails safely
-    with "stale info" instead of silently overwriting it.
-    """
-    try:
-        run(["git", "fetch", "origin", base_branch])
-        run(["git", "fetch", "origin", sync_branch], check=False)
-        run(["git", "checkout", "-B", sync_branch, f"origin/{base_branch}"])
-        with open(BUMP_FILE, "w") as f:
-            f.write(master_content)
-        run(["git", "add", BUMP_FILE])
-        run(["git", "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
-        run(["git", "push", "--force-with-lease", "-u", "origin", sync_branch])
-    finally:
-        reset_worktree()
 
 
 def open_pr(sync_branch, base_branch):
