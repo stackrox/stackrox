@@ -17,8 +17,9 @@ CRDs + singletons, the `master` node label, upstream OLM, the real
 `openshift/api` CRDs, platform objects/SCCs, the SCC-UID admission webhook,
 the service-ca operator that mints the serving-cert secrets) — nothing
 OpenShift-related is emulated here. In CI its own composite actions
-(`stackrox/kind-ocp/.github/actions/create` and `delete`, referenced at a
-release tag) create, verify, and tear down the clusters.
+(`stackrox/kind-ocp/.github/actions/create` and `delete`, referenced at
+the release tag's commit via ratchet pins) create, verify, and tear down
+the clusters.
 [cloud-provider-kind](https://github.com/kubernetes-sigs/cloud-provider-kind)
 gives `Service type=LoadBalancer` a real IP on the shared kind Docker
 network, reachable from the runner and from every other cluster's pods (the
