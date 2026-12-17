@@ -183,7 +183,7 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
         with open(BUMP_FILE, "w") as f:
             f.write(master_content)
         run(["git", "add", BUMP_FILE])
-        run(["git", "commit", "-m", "chore: sync major_version_bumps.yaml from master"])
+        run(["git", "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
         run(["git", "push", "--force-with-lease", "-u", "origin", sync_branch])
     finally:
         reset_worktree()
@@ -195,7 +195,7 @@ def open_pr(sync_branch, base_branch):
         "--head", sync_branch,
         "--base", base_branch,
         "--draft",
-        "--title", f"chore({base_branch}): sync major_version_bumps.yaml from master",
+        "--title", f"chore({base_branch}): sync major version bumps file from master",
         "--body", (
             f"Automated sync of `{BUMP_FILE}` from `master` to `{base_branch}`.\n\n"
             "This keeps the major version bump history up to date so that builds "
