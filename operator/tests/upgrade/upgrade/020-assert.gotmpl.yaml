@@ -1,9 +1,13 @@
+# An assert for healthy Central+SecuredCluster including a check for the deployed product version.
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+---
 apiVersion: platform.stackrox.io/v1alpha1
 kind: Central
 metadata:
   name: stackrox-central-services
 status:
-  productVersion: ${PRODUCT_VERSION}
+  productVersion: "{{ .Vars.product_version }}"
 ---
 apiVersion: platform.stackrox.io/v1alpha1
 kind: SecuredCluster
@@ -11,6 +15,4 @@ metadata:
   name: stackrox-secured-cluster-services
 status:
   clusterName: testing-cluster
-  productVersion: ${PRODUCT_VERSION}
-# Note: when adding/removing entries in this file, see the comment about timeout near the place
-# where `kuttl assert` is invoked on this file.
+  productVersion: "{{ .Vars.product_version }}"
