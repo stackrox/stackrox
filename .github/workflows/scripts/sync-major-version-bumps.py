@@ -59,7 +59,7 @@ def main():
         results.append((version, branch, status))
         logging.info(f"{branch}: {status}")
 
-    write_summary(results, summary_path, dry_run)
+    write_summary(results, master_content, summary_path, dry_run)
 
     return 0
 
@@ -252,11 +252,14 @@ def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
     return (result.returncode == 0, result.stdout)
 
 
-def write_summary(results, summary_path, dry_run):
+def write_summary(results, master_content, summary_path, dry_run):
     lines = ["## Version bump sync summary\n"]
 
     if dry_run:
         lines.append("> **Dry-run mode** — no PRs were created or updated.\n")
+
+    lines.append(f"Source of truth for the sync is `{BUMP_FILE}` on `master`:\n")
+    lines.append(f"```yaml\n{master_content.rstrip()}\n```\n")
 
     lines.append("| Version | Branch | Status |")
     lines.append("|---------|--------|--------|")
