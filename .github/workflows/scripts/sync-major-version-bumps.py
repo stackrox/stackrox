@@ -7,7 +7,8 @@ to supported release branches.
 For each supported version, the script:
 1. Checks if a release branch exists and contains the bump file
 2. Compares the file content with master
-3. Creates or updates a sync PR if they differ
+3. Creates or updates a sync PR if they differ, or cleans up any stale
+   sync PR/branch left over from an earlier run if they match
 
 Supported versions are resolved from the RH Product Lifecycle API or
 from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
@@ -124,12 +125,53 @@ def process_branch(branch, master_content, dry_run):
         return ":fast_forward: Branch exists but bump file not present"
 
     if master_content.rstrip() == branch_content.rstrip():
-        return ":white_check_mark: File matches master"
+        return cleanup_stale_sync(branch, dry_run)
 
     if dry_run:
         return ":fast_forward: File differs (dry-run, no PR created)"
 
     return create_or_update_pr(branch, master_content)
+
+
+def cleanup_stale_sync(branch, dry_run):
+    """When the release branch is already up to date, remove any sync
+    artifacts from an earlier run: an open PR whose content is stale (e.g.
+    the same change landed on the release branch by other means), or an
+    orphaned sync branch left behind by a merged PR or an aborted run.
+    """
+    sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
+    existing_pr = find_open_pr(sync_branch, branch)
+    branch_on_remote = remote_branch_exists(sync_branch)
+
+    if not existing_pr and not branch_on_remote:
+        return ":white_check_mark: File matches master"
+
+    stale = []
+    if existing_pr:
+        stale.append(f"[PR #{existing_pr['number']}]({existing_pr['url']})")
+    if branch_on_remote:
+        stale.append(f"`{sync_branch}`")
+
+    if dry_run:
+        return (
+            ":fast_forward: File matches master; would clean up stale "
+            f"{', '.join(stale)} (dry-run)"
+        )
+
+    # Close the PR before deleting its head branch: closing with a comment
+    # leaves a human-readable reason; deleting the branch would close the PR
+    # too, but without any explanation.
+    if existing_pr:
+        run([
+            "gh", "pr", "close", str(existing_pr["number"]),
+            "--comment", (
+                f"`{BUMP_FILE}` on `{branch}` already matches `master`; "
+                "closing this stale sync PR."
+            ),
+        ])
+    if branch_on_remote:
+        run(["git", "push", "origin", "--delete", sync_branch])
+    return f":recycle: Cleaned up stale {', '.join(stale)}"
 
 
 def create_or_update_pr(branch, master_content):
