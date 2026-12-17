@@ -8,29 +8,20 @@ description: >
   makes a stop step pointless. kind-ocp does not ship a provider action yet
   — replace this with kind-ocp's own when it does.
 
-inputs:
-  version:
-    description: cloud-provider-kind release to install
-    default: v0.12.0
-  sha256:
-    description: SHA-256 of the cloud-provider-kind_<ver>_linux_amd64.tar.gz release archive
-    default: 5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
-
 runs:
   using: composite
   steps:
     - name: Install and start cloud-provider-kind
       shell: bash
-      env:
-        VERSION: ${{ inputs.version }}
-        SHA256: ${{ inputs.sha256 }}
       run: |
         set -euo pipefail
-        ver="${VERSION#v}"
+        version=v0.12.0
+        sha256=5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
+        ver="${version#v}"
         curl -fsSL --retry 5 --retry-all-errors \
           -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
-          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${VERSION}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
-        echo "${SHA256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
+          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${version}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
+        echo "${sha256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
         sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
         # Detached (setsid) so it survives across steps for the job's lifetime.
         setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &

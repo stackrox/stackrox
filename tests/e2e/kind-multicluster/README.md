@@ -52,14 +52,13 @@ State (api-endpoint, admin-password, ca.crt, proof.json) lives under
 - Restart cloud-provider-kind after deleting/recreating the clusters: it
   caches apiserver endpoints and will not serve LoadBalancers for the new
   generation.
-- Pass the same `--config`/state-root everywhere: the script's kind-ocp
-  fallback and the create/delete calls must all resolve the same kind-ocp
-  state root. (CI is unaffected: the create action's kubeconfig paths are
-  exported as `KUBECONFIG` before this script runs.)
 - With `KUBECONFIG` unset and kind-ocp on PATH, the script derives the
-  kubeconfig concat from kind-ocp's state root; alternatively set
-  `KUBECONFIG` (colon-joined per-cluster kubeconfigs) and
-  `MC_CLUSTER_CONTEXTS` — this is what CI does.
+  kubeconfig concat itself — but its fallback passes `--config ''` and no
+  `--state-root`, so it resolves only kind-ocp's default state root: it
+  matches the plain `kind-ocp create --config ''` above. With any other
+  state root, a config file, or no kind-ocp on PATH, set `KUBECONFIG`
+  (colon-joined per-cluster kubeconfigs) and `MC_CLUSTER_CONTEXTS` — this
+  is what CI does.
 
 ## Adding a suite on top
 
