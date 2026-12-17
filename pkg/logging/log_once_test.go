@@ -149,9 +149,18 @@ func BenchmarkLogOnce(b *testing.B) {
 		clearMemory()
 		LogOncePerKeyf("mykey", logger, zapcore.InfoLevel, "fourth benchmark message %d", 0)
 		b.ResetTimer()
+		for i := range b.N {
+			LogOncePerKeyf("mykey", logger, zapcore.InfoLevel, "fourth benchmark message %d", i)
+		}
+	})
+
+	b.Run("with key - parallel", func(b *testing.B) {
+		clearMemory()
+		LogOncePerKeyf("mykey", logger, zapcore.InfoLevel, "fifth benchmark message %d", 0)
+		b.ResetTimer()
 		b.RunParallel(func(pb *testing.PB) {
 			for pb.Next() {
-				LogOncePerKeyf("mykey", logger, zapcore.InfoLevel, "fourth benchmark message %d", 0)
+				LogOncePerKeyf("mykey", logger, zapcore.InfoLevel, "fifth benchmark message %d", 0)
 			}
 		})
 	})
