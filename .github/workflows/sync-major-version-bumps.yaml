@@ -63,7 +63,7 @@ jobs:
             if ./.github/workflows/scripts/sync-major-version-bumps.py; then
               exit 0
             fi
-            if [ "$attempt" -lt "$attempts" ]; then
+            if [[ "$attempt" -lt "$attempts" ]]; then
               echo "Attempt $attempt/$attempts failed; retrying in 30s..." >&2
               sleep 30
             fi
