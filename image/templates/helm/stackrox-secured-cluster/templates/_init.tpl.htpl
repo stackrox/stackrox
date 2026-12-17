@@ -287,7 +287,6 @@ The following block checks for the validity of the provided init bundle. (`helm 
 
 {{ include "srox.setSecuredClusterCertRefresh" (list $) }}
 
-[<- if .FeatureFlags.ROX_CLUSTER_REGISTRATION_SECRETS >]
 {{- $crs := ._rox.crs -}}
 {{- $crsFile := get $crs "file" -}}
 {{- if and (kindIs "string" $crsFile) (not (empty $crsFile)) -}}
@@ -330,7 +329,6 @@ The following block checks for the validity of the provided init bundle. (`helm 
 {{- else if ._rox.crs.enabled -}}
   {{- $_ = set $crs "_enabled" true -}}
 {{- end -}}
-[<- end >]
 
 {{- if empty ._rox.ca._cert }}
   {{ include "srox.fail" "A CA certificate must be specified (please make sure that either an init bundle or a cluster registration secret has been provided)" }}

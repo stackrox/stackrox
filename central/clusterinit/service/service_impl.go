@@ -12,7 +12,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/set"
@@ -133,10 +132,6 @@ func (s *serviceImpl) GenerateInitBundle(ctx context.Context, request *v1.InitBu
 }
 
 func (s *serviceImpl) GenerateCRS(ctx context.Context, request *v1.CRSGenRequest) (*v1.CRSGenResponse, error) {
-	if !features.ClusterRegistrationSecrets.Enabled() {
-		return nil, status.Error(codes.Unimplemented, "support for generating Cluster Registration Secrets (CRS) is not enabled")
-	}
-
 	generated, err := s.backend.IssueCRS(ctx, request.GetName(), time.Time{}, 0)
 	if err != nil {
 		if errors.Is(err, store.ErrInitBundleDuplicateName) {
@@ -158,10 +153,6 @@ func (s *serviceImpl) GenerateCRS(ctx context.Context, request *v1.CRSGenRequest
 }
 
 func (s *serviceImpl) GenerateCRSExtended(ctx context.Context, request *v1.CRSGenRequestExtended) (*v1.CRSGenResponse, error) {
-	if !features.ClusterRegistrationSecrets.Enabled() {
-		return nil, status.Error(codes.Unimplemented, "support for generating Cluster Registration Secrets (CRS) is not enabled")
-	}
-
 	reqValidUntil := request.GetValidUntil()
 	reqValidFor := request.GetValidFor()
 	if reqValidUntil != nil && reqValidFor != nil {
