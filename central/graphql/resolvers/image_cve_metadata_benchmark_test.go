@@ -59,10 +59,12 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 	testDB := SetupTestPostgresConn(b)
 	ctrl := gomock.NewController(b)
 	images := CreateTestImageV2Datastore(b, testDB, ctrl)
+	// Exercise a singleton, a small batch, and the 507 occurrences of CVE-2026-27456 in the reference dataset.
 	counts := []int{1, 32, 507}
+	const distroCount = 3
 	for _, count := range counts {
 		cve := fmt.Sprintf("CVE-2026-%04d", count)
-		for distro := range min(3, count) {
+		for distro := range min(distroCount, count) {
 			name := fmt.Sprintf("bench/metadata-%d-%d", count, distro)
 			img := &storage.Image{
 				Id: fmt.Sprintf("sha256:%064x", count*10+distro),
@@ -74,7 +76,7 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 				},
 				Scan: &storage.ImageScan{OperatingSystem: fmt.Sprintf("rhel:%d", 8+distro)},
 			}
-			for i := distro; i < count; i += 3 {
+			for i := distro; i < count; i += distroCount {
 				img.Scan.Components = append(img.Scan.Components, &storage.EmbeddedImageScanComponent{
 					Name:    fmt.Sprintf("package-%d", i),
 					Version: "1.0",
@@ -90,13 +92,16 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 			require.NoError(b, images.UpsertImage(ctx, imageutils.ConvertToV2(img)))
 		}
 	}
+
 	_, err := testDB.DB.Exec(ctx, "ANALYZE image_cves_v2, image_component_v2, images_v2")
 	require.NoError(b, err)
+
 	// pgtest's setup pool has a single connection. Allow concurrent GraphQL field reads.
 	dsn := conn.GetConnectionStringWithDatabaseName(b, testDB.DB.Config().ConnConfig.Database)
 	pool, err := postgres.Connect(ctx, dsn+" pool_max_conns=10")
 	require.NoError(b, err)
 	b.Cleanup(pool.Close)
+
 	db := metadataBenchmarkDB{pool}
 	readDB := &pgtest.TestPostgres{DB: db}
 	_, schema := SetupTestResolver(b, imagecve.NewCVEView(db),
@@ -106,11 +111,13 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 		b.Run(fmt.Sprintf("occurrences=%d", count), func(b *testing.B) {
 			cve := fmt.Sprintf("CVE-2026-%04d", count)
 			vars := map[string]any{"cve": cve}
+
 			// Validate one fresh request and collect structural metrics outside the timed loop.
 			var queries atomic.Int64
 			counted := context.WithValue(ctx, metadataQueryCounterKey{}, &queries)
 			response := schema.Exec(loaders.WithLoaderContext(counted), benchImageMetadataQuery, "getImageCveMetadata", vars)
 			require.Empty(b, response.Errors)
+
 			var data struct {
 				ImageCVE struct {
 					CVE          string
@@ -125,10 +132,11 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 				require.Equal(b, "https://example.com/"+cve, tuple.Link)
 				systems[tuple.OperatingSystem] = true
 			}
-			require.Len(b, systems, min(3, count))
-			for i := range min(3, count) {
+			require.Len(b, systems, min(distroCount, count))
+			for i := range min(distroCount, count) {
 				require.True(b, systems[fmt.Sprintf("rhel:%d", 8+i)])
 			}
+
 			b.ReportAllocs()
 			for b.Loop() {
 				result := schema.Exec(loaders.WithLoaderContext(ctx), benchImageMetadataQuery, "getImageCveMetadata", vars)
@@ -136,6 +144,7 @@ func BenchmarkImageCVEMetadata(b *testing.B) {
 					b.Fatal(result.Errors)
 				}
 			}
+
 			b.ReportMetric(float64(queries.Load()), "queries/op")
 			b.ReportMetric(float64(len(data.ImageCVE.DistroTuples)), "tuples/op")
 			b.ReportMetric(float64(len(response.Data)), "response-B/op")

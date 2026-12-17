@@ -692,6 +692,7 @@ func (resolver *imageCVEV2Resolver) OperatingSystem(ctx context.Context) string 
 		log.Errorf("failed to get component loader: %v", err)
 		return ""
 	}
+
 	component, err := loader.FromID(resolver.ctx, resolver.data.GetComponentId())
 	if err != nil || component == nil {
 		if err != nil {

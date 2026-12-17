@@ -48,7 +48,7 @@ func TestDistroTupleSelectionOrder(t *testing.T) {
 
 	for _, cve := range []string{advisoryCVE, exploitCVE} {
 		t.Run(cve, func(t *testing.T) {
-			rows, err := view.GetDistroOccurrences(ctx, search.NewQueryBuilder().AddExactMatches(search.CVE, cve).ProtoQuery())
+			rows, err := view.GetDistroOccurrences(ctx, occurrenceQueryWithScope(cve, nil))
 			require.NoError(t, err)
 			require.Len(t, rows, 3)
 			received := idsFromOccurrences(rows)
@@ -64,6 +64,18 @@ func TestDistroTupleSelectionOrder(t *testing.T) {
 			require.Equal(t, matches[0].ID, tuples[0].Vuln.GetId())
 		})
 	}
+
+	t.Run("each CVE can return a partial result", func(t *testing.T) {
+		for _, cve := range []string{advisoryCVE, exploitCVE} {
+			q := occurrenceQueryWithScope(cve, nil)
+			q.Pagination.Limit = 1
+			rows, err := view.GetDistroOccurrences(ctx, q)
+			require.NoError(t, err)
+			require.Len(t, rows, 1)
+			require.Equal(t, cve, rows[0].Vuln.GetCveBaseInfo().GetCve())
+			require.Equal(t, "rhel:9", rows[0].OperatingSystem)
+		}
+	})
 }
 
 func idsFromOccurrences(rows []imagecve.DistroOccurrence) []string {

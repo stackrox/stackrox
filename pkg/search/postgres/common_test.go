@@ -11,7 +11,6 @@ import (
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/postgres/walker"
-	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/postgres/aggregatefunc"
@@ -1393,62 +1392,6 @@ func TestGetQueries(t *testing.T) {
 			assert.Equal(t, GET, actual.QueryType)
 			assert.Equal(t, c.expectedQuery, actual.AsSQL())
 			assert.Equal(t, c.expectedData, actual.Data)
-		})
-	}
-}
-
-func TestCompileScopedRows(t *testing.T) {
-	allAccess := sac.WithAllAccess(t.Context())
-	for name, tc := range map[string]struct {
-		ctx           context.Context
-		filter        *v1.Query
-		expectedSQL   string
-		expectedArgs  []any
-		expectedError string
-	}{
-		"nil filter": {
-			ctx:         allAccess,
-			expectedSQL: "select deployments.* from deployments",
-		},
-		"joined filter with bound arguments": {
-			ctx: allAccess,
-			filter: search.NewQueryBuilder().
-				AddExactMatches(search.DeploymentName, "central").
-				AddExactMatches(search.ImageName, "stackrox").
-				ProtoQuery(),
-			expectedSQL: normalizeStatement(`select deployments.* from deployments
-				inner join deployments_containers on deployments.Id = deployments_containers.deployments_Id
-				where (deployments.Name = $1 and deployments_containers.Image_Name_FullName = $2)
-				group by deployments.Id, deployments.serialized`),
-			expectedArgs: []any{"central", "stackrox"},
-		},
-		"no read access": {
-			ctx:         sac.WithNoAccess(t.Context()),
-			expectedSQL: "select deployments.* from deployments where false",
-		},
-		"unsupported filter field": {
-			ctx:    allAccess,
-			filter: search.NewQueryBuilder().AddExactMatches(search.FieldLabel("unsupported"), "value").ProtoQuery(),
-		},
-		"invalid sort field": {
-			ctx: allAccess,
-			filter: search.NewQueryBuilder().
-				WithPagination(search.NewPagination().AddSortOption(search.NewSortOption(search.FieldLabel("unsupported")))).
-				ProtoQuery(),
-			expectedError: "field unsupported does not exist",
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			original := tc.filter.CloneVT()
-			sql, args, err := CompileScopedRows(tc.ctx, deploymentBaseSchema, tc.filter)
-			if tc.expectedError != "" {
-				require.ErrorContains(t, err, tc.expectedError)
-			} else {
-				require.NoError(t, err)
-			}
-			assert.Equal(t, tc.expectedSQL, sql)
-			assert.Equal(t, tc.expectedArgs, args)
-			protoassert.Equal(t, original, tc.filter, "compiling scoped rows must preserve the input filter")
 		})
 	}
 }

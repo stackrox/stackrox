@@ -3,71 +3,82 @@ package imagecve
 import (
 	"context"
 	"slices"
-	"time"
 
-	"github.com/jackc/pgx/v5"
 	imagev2common "github.com/stackrox/rox/central/imagev2/common"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/contextutil"
-	"github.com/stackrox/rox/pkg/postgres"
-	"github.com/stackrox/rox/pkg/postgres/pgutils"
+	"github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/search"
 	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
+	"github.com/stackrox/rox/pkg/set"
 )
 
-// DistroOccurrence carries the CVE and the OS from its component in the same snapshot.
+// DistroOccurrence carries the CVE and the OS from its component.
 type DistroOccurrence struct {
 	Vuln            *storage.ImageCVEV2
 	OperatingSystem string
 }
 
+// GetDistroOccurrences loads the scoped occurrences and their component operating systems for distroTuples.
 func (v *imageCVECoreViewImpl) GetDistroOccurrences(ctx context.Context, filter *v1.Query) ([]DistroOccurrence, error) {
 	ctx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, queryTimeout)
 	defer cancel()
+
 	q := imagev2common.WithRowsFromImageV2Only(filter)
-	scopedRows, args, err := pgSearch.CompileScopedRows(ctx, v.schema, q)
-	if err != nil || scopedRows == "" {
+	var occurrences []DistroOccurrence
+	componentIDs := set.NewStringSet()
+	err := pgSearch.RunQueryForSchemaFn(ctx, v.schema, q, v.db, func(vuln *storage.ImageCVEV2) error {
+		occurrences = append(occurrences, DistroOccurrence{Vuln: vuln})
+		if id := vuln.GetComponentId(); id != "" {
+			componentIDs.Add(id)
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	// The scoped GET supplies one CVE per occurrence even when multiple deployments
-	// match. Its parameters stay bound when used as the join's input.
-	statement := `SELECT v.serialized, COALESCE(c.operatingsystem, '')
-        FROM (` + scopedRows + `) v
-        LEFT JOIN image_component_v2 c ON c.id = v.componentid`
-	var db postgres.Queryable = v.db
-	if tx, ok := postgres.TxFromContext(ctx); ok {
-		db = tx
+
+	osByComponent, err := v.getComponentOperatingSystems(ctx, componentIDs)
+	if err != nil {
+		return nil, err
 	}
-	occurrences, err := pgutils.Retry2(ctx, func() ([]DistroOccurrence, error) {
-		start := time.Now()
-		rows, err := db.Query(ctx, statement, args...)
-		if err != nil {
-			return nil, err
+	for i, row := range occurrences {
+		occurrences[i].OperatingSystem = osByComponent[row.Vuln.GetComponentId()]
+	}
+
+	if !needsOccurrenceOrder(occurrences) {
+		return occurrences, nil
+	}
+	return v.orderDistroOccurrences(ctx, occurrences)
+}
+
+func (v *imageCVECoreViewImpl) getComponentOperatingSystems(ctx context.Context, ids set.StringSet) (map[string]string, error) {
+	if ids.Cardinality() == 0 {
+		return nil, nil
+	}
+
+	osQuery := search.NewQueryBuilder().AddDocIDSet(ids).AddSelectFields(
+		search.NewQuerySelect(search.ComponentID), search.NewQuerySelect(search.OperatingSystem),
+	).ProtoQuery()
+	type componentOS struct {
+		ID string  `db:"component_id"`
+		OS *string `db:"operating_system"`
+	}
+	osByComponent := make(map[string]string, ids.Cardinality())
+	err := pgSearch.RunSelectRequestForSchemaFn(ctx, v.db, schema.ImageComponentV2Schema, osQuery, func(row *componentOS) error {
+		if row.OS != nil {
+			osByComponent[row.ID] = *row.OS
 		}
-		event := postgres.AddTracedQuery(ctx, start, statement, args...)
-		defer rows.Close()
-		var result []DistroOccurrence
-		var serialized []byte
-		var os string
-		_, err = pgx.ForEachRow(rows, []any{&serialized, &os}, func() error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			vuln := new(storage.ImageCVEV2)
-			// As in RunQueryForSchemaFn, pgx Scan into []byte gives this row its own buffer.
-			if err := vuln.UnmarshalVTUnsafe(serialized); err != nil {
-				return err
-			}
-			result = append(result, DistroOccurrence{Vuln: vuln, OperatingSystem: os})
-			return nil
-		})
-		event.SetRowsAccessed(len(result))
-		return result, err
+		return nil
 	})
-	if err != nil || !needsOccurrenceOrder(occurrences) {
-		return occurrences, err
+	if err != nil {
+		return nil, err
 	}
+	return osByComponent, nil
+}
+
+func (v *imageCVECoreViewImpl) orderDistroOccurrences(ctx context.Context, occurrences []DistroOccurrence) ([]DistroOccurrence, error) {
 	// The UI picks the first advisory at the preferred distro and the first occurrence
 	// at maximum EPSS. Reuse the ID search order used by the occurrence loader when
 	// different summaries, vendor links or exploit flags can make that choice visible.
@@ -78,7 +89,8 @@ func (v *imageCVECoreViewImpl) GetDistroOccurrences(ctx context.Context, filter 
 		ids = append(ids, id)
 		byID[id] = row
 	}
-	// The original parent supplied jsonb_agg(DISTINCT id) in ascending ID order.
+
+	// Supply the same sorted IDs to the search that breaks ties between advisories.
 	slices.Sort(ids)
 	query := imagev2common.WithRowsFromImageV2Only(search.NewQueryBuilder().AddExactMatches(search.CVEID, ids...).ProtoQuery())
 	matches, err := pgSearch.RunSearchRequestForSchema(ctx, v.schema, query, v.db)
@@ -92,7 +104,7 @@ func (v *imageCVECoreViewImpl) GetDistroOccurrences(ctx context.Context, filter 
 			delete(byID, match.ID)
 		}
 	}
-	// Preserve the original snapshot if a row disappeared after the joined read.
+	// Keep occurrences already fetched if an image was deleted before the ordering query.
 	if len(byID) > 0 {
 		for _, row := range occurrences {
 			if _, ok := byID[row.Vuln.GetId()]; ok {
@@ -103,6 +115,7 @@ func (v *imageCVECoreViewImpl) GetDistroOccurrences(ctx context.Context, filter 
 	return ordered, nil
 }
 
+// needsOccurrenceOrder reports whether changing which occurrence comes first could change a displayed advisory or exploit badge.
 func needsOccurrenceOrder(rows []DistroOccurrence) bool {
 	if len(rows) < 2 {
 		return false

@@ -213,10 +213,6 @@ func withSelectCVECoreResponseQuery(q *v1.Query, cveIDsToFilter []string, option
 	if features.FlattenImageData.Enabled() {
 		searchField = search.ImageID
 	}
-	// NOTE: We intentionally do not select the aggregated distinct CVE ID list for the
-	// per-occurrence rows. The only consumer of that list was the distroTuples resolver,
-	// which now queries occurrences directly by CVE. The paginated list path still fetches
-	// IDs via withSelectCVEIdentifiersQuery.
 	cloned.Selects = []*v1.QuerySelect{
 		search.NewQuerySelect(search.CVE).Proto(),
 	}

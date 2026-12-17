@@ -121,11 +121,12 @@ func TestDistinctDistroTuples(t *testing.T) {
 func TestOccurrenceQueryWithScope(t *testing.T) {
 	cve := "CVE-2023-0001"
 
-	t.Run("nil scope returns the plain CVE query", func(t *testing.T) {
+	t.Run("nil scope limits occurrences of the requested CVE", func(t *testing.T) {
 		q := occurrenceQueryWithScope(cve, nil)
 		require.NotNil(t, q)
 		require.Empty(t, q.GetSelects())
-		require.Nil(t, q.GetPagination())
+		require.EqualValues(t, 10_000_000, q.GetPagination().GetLimit())
+		require.Zero(t, q.GetPagination().GetOffset())
 	})
 
 	t.Run("scope is conjuncted and parent pagination and selects are dropped", func(t *testing.T) {
@@ -141,7 +142,8 @@ func TestOccurrenceQueryWithScope(t *testing.T) {
 		require.NotNil(t, q.GetConjunction())
 		require.Len(t, q.GetConjunction().GetQueries(), 2)
 		require.Empty(t, q.GetSelects())
-		require.Nil(t, q.GetPagination())
+		require.EqualValues(t, 10_000_000, q.GetPagination().GetLimit())
+		require.Zero(t, q.GetPagination().GetOffset())
 
 		// The nested scope member lost its pagination/selects too.
 		sub := q.GetConjunction().GetQueries()[1]
@@ -150,7 +152,8 @@ func TestOccurrenceQueryWithScope(t *testing.T) {
 		require.Nil(t, sub.GetGroupBy())
 
 		// The caller's original query must not be mutated.
-		require.NotNil(t, scope.GetPagination())
+		require.EqualValues(t, 20, scope.GetPagination().GetLimit())
+		require.EqualValues(t, 40, scope.GetPagination().GetOffset())
 		require.NotEmpty(t, scope.GetSelects())
 	})
 }

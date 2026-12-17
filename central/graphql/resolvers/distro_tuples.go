@@ -6,21 +6,21 @@ import (
 	"github.com/stackrox/rox/pkg/search"
 )
 
-// occurrenceQueryWithScope builds the occurrence query for a CVE, applying the parent
-// resolver's scope query (if any) as a conjunction, mirroring how Deployments and Images
-// apply subFieldQuery. The scope query's pagination, selects and group-by are dropped: the
-// occurrence fetch must return every occurrence in scope, and the search framework only honors
-// those clauses at the top level of a query.
+const maxOccurrencesPerCVE = 10_000_000
+
+// occurrenceQueryWithScope keeps the parent's inventory filters. Each CVE has its own
+// occurrence limit so even a partial result can supply distro tuples for its header.
 func occurrenceQueryWithScope(cve string, scope *v1.Query) *v1.Query {
 	query := search.NewQueryBuilder().AddExactMatches(search.CVE, cve).ProtoQuery()
-	if scope == nil {
-		return query
+	if scope != nil {
+		sub := scope.CloneVT()
+		sub.Pagination = nil
+		sub.Selects = nil
+		sub.GroupBy = nil
+		query = search.ConjunctionQuery(query, sub)
 	}
-	sub := scope.CloneVT()
-	sub.Pagination = nil
-	sub.Selects = nil
-	sub.GroupBy = nil
-	return search.ConjunctionQuery(query, sub)
+	query.Pagination = search.NewPagination().Limit(maxOccurrencesPerCVE).Proto()
+	return query
 }
 
 // Keep occurrences distinguishable when their advisory, scores or risk indicators differ.

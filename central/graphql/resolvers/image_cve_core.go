@@ -173,11 +173,14 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
 
+	// A parent inventory filter also limits which advisories this CVE can display.
 	query := occurrenceQueryWithScope(resolver.data.GetCVE(), resolver.subFieldQuery)
 	occurrences, err := resolver.root.ImageCVEView.GetDistroOccurrences(ctx, query)
 	if err != nil {
 		return nil, err
 	}
+
+	// Keep one resolver per distinct advisory and reuse the component OS already fetched.
 	reps := distinctDistroTuples(occurrences)
 	ret := make([]ImageVulnerabilityResolver, 0, len(reps))
 	for _, rep := range reps {
