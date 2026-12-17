@@ -13,6 +13,8 @@
 // https://on.cypress.io/configuration
 // ***********************************************************
 
+import '@testing-library/cypress/add-commands';
+
 import { mount } from 'cypress/react';
 
 import 'css.imports'; // eslint-disable-line import-x/no-unresolved
