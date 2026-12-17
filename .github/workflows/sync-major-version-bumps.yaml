@@ -24,6 +24,7 @@ on:
         default: ''
 
 concurrency:
+  # Only allow once instance of this workflow running to avoid race conditions
   group: ${{ github.workflow }}
   cancel-in-progress: false
 
