@@ -74,17 +74,12 @@ func (s *logOnceTestSuite) TestLogOncePerKeyf() {
 func (s *logOnceTestSuite) TestLogOncefSizeLimit() {
 	s.mockLogger.EXPECT().Logf(gomock.Any(), gomock.Any()).AnyTimes()
 
-	var capturedWarning string
-	s.mockLogger.EXPECT().Warnf(gomock.Any(), gomock.Any()).Do(func(fmt any, _ ...any) {
-		capturedWarning = fmt.(string)
-	}).Times(1)
-
 	testCount := int(logOnceDefaultMaxMemory * 2)
 	for i := range testCount {
 		LogOncef(s.mockLogger, zapcore.WarnLevel, "test message "+strconv.Itoa(i)) //nolint:govet
 	}
 
-	s.Regexp("logOnceMaxMemory.* limit reached", capturedWarning)
+	s.True(logOnceLimitNotified.Load())
 
 	s.Equal(logOnceDefaultMaxMemory, logOnceMemoryUsed.Load())
 
