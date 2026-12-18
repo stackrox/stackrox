@@ -29,11 +29,11 @@ function getDatabaseHealthInfo(
     if (status?.mode === 'MODE_FALLBACK') {
         return {
             variant: 'warning',
-            label: 'upgrade incomplete',
+            label: 'warning',
             messages: [
-                `The database is running PostgreSQL ${status.runningPostgresVersion} instead of ${status.expectedPostgresVersion}.`,
-                'Scanning is unaffected, but the upgrade is retried every time the database starts and the next major version cannot be applied until it succeeds.',
-                'Check the scanner-v4-db init container logs. The usual cause is not enough free space on the database volume.',
+                'Running an unsupported configuration of PostgreSQL. The database upgrade did not complete and is retried on every restart. Please check the scanner-v4-db init container logs for the cause, and fix it before upgrading to the next major version.',
+                `Current version: ${status.runningPostgresVersion}`,
+                `Required version: ${status.expectedPostgresVersion}`,
             ],
         };
     }
@@ -51,7 +51,7 @@ function getDatabaseHealthInfo(
     // after this code was written. None is a problem to report, none is an all-clear.
     return {
         variant: 'unknown',
-        label: 'version unknown',
+        label: status?.runningPostgresVersion ? 'unsupported version' : 'version unknown',
         messages: [],
     };
 }
@@ -72,10 +72,6 @@ function ScannerV4DatabaseHealthCard({
     }, [pollingCount, refetch]);
 
     const databaseHealthInfo = getDatabaseHealthInfo(data);
-
-    // Zero is the major the scanner could not determine, and rendering it as a condition
-    // would put a bare "0" in the header.
-    const runningMajor = data?.runningPostgresVersion ?? 0;
 
     // Only until the first response, so that the card does not flicker on every poll.
     const isLoadingInitialRequest = isLoading && pollingCount === 0;
@@ -102,9 +98,9 @@ function ScannerV4DatabaseHealthCard({
                     {!isLoadingInitialRequest && !error && (
                         <FlexItem>{databaseHealthInfo.label}</FlexItem>
                     )}
-                    {!error && runningMajor > 0 && (
+                    {!error && data?.runningPostgresVersion && (
                         <FlexItem align={{ default: 'alignRight' }}>
-                            PostgreSQL {runningMajor}
+                            PostgresDB {data.runningPostgresVersion}
                         </FlexItem>
                     )}
                 </Flex>

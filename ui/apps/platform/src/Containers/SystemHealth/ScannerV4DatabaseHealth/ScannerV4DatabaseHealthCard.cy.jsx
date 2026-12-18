@@ -25,15 +25,15 @@ describe(Cypress.spec.relative, () => {
     it('should report no errors when the database runs the major version expected', () => {
         interceptStatus({
             mode: 'MODE_NORMAL',
-            runningPostgresVersion: 16,
-            expectedPostgresVersion: 16,
+            runningPostgresVersion: '16.15',
+            expectedPostgresVersion: '16',
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
         cy.get(`${cardHeader}:contains("no errors")`);
-        cy.get(`${cardHeader}:contains("PostgreSQL 16")`);
+        cy.get(`${cardHeader}:contains("PostgresDB 16.15")`);
         cy.get(successIcon);
         cy.get(cardBody).should('not.exist');
     });
@@ -41,26 +41,28 @@ describe(Cypress.spec.relative, () => {
     it('should warn and explain when the database fell back to the previous major', () => {
         interceptStatus({
             mode: 'MODE_FALLBACK',
-            runningPostgresVersion: 15,
-            expectedPostgresVersion: 16,
+            runningPostgresVersion: '15.17',
+            expectedPostgresVersion: '16',
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
-        cy.get(`${cardHeader}:contains("upgrade incomplete")`);
-        cy.get(`${cardHeader}:contains("PostgreSQL 15")`);
+        cy.get(`${cardHeader}:contains("warning")`);
+        cy.get(`${cardHeader}:contains("PostgresDB 15.17")`);
         cy.get(warningIcon);
-        cy.get(`${cardBody}:contains("running PostgreSQL 15 instead of 16")`);
+        cy.get(`${cardBody}:contains("Running an unsupported configuration of PostgreSQL")`);
+        cy.get(`${cardBody}:contains("Current version: 15.17")`);
+        cy.get(`${cardBody}:contains("Required version: 16")`);
         // The remediation is the point of the card: say where to look.
-        cy.get(`${cardBody}:contains("scanner-v4-db init container logs")`);
+        cy.get(`${cardBody}:contains("check the scanner-v4-db init container logs for the cause")`);
     });
 
     it('should not claim health when the database did not report a version', () => {
         interceptStatus({
             mode: 'MODE_INVALID',
-            runningPostgresVersion: 0,
-            expectedPostgresVersion: 0,
+            runningPostgresVersion: '',
+            expectedPostgresVersion: '',
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
@@ -87,14 +89,16 @@ describe(Cypress.spec.relative, () => {
     it('should not claim health for an unrecognized mode', () => {
         interceptStatus({
             mode: 'MODE_SOMETHING_NEWER',
-            runningPostgresVersion: 17,
-            expectedPostgresVersion: 17,
+            runningPostgresVersion: '17.0',
+            expectedPostgresVersion: '17',
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
-        cy.get(`${cardHeader}:contains("version unknown")`);
+        // A version it did report must not be called unknown.
+        cy.get(`${cardHeader}:contains("unsupported version")`);
+        cy.get(`${cardHeader}:contains("PostgresDB 17.0")`);
         cy.get(`${cardHeader}:contains("no errors")`).should('not.exist');
         cy.get(anyStatusIcon).should('not.exist');
     });
@@ -115,8 +119,8 @@ describe(Cypress.spec.relative, () => {
     it('should refetch when the polling count increases', () => {
         interceptStatus({
             mode: 'MODE_NORMAL',
-            runningPostgresVersion: 16,
-            expectedPostgresVersion: 16,
+            runningPostgresVersion: '16.15',
+            expectedPostgresVersion: '16',
             lastUpdated: '2026-12-16T12:00:00Z',
         }).as('status');
 
@@ -138,8 +142,8 @@ describe(Cypress.spec.relative, () => {
                 req.reply({
                     status: {
                         mode: 'MODE_FALLBACK',
-                        runningPostgresVersion: 15,
-                        expectedPostgresVersion: 16,
+                        runningPostgresVersion: '15.17',
+                        expectedPostgresVersion: '16',
                         lastUpdated: '2026-12-16T12:00:00Z',
                     },
                 });
@@ -149,16 +153,14 @@ describe(Cypress.spec.relative, () => {
         }).as('status');
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />).then(({ rerender }) => {
-            cy.get(`${cardBody}:contains("running PostgreSQL 15 instead of 16")`);
+            cy.get(`${cardBody}:contains("Current version: 15.17")`);
             cy.then(() => rerender(<ScannerV4DatabaseHealthCard pollingCount={1} />));
 
             cy.get(
                 `${cardBody}:contains("There was an error querying the Scanner V4 database status")`
             );
-            cy.get(`${cardBody}:contains("running PostgreSQL 15 instead of 16")`).should(
-                'not.exist'
-            );
-            cy.get(`${cardHeader}:contains("PostgreSQL 15")`).should('not.exist');
+            cy.get(`${cardBody}:contains("Current version: 15.17")`).should('not.exist');
+            cy.get(`${cardHeader}:contains("PostgresDB 15.17")`).should('not.exist');
         });
     });
 });
