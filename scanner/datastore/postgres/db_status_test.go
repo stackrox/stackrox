@@ -4,7 +4,7 @@ package postgres
 
 import (
 	"context"
-	"strconv"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -19,13 +19,11 @@ func TestGetDatabaseStatus(t *testing.T) {
 
 	var serverVersion string
 	require.NoError(t, pool.QueryRow(ctx, `SHOW server_version`).Scan(&serverVersion))
-	major, _, _ := strings.Cut(serverVersion, ".")
-	runningMajor, err := strconv.Atoi(major)
-	require.NoError(t, err)
 
 	status, err := GetDatabaseStatus(ctx, pool)
 	require.NoError(t, err)
 
-	assert.Equal(t, int32(runningMajor), status.GetRunningVersion())
-	assert.EqualValues(t, expectedPostgresMajor, status.GetExpectedVersion())
+	assert.True(t, strings.HasPrefix(serverVersion, status.GetRunningVersion()),
+		"reported %q is not how the server names itself, %q", status.GetRunningVersion(), serverVersion)
+	assert.Equal(t, fmt.Sprintf("%d", expectedPostgresMajor), status.GetExpectedVersion())
 }

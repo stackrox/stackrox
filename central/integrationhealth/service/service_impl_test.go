@@ -21,8 +21,8 @@ func TestAuthz(t *testing.T) {
 func TestGetScannerV4DatabaseStatus(t *testing.T) {
 	reported := &storage.ScannerV4DatabaseStatus{
 		Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
-		RunningPostgresVersion:  15,
-		ExpectedPostgresVersion: 16,
+		RunningPostgresVersion:  "15.17",
+		ExpectedPostgresVersion: "16",
 	}
 
 	t.Run("reports the status Scanner V4 gave", func(t *testing.T) {

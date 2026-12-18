@@ -393,8 +393,9 @@ message ScannerV4DatabaseStatus {
 
   Mode mode = 1;
 
-  // PostgreSQL major versions. Zero when the scanner could not determine one.
-  int32 running_postgres_version = 2;
-  int32 expected_postgres_version = 3;
+  // PostgreSQL version the server reports, e.g. "15.17".
+  string running_postgres_version = 2;
+  // PostgreSQL major Scanner V4 expects, e.g. "16".
+  string expected_postgres_version = 3;
   google.protobuf.Timestamp last_updated = 4;
 }

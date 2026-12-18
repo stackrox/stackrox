@@ -1,6 +1,7 @@
 package scannerv4
 
 import (
+	"github.com/Masterminds/semver"
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -21,23 +22,24 @@ func DatabaseStatusToStorage(status *v4.DatabaseStatus) *storage.ScannerV4Databa
 	}
 }
 
-// databaseStatusMode decides the mode from the two majors the indexer sends. Equal is
-// normal. A running major behind the expected one is a fallback.
+// databaseStatusMode decides the mode from the two versions the indexer sends. Only the
+// majors are compared: the expected version is a bare major, so a running 16.1 would
+// otherwise rank above an expected 16. Equal is normal, behind is a fallback.
 //
-// Everything else is MODE_INVALID: a zero means the version could not be determined,
-// and running ahead of expected means the scanner was built wrong, which the indexer
-// already asserts on.
+// Everything else is MODE_INVALID: a version that does not parse could not be
+// determined, and running ahead of expected means the scanner was built wrong, which the
+// indexer already asserts on.
 func databaseStatusMode(status *v4.DatabaseStatus) storage.ScannerV4DatabaseStatus_Mode {
-	running := status.GetRunningVersion()
-	expected := status.GetExpectedVersion()
+	running, runningErr := semver.NewVersion(status.GetRunningVersion())
+	expected, expectedErr := semver.NewVersion(status.GetExpectedVersion())
 
-	if running <= 0 || expected <= 0 {
+	if runningErr != nil || expectedErr != nil {
 		return storage.ScannerV4DatabaseStatus_MODE_INVALID
 	}
-	if running == expected {
+	if running.Major() == expected.Major() {
 		return storage.ScannerV4DatabaseStatus_MODE_NORMAL
 	}
-	if running < expected {
+	if running.Major() < expected.Major() {
 		return storage.ScannerV4DatabaseStatus_MODE_FALLBACK
 	}
 	return storage.ScannerV4DatabaseStatus_MODE_INVALID

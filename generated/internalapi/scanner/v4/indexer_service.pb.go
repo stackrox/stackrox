@@ -644,9 +644,10 @@ func (x *GetRepositoryToCPEMappingResponse) GetMapping() map[string]*RepositoryC
 // DatabaseStatus describes the PostgreSQL server the indexer is connected to.
 type DatabaseStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// PostgreSQL major versions. Zero when the indexer could not determine one.
-	RunningVersion  int32 `protobuf:"varint,1,opt,name=running_version,json=runningVersion,proto3" json:"running_version,omitempty"`
-	ExpectedVersion int32 `protobuf:"varint,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	// PostgreSQL version the server reports, e.g. "15.17".
+	RunningVersion string `protobuf:"bytes,1,opt,name=running_version,json=runningVersion,proto3" json:"running_version,omitempty"`
+	// PostgreSQL major this release expects, e.g. "16".
+	ExpectedVersion string `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -681,18 +682,18 @@ func (*DatabaseStatus) Descriptor() ([]byte, []int) {
 	return file_internalapi_scanner_v4_indexer_service_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *DatabaseStatus) GetRunningVersion() int32 {
+func (x *DatabaseStatus) GetRunningVersion() string {
 	if x != nil {
 		return x.RunningVersion
 	}
-	return 0
+	return ""
 }
 
-func (x *DatabaseStatus) GetExpectedVersion() int32 {
+func (x *DatabaseStatus) GetExpectedVersion() string {
 	if x != nil {
 		return x.ExpectedVersion
 	}
-	return 0
+	return ""
 }
 
 type IndexerMetadata struct {
@@ -783,8 +784,8 @@ const file_internalapi_scanner_v4_indexer_service_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
 	"\x05value\x18\x02 \x01(\v2\x1d.scanner.v4.RepositoryCPEInfoR\x05value:\x028\x01\"d\n" +
 	"\x0eDatabaseStatus\x12'\n" +
-	"\x0frunning_version\x18\x01 \x01(\x05R\x0erunningVersion\x12)\n" +
-	"\x10expected_version\x18\x02 \x01(\x05R\x0fexpectedVersion\"V\n" +
+	"\x0frunning_version\x18\x01 \x01(\tR\x0erunningVersion\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\"V\n" +
 	"\x0fIndexerMetadata\x12C\n" +
 	"\x0fdatabase_status\x18\x01 \x01(\v2\x1a.scanner.v4.DatabaseStatusR\x0edatabaseStatus2\xff\x04\n" +
 	"\aIndexer\x12R\n" +
