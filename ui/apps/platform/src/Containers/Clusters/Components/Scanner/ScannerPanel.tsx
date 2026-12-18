@@ -30,6 +30,9 @@ function resolveDbHealthStatus(
     if (!readyPods) {
         return healthStatusLabels.UNHEALTHY;
     }
+    if (databaseStatus?.mode === 'MODE_INVALID') {
+        return healthStatusLabels.UNHEALTHY;
+    }
     if (databaseStatus?.mode === 'MODE_FALLBACK') {
         return healthStatusLabels.DEGRADED;
     }
@@ -39,6 +42,13 @@ function resolveDbHealthStatus(
 function ScannerPanel({ healthStatus }: ScannerPanelProps) {
     const { scannerHealthInfo, scannerHealthStatus, sensorHealthStatus, lastContact } =
         healthStatus;
+
+    // Only worth a row when the database is not on the major it should be.
+    const databaseStatus = scannerHealthInfo?.databaseStatus;
+    const databaseVersion =
+        databaseStatus && databaseStatus.mode !== 'MODE_NORMAL'
+            ? databaseStatus.runningPostgresVersion
+            : '';
 
     const statusMessage = useMemo(
         () => buildStatusMessage(scannerHealthStatus, lastContact, sensorHealthStatus),
@@ -72,10 +82,18 @@ function ScannerPanel({ healthStatus }: ScannerPanelProps) {
                                 {resolveDbHealthStatus(
                                     scannerHealthInfo?.totalDesiredDbPods,
                                     scannerHealthInfo?.totalReadyDbPods,
-                                    scannerHealthInfo?.databaseStatus
+                                    databaseStatus
                                 )}
                             </DescriptionListDescription>
                         </DescriptionListGroup>
+                        {databaseVersion && (
+                            <DescriptionListGroup>
+                                <DescriptionListTerm>Database version</DescriptionListTerm>
+                                <DescriptionListDescription>
+                                    PostgresDB {databaseVersion}
+                                </DescriptionListDescription>
+                            </DescriptionListGroup>
+                        )}
                     </>
                 )}
                 {scannerHealthInfo?.statusErrors && scannerHealthInfo.statusErrors.length > 0 && (
