@@ -91,6 +91,10 @@ jobs:
           # The input, not the action ref, decides the kind-ocp binary;
           # the v0.5.0 actions still default to v0.4.4.
           kind_ocp_version: v0.5.0
+          # Checksum-verified release asset instead of go install: skips
+          # the Go toolchain download and compile in this and the delete
+          # step.
+          use_release_binary: 'true'
 
       - name: Start the load balancer provider
         if: steps.kindocp.outputs.clusters_file != ''
@@ -209,3 +213,4 @@ jobs:
         with:
           prefix: ${{ steps.kindocp.outputs.prefix }}
           kind_ocp_version: v0.5.0
+          use_release_binary: 'true'
