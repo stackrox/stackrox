@@ -1642,7 +1642,7 @@ func TestCentralProxyDefault(t *testing.T) {
 
 	t.Run("OpenShift is detected once and cached", func(t *testing.T) {
 		client := openShiftClient(nil)
-		counter := &countingReader{Reader: client, listType: reflect.TypeOf(&configv1.APIServerList{})}
+		counter := &countingReader{Reader: client, listType: reflect.TypeFor[*configv1.APIServerList]()}
 		translator := New(client, counter)
 
 		for range 2 {
@@ -1696,7 +1696,7 @@ func TestConsolePluginValues(t *testing.T) {
 
 	t.Run("API availability is detected once and cached", func(t *testing.T) {
 		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, nil).Build()
-		counter := &countingReader{Reader: client, listType: reflect.TypeOf(&consolev1.ConsolePluginList{})}
+		counter := &countingReader{Reader: client, listType: reflect.TypeFor[*consolev1.ConsolePluginList]()}
 		translator := New(client, counter)
 
 		for range 2 {
