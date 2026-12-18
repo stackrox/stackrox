@@ -1,6 +1,7 @@
 package nodeindex
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -82,7 +83,7 @@ func TestPipelineWarnsWhenPersistedScanTimeRegresses(t *testing.T) {
 			enricher := nodesEnricherMocks.NewMockNodeEnricher(ctrl)
 
 			gomock.InOrder(
-				nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(node, true, nil),
+				nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(node, true, nil),
 				// Enrichment stamps a fresh scan_time, as the real enricher does with TimestampNow().
 				enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(1).
 					DoAndReturn(func(n *storage.Node, _ *storage.NodeInventory, _ *v4.IndexReport) error {
@@ -153,6 +154,58 @@ func TestPipelineWithIncorrectAction(t *testing.T) {
 	}
 }
 
+func TestPipelineWithoutScanResult(t *testing.T) {
+	t.Setenv(features.NodeIndexEnabled.EnvVar(), "true")
+	t.Setenv(features.ScannerV4.EnvVar(), "true")
+	failure := errors.New("test failure")
+	for name, tc := range map[string]struct {
+		previous         *storage.NodeScan
+		readErr, scanErr error
+	}{
+		"existing scan": {previous: &storage.NodeScan{ScanTime: protocompat.TimestampNow()}},
+		"first scan":    {},
+		"read error":    {readErr: failure},
+		"scanner error": {scanErr: failure},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			ds := nodeDatastoreMocks.NewMockDataStore(ctrl)
+			enricher := nodesEnricherMocks.NewMockNodeEnricher(ctrl)
+			node := &storage.Node{Id: "1", Name: "node", ClusterId: "cluster", Scan: tc.previous}
+			ds.EXPECT().GetNodeMetadata(gomock.Any(), node.Id).Return(node, tc.readErr == nil, tc.readErr)
+			if tc.readErr == nil {
+				enricher.EXPECT().EnrichNodeWithVulnerabilities(node, nil, gomock.Any()).
+					DoAndReturn(func(n *storage.Node, _ *storage.NodeInventory, _ *v4.IndexReport) error {
+						require.Nil(t, n.GetScan())
+						return tc.scanErr
+					})
+			}
+			p := &pipelineImpl{
+				nodeDatastore: ds,
+				enricher:      enricher,
+				riskManager:   riskManagerMocks.NewMockManager(ctrl),
+				clusterStore:  clusterDatastoreMocks.NewMockDataStore(ctrl),
+			}
+			injector := &recordingInjector{capabilities: map[centralsensor.SensorCapability]bool{centralsensor.SensorACKSupport: true}}
+			err := p.Run(t.Context(), node.ClusterId, createMsg(mockIndexReport), injector)
+			if tc.readErr != nil || tc.scanErr != nil {
+				require.ErrorIs(t, err, failure)
+				assert.Empty(t, injector.getSentACKs())
+				assert.Empty(t, injector.getSentSensorACKs())
+				return
+			}
+			require.NoError(t, err)
+			assert.Len(t, injector.getSentACKs(), 1)
+			assert.Len(t, injector.getSentSensorACKs(), 1)
+		})
+	}
+}
+
+func produceEmptyScan(node *storage.Node, _ *storage.NodeInventory, _ *v4.IndexReport) error {
+	node.Scan = &storage.NodeScan{}
+	return nil
+}
+
 func TestPipelineEnrichesAndUpserts(t *testing.T) {
 	t.Setenv(features.NodeIndexEnabled.EnvVar(), "true")
 	t.Setenv(features.ScannerV4.EnvVar(), "true")
@@ -163,11 +216,11 @@ func TestPipelineEnrichesAndUpserts(t *testing.T) {
 	clusterStore := clusterDatastoreMocks.NewMockDataStore(ctrl)
 	clusterStore.EXPECT().GetClusterName(gomock.Any(), gomock.Any()).AnyTimes().Return("", true, nil)
 	nodeDatastore := nodeDatastoreMocks.NewMockDataStore(ctrl)
-	nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq("1")).Times(2).Return(&node, true, nil)
+	nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq("1")).Times(2).Return(&node, true, nil)
 	riskManager := riskManagerMocks.NewMockManager(ctrl)
 	riskManager.EXPECT().CalculateRiskAndUpsertNode(gomock.Any()).Times(2).Return(nil)
 	enricher := nodesEnricherMocks.NewMockNodeEnricher(ctrl)
-	enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(2).Return(nil)
+	enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(2).DoAndReturn(produceEmptyScan)
 
 	for _, ir := range []*v4.IndexReport{
 		mockIndexReport,
@@ -195,9 +248,9 @@ func TestPipelineSkipsUpsertAfterClusterDeletionBegins(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	node := &storage.Node{Id: "1", Name: "node-name", ClusterId: "cluster-id"}
 	nodeDatastore := nodeDatastoreMocks.NewMockDataStore(ctrl)
-	nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(node.GetId())).Return(node, true, nil)
+	nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(node.GetId())).Return(node, true, nil)
 	enricher := nodesEnricherMocks.NewMockNodeEnricher(ctrl)
-	enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Return(nil)
+	enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).DoAndReturn(produceEmptyScan)
 
 	releaseDeletion := lifecycle.Singleton().BeginDeletion(node.GetClusterId())
 	defer releaseDeletion()
@@ -228,8 +281,8 @@ func TestPipelineSendsSensorAndLegacyACKs(t *testing.T) {
 	msg := createMsg(mockIndexReport)
 
 	gomock.InOrder(
-		nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(&node, true, nil),
-		enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(1).Return(nil),
+		nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(&node, true, nil),
+		enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(1).DoAndReturn(produceEmptyScan),
 		riskManager.EXPECT().CalculateRiskAndUpsertNode(gomock.Any()).Times(1).Return(nil),
 	)
 
@@ -285,8 +338,8 @@ func TestPipelineSkipsSensorACKWhenCapabilityMissing(t *testing.T) {
 	msg := createMsg(mockIndexReport)
 
 	gomock.InOrder(
-		nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(&node, true, nil),
-		enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(1).Return(nil),
+		nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(node.GetId())).Times(1).Return(&node, true, nil),
+		enricher.EXPECT().EnrichNodeWithVulnerabilities(gomock.Any(), nil, gomock.Any()).Times(1).DoAndReturn(produceEmptyScan),
 		riskManager.EXPECT().CalculateRiskAndUpsertNode(gomock.Any()).Times(1).Return(nil),
 	)
 

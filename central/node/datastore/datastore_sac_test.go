@@ -193,6 +193,12 @@ func (s *nodeDatastoreSACSuite) TestGetNode() {
 	for name, c := range cases {
 		s.Run(name, func() {
 			ctx := c.Context
+			metadata, found, err := s.datastore.GetNodeMetadata(ctx, nodeID)
+			s.NoError(err)
+			s.Equal(c.ExpectedFound, found)
+			if !c.ExpectedFound {
+				s.Nil(metadata)
+			}
 			fetchedNode, found, err := s.datastore.GetNode(ctx, nodeID)
 			s.NoError(err)
 			if c.ExpectedFound {

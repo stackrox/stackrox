@@ -63,3 +63,37 @@ func BenchmarkGetManyNodes(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkGetNode(b *testing.B) {
+	ctx := sac.WithAllAccess(b.Context())
+	pool := pgtest.ForT(b)
+	defer pool.Close()
+	store := pgStore.New(pool, false, concurrency.NewKeyFence())
+	ds := NewWithPostgres(store, mockRisks.NewMockDataStore(gomock.NewController(b)), ranking.NewRanker(), ranking.NewRanker())
+
+	for name, size := range map[string]struct{ components, vulns int }{
+		"empty": {0, 0},
+		"small": {50, 5},
+		"large": {500, 10},
+	} {
+		node := fixtures.GetNodeWithUniqueComponents(size.components, size.vulns)
+		converter.MoveNodeVulnsToNewField(node)
+		node.Id = uuid.NewV4().String()
+		require.NoError(b, ds.UpsertNode(ctx, node))
+
+		for method, get := range map[string]func(context.Context, string) (*storage.Node, bool, error){
+			"full":     ds.GetNode,
+			"metadata": ds.GetNodeMetadata,
+		} {
+			b.Run(name+"/"+method, func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					_, found, err := get(ctx, node.Id)
+					if err != nil || !found {
+						b.Fatalf("read node: found=%v err=%v", found, err)
+					}
+				}
+			})
+		}
+	}
+}

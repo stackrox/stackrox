@@ -175,6 +175,50 @@ func (suite *NodePostgresDataStoreTestSuite) TestConcurrentUpsertNode_KeyedMutex
 			"layer's already-known gap")
 }
 
+func (suite *NodePostgresDataStoreTestSuite) TestGetNodeMetadata() {
+	ctx := sac.WithAllAccess(context.Background())
+	node := getTestNodeForPostgres(fixtureconsts.Node1, "name1")
+	suite.Require().NoError(suite.datastore.UpsertNode(ctx, node))
+	for _, id := range []string{fixtureconsts.Node2, "", "invalid"} {
+		got, found, err := suite.datastore.GetNodeMetadata(ctx, id)
+		suite.NoError(err)
+		suite.False(found)
+		suite.Nil(got)
+	}
+
+	metadata, found, err := suite.datastore.GetNodeMetadata(ctx, node.GetId())
+	suite.Require().NoError(err)
+	suite.Require().True(found)
+	full, found, err := suite.datastore.GetNode(ctx, node.GetId())
+	suite.Require().NoError(err)
+	suite.Require().True(found)
+	suite.Require().NotEmpty(full.GetScan().GetComponents())
+	full.Scan.Components = nil
+	protoassert.Equal(suite.T(), full, metadata)
+
+	metadata.Scan = &storage.NodeScan{
+		ScanTime:        protocompat.TimestampNow(),
+		OperatingSystem: "ubuntu",
+		Components:      []*storage.EmbeddedNodeScanComponent{{Name: "replacement", Version: "1"}},
+	}
+	suite.Require().NoError(suite.datastore.UpsertNode(ctx, metadata))
+	full, found, err = suite.datastore.GetNode(ctx, node.GetId())
+	suite.Require().NoError(err)
+	suite.Require().True(found)
+	suite.Require().Len(full.GetScan().GetComponents(), 1)
+	suite.Equal("replacement", full.Scan.Components[0].GetName())
+	suite.Zero(full.GetCves())
+
+	// A real empty scan with the same timestamp still replaces the previous scan.
+	metadata.Scan = &storage.NodeScan{ScanTime: metadata.GetScan().GetScanTime()}
+	suite.Require().NoError(suite.datastore.UpsertNode(ctx, metadata))
+	full, found, err = suite.datastore.GetNode(ctx, node.GetId())
+	suite.Require().NoError(err)
+	suite.Require().True(found)
+	suite.Empty(full.GetScan().GetComponents())
+	suite.Zero(full.GetCves())
+}
+
 func (suite *NodePostgresDataStoreTestSuite) TestBasicOps() {
 	node := getTestNodeForPostgres(fixtureconsts.Node1, "name1")
 	allowAllCtx := sac.WithAllAccess(context.Background())
