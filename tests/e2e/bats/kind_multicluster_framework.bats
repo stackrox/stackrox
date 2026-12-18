@@ -107,6 +107,31 @@ stub_central() {
     [[ ! -e "${BATS_TEST_TMPDIR}/roxie-called" ]]
 }
 
+@test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
+    # Values are stubs: only the scannerV4 block is asserted. Real envsubst.
+    MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
+      write_central_config
+    [[ -s "$WORK/roxie-central.yaml" ]]
+    run cat "$WORK/roxie-central.yaml"
+    assert_output --partial "scannerComponent: Enabled"
+    assert_output --partial "SCANNER_V4_MATCHER_READINESS"
+    assert_output --partial "value: vulnerability"
+    assert_output --partial "SCANNER_V4_MATCHER_VULNERABILITY_VERSION"
+    assert_output --partial "value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce"
+    # One replica each: the chart defaults (3 indexer / 2 matcher) do not
+    # schedule beside Central on a kind node.
+    assert_output --partial "replicas: 1"
+    assert_output --partial "autoScaling: Disabled"
+}
+
+@test "write_secured_cluster_config keeps the local scanner disabled" {
+    MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
+      CLUSTER_NAME=a CENTRAL_ENDPOINT=https://stub \
+      write_secured_cluster_config a https://stub
+    run cat "$WORK/roxie-secured-cluster-a.yaml"
+    assert_output --partial "scannerComponent: Disabled"
+}
+
 @test "verify fails when two contexts alias one live cluster" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-same" "uid-same"

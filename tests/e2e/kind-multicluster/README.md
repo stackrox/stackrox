@@ -81,11 +81,20 @@ proof.json), and a `Makefile` wrapping the CLI for local runs. Contract:
    a subshell with `KUBECONFIG="$WORK/kc/$name"` pointing at exactly one
    cluster.
 4. `deploy` — Central on the first cluster, SecuredCluster on every cluster.
+   Central deploys with Scanner V4 enabled, fed by the frozen ci-minimal
+   vulnerability bundle (stackrox PR #23544): definitions import takes ~1s
+   instead of the ~29-minute full feed, and a Ready matcher pod means a
+   serving vulnerability store. The bundle is fixture-grade data pinned by
+   content hash — most images report near-zero CVEs and RHEL images carry
+   `OS_CVES_UNAVAILABLE`; suites needing realistic CVE data override
+   `write_central_config` and drop the version pin.
 5. Optionally override `cluster_ready <name> <centralId>` after sourcing:
    verify calls it once per cluster with the Central record id already
    validated against the cluster's live kube-system UID, and the default is
-   a no-op. `write_central_config` and `write_secured_cluster_config` are overridable
-   the same way (a suite that needs scanners overrides them).
+   a no-op. `write_central_config` and `write_secured_cluster_config` are
+   overridable the same way (the default already carries a serving Scanner
+   V4; a suite that needs the full vulnerability feed or no scanner
+   overrides `write_central_config`).
 6. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json` (per cluster: context name, live kube-system UID,
    Central id). Fails if a record's reported systemNamespaceId differs from

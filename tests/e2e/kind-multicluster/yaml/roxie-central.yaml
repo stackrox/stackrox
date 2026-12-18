@@ -5,10 +5,55 @@ central:
   namespace: ${ROX_NS}
   resourceProfile: ci
   spec:
-    # No suite scans anything; a scanner here would cost ~2 GiB RAM plus
-    # minutes of vuln-bundle loading.
+    customize:
+      # Scanner V4 runs against the frozen ci-minimal vulnerability bundle
+      # (stackrox PR #23544). Central fetches the bundle from
+      # definitions.stackrox.io and serves it to the matcher over its own
+      # scannerdefinitions endpoint, so the matcher needs no direct egress
+      # and release builds' HTTP allowlist cannot block it. The value pins
+      # the bundle by content hash, keeping vulnerability inputs
+      # reproducible; importing it takes ~1s where the full feed takes
+      # ~29 min. Fixture-grade data: most images report near-zero CVEs and
+      # RHEL images carry OS_CVES_UNAVAILABLE — suites needing realistic
+      # CVE data override write_central_config and drop the version pin.
+      # SCANNER_V4_MATCHER_READINESS makes the matcher pod Ready only once
+      # the store is loaded, so a Ready matcher is a serving matcher.
+      envVars:
+      - name: SCANNER_V4_MATCHER_READINESS
+        value: vulnerability
+      - name: SCANNER_V4_MATCHER_VULNERABILITY_VERSION
+        value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce
     scannerV4:
-      scannerComponent: Disabled
+      scannerComponent: Enabled
+      # The ci profile raises only CPU requests for scanner-v4; replicas and
+      # memory stay at chart defaults (indexer 3x1000m/1500Mi, matcher
+      # 2x1000m/4Gi), which kind nodes and 4-vCPU GHA runners cannot
+      # schedule. One replica each with requests at roxie's tiny numbers:
+      # measured peak 2.9 of 7.65 GiB on a single kind node.
+      db:
+        persistence:
+          persistentVolumeClaim:
+            size: 10Gi
+        resources:
+          requests:
+            cpu: 250m
+            memory: 400Mi
+      indexer:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 400m
+            memory: 300Mi
+      matcher:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 400m
+            memory: 300Mi
     central:
       # ci-profile requests starve central-db into Pending next to the
       # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling

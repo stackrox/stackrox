@@ -12,8 +12,10 @@ securedCluster:
     perNode:
       collector:
         collection: NoCollection
-    # Same no-scanning reason as the Central side (a scanner-v4 DB+indexer is
-    # ~1 GiB RAM + a PVC per cluster).
+    # Scanning is Central-driven: the Central cluster's Scanner V4 (enabled
+    # in roxie-central.yaml) scans images that Sensors report. The
+    # secured-cluster-side scannerV4 serves only delegated/local scanning,
+    # which no suite exercises here and which costs a PVC per cluster.
     scannerV4:
       scannerComponent: Disabled
     # Same runner-capacity reason as the Central side.
