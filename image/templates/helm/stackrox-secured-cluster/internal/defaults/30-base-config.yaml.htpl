@@ -104,10 +104,8 @@ collector:
   tolerations:
   - operator: "Exists"
 
-[<- if .FeatureFlags.ROX_SENSITIVE_FILE_ACTIVITY >]
 fact:
   exposeMonitoring: {{ ._rox.exposeMonitoring }}
-[<- end >]
 
 auditLogs:
   disableCollection: {{ ne ._rox.env.openshift 4 }}
