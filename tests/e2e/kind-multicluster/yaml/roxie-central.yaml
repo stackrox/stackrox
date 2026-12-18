@@ -1,0 +1,27 @@
+roxie:
+  version: "${MAIN_IMAGE_TAG}"
+  imageRegistry: "${MC_IMAGE_REGISTRY}"
+central:
+  namespace: ${ROX_NS}
+  resourceProfile: ci
+  spec:
+    # No suite scans anything; a scanner here would cost ~2 GiB RAM plus
+    # minutes of vuln-bundle loading.
+    scannerV4:
+      scannerComponent: Disabled
+    central:
+      # ci-profile requests starve central-db into Pending next to the
+      # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
+      # only; the profile's limits stay.
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      db:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 1Gi
+      exposure:
+        loadBalancer:
+          enabled: true

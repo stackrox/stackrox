@@ -35,15 +35,17 @@ on every cluster being registered.
 ## Run it locally
 
 ```bash
-# Needs docker, kubectl, jq, git, curl (roxie is curl-downloaded), and
-# kind-ocp >= v0.3.0 + cloud-provider-kind on PATH.
+# Needs docker, kubectl, jq, envsubst, git, curl (roxie is curl-downloaded),
+# and kind-ocp >= v0.3.0 + cloud-provider-kind on PATH.
 kind-ocp create --config '' --prefix mc-ci --count 2 --profile full
 setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
 
 export MAIN_IMAGE_TAG="<tag that exists on quay.io/stackrox-io>"
 tests/e2e/kind-multicluster/setup-multicluster-ci.sh up
+# or: make -C tests/e2e/kind-multicluster up
 
 kind-ocp delete --config '' --prefix mc-ci
+# or: make -C tests/e2e/kind-multicluster clean   # drops the state dir only
 ```
 
 State (api-endpoint, admin-password, ca.crt, proof.json) lives under
@@ -63,7 +65,11 @@ State (api-endpoint, admin-password, ca.crt, proof.json) lives under
 ## Adding a suite on top
 
 `setup-multicluster-ci.sh` is both a CLI and a sourceable library (`main`
-runs only when executed). Contract:
+runs only when executed). It stays the sourcing entry for suites; the
+implementation lives beside it — `lib.sh` (contexts, kubeconfig staging,
+live-cluster identity), `deploy.sh` (the roxie deploys, rendering the
+`yaml/` envsubst templates), `verify.sh` (the readiness gate and
+proof.json), and a `Makefile` wrapping the CLI for local runs. Contract:
 
 1. Set the suite's env — at least `MC_CLUSTER_PREFIX`,
    `MC_CLUSTER_CONTEXTS`, `MAIN_IMAGE_TAG` — **before** sourcing: sourcing
