@@ -231,10 +231,7 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
             with open(bump_path, "w") as f:
                 f.write(master_content)
             run(["git", "-C", worktree, "add", BUMP_FILE])
-            run(
-                ["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"],
-                env=git_identity_env(),
-            )
+            run(["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
             run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
         finally:
             # Best-effort cleanup; must not mask the original error.
@@ -288,26 +285,6 @@ def open_pr(sync_branch, base_branch):
     return stdout.strip()
 
 
-def git_identity_env():
-    """Author/committer identity for the sync commit, passed via env vars
-    instead of `git config` so the user's git configuration is never touched.
-
-    In CI, the workflow provides GIT_AUTHOR_NAME/EMAIL. Locally they are
-    usually absent and git falls back to the user's own identity, which is
-    only reached in opt-in (ALLOW_NON_CI_RUN=true) non-dry runs.
-    """
-    name = os.environ.get("GIT_AUTHOR_NAME")
-    email = os.environ.get("GIT_AUTHOR_EMAIL")
-    if not name or not email:
-        return None
-    return {
-        "GIT_AUTHOR_NAME": name,
-        "GIT_AUTHOR_EMAIL": email,
-        "GIT_COMMITTER_NAME": os.environ.get("GIT_COMMITTER_NAME", name),
-        "GIT_COMMITTER_EMAIL": os.environ.get("GIT_COMMITTER_EMAIL", email),
-    }
-
-
 def branch_exists(ref):
     # -q suppresses the resolved hash on stdout and errors on stderr.
     ok, _ = run(["git", "rev-parse", "--verify", "-q", ref], check=False)
@@ -330,7 +307,7 @@ def git_show_safe(ref, path):
     return stdout if ok else None
 
 
-def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT, env=None):
+def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT):
     logging.debug(f"Running: {' '.join(cmd)}")
     result = subprocess.run(
         cmd,
@@ -339,7 +316,6 @@ def run(cmd, capture_output=False, check=True, timeout=RUN_TIMEOUT, env=None):
         text=True,
         check=False,
         timeout=timeout,
-        env={**os.environ, **env} if env else None,
     )
     logging.debug(f"Exit code: {result.returncode}")
     stderr = (result.stderr or "").strip()
