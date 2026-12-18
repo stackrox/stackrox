@@ -2397,9 +2397,10 @@ func (*ScannerHealthInfo_TotalReadyDbPods) isScannerHealthInfo_TotalReadyDbPodsO
 type ScannerV4DatabaseStatus struct {
 	state protoimpl.MessageState       `protogen:"open.v1"`
 	Mode  ScannerV4DatabaseStatus_Mode `protobuf:"varint,1,opt,name=mode,proto3,enum=storage.ScannerV4DatabaseStatus_Mode" json:"mode,omitempty"`
-	// PostgreSQL major versions. Zero when the scanner could not determine one.
-	RunningPostgresVersion  int32                  `protobuf:"varint,2,opt,name=running_postgres_version,json=runningPostgresVersion,proto3" json:"running_postgres_version,omitempty"`
-	ExpectedPostgresVersion int32                  `protobuf:"varint,3,opt,name=expected_postgres_version,json=expectedPostgresVersion,proto3" json:"expected_postgres_version,omitempty"`
+	// PostgreSQL version the server reports, e.g. "15.17".
+	RunningPostgresVersion string `protobuf:"bytes,2,opt,name=running_postgres_version,json=runningPostgresVersion,proto3" json:"running_postgres_version,omitempty"`
+	// PostgreSQL major Scanner V4 expects, e.g. "16".
+	ExpectedPostgresVersion string                 `protobuf:"bytes,3,opt,name=expected_postgres_version,json=expectedPostgresVersion,proto3" json:"expected_postgres_version,omitempty"`
 	LastUpdated             *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_updated,json=lastUpdated,proto3" json:"last_updated,omitempty"`
 	unknownFields           protoimpl.UnknownFields
 	sizeCache               protoimpl.SizeCache
@@ -2442,18 +2443,18 @@ func (x *ScannerV4DatabaseStatus) GetMode() ScannerV4DatabaseStatus_Mode {
 	return ScannerV4DatabaseStatus_MODE_INVALID
 }
 
-func (x *ScannerV4DatabaseStatus) GetRunningPostgresVersion() int32 {
+func (x *ScannerV4DatabaseStatus) GetRunningPostgresVersion() string {
 	if x != nil {
 		return x.RunningPostgresVersion
 	}
-	return 0
+	return ""
 }
 
-func (x *ScannerV4DatabaseStatus) GetExpectedPostgresVersion() int32 {
+func (x *ScannerV4DatabaseStatus) GetExpectedPostgresVersion() string {
 	if x != nil {
 		return x.ExpectedPostgresVersion
 	}
-	return 0
+	return ""
 }
 
 func (x *ScannerV4DatabaseStatus) GetLastUpdated() *timestamppb.Timestamp {
@@ -2725,8 +2726,8 @@ const file_storage_cluster_proto_rawDesc = "" +
 	"\x17total_ready_db_pods_opt\"\xc7\x02\n" +
 	"\x17ScannerV4DatabaseStatus\x129\n" +
 	"\x04mode\x18\x01 \x01(\x0e2%.storage.ScannerV4DatabaseStatus.ModeR\x04mode\x128\n" +
-	"\x18running_postgres_version\x18\x02 \x01(\x05R\x16runningPostgresVersion\x12:\n" +
-	"\x19expected_postgres_version\x18\x03 \x01(\x05R\x17expectedPostgresVersion\x12=\n" +
+	"\x18running_postgres_version\x18\x02 \x01(\tR\x16runningPostgresVersion\x12:\n" +
+	"\x19expected_postgres_version\x18\x03 \x01(\tR\x17expectedPostgresVersion\x12=\n" +
 	"\flast_updated\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vlastUpdated\"<\n" +
 	"\x04Mode\x12\x10\n" +
 	"\fMODE_INVALID\x10\x00\x12\x0f\n" +

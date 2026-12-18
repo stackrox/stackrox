@@ -666,13 +666,12 @@
           "$ref": "#/definitions/ScannerV4DatabaseStatusMode"
         },
         "runningPostgresVersion": {
-          "type": "integer",
-          "format": "int32",
-          "description": "PostgreSQL major versions. Zero when the scanner could not determine one."
+          "type": "string",
+          "description": "PostgreSQL version the server reports, e.g. \"15.17\"."
         },
         "expectedPostgresVersion": {
-          "type": "integer",
-          "format": "int32"
+          "type": "string",
+          "description": "PostgreSQL major Scanner V4 expects, e.g. \"16\"."
         },
         "lastUpdated": {
           "type": "string",

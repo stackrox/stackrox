@@ -78,9 +78,10 @@ message GetRepositoryToCPEMappingResponse {
 
 // DatabaseStatus describes the PostgreSQL server the indexer is connected to.
 message DatabaseStatus {
-  // PostgreSQL major versions. Zero when the indexer could not determine one.
-  int32 running_version = 1;
-  int32 expected_version = 2;
+  // PostgreSQL version the server reports, e.g. "15.17".
+  string running_version = 1;
+  // PostgreSQL major this release expects, e.g. "16".
+  string expected_version = 2;
 }
 
 message IndexerMetadata {

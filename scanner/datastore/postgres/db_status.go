@@ -14,11 +14,11 @@ import (
 // which TestExpectedPostgresMajor enforces.
 const expectedPostgresMajor = 16
 
-// server_version_num is an integer the server derives itself, e.g. 150020 for 15.20.
+// server_version_num packs the version as major*10000 + minor, e.g. 150017 for 15.17.
 const databaseStatusQuery = `SELECT current_setting('server_version_num')::int`
 
-// GetDatabaseStatus reports the PostgreSQL major version the pool is connected to and the
-// one this release expects.
+// GetDatabaseStatus reports the PostgreSQL version the pool is connected to and the major
+// this release expects.
 func GetDatabaseStatus(ctx context.Context, pool *pgxpool.Pool) (*v4.DatabaseStatus, error) {
 	var versionNum int
 
@@ -27,10 +27,7 @@ func GetDatabaseStatus(ctx context.Context, pool *pgxpool.Pool) (*v4.DatabaseSta
 		return nil, fmt.Errorf("querying database version: %w", err)
 	}
 
-	// server_version_num packs the version as major*10000 + minor, so integer division
-	// by 10000 is the major. Anything below 10000 is an answer this does not understand,
-	// and the zero it yields is how an undetermined version is reported.
-	runningMajor := int32(versionNum / 10000)
+	runningMajor := versionNum / 10000
 
 	// Serving a major this release has no binaries for means expectedPostgresMajor was
 	// not raised along with the base image. No upgrade can lead out of it, so break
@@ -40,7 +37,7 @@ func GetDatabaseStatus(ctx context.Context, pool *pgxpool.Pool) (*v4.DatabaseSta
 	}
 
 	return &v4.DatabaseStatus{
-		RunningVersion:  runningMajor,
-		ExpectedVersion: expectedPostgresMajor,
+		RunningVersion:  fmt.Sprintf("%d.%d", runningMajor, versionNum%10000),
+		ExpectedVersion: fmt.Sprintf("%d", expectedPostgresMajor),
 	}, nil
 }
