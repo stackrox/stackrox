@@ -273,10 +273,10 @@ export type ScannerV4DatabaseStatusMode =
     | 'MODE_FALLBACK'; // running a different major version than expected
 
 // ScannerV4DatabaseStatus reports the state of the PostgreSQL server backing a Scanner V4
-// deployment. The versions are bare majors, for example "16", and are empty when unknown.
+// deployment. The versions are bare majors, for example 16, and are zero when unknown.
 export type ScannerV4DatabaseStatus = {
     mode: ScannerV4DatabaseStatusMode;
-    runningPostgresVersion: string;
-    expectedPostgresVersion: string;
+    runningPostgresVersion: number;
+    expectedPostgresVersion: number;
     lastUpdated: string | null; // ISO 8601 date string
 };
