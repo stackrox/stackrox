@@ -260,24 +260,18 @@ func severityBucket(c *v2.VulnCountBySeverity, sev v2.VulnerabilitySeverity) *v2
 }
 
 // WaitForV2ScanMissingComponent polls until packageName is absent from a scan
-// whose latest_scan.scan_time has advanced at least minScanAdvances times past after.
+// whose latest_scan.scan_time is later than after.
 func WaitForV2ScanMissingComponent(
 	ctx context.Context,
 	client v2.VirtualMachineV2ServiceClient,
 	opts WaitOptions,
 	id, packageName string,
 	after time.Time,
-	minScanAdvances int,
 ) ([]*v2.VMComponentRow, error) {
-	if minScanAdvances < 1 {
-		minScanAdvances = 1
-	}
-	advances := 0
-	lastSeen := after
 	var components []*v2.VMComponentRow
 	err := pollUntil(ctx, opts,
-		fmt.Sprintf("V2 scan missing package %q after %d scan_time advance(s) past %s (id=%q)",
-			packageName, minScanAdvances, after.UTC().Format(time.RFC3339), id),
+		fmt.Sprintf("V2 scan missing package %q with scan_time after %s (id=%q)",
+			packageName, after.UTC().Format(time.RFC3339), id),
 		func(ctx context.Context) (bool, string, error) {
 			vm, err := client.GetVM(ctx, &v2.GetVMRequest{Id: id})
 			if err != nil {
@@ -292,13 +286,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "latest_scan.scan_time is nil", nil
 			}
 			scanTime := st.AsTime()
-			if scanTime.After(lastSeen) {
-				advances++
-				lastSeen = scanTime
-			}
-			if advances < minScanAdvances {
-				return false, fmt.Sprintf("scan_time advances=%d/%d last=%s",
-					advances, minScanAdvances, scanTime.UTC().Format(time.RFC3339)), nil
+			if !scanTime.After(after) {
+				return false, fmt.Sprintf("scan_time=%s", scanTime.UTC().Format(time.RFC3339)), nil
 			}
 
 			filtered, err := client.ListVMComponents(ctx, &v2.ListVMComponentsRequest{
@@ -311,8 +300,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "", err
 			}
 			if n := max(int(filtered.GetTotalCount()), len(filtered.GetComponents())); n > 0 {
-				return false, fmt.Sprintf("scan_time advances=%d but package %q still present (matches=%d)",
-					advances, packageName, n), nil
+				return false, fmt.Sprintf("package %q still present (matches=%d)",
+					packageName, n), nil
 			}
 
 			comps, total, err := ListAllVMComponents(ctx, client, id)
@@ -320,8 +309,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "", err
 			}
 			components = comps
-			return true, fmt.Sprintf("scan_time advances=%d package %q gone (components=%d)",
-				advances, packageName, total), nil
+			return true, fmt.Sprintf("package %q gone (components=%d)",
+				packageName, total), nil
 		})
 	if err != nil {
 		return nil, err

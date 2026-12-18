@@ -218,6 +218,10 @@ When making code changes, keep this in-code documentation up-to-date.
 ### Style and Conventions
 - Go code follows golangci-lint standards
 - Keep behavioral documentation with the implementation that owns it. Call-site comments should explain why a call is made, not restate what the callee does; duplicated behavior descriptions can become stale when the implementation changes.
+  - Keep only the comments a reader needs. If a block needs long comments, consider extracting a function instead.
+  - Avoid ticket references in code comments unless the ticket fully explains the code; put them in the commit message or PR. `TODO(ROX-XYZ)` for follow-up work is fine.
+  - Do not note current defaults, such as "(also the default)" or "default is X". Defaults change and the note goes stale.
+  - Delete obsolete or duplicated comment blocks instead of adding to them.
 - Additional project specific style guide in `.github/go-coding-style.md`
 - Protocol buffers have enforced style guidelines
 - Shell scripts are checked with shellcheck

@@ -50,6 +50,24 @@ func (s *stubVirtualMachineClient) GetVirtualMachine(ctx context.Context, in *v2
 	return s.getFn(ctx, in)
 }
 
+func TestWaitForScanMissingComponent(t *testing.T) {
+	baseline := time.Now().Add(-time.Minute)
+	scanTimes := []time.Time{baseline, baseline.Add(time.Second)}
+	var calls int
+	client := &stubVirtualMachineClient{getFn: func(context.Context, *v2.GetVirtualMachineRequest) (*v2.VirtualMachine, error) {
+		scanTime := scanTimes[min(calls, len(scanTimes)-1)]
+		calls++
+		return &v2.VirtualMachine{Scan: &v2.VirtualMachineScan{
+			ScanTime:   timestamppb.New(scanTime),
+			Components: []*v2.ScanComponent{{Name: "bash"}},
+		}}, nil
+	}}
+	opts := WaitOptions{Timeout: 200 * time.Millisecond, PollInterval: 5 * time.Millisecond}
+	_, err := WaitForScanMissingComponent(t.Context(), client, opts, "vid", "bc", baseline)
+	require.NoError(t, err)
+	require.Equal(t, 2, calls)
+}
+
 func TestWaitForVMPresentInCentral_UsesListVirtualMachines(t *testing.T) {
 	ctx := context.Background()
 	opts := WaitOptions{Timeout: 200 * time.Millisecond, PollInterval: 5 * time.Millisecond}

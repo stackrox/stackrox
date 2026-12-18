@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"math/rand"
+	"net/mail"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,9 +15,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var (
-	dateEmailHeaderValidator = regexp.MustCompile(`Date: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}`)
-)
+func requireValidDateHeader(t *testing.T, msgBytes []byte) {
+	t.Helper()
+
+	msg, err := mail.ReadMessage(bytes.NewReader(msgBytes))
+	require.NoError(t, err)
+	_, err = msg.Header.Date()
+	require.NoError(t, err, "must have a valid Date header")
+}
 
 func TestBuildReportMessage(t *testing.T) {
 	recipients := []string{"scooby@stackrox.com", "shaggy@stackrox.com"}
@@ -46,7 +52,7 @@ func TestBuildReportMessage(t *testing.T) {
 
 	assert.Contains(t, msgStr, "From: velma@stackrox.com\r\n")
 	assert.Contains(t, msgStr, "To: scooby@stackrox.com,shaggy@stackrox.com\r\n")
-	assert.Regexp(t, dateEmailHeaderValidator, msgStr, "must have a valid Date header in RFC3339 format")
+	requireValidDateHeader(t, msgBytes)
 	assert.Contains(t, msgStr, expectedSubjectHeader)
 	assert.Contains(t, msgStr, "MIME-Version: 1.0\r\n")
 	assert.Contains(t, msgStr, "Content-Type: multipart/mixed;")
@@ -156,7 +162,7 @@ func TestEmailMsgWithMultipleAttachments(t *testing.T) {
 
 	assert.Contains(t, msgStr, "From: xyz@stackrox.com\r\n")
 	assert.Contains(t, msgStr, "To: foo@stackrox.com,bar@stackrox.com\r\n")
-	assert.Regexp(t, dateEmailHeaderValidator, msgStr, "must have a valid Date header in RFC3339 format")
+	requireValidDateHeader(t, msgBytes)
 	assert.Contains(t, msgStr, "Subject: Test Email\r\n")
 	assert.Contains(t, msgStr, "MIME-Version: 1.0\r\n")
 	assert.Contains(t, msgStr, "Content-Type: multipart/mixed;")
@@ -193,7 +199,7 @@ func TestEmailMsgNoAttachmentsWithLogo(t *testing.T) {
 
 	assert.Contains(t, msgStr, "From: xyz@stackrox.com\r\n")
 	assert.Contains(t, msgStr, "To: foo@stackrox.com,bar@stackrox.com\r\n")
-	assert.Regexp(t, dateEmailHeaderValidator, msgStr, "must have a valid Date header in RFC3339 format")
+	requireValidDateHeader(t, msgBytes)
 	assert.Contains(t, msgStr, "Subject: Test Email\r\n")
 	assert.Contains(t, msgStr, "MIME-Version: 1.0\r\n")
 	assert.Contains(t, msgStr, "Content-Type: text/html; charset=\"utf-8\"\r\n\r\n")
@@ -223,7 +229,7 @@ func TestEmailMsgNoAttachments(t *testing.T) {
 
 	assert.Contains(t, msgStr, "From: xyz@stackrox.com\r\n")
 	assert.Contains(t, msgStr, "To: foo@stackrox.com,bar@stackrox.com\r\n")
-	assert.Regexp(t, dateEmailHeaderValidator, msgStr, "must have a valid Date header in RFC3339 format")
+	requireValidDateHeader(t, msgBytes)
 	assert.Contains(t, msgStr, "Subject: Test Email\r\n")
 	assert.Contains(t, msgStr, "MIME-Version: 1.0\r\n")
 	assert.Contains(t, msgStr, "Content-Type: text/plain; charset=\"utf-8\"\r\n\r\n")
