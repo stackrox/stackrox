@@ -332,6 +332,11 @@ func TestGetPreviousYStream(t *testing.T) {
 	}
 }
 
+func TestHighestKnownMajor(t *testing.T) {
+	overrideTestBumps(t)
+	assert.Equal(t, 5, HighestKnownMajor())
+}
+
 func formatBumps(bumps []parsedBump) string {
 	parts := make([]string, 0, len(bumps))
 	for _, b := range bumps {
