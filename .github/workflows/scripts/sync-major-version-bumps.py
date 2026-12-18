@@ -198,9 +198,8 @@ def create_or_update_pr(branch, master_content):
     if existing_pr:
         return f":arrows_counterclockwise: [PR #{existing_pr['number']}]({existing_pr['url']}) updated"
 
-    pr_url = open_pr(sync_branch, branch)
-    pr_number = pr_url.rstrip("/").split("/")[-1]
-    return f":arrow_right: [PR #{pr_number}]({pr_url}) created"
+    pr = open_pr(sync_branch, branch)
+    return f":arrow_right: [PR #{pr['number']}]({pr['url']}) created"
 
 
 def rebuild_sync_branch(sync_branch, base_branch, master_content):
@@ -282,7 +281,9 @@ def open_pr(sync_branch, base_branch):
             "from this release branch compute correct version compatibility ranges."
         ),
     ], capture_output=True)
-    return stdout.strip()
+    pr_url = stdout.strip()
+    pr_number = pr_url.rstrip("/").split("/")[-1]
+    return {"number": pr_number, "url": pr_url}
 
 
 def branch_exists(ref):
