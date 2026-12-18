@@ -31,20 +31,21 @@ setup() {
 # cluster's lookup exit 1, to exercise the cluster_uid retry path. $3
 # controls the scanner-v4-matcher deployment query for the scanning gate:
 # unset/ok answers a current-rollout Available deployment; "fail" exits 1
-# (a failed poll must count as not serving). The indexer query always
-# answers healthy; other scanner-v4 queries are diagnostics and exit 0.
+# (a failed poll must count as not serving). Deployment branches match
+# only the -o json queries; the -o wide and logs diagnostics fall through
+# to the generic scanner-v4 branch.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     cat >"${stub_dir}/kubectl" <<EOF
 #!/usr/bin/env bash
 case "\$*" in
-    *"get deployment scanner-v4-indexer"*)
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"conditions":[{"type":"Available","status":"True"}]}}'
+    *"get deployment scanner-v4-indexer -o json"*)
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
         exit 0 ;;
-    *"get deployment scanner-v4-matcher"*)
+    *"get deployment scanner-v4-matcher -o json"*)
         [[ "${3:-ok}" == "fail" ]] && exit 1
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
         exit 0 ;;
     *scanner-v4*)
         exit 0 ;;
@@ -60,6 +61,29 @@ EOF
     chmod +x "${stub_dir}/kubectl"
     PATH="${stub_dir}:${PATH}"
     export PATH
+}
+
+# roxcurl override for the scan probe. roxcurl is a shell function
+# (scripts/lib.sh) and functions shadow PATH binaries, so a PATH stub
+# would be ignored — the real one must be replaced in kind: $1 = "ok"
+# (default) answers a scan result carrying indexer= and matcher=
+# attribution; "noattr" answers without matcher attribution (the probe
+# must reject it); anything else fails the call outright.
+stub_roxcurl() {
+    ROXCURL_MODE="${1:-ok}"
+    # shellcheck disable=SC2155  # override visible to verify's subshell
+    roxcurl() {
+        case "$ROXCURL_MODE" in
+            ok)
+                printf '%s\n' '{"scan":{"scanTime":"2026-12-18T21:00:00Z","scannerVersion":"indexer=5.1.0&matcher=5.1.0"}}'
+                return 0 ;;
+            noattr)
+                printf '%s\n' '{"scan":{"scanTime":"2026-12-18T21:00:00Z","scannerVersion":"indexer=5.1.0"}}'
+                return 0 ;;
+            *)
+                return 1 ;;
+        esac
+    }
 }
 
 # Override central_record_state (the only Central API seam verify touches)
@@ -131,20 +155,32 @@ stub_central() {
     [[ -s "$C" ]]
     run yq '.central.spec.scannerV4.scannerComponent' "$C"
     assert_output "Enabled"
-    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_READINESS") | .value) | .[0]' "$C"
+    # Exactly one entry per name, with the exact value: a duplicate or a
+    # moved entry fails the count or the splat.
+    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_READINESS")) | length' "$C"
+    assert_output "1"
+    run yq '.central.spec.customize.envVars[] | select(.name == "SCANNER_V4_MATCHER_READINESS") | .value' "$C"
     assert_output "vulnerability"
-    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_VULNERABILITY_VERSION") | .value) | .[0]' "$C"
+    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_VULNERABILITY_VERSION")) | length' "$C"
+    assert_output "1"
+    run yq '.central.spec.customize.envVars[] | select(.name == "SCANNER_V4_MATCHER_VULNERABILITY_VERSION") | .value' "$C"
     assert_output "ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce"
     run yq '.central.spec.scannerV4.indexer.scaling.replicas' "$C"
     assert_output "1"
+    run yq '.central.spec.scannerV4.indexer.resources.requests.cpu' "$C"
+    assert_output "400m"
     run yq '.central.spec.scannerV4.indexer.resources.requests.memory' "$C"
     assert_output "300Mi"
     run yq '.central.spec.scannerV4.matcher.scaling.autoScaling' "$C"
     assert_output "Disabled"
     run yq '.central.spec.scannerV4.matcher.scaling.replicas' "$C"
     assert_output "1"
+    run yq '.central.spec.scannerV4.matcher.resources.requests.cpu' "$C"
+    assert_output "400m"
     run yq '.central.spec.scannerV4.matcher.resources.requests.memory' "$C"
     assert_output "300Mi"
+    run yq '.central.spec.scannerV4.db.resources.requests.cpu' "$C"
+    assert_output "250m"
     run yq '.central.spec.scannerV4.db.resources.requests.memory' "$C"
     assert_output "400Mi"
     run yq '.central.spec.scannerV4.db.persistence.persistentVolumeClaim.size' "$C"
@@ -152,6 +188,12 @@ stub_central() {
     # The pre-existing central overrides must survive the new block.
     run yq '.central.spec.central.resources.requests.cpu' "$C"
     assert_output "500m"
+    run yq '.central.spec.central.resources.requests.memory' "$C"
+    assert_output "1Gi"
+    run yq '.central.spec.central.db.resources.requests.cpu' "$C"
+    assert_output "250m"
+    run yq '.central.spec.central.db.resources.requests.memory' "$C"
+    assert_output "1Gi"
     run yq '.central.spec.central.exposure.loadBalancer.enabled' "$C"
     assert_output "true"
 }
@@ -166,7 +208,9 @@ stub_central() {
 
 @test "verify fails when the matcher deployment query keeps failing" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
-    TIMEOUT_RESULTS="0"
+    # Long enough for a few poll iterations, so the failing matcher query
+    # is retried and the deadline arithmetic is exercised.
+    TIMEOUT_RESULTS="25"
     stub_kubectl "uid-a" "uid-b" "fail"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
     run verify
@@ -265,8 +309,7 @@ stub_central() {
             *) return 1 ;;
         esac
     }
-    # shellcheck disable=SC2317  # invoked indirectly by verify()
-    scan_probe() { return 0; }
+    stub_roxcurl ok
     run verify
     assert_success
     run jq -c '[.clusters[] | [.name, .ready, .centralId]]' "${STATE_DIR}/proof.json"
@@ -289,21 +332,33 @@ stub_central() {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
-    # shellcheck disable=SC2317  # invoked indirectly by verify()
-    scan_probe() { return 0; }
+    stub_roxcurl ok
     run verify
     assert_success
     run jq -c '[.clusters[] | [.name, .kubeSystemUid, .centralId]]' "${STATE_DIR}/proof.json"
     assert_output '[["a","uid-a","cid-a"],["b","uid-b","cid-b"]]'
 }
 
-@test "verify fails when the probe scan fails" {
+@test "verify fails when the probe scan keeps failing" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    TIMEOUT_RESULTS="25"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
-    # Deployments report healthy; only the end-to-end probe fails.
-    # shellcheck disable=SC2317  # invoked indirectly by verify()
-    scan_probe() { return 1; }
+    # Deployments report healthy; every probe call fails outright.
+    stub_roxcurl fail
+    run verify
+    assert_failure
+    assert_output --partial "scanning gate (verify_scanning) failed"
+}
+
+@test "verify fails when the probe result lacks matcher attribution" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    TIMEOUT_RESULTS="20"
+    stub_kubectl "uid-a" "uid-b"
+    stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    # The scan answers without matcher= attribution; the probe must
+    # reject it and retry to the deadline.
+    stub_roxcurl noattr
     run verify
     assert_failure
     assert_output --partial "scanning gate (verify_scanning) failed"
