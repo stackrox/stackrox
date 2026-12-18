@@ -51,6 +51,25 @@ func TestCheckVersion(t *testing.T) {
 			version: "4.12.0-5-gabcdef1234",
 			wantErr: "phantom Y-stream",
 		},
+		"phantom version fails when a bump skips majors": {
+			version: "4.12.0-5-gabcdef1234",
+			wantErr: "phantom Y-stream",
+			overrideBumps: `bumps:
+  - from: "3.74"
+    to: "4.0"
+  - from: "4.11"
+    to: "6.0"
+`,
+		},
+		"bump point passes when a bump skips majors": {
+			version: "4.11.0-5-gabcdef1234",
+			overrideBumps: `bumps:
+  - from: "3.74"
+    to: "4.0"
+  - from: "4.11"
+    to: "6.0"
+`,
+		},
 		"phantom version in the first bumped major fails": {
 			version: "3.75.0-5-gabcdef1234",
 			wantErr: "major the bump history does not know about",

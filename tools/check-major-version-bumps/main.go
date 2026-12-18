@@ -47,18 +47,22 @@ func checkVersion(versionStr string) error {
 	// A version's major must have a bump entry ending at it.
 	if _, err := productstreams.GetPreviousYStream(productstreams.XYVersion{X: xy.X, Y: 0}); err != nil {
 		return fmt.Errorf("version %s (%q) is in a major the bump history does not know about: %w; "+
-			"add a bump entry ending at %d.0 to major_version_bumps.yaml", xy, versionStr, err, xy.X)
+			"correct major_version_bumps.yaml with non-overlapping entries that match whether major %d was released",
+			xy, versionStr, err, xy.X)
 	}
 
 	// xy is a phantom if it lies past a bump point, e.g. 4.12 when 4.11 is
-	// followed by 5.0. That bump ends at xy.X+1, so ask the bump history
-	// for it: if it exists and its 'from' is below xy, xy is a phantom.
-	// If no bump ends at xy.X+1, no bump point can precede xy.
-	from, err := productstreams.GetPreviousYStream(productstreams.XYVersion{X: xy.X + 1, Y: 0})
-	if err == nil && from.Compare(xy) < 0 {
-		return fmt.Errorf("version %s (%q) is a phantom Y-stream: %s should have been followed by %d.0, not %s; "+
+	// followed by 5.0. Walking back one Y-stream snaps it to the bump point,
+	// and walking forward from there jumps to the next major, so the round
+	// trip returns a different version.
+	prev, err := productstreams.GetPreviousYStream(xy)
+	if err != nil {
+		return fmt.Errorf("computing the previous Y-stream of version %s (%q): %w", xy, versionStr, err)
+	}
+	if next := productstreams.GetNextYStream(prev); next != xy {
+		return fmt.Errorf("version %s (%q) is a phantom Y-stream: %s should have been followed by %s, not %s; "+
 			"the major version bump history in major_version_bumps.yaml is likely stale",
-			xy, versionStr, from, xy.X+1, xy)
+			xy, versionStr, prev, next, xy)
 	}
 
 	return nil
