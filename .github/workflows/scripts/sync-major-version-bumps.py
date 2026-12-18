@@ -38,8 +38,8 @@ RUN_TIMEOUT = 120  # seconds
 
 # GitHub Actions always sets these; fall back to the canonical repo for local runs.
 REPO_URL = (
-    f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
-    f"{os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')}"
+    os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + "/" +
+    os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')
 )
 BUMP_FILE_URL = f"{REPO_URL}/blob/master/{BUMP_FILE}"
 
