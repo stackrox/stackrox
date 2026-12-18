@@ -21,18 +21,24 @@ func DatabaseStatusToStorage(status *v4.DatabaseStatus) *storage.ScannerV4Databa
 	}
 }
 
-// databaseStatusMode compares the two majors the indexer sends. A version either side
-// does not state yields MODE_INVALID: an unknown state must never be reported as
-// healthy, nor raised as a fallback.
+// databaseStatusMode decides the mode from the two majors the indexer sends. Equal is
+// normal. A running major behind the expected one is a fallback.
+//
+// Everything else is MODE_INVALID: a zero means the version could not be determined,
+// and running ahead of expected means the scanner was built wrong, which the indexer
+// already asserts on.
 func databaseStatusMode(status *v4.DatabaseStatus) storage.ScannerV4DatabaseStatus_Mode {
 	running := status.GetRunningVersion()
 	expected := status.GetExpectedVersion()
 
-	if running == "" || expected == "" {
+	if running <= 0 || expected <= 0 {
 		return storage.ScannerV4DatabaseStatus_MODE_INVALID
 	}
-	if running != expected {
+	if running == expected {
+		return storage.ScannerV4DatabaseStatus_MODE_NORMAL
+	}
+	if running < expected {
 		return storage.ScannerV4DatabaseStatus_MODE_FALLBACK
 	}
-	return storage.ScannerV4DatabaseStatus_MODE_NORMAL
+	return storage.ScannerV4DatabaseStatus_MODE_INVALID
 }

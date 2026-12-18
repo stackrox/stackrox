@@ -256,10 +256,13 @@
           "$ref": "#/definitions/ScannerV4DatabaseStatusMode"
         },
         "runningPostgresVersion": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32",
+          "description": "PostgreSQL major versions. Zero when the scanner could not determine one."
         },
         "expectedPostgresVersion": {
-          "type": "string"
+          "type": "integer",
+          "format": "int32"
         },
         "lastUpdated": {
           "type": "string",

@@ -374,16 +374,16 @@ func (s *UpdaterTestSuite) TestLocalScannerV4DatabaseStatus() {
 		},
 		"database fell back to the previous major": {
 			scanner: &fakeScannerClient{status: &v4.DatabaseStatus{
-				RunningVersion:  "15",
-				ExpectedVersion: "16",
+				RunningVersion:  15,
+				ExpectedVersion: 16,
 			}},
 			expectedMode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
 			expectStatus: true,
 		},
 		"database runs the major expected": {
 			scanner: &fakeScannerClient{status: &v4.DatabaseStatus{
-				RunningVersion:  "16",
-				ExpectedVersion: "16",
+				RunningVersion:  16,
+				ExpectedVersion: 16,
 			}},
 			expectedMode: storage.ScannerV4DatabaseStatus_MODE_NORMAL,
 			expectStatus: true,
