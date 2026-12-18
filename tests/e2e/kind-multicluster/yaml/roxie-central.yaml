@@ -15,13 +15,13 @@ central:
       # only; the profile's limits stay.
       resources:
         requests:
-          cpu: 500m
-          memory: 1Gi
+          cpu: 10m
+          memory: 64Mi
       db:
         resources:
           requests:
-            cpu: 250m
-            memory: 1Gi
+            cpu: 10m
+            memory: 64Mi
       exposure:
         loadBalancer:
           enabled: true

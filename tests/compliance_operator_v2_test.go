@@ -111,9 +111,16 @@ func scaleToN(ctx context.Context, t *testing.T, client kubernetes.Interface, de
 }
 
 func createDynamicClient(t testutils.T) ctrlClient.Client {
-	restCfg := getConfig(t)
+	return newDynamicClientForConfig(t, getConfig(t))
+}
+
+// newDynamicClientForConfig builds a controller-runtime client with the
+// Kubernetes and Compliance Operator schemes for the given REST config, so a
+// caller can reach one specific cluster (the default kubeconfig, or in the
+// multi-cluster suite one staged kubeconfig per cluster).
+func newDynamicClientForConfig(t testutils.T, restCfg *rest.Config) ctrlClient.Client {
 	restCfg.WarningHandler = rest.NoWarnings{}
-	k8sClient := createK8sClient(t)
+	k8sClient := createK8sClientWithConfig(t, restCfg)
 
 	k8sScheme := runtime.NewScheme()
 

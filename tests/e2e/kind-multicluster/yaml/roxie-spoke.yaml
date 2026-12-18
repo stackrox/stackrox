@@ -22,5 +22,5 @@ securedCluster:
     sensor:
       resources:
         requests:
-          cpu: 250m
-          memory: 512Mi
+          cpu: 10m
+          memory: 32Mi
