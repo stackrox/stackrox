@@ -150,10 +150,6 @@ func PopulateLocalScannerStatus(localScannerHealthInfo *storage.ScannerHealthInf
 		return storage.ClusterHealthStatus_DEGRADED
 	}
 
-	if localScannerHealthInfo.GetDatabaseStatus().GetMode() == storage.ScannerV4DatabaseStatus_MODE_FALLBACK {
-		return storage.ClusterHealthStatus_DEGRADED
-	}
-
 	return storage.ClusterHealthStatus_HEALTHY
 }
 
