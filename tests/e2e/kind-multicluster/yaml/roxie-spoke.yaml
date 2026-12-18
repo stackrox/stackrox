@@ -3,7 +3,7 @@ roxie:
   imageRegistry: "${MC_IMAGE_REGISTRY}"
 securedCluster:
   namespace: ${ROX_NS}
-  resourceProfile: ci
+  resourceProfile: tiny
   spec:
     clusterName: ${CLUSTER_NAME}
     centralEndpoint: ${CENTRAL_ENDPOINT}
@@ -19,8 +19,3 @@ securedCluster:
     # Same runner-capacity reason as the Central side.
     admissionControl:
       replicas: 1
-    sensor:
-      resources:
-        requests:
-          cpu: 10m
-          memory: 32Mi
