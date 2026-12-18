@@ -339,7 +339,13 @@ jobs:
         fetch-depth: 0
 
   build-upload-pr-vulnerabilities:
-    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns')
+    permissions:
+      contents: read
+      id-token: write
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns')
     needs:
     - prepare-environment
     runs-on: ubuntu-24.04
@@ -370,15 +376,6 @@ jobs:
         fetch-depth: 0
         ref: ${{ github.event.pull_request.head.sha }}
 
-    - name: Authenticate with test GCS bucket
-      if: github.event_name == 'pull_request'
-      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
-      with:
-        credentials_json: ${{ secrets.GOOGLE_SA_CIRCLECI_SCANNER }}
-
-    - name: Set up Cloud SDK
-      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
-
     - name: Download NVD
       uses: ./.github/actions/download-artifact-with-retry
       with:
@@ -406,6 +403,15 @@ jobs:
         scanner/bin/updater export --manual-url "${{ needs.prepare-environment.outputs.manual_url }}" bundles
         zip definitions/${{ github.event.pull_request.number }}/vulnerabilities.zip bundles/*.json.zst
 
+    - name: Authenticate with test GCS bucket
+      if: github.event_name == 'pull_request'
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
+
     # PR owner is responsible for verifying vulnerability bundles are generated
     - name: Upload PR vulnerabilities
       run: |
@@ -417,9 +423,8 @@ jobs:
           echo "Error: branch $dir is protected. Choose a different branch name."
           exit 1
         esac
-        mkdir -p "$dir"
-        cp -r "definitions/${{ github.event.pull_request.number }}/." "$dir/"
-        gsutil -m cp -r "$dir" "gs://scanner-v4-test/vulnerability-bundles/"
+        gcloud storage cp "definitions/${{ github.event.pull_request.number }}/vulnerabilities.zip" \
+          "gs://scanner-v4-test/vulnerability-bundles/$dir/vulnerabilities.zip"
 
     # Checkout again to get the latest local actions for cleanup phase
     - name: Checkout repository
@@ -429,9 +434,12 @@ jobs:
         fetch-depth: 0
 
   upload-definitions:
+    permissions:
+      contents: read
+      id-token: write
     needs:
     - build-and-run
-    if: ${{ (failure() || success()) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false')) }}
+    if: ${{ (failure() || success()) && github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false')) }}
     runs-on: ubuntu-24.04
     steps:
     # Checkout to run ./.github/actions/download-artifact-with-retry
@@ -488,7 +496,8 @@ jobs:
     - name: Authenticate with Google Cloud
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: ${{ vars.SCANNER_V4_GCP_PROJECT_ID }}
 
     - name: Set up Cloud SDK
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
@@ -499,14 +508,14 @@ jobs:
         # Upload all bundle directories (preserving the `<verions>/<file>` structure).
         bucket="gs://definitions.stackrox.io/v4/vulnerability-bundles"
         echo "Uploading all dir(s) to $bucket/"
-        gsutil -m cp -r . "$bucket/"
+        gcloud storage rsync --recursive . "$bucket/"
 
     - name: Update downstream dev
       # Run on schedule or when dispatched to build "dev" (only possible if RC was not requested).
       if: github.event_name == 'schedule' || (github.event.inputs.rc_ref == '' && github.event.inputs.stream == 'dev')
       run: |
         echo "Copy upstream dev (dev) to downstream dev (1.0.0)"
-        gsutil cp -r gs://definitions.stackrox.io/v4/vulnerability-bundles/dev/* gs://definitions.stackrox.io/v4/vulnerability-bundles/1.0.0/
+        gcloud storage cp --recursive "gs://definitions.stackrox.io/v4/vulnerability-bundles/dev/*" gs://definitions.stackrox.io/v4/vulnerability-bundles/1.0.0/
 
   send-notification:
     needs:
