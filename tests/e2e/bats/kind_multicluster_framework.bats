@@ -28,13 +28,16 @@ setup() {
 
 # kubectl stub answering kube-system UID queries with a fixed UID per staged
 # kubeconfig ($1 = uid of cluster a, $2 = uid of b); "FAIL" makes that
-# cluster's lookup exit 1, to exercise the cluster_uid retry path.
+# cluster's lookup exit 1, to exercise the cluster_uid retry path. $3
+# overrides the scanner-v4-matcher Availability answer (default True) for
+# the scanning gate: "False" makes the matcher never Available.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     cat >"${stub_dir}/kubectl" <<EOF
 #!/usr/bin/env bash
 case "\$*" in
+    *scanner-v4-matcher*) echo "${3:-True}"; exit 0 ;;
     */kc/a*) uid="${1}" ;;
     */kc/b*) uid="${2}" ;;
     *) uid="uid-other" ;;
@@ -109,27 +112,40 @@ stub_central() {
 
 @test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
     # Values are stubs: only the scannerV4 block is asserted. Real envsubst.
+    # Adjacent-line assertions: a swapped env value or a setting moved to the
+    # wrong component must fail, unlike independent greps.
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       write_central_config
     [[ -s "$WORK/roxie-central.yaml" ]]
-    run cat "$WORK/roxie-central.yaml"
-    assert_output --partial "scannerComponent: Enabled"
-    assert_output --partial "SCANNER_V4_MATCHER_READINESS"
+    run grep -A1 "name: SCANNER_V4_MATCHER_READINESS" "$WORK/roxie-central.yaml"
     assert_output --partial "value: vulnerability"
-    assert_output --partial "SCANNER_V4_MATCHER_VULNERABILITY_VERSION"
+    run grep -A1 "name: SCANNER_V4_MATCHER_VULNERABILITY_VERSION" "$WORK/roxie-central.yaml"
     assert_output --partial "value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce"
-    # One replica each: the chart defaults (3 indexer / 2 matcher) do not
-    # schedule beside Central on a kind node.
-    assert_output --partial "replicas: 1"
+    run grep -A3 "matcher:" "$WORK/roxie-central.yaml"
     assert_output --partial "autoScaling: Disabled"
+    assert_output --partial "replicas: 1"
+    run grep -A3 "indexer:" "$WORK/roxie-central.yaml"
+    assert_output --partial "replicas: 1"
+    run grep -B2 -A3 "scannerComponent" "$WORK/roxie-central.yaml"
+    assert_output --partial "Enabled"
 }
 
 @test "write_secured_cluster_config keeps the local scanner disabled" {
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       CLUSTER_NAME=a CENTRAL_ENDPOINT=https://stub \
       write_secured_cluster_config a https://stub
-    run cat "$WORK/roxie-secured-cluster-a.yaml"
-    assert_output --partial "scannerComponent: Disabled"
+    run grep -A1 "scannerComponent" "$WORK/roxie-secured-cluster-a.yaml"
+    assert_output --partial "Disabled"
+}
+
+@test "verify fails when the scanner-v4-matcher never becomes Available" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    TIMEOUT_RESULTS="0"
+    stub_kubectl "uid-a" "uid-b" "False"
+    stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    run verify
+    assert_failure
+    assert_output --partial "scanning gate (verify_scanning) failed"
 }
 
 @test "verify fails when two contexts alias one live cluster" {

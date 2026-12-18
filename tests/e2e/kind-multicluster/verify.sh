@@ -62,6 +62,37 @@ cluster_ready() {
   return 0
 }
 
+# Scanning-gate hook, called by verify after every cluster passed
+# cluster_ready. The default deploy ships Scanner V4 on the ci-minimal
+# bundle with SCANNER_V4_MATCHER_READINESS=vulnerability, so an Available
+# scanner-v4-matcher deployment means the vulnerability store is loaded and
+# serving; without this gate a dead feed or a Pending matcher would leave a
+# green proof (registration is proven, scanning is not). A suite that
+# disables the scanner overrides this to return 0. Fails with diagnostics.
+verify_scanning() {
+  local name deadline
+  name="$(central_name)"
+  deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
+  info "waiting for scanner-v4-matcher to be Available on the Central cluster (readiness=vulnerability)"
+  while :; do
+    if [[ "$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+      get deployment scanner-v4-matcher \
+      -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null || true)" == "True" ]]; then
+      info "scanner-v4-matcher is Available on ${name}"
+      return 0
+    fi
+    (( $(date +%s) >= deadline )) && break
+    sleep 10
+  done
+  warn "scanner-v4-matcher never became Available on ${name}; scanner diagnostics follow"
+  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" get deployment scanner-v4-matcher -o wide >&2 || true
+  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" describe deployment scanner-v4-matcher \
+    | sed -n '/Conditions:/,/Events:/p' >&2 || true
+  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" get pods -l app=scanner-v4-matcher -o wide >&2 || true
+  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" logs deployment/scanner-v4-matcher --tail=30 >&2 || true
+  return 1
+}
+
 verify() {
   [[ -s "$STATE_DIR/api-endpoint" ]] || die "no api-endpoint state; run 'up' first"
   require_unique_contexts
@@ -128,6 +159,10 @@ verify() {
   info "proof written: $STATE_DIR/proof.json"; cat "$STATE_DIR/proof.json"
   if (( rc != 0 )); then
     warn "readiness FAILED for one or more clusters"
+    return 1
+  fi
+  if ! verify_scanning; then
+    warn "scanning gate (verify_scanning) failed: Scanner V4 is not serving on the Central cluster"
     return 1
   fi
   info "ALL secured clusters ready in Central"

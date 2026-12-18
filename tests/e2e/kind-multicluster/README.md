@@ -82,19 +82,29 @@ proof.json), and a `Makefile` wrapping the CLI for local runs. Contract:
    cluster.
 4. `deploy` — Central on the first cluster, SecuredCluster on every cluster.
    Central deploys with Scanner V4 enabled, fed by the frozen ci-minimal
-   vulnerability bundle (stackrox PR #23544): definitions import takes ~1s
-   instead of the ~29-minute full feed, and a Ready matcher pod means a
-   serving vulnerability store. The bundle is fixture-grade data pinned by
-   content hash — most images report near-zero CVEs and RHEL images carry
+   vulnerability bundle (stackrox PR #23544, open at time of writing;
+   Central needs egress to definitions.stackrox.io): definitions import
+   takes ~1s instead of the ~29-minute full feed, and a Ready matcher pod
+   means a serving vulnerability store. The bundle is fixture-grade data
+   pinned by content hash — most images report near-zero CVEs, and images
+   whose detected OS distribution the bundle lacks carry
    `OS_CVES_UNAVAILABLE`; suites needing realistic CVE data override
-   `write_central_config` and drop the version pin.
+   `write_central_config` and drop the version pin. If the bundle
+   disappears upstream, `verify`'s scanning gate fails the run loudly
+   (the matcher never goes Ready) instead of leaving a scanless deploy.
 5. Optionally override `cluster_ready <name> <centralId>` after sourcing:
    verify calls it once per cluster with the Central record id already
    validated against the cluster's live kube-system UID, and the default is
    a no-op. `write_central_config` and `write_secured_cluster_config` are
    overridable the same way (the default already carries a serving Scanner
    V4; a suite that needs the full vulnerability feed or no scanner
-   overrides `write_central_config`).
+   overrides `write_central_config`). `verify_scanning` is the last gate:
+   verify calls it after every cluster passed `cluster_ready`, and the
+   default waits (bounded by `TIMEOUT_RESULTS`) for the Central cluster's
+   scanner-v4-matcher deployment to be Available — with
+   `SCANNER_V4_MATCHER_READINESS=vulnerability` that means the store is
+   loaded — then fails with diagnostics. A suite that deploys no scanner
+   overrides it to return 0.
 6. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json` (per cluster: context name, live kube-system UID,
    Central id). Fails if a record's reported systemNamespaceId differs from
