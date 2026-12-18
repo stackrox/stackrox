@@ -60,6 +60,9 @@ func getLogOnceMaxMemory() int32 {
 // and LogOncePerKeyf are not for you, and you should look at RateLimitedLogger or invent something else.
 // Note that level also does not participate in de-duplication (similar to args). Don't log the same message with
 // different levels.
+//
+// Make sure your template is distinct enough! If you try using template="%v" across different files and packages,
+// you'd only see it logged once per program execution.
 func LogOncef(logger Logger, level zapcore.Level, template string, args ...any) {
 	LogOncePerKeyf("", logger, level, template, args...)
 }
