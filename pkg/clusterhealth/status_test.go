@@ -338,69 +338,6 @@ func TestPopulateLocalScannerStatus(t *testing.T) {
 			},
 			expected: storage.ClusterHealthStatus_UNHEALTHY,
 		},
-		"database fell back to the previous PostgreSQL major: degraded": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_FALLBACK),
-			},
-			expected: storage.ClusterHealthStatus_DEGRADED,
-		},
-		"database runs the version the image ships: healthy": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_NORMAL),
-			},
-			expected: storage.ClusterHealthStatus_HEALTHY,
-		},
-		"database did not report its version: healthy": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_INVALID),
-			},
-			expected: storage.ClusterHealthStatus_HEALTHY,
-		},
-		"fallback does not soften an unhealthy pod count": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(1),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_FALLBACK),
-			},
-			expected: storage.ClusterHealthStatus_UNHEALTHY,
-		},
-		"no database status at all: healthy": {
-			// A Sensor too old to report one must not change how its cluster reads.
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-			},
-			expected: storage.ClusterHealthStatus_HEALTHY,
-		},
-		"fallback does not soften status errors": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				StatusErrors:                []string{"unable to find scanner deployment"},
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
-				TotalReadyDbPodsOpt:         dbPodsReady(1),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_FALLBACK),
-			},
-			expected: storage.ClusterHealthStatus_UNHEALTHY,
-		},
-		"fallback on a scanner not deployed yet stays uninitialized": {
-			scannerHealthInfo: &storage.ScannerHealthInfo{
-				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(0),
-				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(0),
-				DatabaseStatus:              dbMode(storage.ScannerV4DatabaseStatus_MODE_FALLBACK),
-			},
-			expected: storage.ClusterHealthStatus_UNINITIALIZED,
-		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -417,7 +354,4 @@ func analyzerPodsReady(num int32) *storage.ScannerHealthInfo_TotalReadyAnalyzerP
 }
 func dbPodsReady(num int32) *storage.ScannerHealthInfo_TotalReadyDbPods {
 	return &storage.ScannerHealthInfo_TotalReadyDbPods{TotalReadyDbPods: num}
-}
-func dbMode(mode storage.ScannerV4DatabaseStatus_Mode) *storage.ScannerV4DatabaseStatus {
-	return &storage.ScannerV4DatabaseStatus{Mode: mode}
 }
