@@ -707,7 +707,7 @@ deploy_sensor_via_operator() {
     # deployments (GKE) through the shell environment. Operator-deployed Sensor
     # (OCP) only gets env vars injected via the SecuredCluster CR's
     # customize.envVars, which is built separately here. Flags that Sensor needs
-    # must be added explicitly below until they are enabled by default.
+    # must be added explicitly below.
     if [[ -n "${ROX_IMAGE_LAYER_FILTER:-}" ]]; then
         customize_envVars+=$'\n    - name: ROX_IMAGE_LAYER_FILTER'
         customize_envVars+=$'\n      value: "'"${ROX_IMAGE_LAYER_FILTER}"'"'
