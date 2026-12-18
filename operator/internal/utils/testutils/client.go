@@ -37,11 +37,11 @@ func NewFakeClientBuilderWithConsolePluginListError(t *testing.T, consolePluginL
 // NewFakeClientBuilderWithClusterListError returns a fake client builder with configurable
 // errors when listing config.openshift.io/v1 APIServer and console.openshift.io/v1
 // ConsolePlugin resources, which the secured cluster translation probes for OpenShift
-// detection. Pass nil for the APIServer error to simulate an OpenShift cluster (its
+// detection. Pass nil for the configv1 error to simulate an OpenShift cluster (its
 // config.openshift.io API group is served); pass a NoKindMatchError to simulate a
 // cluster without it; pass other errors to simulate API failures. The console plugin
 // error follows NewFakeClientBuilderWithConsolePluginListError.
-func NewFakeClientBuilderWithClusterListError(t *testing.T, apiserverListError error, consolePluginListError error, objects ...ctrlClient.Object) *fake.ClientBuilder {
+func NewFakeClientBuilderWithClusterListError(t *testing.T, configV1ListError error, consolePluginListError error, objects ...ctrlClient.Object) *fake.ClientBuilder {
 	testutils.MustBeInTest(t)
 	scheme := runtime.NewScheme()
 	require.NoError(t, platform.AddToScheme(scheme))
@@ -49,7 +49,7 @@ func NewFakeClientBuilderWithClusterListError(t *testing.T, apiserverListError e
 	require.NoError(t, consolev1.Install(scheme))
 	// A simulated OpenShift cluster serves the config.openshift.io API group, so
 	// its types must be registered for the probe list to succeed.
-	if apiserverListError == nil {
+	if configV1ListError == nil {
 		require.NoError(t, configv1.Install(scheme))
 	}
 
@@ -57,12 +57,12 @@ func NewFakeClientBuilderWithClusterListError(t *testing.T, apiserverListError e
 		WithScheme(scheme).
 		WithObjects(objects...)
 
-	if apiserverListError == nil && consolePluginListError == nil {
+	if configV1ListError == nil && consolePluginListError == nil {
 		return builder
 	}
 	listErrors := map[ctrlClient.ObjectList]error{}
-	if apiserverListError != nil {
-		listErrors[&configv1.APIServerList{}] = apiserverListError
+	if configV1ListError != nil {
+		listErrors[&configv1.APIServerList{}] = configV1ListError
 	}
 	if consolePluginListError != nil {
 		listErrors[&consolev1.ConsolePluginList{}] = consolePluginListError
