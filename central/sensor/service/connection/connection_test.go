@@ -12,6 +12,7 @@ import (
 	"github.com/pkg/errors"
 	scanConfigMocks "github.com/stackrox/rox/central/complianceoperator/v2/scanconfigurations/datastore/mocks"
 	"github.com/stackrox/rox/central/convert/internaltov2storage"
+	hashManager "github.com/stackrox/rox/central/hash/manager"
 	"github.com/stackrox/rox/central/hash/manager/mocks"
 	clusterMgrMock "github.com/stackrox/rox/central/sensor/service/common/mocks"
 	pipelineMock "github.com/stackrox/rox/central/sensor/service/pipeline/mocks"
@@ -26,8 +27,10 @@ import (
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/protoconv/schedule"
+	"github.com/stackrox/rox/pkg/reflectutils"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/set"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 	"google.golang.org/grpc"
@@ -35,6 +38,37 @@ import (
 
 func TestHandler(t *testing.T) {
 	suite.Run(t, new(testSuite))
+}
+
+func TestLateDeployResultPreservesQueuedAlertRemoval(t *testing.T) {
+	const id = "deployment-1"
+	removal := &central.MsgFromSensor{Msg: &central.MsgFromSensor_Event{
+		Event: &central.SensorEvent{
+			Id:     id,
+			Action: central.ResourceAction_REMOVE_RESOURCE,
+			Resource: &central.SensorEvent_AlertResults{
+				AlertResults: &central.AlertResults{DeploymentId: id},
+			},
+		},
+	}}
+	update := removal.CloneVT()
+	update.GetEvent().Action = central.ResourceAction_UPDATE_RESOURCE
+
+	// Hold the worker until both messages arrive, as when a scan finishes
+	// after Sensor has already sent the deployment's alert removal.
+	handler := newSensorEventHandler(&storage.Cluster{Id: "cluster"}, "", nil, nil, nil,
+		hashManager.NewDeduper(nil, "cluster"), nil)
+	worker := newWorkerQueue(workerQueueSize, "AlertResults", nil)
+	handler.workerQueues[reflectutils.Type(removal.GetEvent().GetResource())] = worker
+	conn := &sensorConnection{sensorEventHandler: handler}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	require.NoError(t, conn.handleMessage(ctx, removal))
+	require.NoError(t, conn.handleMessage(ctx, update))
+
+	queue := worker.queues[worker.indexFromKey(id)]
+	require.Same(t, removal, queue.PullBlocking(ctx))
+	require.Same(t, update, queue.PullBlocking(ctx))
 }
 
 type testSuite struct {
