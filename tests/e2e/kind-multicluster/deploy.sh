@@ -67,7 +67,16 @@ deploy_spoke_roxie() {
 }
 
 deploy() {
-  [[ -d "$WORK/kc" ]] || die "no staged kubeconfigs; run 'stage' first"
+  require_tools
+  require_unique_contexts
+  require_count_matches_contexts
+  # The entry creates $WORK/kc at source time, so check the staged files,
+  # not the directory: deploy must refuse before the first roxie call.
+  local name
+  for name in $(cluster_names); do
+    [[ -f "$WORK/kc/$name" ]] \
+      || die "no staged kubeconfig for '$name' ($WORK/kc/$name); run 'stage' first"
+  done
   github_group "deploy Central on $(central_name)"
   deploy_central_roxie
   github_endgroup

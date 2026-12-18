@@ -3,7 +3,8 @@
 #
 # Cluster context management for the multi-cluster kind-ocp e2e framework.
 # Sourced by setup-multicluster-ci.sh (never executed directly); the MC_*
-# and WORK defaults are set by that entry before this file is sourced.
+# and WORK defaults are set by that entry after sourcing this file, and are
+# available before any function defined here is called.
 # shellcheck disable=SC2154  # set by setup-multicluster-ci.sh, the sourcing entry
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

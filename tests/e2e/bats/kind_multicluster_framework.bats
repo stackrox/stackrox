@@ -88,6 +88,25 @@ stub_central() {
     assert_output --partial "MC_CLUSTER_CONTEXTS has 1 contexts, MC_CLUSTER_COUNT=2"
 }
 
+@test "deploy derives default contexts and refuses without staged kubeconfigs" {
+    # A roxie stub that records its invocation: reaching roxie fails the
+    # test.
+    local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
+    mkdir -p "${stub_dir}"
+    printf '#!/usr/bin/env bash\ntouch "%s/roxie-called"\n' "${BATS_TEST_TMPDIR}" >"${stub_dir}/roxie"
+    chmod +x "${stub_dir}/roxie"
+    PATH="${stub_dir}:${PATH}"
+    export PATH ROXIE="${stub_dir}/roxie" MAIN_IMAGE_TAG=stub-tag
+
+    # Default derivation (prefix mc-ci, count 2) + guard: no kubeconfig
+    # staged for mc-ci-1, so deploy must die before the first roxie call.
+    run main deploy
+
+    assert_failure
+    assert_output --partial "no staged kubeconfig for 'mc-ci-1'"
+    [[ ! -e "${BATS_TEST_TMPDIR}/roxie-called" ]]
+}
+
 @test "verify fails when two contexts alias one live cluster" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-same" "uid-same"

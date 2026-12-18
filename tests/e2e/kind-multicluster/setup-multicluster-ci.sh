@@ -83,7 +83,7 @@ main() {
   case "$cmd" in
     up)     up ;;
     stage)  stage ;;
-    deploy) deploy ;;
+    deploy) derive_contexts; deploy ;;
     verify) derive_contexts; verify ;;
     *) die "unknown command '$cmd' (use: up | stage | deploy | verify)" ;;
   esac
