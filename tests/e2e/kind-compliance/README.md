@@ -34,7 +34,8 @@ fan out to.
   file for why; kind-ocp appends `openshift-service-ca` itself).
 
 ## Run it locally
-Prerequisites and shared steps (docker, kubectl, jq, `kind-ocp` >= v0.3.0,
+Prerequisites and shared steps (docker, kubectl, jq, envsubst,
+`kind-ocp` >= v0.3.0,
 cloud-provider-kind, roxie) are the framework README's recipe; the
 suite-specific deltas are the cluster config and the entrypoint:
 

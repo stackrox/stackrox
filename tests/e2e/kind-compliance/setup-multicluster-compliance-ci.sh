@@ -34,7 +34,8 @@
 #                                       once it has synced to Central
 #   TIMEOUT_ROLLOUT=900                 seconds (CO install + rollout waits)
 #
-# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq.
+# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq,
+#           envsubst.
 #           kind-ocp (>= v0.3.0) and cloud-provider-kind are only needed
 #           OUTSIDE, to create the clusters and their LB support.
 #
