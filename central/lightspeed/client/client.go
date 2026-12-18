@@ -25,11 +25,6 @@ var (
 	// LightspeedEndpoint is the URL of the OpenShift Lightspeed API. URL will be populated from integration in a follow up PR
 	LightspeedEndpoint = env.RegisterSetting("ROX_LIGHTSPEED_ENDPOINT",
 		env.WithDefault("https://lightspeed-app-server.openshift-lightspeed.svc:8443"))
-	// LightspeedTokenPath is the path to a dedicated service account token for Lightspeed queries.
-	// If set, this token (with minimal privileges) will be used instead of Central's default SA token.
-	// This allows Lightspeed to run with least-privilege RBAC instead of inheriting Central's elevated permissions.
-	LightspeedTokenPath = env.RegisterSetting("ROX_LIGHTSPEED_TOKEN_PATH",
-		env.WithDefault(""))
 )
 
 const (
@@ -65,15 +60,13 @@ type Client interface {
 	TestConnectivity() error
 }
 
-// loadLightspeedToken loads the Lightspeed service account token from the configured path.
+// loadLightspeedToken loads the Lightspeed service account token from its standard Kubernetes mount path.
 func loadLightspeedToken() (string, error) {
-	tokenPath := LightspeedTokenPath.Setting()
-	if tokenPath == "" {
-		return "", errors.New("ROX_LIGHTSPEED_TOKEN_PATH is required but not set")
-	}
+	// Standard Kubernetes mount path for the Lightspeed service account token.
+	const tokenPath = "/var/run/secrets/lightspeed/token"
 	token, err := os.ReadFile(tokenPath)
 	if err != nil {
-		return "", errors.Wrapf(err, "reading Lightspeed token from %s", tokenPath)
+		return "", errors.Wrapf(err, "reading Lightspeed token")
 	}
 	return string(token), nil
 }
