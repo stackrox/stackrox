@@ -43,7 +43,7 @@ func getLogOnceMaxMemory() int32 {
 			result = int32(v)
 		}
 	}
-	thisModuleLogger.Debugf("Using logOnceMaxMemory=%d", result)
+	thisModuleLogger.Debugf("Using logOnceMaxMemory=%d (%s is '%s')", result, logOnceMaxMemoryVarName, envValue)
 	return result
 }
 
