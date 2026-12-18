@@ -99,12 +99,14 @@ proof.json), and a `Makefile` wrapping the CLI for local runs. Contract:
    overridable the same way (the default already carries a serving Scanner
    V4; a suite that needs the full vulnerability feed or no scanner
    overrides `write_central_config`). `verify_scanning` is the last gate:
-   verify calls it after every cluster passed `cluster_ready`, and the
-   default waits (bounded by `TIMEOUT_RESULTS`) for the Central cluster's
-   scanner-v4-matcher deployment to be Available — with
-   `SCANNER_V4_MATCHER_READINESS=vulnerability` that means the store is
-   loaded — then fails with diagnostics. A suite that deploys no scanner
-   overrides it to return 0.
+   verify calls it after every cluster passed `cluster_ready`. The default
+   waits (bounded by `TIMEOUT_RESULTS`) for the Central cluster's
+   scanner-v4 indexer and matcher deployments to be Available at the
+   current rollout — with `SCANNER_V4_MATCHER_READINESS=vulnerability`
+   that means the store is loaded — then runs one uncached probe scan
+   through Central and requires Scanner V4 attribution, failing with
+   diagnostics otherwise. A suite that deploys no scanner overrides
+   `verify_scanning` (or just the `scan_probe` hook inside it) to return 0.
 6. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json` (per cluster: context name, live kube-system UID,
    Central id). Fails if a record's reported systemNamespaceId differs from

@@ -62,34 +62,80 @@ cluster_ready() {
   return 0
 }
 
-# Scanning-gate hook, called by verify after every cluster passed
-# cluster_ready. The default deploy ships Scanner V4 on the ci-minimal
-# bundle with SCANNER_V4_MATCHER_READINESS=vulnerability, so an Available
-# scanner-v4-matcher deployment means the vulnerability store is loaded and
-# serving; without this gate a dead feed or a Pending matcher would leave a
-# green proof (registration is proven, scanning is not). A suite that
-# disables the scanner overrides this to return 0. Fails with diagnostics.
-verify_scanning() {
-  local name deadline
-  name="$(central_name)"
+# True when deployment $2 on cluster $1 is Available at the current
+# generation: observedGeneration == generation closes the rolling-update
+# hole where old replicas hold Available=True while a new rollout is
+# stuck. Fails closed — a failed kubectl call counts as not serving.
+component_serving() {
+  local name="$1" dep="$2" st
+  st="$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+    get deployment "$dep" -o json 2>/dev/null)" || return 1
+  [[ "$(printf '%s' "$st" | jq -r \
+    '(.status.observedGeneration == .metadata.generation) and (.status.conditions // [] | map(select(.type == "Available" and .status == "True")) | length > 0)')" == "true" ]]
+}
+
+# End-to-end scan probe: one uncached Central-driven scan of a
+# sensor-reported image, asserted to carry Scanner V4 attribution
+# (scannerVersion contains "indexer="). Overridable hook — the bats suite
+# stubs it; verify_scanning calls it only after both scanner deployments
+# are serving. Bounded: image-list polls and the scan call each carry
+# curl timeouts, and the list poll is deadline-bounded.
+scan_probe() {
+  local img deadline
   deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
-  info "waiting for scanner-v4-matcher to be Available on the Central cluster (readiness=vulnerability)"
   while :; do
-    if [[ "$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
-      get deployment scanner-v4-matcher \
-      -o jsonpath='{.status.conditions[?(@.type=="Available")].status}' 2>/dev/null || true)" == "True" ]]; then
-      info "scanner-v4-matcher is Available on ${name}"
-      return 0
-    fi
-    (( $(date +%s) >= deadline )) && break
+    img="$(roxcurl /v1/images --connect-timeout 10 --max-time 30 2>/dev/null \
+      | jq -r '[.images[]?.name.fullName | select(. != null and . != "")] | .[0] // empty' || true)"
+    [[ -n "$img" ]] && break
+    (( $(date +%s) >= deadline )) && return 1
     sleep 10
   done
-  warn "scanner-v4-matcher never became Available on ${name}; scanner diagnostics follow"
-  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" get deployment scanner-v4-matcher -o wide >&2 || true
-  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" describe deployment scanner-v4-matcher \
-    | sed -n '/Conditions:/,/Events:/p' >&2 || true
-  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" get pods -l app=scanner-v4-matcher -o wide >&2 || true
-  kubectl --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" logs deployment/scanner-v4-matcher --tail=30 >&2 || true
+  local resp
+  resp="$(roxcurl /v1/images/scan -X POST -H 'Content-Type: application/json' \
+    -d "{\"image_name\":\"${img}\",\"force\":true}" --connect-timeout 10 --max-time 240 2>/dev/null)" || return 1
+  printf '%s' "$resp" | jq -e '.scan.scanTime and (.scan.scannerVersion | contains("indexer="))' >/dev/null
+}
+
+# Scanning-gate hook, called by verify after every cluster passed
+# cluster_ready. The default deploy ships Scanner V4 on the ci-minimal
+# bundle with SCANNER_V4_MATCHER_READINESS=vulnerability, so Available
+# and current-rollout indexer and matcher deployments mean index and
+# match are serving; the probe scan then proves the whole path. Without
+# this gate a dead feed or a Pending component would leave a green proof
+# (registration is proven, scanning is not). A suite that deploys no
+# scanner overrides this to return 0. Bounded by TIMEOUT_RESULTS for the
+# deployment wait plus the probe's own timeouts; fails with diagnostics.
+verify_scanning() {
+  local name deadline now remaining dep
+  name="$(central_name)"
+  deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
+  info "waiting for scanner-v4 indexer and matcher (current rollout) on ${name}"
+  while :; do
+    if component_serving "$name" scanner-v4-indexer && component_serving "$name" scanner-v4-matcher; then
+      if scan_probe; then
+        info "Scanner V4 serves scans on ${name}"
+        return 0
+      fi
+      warn "probe scan failed on ${name}; scanner diagnostics follow"
+      break
+    fi
+    now="$(date +%s)"
+    (( now >= deadline )) && break
+    remaining=$(( deadline - now )); (( remaining > 10 )) && remaining=10
+    sleep "$remaining"
+  done
+  for dep in scanner-v4-indexer scanner-v4-matcher; do
+    kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+      get deployment "$dep" -o wide >&2 || true
+  done
+  kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+    get pods -l app=scanner-v4-matcher -o wide >&2 || true
+  kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+    get pods -l app=scanner-v4-indexer -o wide >&2 || true
+  kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+    logs deployment/scanner-v4-matcher --tail=30 >&2 || true
+  kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+    logs deployment/scanner-v4-indexer --tail=30 >&2 || true
   return 1
 }
 
@@ -162,7 +208,7 @@ verify() {
     return 1
   fi
   if ! verify_scanning; then
-    warn "scanning gate (verify_scanning) failed: Scanner V4 is not serving on the Central cluster"
+    warn "scanning gate (verify_scanning) failed: Scanner V4 is not serving scans on the Central cluster"
     return 1
   fi
   info "ALL secured clusters ready in Central"

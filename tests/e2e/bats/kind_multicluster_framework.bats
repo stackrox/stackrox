@@ -29,15 +29,25 @@ setup() {
 # kubectl stub answering kube-system UID queries with a fixed UID per staged
 # kubeconfig ($1 = uid of cluster a, $2 = uid of b); "FAIL" makes that
 # cluster's lookup exit 1, to exercise the cluster_uid retry path. $3
-# overrides the scanner-v4-matcher Availability answer (default True) for
-# the scanning gate: "False" makes the matcher never Available.
+# controls the scanner-v4-matcher deployment query for the scanning gate:
+# unset/ok answers a current-rollout Available deployment; "fail" exits 1
+# (a failed poll must count as not serving). The indexer query always
+# answers healthy; other scanner-v4 queries are diagnostics and exit 0.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     cat >"${stub_dir}/kubectl" <<EOF
 #!/usr/bin/env bash
 case "\$*" in
-    *scanner-v4-matcher*) echo "${3:-True}"; exit 0 ;;
+    *"get deployment scanner-v4-indexer"*)
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        exit 0 ;;
+    *"get deployment scanner-v4-matcher"*)
+        [[ "${3:-ok}" == "fail" ]] && exit 1
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        exit 0 ;;
+    *scanner-v4*)
+        exit 0 ;;
     */kc/a*) uid="${1}" ;;
     */kc/b*) uid="${2}" ;;
     *) uid="uid-other" ;;
@@ -111,37 +121,53 @@ stub_central() {
 }
 
 @test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
-    # Values are stubs: only the scannerV4 block is asserted. Real envsubst.
-    # Adjacent-line assertions: a swapped env value or a setting moved to the
-    # wrong component must fail, unlike independent greps.
+    # Values are stubs: only the scannerV4 block is asserted. Real envsubst,
+    # and yq (the repo's established YAML tool) asserts exact paths — a
+    # moved block, a swapped value, or a wrong replica count anywhere in
+    # the file fails.
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       write_central_config
-    [[ -s "$WORK/roxie-central.yaml" ]]
-    run grep -A1 "name: SCANNER_V4_MATCHER_READINESS" "$WORK/roxie-central.yaml"
-    assert_output --partial "value: vulnerability"
-    run grep -A1 "name: SCANNER_V4_MATCHER_VULNERABILITY_VERSION" "$WORK/roxie-central.yaml"
-    assert_output --partial "value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce"
-    run grep -A3 "matcher:" "$WORK/roxie-central.yaml"
-    assert_output --partial "autoScaling: Disabled"
-    assert_output --partial "replicas: 1"
-    run grep -A3 "indexer:" "$WORK/roxie-central.yaml"
-    assert_output --partial "replicas: 1"
-    run grep -B2 -A3 "scannerComponent" "$WORK/roxie-central.yaml"
-    assert_output --partial "Enabled"
+    local C="$WORK/roxie-central.yaml"
+    [[ -s "$C" ]]
+    run yq '.central.spec.scannerV4.scannerComponent' "$C"
+    assert_output "Enabled"
+    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_READINESS") | .value) | .[0]' "$C"
+    assert_output "vulnerability"
+    run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_VULNERABILITY_VERSION") | .value) | .[0]' "$C"
+    assert_output "ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce"
+    run yq '.central.spec.scannerV4.indexer.scaling.replicas' "$C"
+    assert_output "1"
+    run yq '.central.spec.scannerV4.indexer.resources.requests.memory' "$C"
+    assert_output "300Mi"
+    run yq '.central.spec.scannerV4.matcher.scaling.autoScaling' "$C"
+    assert_output "Disabled"
+    run yq '.central.spec.scannerV4.matcher.scaling.replicas' "$C"
+    assert_output "1"
+    run yq '.central.spec.scannerV4.matcher.resources.requests.memory' "$C"
+    assert_output "300Mi"
+    run yq '.central.spec.scannerV4.db.resources.requests.memory' "$C"
+    assert_output "400Mi"
+    run yq '.central.spec.scannerV4.db.persistence.persistentVolumeClaim.size' "$C"
+    assert_output "10Gi"
+    # The pre-existing central overrides must survive the new block.
+    run yq '.central.spec.central.resources.requests.cpu' "$C"
+    assert_output "500m"
+    run yq '.central.spec.central.exposure.loadBalancer.enabled' "$C"
+    assert_output "true"
 }
 
 @test "write_secured_cluster_config keeps the local scanner disabled" {
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       CLUSTER_NAME=a CENTRAL_ENDPOINT=https://stub \
       write_secured_cluster_config a https://stub
-    run grep -A1 "scannerComponent" "$WORK/roxie-secured-cluster-a.yaml"
-    assert_output --partial "Disabled"
+    run yq '.securedCluster.spec.scannerV4.scannerComponent' "$WORK/roxie-secured-cluster-a.yaml"
+    assert_output "Disabled"
 }
 
-@test "verify fails when the scanner-v4-matcher never becomes Available" {
+@test "verify fails when the matcher deployment query keeps failing" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     TIMEOUT_RESULTS="0"
-    stub_kubectl "uid-a" "uid-b" "False"
+    stub_kubectl "uid-a" "uid-b" "fail"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
     run verify
     assert_failure
@@ -239,6 +265,8 @@ stub_central() {
             *) return 1 ;;
         esac
     }
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    scan_probe() { return 0; }
     run verify
     assert_success
     run jq -c '[.clusters[] | [.name, .ready, .centralId]]' "${STATE_DIR}/proof.json"
@@ -261,8 +289,22 @@ stub_central() {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    scan_probe() { return 0; }
     run verify
     assert_success
     run jq -c '[.clusters[] | [.name, .kubeSystemUid, .centralId]]' "${STATE_DIR}/proof.json"
     assert_output '[["a","uid-a","cid-a"],["b","uid-b","cid-b"]]'
+}
+
+@test "verify fails when the probe scan fails" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    stub_kubectl "uid-a" "uid-b"
+    stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    # Deployments report healthy; only the end-to-end probe fails.
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    scan_probe() { return 1; }
+    run verify
+    assert_failure
+    assert_output --partial "scanning gate (verify_scanning) failed"
 }

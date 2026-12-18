@@ -17,9 +17,11 @@ central:
       # near-zero CVEs, and images whose detected OS distribution the bundle
       # lacks get OS_CVES_UNAVAILABLE — suites needing realistic CVE data
       # override write_central_config and drop the version pin. If the
-      # bundle ever disappears upstream, SCANNER_V4_MATCHER_READINESS keeps
-      # the matcher NotReady and verify's scanning gate fails the run
-      # loudly instead of leaving a silently scanless deploy.
+      # bundle ever disappears upstream, a fresh store never finishes
+      # loading (an existing scanner-v4-db may keep earlier imports), so
+      # SCANNER_V4_MATCHER_READINESS keeps the matcher NotReady and
+      # verify's scanning gate fails the run loudly instead of leaving a
+      # silently scanless deploy.
       # SCANNER_V4_MATCHER_READINESS makes the matcher pod Ready only once
       # the store is loaded, so a Ready matcher is a serving matcher.
       envVars:
@@ -30,7 +32,7 @@ central:
     scannerV4:
       scannerComponent: Enabled
       # roxie's ci profile already pins one replica per component with
-      # autoscaling disabled and raises CPU requests, but sets no memory
+      # autoscaling disabled and sets CPU requests, but sets no memory
       # requests; the chart defaults (indexer 3 replicas x1500m/0.5Gi,
       # matcher 2 x500m/1.5Gi) are sized for production nodes. The scaling
       # and memory settings are restated here so the template holds
