@@ -24,9 +24,8 @@ the clusters.
 gives `Service type=LoadBalancer` a real IP on the shared kind Docker
 network, reachable from the runner and from every other cluster's pods (the
 cross-cluster path Sensors use — hence no NodePort or port-forward tricks).
-CI starts it with this repo's
-`.github/actions/start-cloud-provider-kind` — the one piece kind-ocp does
-not provide yet.
+CI runs it with kind-ocp's own `start-load-balancer`/`stop-load-balancer`
+actions (v0.5.0+), pinned and checksum-verified upstream.
 roxie (repo-pinned via `scripts/roxie.sh`) deploys Central on cluster 1 and a
 SecuredCluster on every cluster, waits for readiness, and wires
 endpoints/credentials/init-bundles. This directory
