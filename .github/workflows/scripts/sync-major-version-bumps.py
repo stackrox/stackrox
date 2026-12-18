@@ -17,7 +17,6 @@ from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -118,39 +117,42 @@ def get_supported_versions(override):
 def process_branch(branch, master_content, dry_run):
     ref = f"origin/{branch}"
 
-    if not branch_exists(ref):
+    if not local_branch_exists(ref):
         return ":grey_question: Branch does not exist"
 
     branch_content = git_show_safe(ref, BUMP_FILE)
     if branch_content is None:
         return ":fast_forward: Branch exists but bump file not present"
 
-    if master_content.rstrip() == branch_content.rstrip():
-        return cleanup_stale_sync(branch, dry_run)
+    sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
+    run(["git", "fetch", "origin", branch])
+    remote_sync_branch_exists = remote_branch_exists(sync_branch)
+    if remote_sync_branch_exists:
+        run(["git", "fetch", "origin", sync_branch])
+    existing_pr = find_open_pr(sync_branch, branch)
 
+    if master_content.rstrip() == branch_content.rstrip():
+        return cleanup_stale_sync(branch, sync_branch, existing_pr, remote_sync_branch_exists, dry_run)
     if dry_run:
         return ":fast_forward: File differs (dry-run, no PR created)"
 
-    return create_or_update_pr(branch, master_content)
+    return create_or_update_pr(branch, sync_branch, existing_pr, master_content)
 
 
-def cleanup_stale_sync(branch, dry_run):
+def cleanup_stale_sync(base_branch, sync_branch, existing_pr, sync_branch_exists, dry_run):
     """When the release branch is already up to date, remove any sync
     artifacts from an earlier run: an open PR whose content is stale (e.g.
     the same change landed on the release branch by other means), or an
     orphaned sync branch left behind by a merged PR or an aborted run.
     """
-    sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
-    existing_pr = find_open_pr(sync_branch, branch)
-    branch_on_remote = remote_branch_exists(sync_branch)
 
-    if not existing_pr and not branch_on_remote:
+    if existing_pr is None and not sync_branch_exists:
         return ":white_check_mark: File matches master"
 
     stale = []
     if existing_pr:
         stale.append(f"[PR #{existing_pr['number']}]({existing_pr['url']})")
-    if branch_on_remote:
+    if sync_branch_exists:
         stale.append(f"`{sync_branch}`")
 
     if dry_run:
@@ -166,31 +168,29 @@ def cleanup_stale_sync(branch, dry_run):
         run([
             "gh", "pr", "close", str(existing_pr["number"]),
             "--comment", (
-                f"`{BUMP_FILE}` on `{branch}` already matches `master`; "
+                f"`{BUMP_FILE}` on `{base_branch}` already matches `master`; "
                 "closing this stale sync PR."
             ),
         ])
-    if branch_on_remote:
+    if sync_branch_exists:
         run(["git", "push", "origin", "--delete", sync_branch])
     return f":recycle: Cleaned up stale {', '.join(stale)}"
 
 
-def create_or_update_pr(branch, master_content):
-    sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
+def create_or_update_pr(base_branch, sync_branch, existing_pr, master_content):
     # Rewriting the sync branch from the current base branch on every run keeps
     # it free of stale history (old base tips, manual commits) regardless of
     # whether it was previously updated, orphaned without a PR, or left behind
     # by a merged PR. Pushing identical content just moves the PR head to a new
     # commit SHA, which is harmless.
-    rebuild_sync_branch(sync_branch, branch, master_content)
+    rebuild_sync_branch(sync_branch, base_branch, master_content)
 
     # gh pr create is not idempotent: it fails if an open PR already exists
     # for this head/base pair, so check first.
-    existing_pr = find_open_pr(sync_branch, branch)
     if existing_pr:
         return f":arrows_counterclockwise: [PR #{existing_pr['number']}]({existing_pr['url']}) updated"
 
-    pr = open_pr(sync_branch, branch)
+    pr = open_pr(sync_branch, base_branch)
     return f":arrow_right: [PR #{pr['number']}]({pr['url']}) created"
 
 
@@ -211,11 +211,6 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
         prefix="sync-version-bumps-", ignore_cleanup_errors=True
     ) as worktree:
         try:
-            run(["git", "fetch", "origin", base_branch])
-            # The sync branch may not exist yet on the first run; only fetch
-            # (strictly) when it does, so a real network error stays loud.
-            if remote_branch_exists(sync_branch):
-                run(["git", "fetch", "origin", sync_branch])
             run(["git", "worktree", "add", "-B", sync_branch, worktree, f"origin/{base_branch}"])
             bump_path = os.path.join(worktree, BUMP_FILE)
             os.makedirs(os.path.dirname(bump_path), exist_ok=True)
@@ -225,14 +220,7 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
             run(["git", "-C", worktree, "commit", "-m", f"chore: sync {os.path.basename(BUMP_FILE)} from master"])
             run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
         finally:
-            # Best-effort cleanup; must not mask the original error.
-            # Mostly for local runs: leftover worktree state would break
-            # every subsequent run, while CI runners are disposable.
-            # Order matters: delete the directory first, then prune drops
-            # the stale registration, then the branch can be deleted.
-            shutil.rmtree(worktree, ignore_errors=True)
-            run(["git", "worktree", "prune"], check=False)
-            run(["git", "branch", "-D", sync_branch], check=False)
+            run(["git", "worktree", "remove", "--force", worktree], check=False)
 
 
 def find_open_pr(head, base):
@@ -278,7 +266,7 @@ def open_pr(sync_branch, base_branch):
     return {"number": pr_number, "url": pr_url}
 
 
-def branch_exists(ref):
+def local_branch_exists(ref):
     # -q suppresses the resolved hash on stdout and errors on stderr.
     ok, _ = run(["git", "rev-parse", "--verify", "-q", ref], check=False)
     return ok
@@ -287,9 +275,10 @@ def branch_exists(ref):
 def remote_branch_exists(branch):
     """Check whether the branch exists on origin.
 
-    git ls-remote --exit-code exits 2 when no refs match, so check=False is
-    used and "not found" is reported as a normal negative result, not an
-    error.
+    Takes a bare branch name (not a ref), unlike local_branch_exists which
+    checks a local ref. git ls-remote --exit-code exits 2 when no refs
+    match, so check=False is used and "not found" is reported as a normal
+    negative result, not an error.
     """
     ok, _ = run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch], check=False)
     return ok
