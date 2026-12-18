@@ -88,7 +88,7 @@ func BenchmarkGetNode(b *testing.B) {
 			b.Run(name+"/"+method, func(b *testing.B) {
 				b.ReportAllocs()
 				for b.Loop() {
-					_, found, err := get(ctx, node.Id)
+					_, found, err := get(ctx, node.GetId())
 					if err != nil || !found {
 						b.Fatalf("read node: found=%v err=%v", found, err)
 					}

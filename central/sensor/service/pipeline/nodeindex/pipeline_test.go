@@ -172,7 +172,7 @@ func TestPipelineWithoutScanResult(t *testing.T) {
 			ds := nodeDatastoreMocks.NewMockDataStore(ctrl)
 			enricher := nodesEnricherMocks.NewMockNodeEnricher(ctrl)
 			node := &storage.Node{Id: "1", Name: "node", ClusterId: "cluster", Scan: tc.previous}
-			ds.EXPECT().GetNodeMetadata(gomock.Any(), node.Id).Return(node, tc.readErr == nil, tc.readErr)
+			ds.EXPECT().GetNodeMetadata(gomock.Any(), node.GetId()).Return(node, tc.readErr == nil, tc.readErr)
 			if tc.readErr == nil {
 				enricher.EXPECT().EnrichNodeWithVulnerabilities(node, nil, gomock.Any()).
 					DoAndReturn(func(n *storage.Node, _ *storage.NodeInventory, _ *v4.IndexReport) error {
@@ -187,7 +187,7 @@ func TestPipelineWithoutScanResult(t *testing.T) {
 				clusterStore:  clusterDatastoreMocks.NewMockDataStore(ctrl),
 			}
 			injector := &recordingInjector{capabilities: map[centralsensor.SensorCapability]bool{centralsensor.SensorACKSupport: true}}
-			err := p.Run(t.Context(), node.ClusterId, createMsg(mockIndexReport), injector)
+			err := p.Run(t.Context(), node.GetClusterId(), createMsg(mockIndexReport), injector)
 			if tc.readErr != nil || tc.scanErr != nil {
 				require.ErrorIs(t, err, failure)
 				assert.Empty(t, injector.getSentACKs())

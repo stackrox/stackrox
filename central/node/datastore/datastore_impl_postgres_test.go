@@ -206,7 +206,7 @@ func (suite *NodePostgresDataStoreTestSuite) TestGetNodeMetadata() {
 	suite.Require().NoError(err)
 	suite.Require().True(found)
 	suite.Require().Len(full.GetScan().GetComponents(), 1)
-	suite.Equal("replacement", full.Scan.Components[0].GetName())
+	suite.Equal("replacement", full.GetScan().GetComponents()[0].GetName())
 	suite.Zero(full.GetCves())
 
 	// A real empty scan with the same timestamp still replaces the previous scan.
