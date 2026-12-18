@@ -57,7 +57,7 @@ func (s *logOnceTestSuite) TestLogOncef() {
 	s.mockLogger.EXPECT().Logf(zapcore.WarnLevel, "hello world %d, %s", 6, "yes!").Times(1)
 
 	LogOncef(s.mockLogger, zapcore.WarnLevel, "hello world %d, %s", 6, "yes!")
-	LogOncef(s.mockLogger, zapcore.PanicLevel, "hello world %d, %s", 500, "really?")
+	LogOncef(s.mockLogger, zapcore.WarnLevel, "hello world %d, %s", 500, "really?")
 }
 
 func (s *logOnceTestSuite) TestLogOncePerKeyf() {
@@ -65,9 +65,19 @@ func (s *logOnceTestSuite) TestLogOncePerKeyf() {
 	s.mockLogger.EXPECT().Logf(zapcore.InfoLevel, "This sensor %s is unhealthy %d seconds", "sensor 2", 1).Times(1)
 
 	LogOncePerKeyf("sensor 1", s.mockLogger, zapcore.InfoLevel, "This sensor %s is unhealthy %d seconds", "sensor 1", 4)
-	LogOncePerKeyf("sensor 1", s.mockLogger, zapcore.WarnLevel, "This sensor %s is unhealthy %d seconds", "sensor 1", 34)
+	LogOncePerKeyf("sensor 1", s.mockLogger, zapcore.InfoLevel, "This sensor %s is unhealthy %d seconds", "sensor 1", 34)
 
 	LogOncePerKeyf("sensor 2", s.mockLogger, zapcore.InfoLevel, "This sensor %s is unhealthy %d seconds", "sensor 2", 1)
+}
+
+func (s *logOnceTestSuite) TestLogOncefPerLevel() {
+	s.mockLogger.EXPECT().Logf(zapcore.WarnLevel, "same thing").Times(1)
+	s.mockLogger.EXPECT().Logf(zapcore.InfoLevel, "same thing").Times(1)
+
+	LogOncef(s.mockLogger, zapcore.InfoLevel, "same thing")
+	LogOncef(s.mockLogger, zapcore.WarnLevel, "same thing")
+	LogOncef(s.mockLogger, zapcore.WarnLevel, "same thing")
+	LogOncef(s.mockLogger, zapcore.InfoLevel, "same thing")
 }
 
 func (s *logOnceTestSuite) TestLogOncefRecoveredPanic() {
