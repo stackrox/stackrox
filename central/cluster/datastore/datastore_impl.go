@@ -948,6 +948,12 @@ func (ds *datastoreImpl) populateSensorVersionCompatibility(clusters ...*storage
 			continue
 		}
 		sensorVersion := cluster.GetStatus().GetSensorVersion()
+		if sensorVersion == "" {
+			logging.LogOncePerKeyf(cluster.GetId(), log, zapcore.WarnLevel,
+				"Cannot determine sensor compatibility due to empty sensor version for cluster %s", cluster.GetId())
+			cluster.Status.SensorVersionCompatibility = storage.SensorVersionCompatibility_SENSOR_VERSION_COMPATIBILITY_UNKNOWN
+			continue
+		}
 		sensorXY, err := productstreams.ParseXYFromVersionString(sensorVersion)
 		if err != nil {
 			logging.LogOncePerKeyf(cluster.GetId(), log, zapcore.WarnLevel,
