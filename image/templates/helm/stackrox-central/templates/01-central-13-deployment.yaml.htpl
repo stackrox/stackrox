@@ -142,8 +142,6 @@ spec:
         {{- end }}
         - name: ROX_INSTALL_METHOD
           value: {{ ._rox.env.installMethod | quote }}
-        - name: ROX_LIGHTSPEED_TOKEN_PATH
-          value: /var/run/secrets/lightspeed/token
         [<- if not .KubectlOutput >]
         {{- if ._rox._scannerV4Enabled }}
         - name: ROX_SCANNER_V4
@@ -200,10 +198,10 @@ spec:
         - name: central-bound-sa-token
           mountPath: /var/run/secrets/openshift/serviceaccount
           readOnly: true
-        {{- end }}
         - name: lightspeed-token
           mountPath: /var/run/secrets/lightspeed
           readOnly: true
+        {{- end }}
         {{- if ._rox.central.notifierSecretsEncryption }}
         {{- if ._rox.central.notifierSecretsEncryption.enabled }}
         - name: central-encryption-key-chain
@@ -300,11 +298,11 @@ spec:
               path: token
               audience: openshift
               expirationSeconds: 3600
-      {{- end }}
       - name: lightspeed-token
         secret:
           secretName: lightspeed-operator-query-token
           optional: true
+      {{- end }}
       {{- if ._rox.central.notifierSecretsEncryption }}
       {{- if ._rox.central.notifierSecretsEncryption.enabled }}
       - name: central-encryption-key-chain
