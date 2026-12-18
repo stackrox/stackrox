@@ -84,7 +84,7 @@ proof.json), and a `Makefile` wrapping the CLI for local runs. Contract:
 5. Optionally override `cluster_ready <name> <centralId>` after sourcing:
    verify calls it once per cluster with the Central record id already
    validated against the cluster's live kube-system UID, and the default is
-   a no-op. `write_central_config` and `write_spoke_config` are overridable
+   a no-op. `write_central_config` and `write_secured_cluster_config` are overridable
    the same way (a suite that needs scanners overrides them).
 6. `verify` — waits on `cluster_ready` for every cluster and writes
    `$STATE_DIR/proof.json` (per cluster: context name, live kube-system UID,
