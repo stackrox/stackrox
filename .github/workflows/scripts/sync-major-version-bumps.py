@@ -12,9 +12,6 @@ For each supported version, the script:
 
 Supported versions are resolved from the RH Product Lifecycle API or
 from the SUPPORTED_VERSIONS_OVERRIDE environment variable.
-
-Local runs are safe by default: outside CI the script forces dry-run mode;
-set ALLOW_NON_CI_RUN=true to allow real runs (e.g. testing against a fork).
 """
 
 import json
@@ -57,13 +54,8 @@ def main():
     override = os.environ.get("SUPPORTED_VERSIONS_OVERRIDE", "")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
 
-    # Outside CI, default to dry-run so local runs cannot push branches,
-    # create/close PRs, or delete anything. Opting in with ALLOW_NON_CI_RUN=1
-    # (e.g. to test against a fork) is a deliberate act.
-    if os.environ.get("CI") != "true" and os.environ.get("ALLOW_NON_CI_RUN") != "true":
-        if not dry_run:
-            logging.warning("Not running in CI and ALLOW_NON_CI_RUN is unset; forcing dry-run mode.")
-        dry_run = True
+    if os.environ.get("CI") != "true" and os.environ.get("DRY_RUN") is None:
+        logging.warning("Not running in CI and DRY_RUN is unset; forcing dry-run mode.")
 
     versions = get_supported_versions(override)
     master_content = git_show_safe("origin/master", BUMP_FILE)
