@@ -7,8 +7,6 @@ import (
 	clusterMocks "github.com/stackrox/rox/central/cluster/datastore/mocks"
 	namespaceMocks "github.com/stackrox/rox/central/namespace/datastore/mocks"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stretchr/testify/assert"
 	"go.uber.org/mock/gomock"
 )
@@ -212,8 +210,6 @@ func TestDeploymentWithExclusion(t *testing.T) {
 }
 
 func TestDeploymentMatcher_WithLabelProviders(t *testing.T) {
-	testutils.MustUpdateFeature(t, features.LabelBasedPolicyScoping, true)
-
 	mockCtrl := gomock.NewController(t)
 	defer mockCtrl.Finish()
 

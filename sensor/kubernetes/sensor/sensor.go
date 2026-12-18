@@ -47,7 +47,6 @@ import (
 	"github.com/stackrox/rox/sensor/common/scannerdefinitions"
 	"github.com/stackrox/rox/sensor/common/sensor"
 	signalService "github.com/stackrox/rox/sensor/common/signal"
-	"github.com/stackrox/rox/sensor/common/store"
 	"github.com/stackrox/rox/sensor/common/virtualmachine/vmscraper"
 	"github.com/stackrox/rox/sensor/common/virtualmachine/vsockclient"
 	"github.com/stackrox/rox/sensor/kubernetes/certrefresh"
@@ -82,10 +81,7 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	hm := heritage.NewHeritageManager(pods.GetPodNamespace(), cfg.k8sClient.Kubernetes().CoreV1(), time.Now())
 	storeProvider := resources.InitializeStore(hm)
 
-	var namespaces store.NamespaceStore
-	if features.LabelBasedPolicyScoping.Enabled() {
-		namespaces = storeProvider.Namespaces()
-	}
+	namespaces := storeProvider.Namespaces()
 	admCtrlSettingsMgr := admissioncontroller.NewSettingsManager(clusterID, storeProvider.ClusterLabels(), storeProvider.Deployments(), storeProvider.Pods(), namespaces)
 	var factSettingsMgr *filesystem.FactSettingsManager
 	if features.SensitiveFileActivity.Enabled() {
@@ -100,7 +96,7 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	log.Infof("Install method: %q", helmManagedConfig.GetManagedBy())
 	installmethod.Set(helmManagedConfig.GetManagedBy())
 
-	if features.LabelBasedPolicyScoping.Enabled() && helmManagedConfig != nil {
+	if helmManagedConfig != nil {
 		storeProvider.ClusterLabels().Set(helmManagedConfig.GetClusterConfig().GetClusterLabels())
 	}
 
