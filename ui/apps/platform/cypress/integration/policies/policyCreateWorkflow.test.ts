@@ -1,4 +1,5 @@
 import withAuth from '../../helpers/basicAuth';
+import { hasFeatureFlag } from '../../helpers/features';
 import { getInputByLabel } from '../../helpers/formHelpers';
 import { goToWizardStep } from '../../helpers/wizard';
 import { deletePolicyIfExists, doPolicyPageAction, visitPolicies } from './Policies.helpers';
