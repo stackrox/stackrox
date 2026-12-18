@@ -900,9 +900,9 @@ jobs:
         cat > build-comment.md <<EOF
         ## 🚀 Build Images Ready
 
-        Images are ready for commit ${{ needs.define-job-matrix.outputs.short-commit }}. To use with deploy scripts:
+        Images are ready for commit ${{ needs.define-job-matrix.outputs.short-commit }}. To deploy with roxie:
         \`\`\`bash
-        export MAIN_IMAGE_TAG=${{ needs.define-job-matrix.outputs.build-tag }}
+        roxie deploy -t ${{ needs.define-job-matrix.outputs.build-tag }}
         \`\`\`
         EOF
 
