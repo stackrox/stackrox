@@ -231,7 +231,7 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
             with open(bump_path, "w") as f:
                 f.write(master_content)
             run(["git", "-C", worktree, "add", BUMP_FILE])
-            run(["git", "-C", worktree, "commit", "-m", f"chore: sync {BUMP_FILE} from master"])
+            run(["git", "-C", worktree, "commit", "-m", f"chore: sync {os.path.basename(BUMP_FILE)} from master"])
             run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
         finally:
             # Best-effort cleanup; must not mask the original error.
@@ -275,7 +275,7 @@ def open_pr(sync_branch, base_branch):
         "gh", "pr", "create",
         "--head", sync_branch,
         "--base", base_branch,
-        "--title", f"chore({base_branch}): sync major version bumps file from master",
+        "--title", f"chore({base_branch}): sync {os.path.basename(BUMP_FILE)} from master",
         "--body", (
             f"Automated sync of [`{BUMP_FILE}`]({BUMP_FILE_URL}) from `master` to `{base_branch}`.\n\n"
             "This keeps the major version bump history up to date so that builds "
