@@ -58,7 +58,8 @@ func getLogOnceMaxMemory() int32 {
 // because they don't rely on heavy synchronization with Mutex and use relatively small memory of seen messages
 // (capped by logOnceMaxMemory). If you want to prevent repeated varied messages considering args or level, LogOncef
 // and LogOncePerKeyf are not for you, and you should look at RateLimitedLogger or invent something else.
-// Note that level also does not participate in de-duplication (similar to args).
+// Note that level also does not participate in de-duplication (similar to args). Don't log the same message with
+// different levels.
 func LogOncef(logger Logger, level zapcore.Level, template string, args ...any) {
 	LogOncePerKeyf("", logger, level, template, args...)
 }
