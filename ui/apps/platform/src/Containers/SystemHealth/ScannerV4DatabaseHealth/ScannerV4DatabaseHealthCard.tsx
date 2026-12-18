@@ -73,6 +73,10 @@ function ScannerV4DatabaseHealthCard({
 
     const databaseHealthInfo = getDatabaseHealthInfo(data);
 
+    // Zero is the major the scanner could not determine, and rendering it as a condition
+    // would put a bare "0" in the header.
+    const runningMajor = data?.runningPostgresVersion ?? 0;
+
     // Only until the first response, so that the card does not flicker on every poll.
     const isLoadingInitialRequest = isLoading && pollingCount === 0;
 
@@ -98,9 +102,9 @@ function ScannerV4DatabaseHealthCard({
                     {!isLoadingInitialRequest && !error && (
                         <FlexItem>{databaseHealthInfo.label}</FlexItem>
                     )}
-                    {!error && data?.runningPostgresVersion && (
+                    {!error && runningMajor > 0 && (
                         <FlexItem align={{ default: 'alignRight' }}>
-                            PostgreSQL {data.runningPostgresVersion}
+                            PostgreSQL {runningMajor}
                         </FlexItem>
                     )}
                 </Flex>

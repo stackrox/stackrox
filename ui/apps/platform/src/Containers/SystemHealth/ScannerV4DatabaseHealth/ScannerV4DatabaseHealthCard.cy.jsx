@@ -25,8 +25,8 @@ describe(Cypress.spec.relative, () => {
     it('should report no errors when the database runs the major version expected', () => {
         interceptStatus({
             mode: 'MODE_NORMAL',
-            runningPostgresVersion: '16',
-            expectedPostgresVersion: '16',
+            runningPostgresVersion: 16,
+            expectedPostgresVersion: 16,
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
@@ -41,8 +41,8 @@ describe(Cypress.spec.relative, () => {
     it('should warn and explain when the database fell back to the previous major', () => {
         interceptStatus({
             mode: 'MODE_FALLBACK',
-            runningPostgresVersion: '15',
-            expectedPostgresVersion: '16',
+            runningPostgresVersion: 15,
+            expectedPostgresVersion: 16,
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
@@ -59,8 +59,8 @@ describe(Cypress.spec.relative, () => {
     it('should not claim health when the database did not report a version', () => {
         interceptStatus({
             mode: 'MODE_INVALID',
-            runningPostgresVersion: '',
-            expectedPostgresVersion: '',
+            runningPostgresVersion: 0,
+            expectedPostgresVersion: 0,
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
@@ -87,8 +87,8 @@ describe(Cypress.spec.relative, () => {
     it('should not claim health for an unrecognized mode', () => {
         interceptStatus({
             mode: 'MODE_SOMETHING_NEWER',
-            runningPostgresVersion: '17',
-            expectedPostgresVersion: '17',
+            runningPostgresVersion: 17,
+            expectedPostgresVersion: 17,
             lastUpdated: '2026-12-16T12:00:00Z',
         });
 
@@ -115,8 +115,8 @@ describe(Cypress.spec.relative, () => {
     it('should refetch when the polling count increases', () => {
         interceptStatus({
             mode: 'MODE_NORMAL',
-            runningPostgresVersion: '16',
-            expectedPostgresVersion: '16',
+            runningPostgresVersion: 16,
+            expectedPostgresVersion: 16,
             lastUpdated: '2026-12-16T12:00:00Z',
         }).as('status');
 
@@ -138,8 +138,8 @@ describe(Cypress.spec.relative, () => {
                 req.reply({
                     status: {
                         mode: 'MODE_FALLBACK',
-                        runningPostgresVersion: '15',
-                        expectedPostgresVersion: '16',
+                        runningPostgresVersion: 15,
+                        expectedPostgresVersion: 16,
                         lastUpdated: '2026-12-16T12:00:00Z',
                     },
                 });
