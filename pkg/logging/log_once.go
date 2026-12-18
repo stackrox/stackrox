@@ -93,8 +93,6 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 		return
 	}
 
-	logger.Logf(level, template, args...)
-
 	if logOnceMemoryUsed.Add(1) > logOnceMaxMemory() {
 		if !logOnceLimitNotified.Swap(true) {
 			thisModuleLogger.Warnf("logOnceMaxMemory=%d limit reached. "+
@@ -119,4 +117,6 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 			return true
 		})
 	}
+
+	logger.Logf(level, template, args...)
 }

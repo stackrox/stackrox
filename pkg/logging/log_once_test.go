@@ -70,6 +70,18 @@ func (s *logOnceTestSuite) TestLogOncePerKeyf() {
 	LogOncePerKeyf("sensor 2", s.mockLogger, zapcore.InfoLevel, "This sensor %s is unhealthy %d seconds", "sensor 2", 1)
 }
 
+func (s *logOnceTestSuite) TestLogOncefRecoveredPanic() {
+	logger := LoggerForModule()
+
+	s.Panics(func() {
+		LogOncef(logger, zapcore.PanicLevel, "test panic message")
+	})
+
+	// It's normal for HTTP or gRPC handlers to recover panics and here we check that all accounting has happened
+	// despite the panic.
+	s.Equal(int32(1), logOnceMemoryUsed.Load())
+}
+
 func (s *logOnceTestSuite) TestLogOncefSizeLimit() {
 	s.mockLogger.EXPECT().Logf(gomock.Any(), gomock.Any()).AnyTimes()
 
