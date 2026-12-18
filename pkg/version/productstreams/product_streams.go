@@ -121,17 +121,6 @@ func OverrideBumpsForTesting(t interface {
 	t.Cleanup(func() { parsedBumps = old })
 }
 
-// HighestKnownMajor returns the major of the last bump's 'to' value, i.e.
-// the highest major the bump history knows about.
-func HighestKnownMajor() int {
-	if len(parsedBumps) == 0 {
-		return 0
-	}
-	// parsedBumps is sorted by 'from' and non-overlapping, so the last
-	// bump has the highest 'to'.
-	return parsedBumps[len(parsedBumps)-1].To.X
-}
-
 // GetNextYStream returns the next Y-stream version for a given major.minor.
 // If v is at or past a bump's From field (v.Y >= bump.From.Y within the same
 // major), the next version is the bump's To (e.g. {4,11} -> {5,0}). This

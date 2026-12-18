@@ -38,15 +38,22 @@ func TestCheckVersion(t *testing.T) {
 		"recorded major.0 passes": {
 			version: "5.0.0-rc.1",
 		},
-		"pre-bump major passes": {
-			version: "3.10.5-2-gabcdef1234",
-		},
 		"x version placeholder passes": {
 			version: "5.1.x-918-g2888ba97ea",
+		},
+		"pre-history version passes": {
+			version: "3.10.5-2-gabcdef1234",
+		},
+		"pre-history boundary passes": {
+			version: "3.74.0-2-gabcdef1234",
 		},
 		"phantom version fails": {
 			version: "4.12.0-5-gabcdef1234",
 			wantErr: "phantom Y-stream",
+		},
+		"phantom version in the first bumped major fails": {
+			version: "3.75.0-5-gabcdef1234",
+			wantErr: "major the bump history does not know about",
 		},
 		"major.0 without bump entry fails": {
 			version: "6.0.0-5-gabcdef1234",
@@ -56,20 +63,29 @@ func TestCheckVersion(t *testing.T) {
 			version: "6.8.0-5-gabcdef1234",
 			wantErr: "major the bump history does not know about",
 		},
-		"empty bump history fails for major.0": {
-			version:       "5.0.0-5-gabcdef1234",
-			wantErr:       "major the bump history does not know about",
-			overrideBumps: "bumps: []\n",
-		},
-		"gap major inside the history fails": {
-			version: "5.0.0-5-gabcdef1234",
-			wantErr: "computing the previous Y-stream of version 5.0",
+		"gap major fails": {
+			version: "5.1.0-5-gabcdef1234",
+			wantErr: "major the bump history does not know about",
 			overrideBumps: `bumps:
   - from: "3.74"
     to: "4.0"
   - from: "4.11"
     to: "6.0"
 `,
+		},
+		"bump to major passes in gap history": {
+			version: "6.0.0-5-gabcdef1234",
+			overrideBumps: `bumps:
+  - from: "3.74"
+    to: "4.0"
+  - from: "4.11"
+    to: "6.0"
+`,
+		},
+		"empty bump history fails": {
+			version:       "5.0.0-5-gabcdef1234",
+			wantErr:       "major the bump history does not know about",
+			overrideBumps: "bumps: []\n",
 		},
 		"invalid version string fails": {
 			version: "not-a-version",
