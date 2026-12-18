@@ -338,6 +338,9 @@ func TestPopulateImageMetadataMultiArchMultiplePods(t *testing.T) {
 			// localImages is keyed by the pinned reference, as the resolver builds it
 			// before any rewrite has happened.
 			localImages: []string{indexPin},
+			// The variant where localImages is already keyed by the child digest, as a
+			// rebuild of the same mutated wrap sees it, is covered by
+			// TestPopulateImageMetadataMultiArchResolverRebuild.
 			// The second, older pod is processed after the newest pod rewrote the name, so
 			// it exercises the spec-reference fallback in the locality lookup.
 			pods: []testPod{
@@ -348,9 +351,6 @@ func TestPopulateImageMetadataMultiArchMultiplePods(t *testing.T) {
 			expectedName:         repo + "@" + amd64Child,
 			expectedClusterLocal: true,
 		},
-		// The case of an already-rewritten image whose resolver-built localImages are keyed
-		// by the child digest is covered by TestPopulateImageMetadataMultiArchResolverRebuild,
-		// which models the rebuild on the same mutated wrap instead of a fresh wrap.
 		"an unrelated older pod cannot make the image cluster-local": {
 			// An older pod's container shares the container name but references an unrelated
 			// cluster-local image. Locality must be decided from the pinned reference only,
