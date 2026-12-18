@@ -491,13 +491,6 @@ func (s *policyValidator) validateNodeEventPolicy(policy *storage.Policy) error 
 		return nil
 	}
 
-	if !features.SensitiveFileActivity.Enabled() {
-		// There's a possibility that a node event policy is provided via the
-		// API without the feature flag enabled (via JSON import or CR) so prevent
-		// further validation
-		return fmt.Errorf("%s is disabled, Node event policies are unavailable.", features.SensitiveFileActivity.EnvVar())
-	}
-
 	if !booleanpolicy.HasDiscreteEventSource(policy, storage.EventSource_NODE_EVENT) {
 		return errors.New("Node event policies must contain only node fields")
 	}
@@ -514,11 +507,7 @@ func (s *policyValidator) validateNodeEventPolicy(policy *storage.Policy) error 
 
 func (s *policyValidator) eventSourceError() error {
 	eventSources := []string{
-		"deployment", "audit event",
-	}
-
-	if features.SensitiveFileActivity.Enabled() {
-		eventSources = append(eventSources, "node")
+		"deployment", "audit event", "node",
 	}
 
 	return fmt.Errorf("event source must be %s for runtime policies", strings.Join(eventSources, " or "))
