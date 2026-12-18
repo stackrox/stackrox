@@ -102,18 +102,18 @@ func LogOncePerKeyf(key string, logger Logger, level zapcore.Level, template str
 				logOnceMaxMemoryVarName,
 				logOnceMaxMemory())
 		}
-		logOnceMemory.Range(func(randomKey, _ any) bool {
-			if randomKey == fullKey {
-				// Don't forget what we just added, iterate to try another randomKey.
-				// It can happen that another goroutine will find and delete the key just inserted by this one due to
-				// the random iteration order. It's fine.
+		logOnceMemory.Range(func(someKey, _ any) bool {
+			if someKey == fullKey {
+				// Don't forget what we just added, iterate to try another key from the map.
+				// The iteration order is implementation-dependent and not something we control. It can happen that
+				// another goroutine will find and delete the key just inserted. It's fine.
 				return true
 			}
-			if _, deleted := logOnceMemory.LoadAndDelete(randomKey); deleted {
+			if _, deleted := logOnceMemory.LoadAndDelete(someKey); deleted {
 				logOnceMemoryUsed.Add(-1)
 				return false // Stop iterating.
 			}
-			// Some other thread deleted the same randomKey, keep iterating to try another one.
+			// Some other thread deleted the same key, keep iterating to try another one.
 			return true
 		})
 	}
