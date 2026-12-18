@@ -35,7 +35,6 @@ LIFECYCLE_API_RETRY_DELAY = 5  # seconds
 LIFECYCLE_API_TIMEOUT = 30  # seconds
 RUN_TIMEOUT = 120  # seconds
 
-# GitHub Actions always sets these; fall back to the canonical repo for local runs.
 REPO_URL = (
     os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + "/" +
     os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')
@@ -54,7 +53,7 @@ def main():
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "")
 
     if os.environ.get("CI") != "true" and os.environ.get("DRY_RUN") is None:
-        logging.warning("Not running in CI and DRY_RUN is unset; forcing dry-run mode.")
+        logging.warning("Not running in CI and DRY_RUN is unset; dry-run mode applies.")
 
     versions = get_supported_versions(override)
     master_content = git_show_safe("origin/master", BUMP_FILE)
@@ -140,11 +139,8 @@ def process_branch(branch, master_content, dry_run):
 
 
 def cleanup_stale_sync(base_branch, sync_branch, existing_pr, sync_branch_exists, dry_run):
-    """When the release branch is already up to date, remove any sync
-    artifacts from an earlier run: an open PR whose content is stale (e.g.
-    the same change landed on the release branch by other means), or an
-    orphaned sync branch left behind by a merged PR or an aborted run.
-    """
+    # The release branch is already up to date, so any leftover sync PR or
+    # branch is stale (e.g. the same change landed on it by other means).
 
     if existing_pr is None and not sync_branch_exists:
         return ":white_check_mark: File matches master"
@@ -178,15 +174,11 @@ def cleanup_stale_sync(base_branch, sync_branch, existing_pr, sync_branch_exists
 
 
 def create_or_update_pr(base_branch, sync_branch, existing_pr, master_content):
-    # Rewriting the sync branch from the current base branch on every run keeps
-    # it free of stale history (old base tips, manual commits) regardless of
-    # whether it was previously updated, orphaned without a PR, or left behind
-    # by a merged PR. Pushing identical content just moves the PR head to a new
-    # commit SHA, which is harmless.
+    # Rewriting the sync branch from scratch on every run drops any stale
+    # history; re-pushing identical content just moves the PR head to a
+    # new SHA.
     rebuild_sync_branch(sync_branch, base_branch, master_content)
 
-    # gh pr create is not idempotent: it fails if an open PR already exists
-    # for this head/base pair, so check first.
     if existing_pr:
         return f":arrows_counterclockwise: [PR #{existing_pr['number']}]({existing_pr['url']}) updated"
 
@@ -195,18 +187,11 @@ def create_or_update_pr(base_branch, sync_branch, existing_pr, master_content):
 
 
 def rebuild_sync_branch(sync_branch, base_branch, master_content):
-    """Recreate the sync branch from scratch: current base branch plus one
-    commit with the new file content, then force-push it.
-
-    All modifications happen in a temporary, disposable worktree so the
-    main checkout is never touched; only remote refs change.
-
-    Fetching both branches refreshes the remote-tracking refs so that
-    --force-with-lease can verify them. The sync branch is only fetched
-    when it exists on the remote; if it was created between the check and
-    the push, the lease check fails safely with "stale info" instead of
-    silently overwriting it.
-    """
+    # Recreate the sync branch from scratch (current base branch plus one
+    # commit) and force-push it, all inside a disposable worktree so the
+    # main checkout is never touched.
+    # Relies on process_branch having fetched both branches: --force-with-lease
+    # only means something against fresh remote-tracking refs.
     with tempfile.TemporaryDirectory(
         prefix="sync-version-bumps-", ignore_cleanup_errors=True
     ) as worktree:
@@ -224,12 +209,6 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
 
 
 def find_open_pr(head, base):
-    """Find the open PR from the given head branch into base and return
-    its number and URL.
-
-    At most one PR is expected; raises an error if the selection matches
-    more than one, since that means our filtering logic is broken.
-    """
     _, stdout = run(
         ["gh", "pr", "list",
          "--state", "open",
@@ -250,6 +229,8 @@ def find_open_pr(head, base):
 
 
 def open_pr(sync_branch, base_branch):
+    # gh pr create fails if an open PR already exists for this head/base
+    # pair, hence the find_open_pr lookup in process_branch.
     _, stdout = run([
         "gh", "pr", "create",
         "--head", sync_branch,
@@ -273,13 +254,8 @@ def local_branch_exists(ref):
 
 
 def remote_branch_exists(branch):
-    """Check whether the branch exists on origin.
-
-    Takes a bare branch name (not a ref), unlike local_branch_exists which
-    checks a local ref. git ls-remote --exit-code exits 2 when no refs
-    match, so check=False is used and "not found" is reported as a normal
-    negative result, not an error.
-    """
+    # Takes a bare branch name, unlike local_branch_exists which takes a ref.
+    # ls-remote --exit-code exits 2 when no refs match, hence check=False.
     ok, _ = run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch], check=False)
     return ok
 
