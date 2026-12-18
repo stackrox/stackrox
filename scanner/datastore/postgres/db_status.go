@@ -3,10 +3,10 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
+	"github.com/stackrox/rox/pkg/utils"
 )
 
 // expectedPostgresMajor is the PostgreSQL major version this release expects
@@ -27,13 +27,20 @@ func GetDatabaseStatus(ctx context.Context, pool *pgxpool.Pool) (*v4.DatabaseSta
 		return nil, fmt.Errorf("querying database version: %w", err)
 	}
 
-	var runningMajor string
-	if major := versionNum / 10000; major > 0 {
-		runningMajor = strconv.Itoa(major)
+	// server_version_num packs the version as major*10000 + minor, so integer division
+	// by 10000 is the major. Anything below 10000 is an answer this does not understand,
+	// and the zero it yields is how an undetermined version is reported.
+	runningMajor := int32(versionNum / 10000)
+
+	// Serving a major this release has no binaries for means expectedPostgresMajor was
+	// not raised along with the base image. No upgrade can lead out of it, so break
+	// development builds and leave release builds to report it as invalid.
+	if runningMajor > expectedPostgresMajor {
+		utils.Should(fmt.Errorf("scanner-v4-db serves PostgreSQL %d, ahead of the expected %d", runningMajor, expectedPostgresMajor))
 	}
 
 	return &v4.DatabaseStatus{
 		RunningVersion:  runningMajor,
-		ExpectedVersion: strconv.Itoa(expectedPostgresMajor),
+		ExpectedVersion: expectedPostgresMajor,
 	}, nil
 }

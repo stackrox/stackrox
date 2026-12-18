@@ -20,58 +20,58 @@ func TestDatabaseStatusToStorage(t *testing.T) {
 		},
 		"database running the major expected": {
 			status: &v4.DatabaseStatus{
-				RunningVersion:  "16",
-				ExpectedVersion: "16",
+				RunningVersion:  16,
+				ExpectedVersion: 16,
 			},
 			expected: &storage.ScannerV4DatabaseStatus{
 				Mode:                    storage.ScannerV4DatabaseStatus_MODE_NORMAL,
-				RunningPostgresVersion:  "16",
-				ExpectedPostgresVersion: "16",
+				RunningPostgresVersion:  16,
+				ExpectedPostgresVersion: 16,
 			},
 		},
 		"database fell back to the previous major": {
 			status: &v4.DatabaseStatus{
-				RunningVersion:  "15",
-				ExpectedVersion: "16",
+				RunningVersion:  15,
+				ExpectedVersion: 16,
 			},
 			expected: &storage.ScannerV4DatabaseStatus{
 				Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
-				RunningPostgresVersion:  "15",
-				ExpectedPostgresVersion: "16",
+				RunningPostgresVersion:  15,
+				ExpectedPostgresVersion: 16,
 			},
 		},
-		"database ahead of the major expected is not normal": {
+		"database ahead of the major expected is not a fallback": {
 			status: &v4.DatabaseStatus{
-				RunningVersion:  "17",
-				ExpectedVersion: "16",
-			},
-			expected: &storage.ScannerV4DatabaseStatus{
-				Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
-				RunningPostgresVersion:  "17",
-				ExpectedPostgresVersion: "16",
-			},
-		},
-		"database did not state the major it runs": {
-			status: &v4.DatabaseStatus{
-				RunningVersion:  "",
-				ExpectedVersion: "16",
+				RunningVersion:  17,
+				ExpectedVersion: 16,
 			},
 			expected: &storage.ScannerV4DatabaseStatus{
 				Mode:                    storage.ScannerV4DatabaseStatus_MODE_INVALID,
-				ExpectedPostgresVersion: "16",
+				RunningPostgresVersion:  17,
+				ExpectedPostgresVersion: 16,
 			},
 		},
-		"scanner did not state the major it expects": {
+		"database major could not be determined": {
 			status: &v4.DatabaseStatus{
-				RunningVersion:  "16",
-				ExpectedVersion: "",
+				RunningVersion:  0,
+				ExpectedVersion: 16,
+			},
+			expected: &storage.ScannerV4DatabaseStatus{
+				Mode:                    storage.ScannerV4DatabaseStatus_MODE_INVALID,
+				ExpectedPostgresVersion: 16,
+			},
+		},
+		"expected major could not be determined": {
+			status: &v4.DatabaseStatus{
+				RunningVersion:  16,
+				ExpectedVersion: 0,
 			},
 			expected: &storage.ScannerV4DatabaseStatus{
 				Mode:                   storage.ScannerV4DatabaseStatus_MODE_INVALID,
-				RunningPostgresVersion: "16",
+				RunningPostgresVersion: 16,
 			},
 		},
-		"neither major stated": {
+		"neither major determined": {
 			status: &v4.DatabaseStatus{},
 			expected: &storage.ScannerV4DatabaseStatus{
 				Mode: storage.ScannerV4DatabaseStatus_MODE_INVALID,

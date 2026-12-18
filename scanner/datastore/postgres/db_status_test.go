@@ -19,11 +19,13 @@ func TestGetDatabaseStatus(t *testing.T) {
 
 	var serverVersion string
 	require.NoError(t, pool.QueryRow(ctx, `SHOW server_version`).Scan(&serverVersion))
-	runningMajor, _, _ := strings.Cut(serverVersion, ".")
+	major, _, _ := strings.Cut(serverVersion, ".")
+	runningMajor, err := strconv.Atoi(major)
+	require.NoError(t, err)
 
 	status, err := GetDatabaseStatus(ctx, pool)
 	require.NoError(t, err)
 
-	assert.Equal(t, runningMajor, status.GetRunningVersion())
-	assert.Equal(t, strconv.Itoa(expectedPostgresMajor), status.GetExpectedVersion())
+	assert.Equal(t, int32(runningMajor), status.GetRunningVersion())
+	assert.EqualValues(t, expectedPostgresMajor, status.GetExpectedVersion())
 }

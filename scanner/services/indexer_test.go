@@ -434,8 +434,8 @@ func (s *indexerServiceTestSuite) Test_HasIndexReport() {
 
 func (s *indexerServiceTestSuite) Test_GetMetadata() {
 	dbStatus := &v4.DatabaseStatus{
-		RunningVersion:  "15.20",
-		ExpectedVersion: "16",
+		RunningVersion:  15,
+		ExpectedVersion: 16,
 	}
 
 	s.Run("reports the database status", func() {

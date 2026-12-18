@@ -262,8 +262,8 @@ func (s *debugServiceTestSuite) TestGetBundle() {
 func (s *debugServiceTestSuite) TestGetScannerV4DBStatuses() {
 	fallback := &storage.ScannerV4DatabaseStatus{
 		Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
-		RunningPostgresVersion:  "15",
-		ExpectedPostgresVersion: "16",
+		RunningPostgresVersion:  15,
+		ExpectedPostgresVersion: 16,
 	}
 	// A database that did not say, which the bundle has to state rather than omit.
 	unknown := &storage.ScannerV4DatabaseStatus{

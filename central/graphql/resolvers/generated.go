@@ -1167,10 +1167,10 @@ func registerGeneratedTypes(builder generator.SchemaBuilder) {
 		"statusErrors: [String!]!",
 	}))
 	utils.Must(builder.AddType("ScannerV4DatabaseStatus", []string{
-		"expectedPostgresVersion: String!",
+		"expectedPostgresVersion: Int!",
 		"lastUpdated: Time",
 		"mode: ScannerV4DatabaseStatus_Mode!",
-		"runningPostgresVersion: String!",
+		"runningPostgresVersion: Int!",
 	}))
 	generator.RegisterProtoEnum(builder, reflect.TypeOf(storage.ScannerV4DatabaseStatus_Mode(0)))
 	utils.Must(builder.AddType("Scope", []string{
@@ -12589,7 +12589,7 @@ func (resolver *Resolver) wrapScannerV4DatabaseStatusesWithContext(ctx context.C
 	return output, nil
 }
 
-func (resolver *scannerV4DatabaseStatusResolver) ExpectedPostgresVersion(ctx context.Context) string {
+func (resolver *scannerV4DatabaseStatusResolver) ExpectedPostgresVersion(ctx context.Context) int32 {
 	value := resolver.data.GetExpectedPostgresVersion()
 	return value
 }
@@ -12604,7 +12604,7 @@ func (resolver *scannerV4DatabaseStatusResolver) Mode(ctx context.Context) strin
 	return value.String()
 }
 
-func (resolver *scannerV4DatabaseStatusResolver) RunningPostgresVersion(ctx context.Context) string {
+func (resolver *scannerV4DatabaseStatusResolver) RunningPostgresVersion(ctx context.Context) int32 {
 	value := resolver.data.GetRunningPostgresVersion()
 	return value
 }
