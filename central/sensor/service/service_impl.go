@@ -132,28 +132,7 @@ func (s *serviceImpl) Communicate(server central.SensorService_CommunicateServer
 	installInfo, err := telemetry.FetchInstallInfo(context.Background(), s.installation)
 	utils.Should(err)
 
-	capabilities := sliceutils.SortedStringSlice(eventPipeline.Capabilities()...)
-	capabilities = append(capabilities, centralsensor.SecuredClusterCertificatesReissue)
-	capabilities = append(capabilities, centralsensor.SendDeduperStateOnReconnect)
-	if features.ComplianceEnhancements.Enabled() {
-		capabilities = append(capabilities, centralsensor.ComplianceV2Integrations)
-		capabilities = append(capabilities, centralsensor.ComplianceV2TailoredProfiles)
-		capabilities = append(capabilities, centralsensor.ComplianceV2Remediations)
-	}
-	if features.ScannerV4.Enabled() {
-		capabilities = append(capabilities, centralsensor.ScannerV4Supported)
-	}
-	if features.ClusterRegistrationSecrets.Enabled() {
-		capabilities = append(capabilities, centralsensor.ClusterRegistrationSecretSupported)
-	}
-	if features.FlattenImageData.Enabled() {
-		capabilities = append(capabilities, centralsensor.FlattenImageData)
-	}
-	capabilities = append(capabilities, centralsensor.InitContainerSupport)
-	if features.OCPConsoleIntegration.Enabled() {
-		capabilities = append(capabilities, centralsensor.InternalTokenAPISupported.String())
-		capabilities = append(capabilities, centralsensor.CentralProxyPathFiltering.String())
-	}
+	capabilities := centralHelloCapabilities(eventPipeline.Capabilities())
 
 	preferences := s.manager.GetConnectionPreference(clusterID)
 
@@ -230,6 +209,33 @@ func (s *serviceImpl) Communicate(server central.SensorService_CommunicateServer
 	log.Infof("Cluster %s (%s) has successfully connected to Central.", cluster.GetName(), cluster.GetId())
 
 	return s.manager.HandleConnection(server.Context(), sensorHello, cluster, eventPipeline, server)
+}
+
+func centralHelloCapabilities(pipelineCaps []centralsensor.CentralCapability) []string {
+	caps := []centralsensor.CentralCapability{
+		centralsensor.SecuredClusterCertificatesReissue,
+		centralsensor.SendDeduperStateOnReconnect,
+		centralsensor.InitContainerSupport,
+		centralsensor.InternalTokenAPISupported,
+		centralsensor.CentralProxyPathFiltering,
+	}
+	if features.ComplianceEnhancements.Enabled() {
+		caps = append(caps,
+			centralsensor.ComplianceV2Integrations,
+			centralsensor.ComplianceV2TailoredProfiles,
+			centralsensor.ComplianceV2Remediations,
+		)
+	}
+	if features.ScannerV4.Enabled() {
+		caps = append(caps, centralsensor.ScannerV4Supported)
+	}
+	if features.ClusterRegistrationSecrets.Enabled() {
+		caps = append(caps, centralsensor.ClusterRegistrationSecretSupported)
+	}
+	if features.FlattenImageData.Enabled() {
+		caps = append(caps, centralsensor.FlattenImageData)
+	}
+	return append(sliceutils.SortedStringSlice(pipelineCaps...), sliceutils.StringSlice(caps...)...)
 }
 
 func isCARotationSupported(sensorHello *central.SensorHello) bool {

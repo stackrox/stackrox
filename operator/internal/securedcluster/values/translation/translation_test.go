@@ -15,7 +15,6 @@ import (
 	"github.com/stackrox/rox/operator/internal/utils/testutils"
 	testingUtils "github.com/stackrox/rox/operator/internal/values/testing"
 	"github.com/stackrox/rox/operator/internal/values/translation"
-	"github.com/stackrox/rox/pkg/features"
 	pkgKubernetes "github.com/stackrox/rox/pkg/kubernetes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1523,8 +1522,6 @@ func TestDeploymentDefaults(t *testing.T) {
 }
 
 func TestConsolePluginValues(t *testing.T) {
-	t.Setenv(features.OCPConsoleIntegration.EnvVar(), "true")
-
 	t.Run("enabled when API available", func(t *testing.T) {
 		client := testutils.NewFakeClientBuilderWithConsolePluginListError(t, nil).Build()
 		translator := Translator{client: client, direct: client}
