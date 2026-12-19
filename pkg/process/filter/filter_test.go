@@ -28,6 +28,11 @@ func TestBasicFilter(t *testing.T) {
 		expected []bool
 	}{
 		{
+			name:     "prefix and descendant hits survive sibling growth",
+			args:     []string{"a", "a b", "a b c", "a d", "e", "f", "a", "a b", "a b c", "a", "a b", "a b c"},
+			expected: []bool{true, true, true, true, true, true, true, true, true, false, false, false},
+		},
+		{
 			name:     "general stopping",
 			args:     []string{"1 2 3", "1 2 3", "1 2 3"},
 			expected: []bool{true, true, false},
