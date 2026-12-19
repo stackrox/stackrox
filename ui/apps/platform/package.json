@@ -12,6 +12,9 @@
         "directory": "ui/apps/platform"
     },
     "license": "UNLICENSED",
+    "scarfSettings": {
+        "enabled": false
+    },
     "dependencies": {
         "@apollo/client": "^3.8.10",
         "@lifeomic/axios-fetch": "^3.1.0",
@@ -70,7 +73,6 @@
         "react-toastify": "^7.0.3",
         "react-truncate": "^2.4.0",
         "react-vis": "^1.12.1",
-        "redoc": "^2.5.0",
         "redux": "^4.1.2",
         "redux-form": "^8.3.10",
         "redux-saga": "^0.16.0",
@@ -78,6 +80,7 @@
         "reselect": "^4.1.2",
         "store": "^2.0.12",
         "styled-components": "^5.3.1",
+        "swagger-ui-react": "^5.36.0",
         "use-deep-compare-effect": "^1.8.1",
         "victory": "^37.3.6",
         "yaml": "^2.8.4",
@@ -194,10 +197,7 @@
             "react": "^18.0.0"
         },
         "react-dropzone": "14.3.2",
-        "js-yaml": "^4.3.2",
-        "@redocly/openapi-core": {
-            "minimatch": "^11.0.10"
-        }
+        "js-yaml": "^4.3.2"
     },
     "browserslist": [
         "Chrome >= 80"
