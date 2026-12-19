@@ -45,7 +45,14 @@ message CollectorConfig {
     int64 max_connections_per_minute = 2;
   }
 
+  message Processes {
+    // If true, the kernel-resolved executable path is reported for process
+    // signals and their lineage.
+    bool enable_resolved_exe_path = 1;
+  }
+
   Networking networking = 1;
+  Processes processes = 2;
 }
 
 message ProcessSignal {
