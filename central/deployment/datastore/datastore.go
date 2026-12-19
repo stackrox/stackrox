@@ -9,6 +9,7 @@ import (
 	"github.com/stackrox/rox/central/deployment/views"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
 	pbDS "github.com/stackrox/rox/central/processbaseline/datastore"
@@ -66,8 +67,9 @@ func newDataStore(
 	clusterRanker *ranking.Ranker,
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
-	platformMatcher platformmatcher.PlatformMatcher) (DataStore, error) {
-	ds := newDatastoreImpl(storage, images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher)
+	platformMatcher platformmatcher.PlatformMatcher,
+	imageWorkloadHistory workloadhistory.DataStore) (DataStore, error) {
+	ds := newDatastoreImpl(storage, images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher, imageWorkloadHistory)
 
 	go ds.initializeRanker()
 	return ds, nil
@@ -86,5 +88,5 @@ func New(pool postgres.DB,
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
 	platformMatcher platformmatcher.PlatformMatcher) (DataStore, error) {
-	return newDataStore(pgStore.NewFullStore(pool), images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher)
+	return newDataStore(pgStore.NewFullStore(pool), images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher, workloadhistory.New(pool))
 }

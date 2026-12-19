@@ -8,6 +8,7 @@ import (
 	pgStore "github.com/stackrox/rox/central/deployment/datastore/internal/store/postgres"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
+	"github.com/stackrox/rox/central/imagev2/workloadhistory"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
 	pbDS "github.com/stackrox/rox/central/processbaseline/datastore"
@@ -33,6 +34,7 @@ type DeploymentTestStoreParams struct {
 	ClusterRanker                     *ranking.Ranker
 	NamespaceRanker                   *ranking.Ranker
 	DeploymentRanker                  *ranking.Ranker
+	ImageWorkloadHistoryDataStore     workloadhistory.DataStore
 }
 
 // NewTestDataStore allows for direct creation of the datastore for testing purposes
@@ -59,6 +61,7 @@ func NewTestDataStore(
 		storeParams.NamespaceRanker,
 		storeParams.DeploymentRanker,
 		platformmatcher.GetTestPlatformMatcherWithDefaultPlatformComponentConfig(mockCtrl),
+		storeParams.ImageWorkloadHistoryDataStore,
 	)
 
 	ds.initializeRanker()
@@ -94,5 +97,6 @@ func GetTestPostgresDataStore(t testing.TB, pool postgres.DB) (DataStore, error)
 		namespaceRanker,
 		deploymentRanker,
 		platformmatcher.GetTestPlatformMatcherWithDefaultPlatformComponentConfig(mockCtrl),
+		workloadhistory.New(pool),
 	), nil
 }
