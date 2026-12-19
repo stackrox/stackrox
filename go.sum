@@ -254,8 +254,8 @@ github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0 h1:Vy4f4nhStpwE8FCZnmVCMCm2
 github.com/aws/aws-sdk-go-v2/service/ssooidc v1.45.0/go.mod h1:H7XpUqEFHODiav2t7BDGFtoeuPmJzKR7Ee7DtfRt6+s=
 github.com/aws/aws-sdk-go-v2/service/sts v1.56.1 h1:qPglvwzK4FOvCm8sZGNJboohdZEbTS3lv3mWisny6xA=
 github.com/aws/aws-sdk-go-v2/service/sts v1.56.1/go.mod h1:4ahSZmLh0i3JnZlNIe8n6JyJTul+3aHLvXvi8MHspVQ=
-github.com/aws/smithy-go v1.30.0 h1:D9Simm8hcDgzOd7Ai/IQxv3AUCEgFq6Ntfch56WNbOk=
-github.com/aws/smithy-go v1.30.0/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
+github.com/aws/smithy-go v1.31.0 h1:3UFIb1khhlIxojO6NfH6E8OpPISTXNKYv2aYAGxOW6A=
+github.com/aws/smithy-go v1.31.0/go.mod h1:YE2RhdIuDbA5E5bTdciG9KrW3+TiEONeUWCqxX9i1Fc=
 github.com/aymerick/douceur v0.2.0 h1:Mv+mAeH1Q+n9Fr+oyamOlAkUNPWPlA8PPGR0QAaYuPk=
 github.com/aymerick/douceur v0.2.0/go.mod h1:wlT5vV2O3h55X9m7iVYN0TBM0NH/MmbLnd30/FjWUq4=
 github.com/beevik/etree v1.7.0 h1:xjBk9O4p4x7D1YajePjfLzdaFC4/uYUENA7P0pv6gXA=
