@@ -167,7 +167,7 @@ func inNamespace(clusterID, namespaceName string) []sac.ScopeKey {
 	return []sac.ScopeKey{sac.ClusterScopeKey(clusterID), sac.NamespaceScopeKey(namespaceName)}
 }
 
-func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnricher() {
+func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetScopedAccessControlContextEnricher() {
 	deploymentViewer := roletest.NewResolvedRole("SmokeDeploymentViewer", deploymentReadPermissions(), firstNamespaceAccessScope())
 	unrestrictedViewer := roletest.NewResolvedRole("SmokeUnrestrictedViewer", deploymentReadPermissions(), rolePkg.AccessScopeIncludeAll)
 
@@ -252,7 +252,7 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 	for name, tc := range tests {
 		s.Run(name, func() {
 			baseEnricher := &Enricher{DB: func() postgres.DB { return s.db }}
-			contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+			contextEnricher := baseEnricher.GetScopedAccessControlContextEnricher(observe.NewAuthzTraceSink())
 			enrichedCtx, err := contextEnricher(tc.ctx)
 			s.Require().NoError(err)
 
@@ -269,7 +269,7 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestGetPreAuthContextEnri
 
 func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestAuthzTraceAddedOnlyForActiveSink() {
 	baseEnricher := &Enricher{DB: func() postgres.DB { return s.db }}
-	contextEnricher := baseEnricher.GetPreAuthContextEnricher(observe.NewAuthzTraceSink())
+	contextEnricher := baseEnricher.GetScopedAccessControlContextEnricher(observe.NewAuthzTraceSink())
 	ctx := basic.ContextWithAdminIdentity(s.T(), s.authProvider)
 
 	enrichedCtx, err := contextEnricher(ctx)
@@ -278,7 +278,7 @@ func (s *rootScopeCheckerCoreContextEnricherTestSuite) TestAuthzTraceAddedOnlyFo
 
 	sink := observe.NewAuthzTraceSink()
 	_ = sink.Subscribe(context.Background())
-	contextEnricher = GetEnricher().GetPreAuthContextEnricher(sink)
+	contextEnricher = baseEnricher.GetScopedAccessControlContextEnricher(sink)
 	enrichedCtx, err = contextEnricher(ctx)
 	s.Require().NoError(err)
 	s.NotNil(observe.AuthzTraceFromContext(enrichedCtx), "expected an authz trace while the sink is active")
