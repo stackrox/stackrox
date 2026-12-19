@@ -76,6 +76,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-37719: Increase Node.js requirement in ui folder from 22.13.0 EOL to 24 LTS
 - ROX-40093: An audit of CVE-2026-139998 vulnerability points determined that there is no current path to an attack in the existing code. Safeguards have been put in place to statically prevent code changes that would expose this vulnerability before the affected dependency is removed in the following release.
 - `central-db` and `scanner-v4-db` containers now include `pg_repack` Postgres extension for manually invoking tables and indexes cleanup in certain cases.
+- ROX-39737: Changes the ECR Registry Timeout from the AWS default of 30s to 10s to allow for faster authentication failures. This is tunable through the `ROX_REGISTRY_ECR_TOKEN_REFRESH_TIMEOUT` env var for high-latency environments.
 
 ## [5.0.0]
 
@@ -135,7 +136,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-33673: A new default policy has been added to detect missing egress NetworkPolicy associated with deployments. The policy is disabled by default.
 - ROX-33336: The Operator now reads the cluster-wide TLS profile from `apiserver.config.openshift.io/cluster` on OpenShift and propagates it to all managed ACS components via environment variables. The Operator's own metrics server always honors the cluster TLS profile when running on OpenShift.
 - ROX-26033: Compliance now tracks tailored profiles and custom rules from the Compliance Operator. Tailored profiles can be included in scan configurations, and their check results are shown in the Coverage page and CSV reports.
-- ROX-34407: Deprecated fields to select optional columns NVD CVSS, EPSS Probability and Advisory from Vulnerability Reporting. These columns will be included by default next to similar columns. This change also affects column order in reports. 
+- ROX-34407: Deprecated fields to select optional columns NVD CVSS, EPSS Probability and Advisory from Vulnerability Reporting. These columns will be included by default next to similar columns. This change also affects column order in reports.
 - ROX-33108: Added Component Version Column in Vulnerability Reporting.
 - ROX-32865: Images are now uniquely identified by the combination of name and digest, rather
   than by digest alone. This new data model resolves several long-standing issues when multiple
