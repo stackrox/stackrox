@@ -875,11 +875,46 @@ func notes(report *v4.VulnerabilityReport) []storage.ImageScan_Note {
 		}
 	}
 
+	// Flag Go components whose version cannot be compared. OSV matching skips
+	// these silently. Do not treat a comparable pseudo-version, including
+	// v0.0.0-, as unresolvable, and do not treat Red Hat layer OSV suppression
+	// as a missing version: those packages still have a version and remain
+	// covered by VEX.
+	if goComponentVersionUnavailable(report) {
+		notes = append(notes, storage.ImageScan_COMPONENT_VERSION_UNAVAILABLE)
+	}
+
 	if len(notes) > 0 {
 		notes = append(notes, storage.ImageScan_PARTIAL_SCAN_DATA)
 	}
 
 	return notes
+}
+
+// goComponentVersionUnavailable reports whether CVE matching was skipped for a
+// Go component because its version cannot be compared.
+func goComponentVersionUnavailable(report *v4.VulnerabilityReport) bool {
+	contents := report.GetContents()
+	if contents == nil {
+		return false
+	}
+	for id, pkg := range packagesByID(contents) {
+		source, _ := ParsePackageDB(environment(report, id).GetPackageDb())
+		if source != storage.SourceType_GO {
+			continue
+		}
+		if goVersionUnresolvable(pkg.GetVersion()) {
+			return true
+		}
+	}
+	return false
+}
+
+// goVersionUnresolvable reports versions that cannot be compared to a CVE
+// range. Go records "(devel)" when a main module was built without a version.
+func goVersionUnresolvable(version string) bool {
+	version = strings.TrimSpace(version)
+	return version == "" || strings.HasPrefix(version, "(devel)")
 }
 
 // mergeFixFields overwrites fix-related fields on dst when src has more
