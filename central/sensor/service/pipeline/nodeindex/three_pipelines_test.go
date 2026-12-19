@@ -123,7 +123,8 @@ func Test_ThreePipelines_Run(t *testing.T) {
 				t.Setenv(features.NodeIndexEnabled.EnvVar(), "true")
 				gomock.InOrder(
 					// node index arrives
-					m.nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(nodeID)).MinTimes(1).Return(nil, false, nil),
+					m.nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(nodeID)).Return(nil, false, nil),
+					m.nodeDatastore.EXPECT().GetNode(gomock.Any(), nodeID).Return(nil, false, nil),
 				)
 			},
 			wantNodeExists: false,
@@ -149,7 +150,7 @@ func Test_ThreePipelines_Run(t *testing.T) {
 					m.clusterStore.EXPECT().GetClusterName(gomock.Any(), gomock.Eq(clusterID)).Times(1).Return(clusterID, true, nil),
 					m.nodeDatastore.EXPECT().UpsertNode(gomock.Any(), gomock.Any()).Times(1).Return(nil),
 					// node index arrives
-					m.nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
+					m.nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
 					m.cveDatastore.EXPECT().EnrichNodeWithSuppressedCVEs(gomock.Any()).Times(1).Return(),
 					m.riskStorage.EXPECT().UpsertRisk(gomock.Any(), gomock.Any()).MinTimes(1).Return(nil),
 					m.nodeDatastore.EXPECT().UpsertNode(gomock.Any(), nodeWithScanWithKernelV4).Times(1).Return(nil),
@@ -186,7 +187,7 @@ func Test_ThreePipelines_Run(t *testing.T) {
 					m.nodeDatastore.EXPECT().UpsertNode(gomock.Any(), nodeWithScanWithKernelV2).Times(1).Return(nil),
 
 					// node index arrives
-					m.nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
+					m.nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
 					m.cveDatastore.EXPECT().EnrichNodeWithSuppressedCVEs(gomock.Any()).Times(1).Return(),
 					m.riskStorage.EXPECT().UpsertRisk(gomock.Any(), gomock.Any()).MinTimes(1).Return(nil),
 					m.nodeDatastore.EXPECT().UpsertNode(gomock.Any(), nodeWithScanWithKernelV4).Times(1).Return(nil),
@@ -217,7 +218,7 @@ func Test_ThreePipelines_Run(t *testing.T) {
 				t.Setenv(features.NodeIndexEnabled.EnvVar(), "true")
 				gomock.InOrder(
 					// node index arrives
-					m.nodeDatastore.EXPECT().GetNode(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
+					m.nodeDatastore.EXPECT().GetNodeMetadata(gomock.Any(), gomock.Eq(nodeID)).Times(1).Return(nodeWithScore, true, nil),
 					m.cveDatastore.EXPECT().EnrichNodeWithSuppressedCVEs(gomock.Any()).Times(1).Return(),
 					m.riskStorage.EXPECT().UpsertRisk(gomock.Any(), gomock.Any()).MinTimes(1).Return(nil),
 					m.nodeDatastore.EXPECT().UpsertNode(gomock.Any(), nodeWithScanWithKernelV4).Times(1).Return(nil),
