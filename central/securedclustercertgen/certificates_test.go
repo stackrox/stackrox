@@ -1,6 +1,7 @@
 package securedclustercertgen
 
 import (
+	"crypto/fips140"
 	"fmt"
 	"strings"
 	"testing"
@@ -323,12 +324,19 @@ func (s *securedClusterCARotationSuite) SetupTest() {
 }
 
 func (s *securedClusterCARotationSuite) createTestCA(commonName, expiry string) mtls.CA {
-	caCert, _, caKey, err := initca.New(&csr.CertificateRequest{
-		CN:         commonName,
-		KeyRequest: csr.NewKeyRequest(),
-		CA: &csr.CAConfig{
-			Expiry: expiry,
-		},
+	// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+	// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+	// not a security-sensitive digest.
+	var caCert, caKey []byte
+	var err error
+	fips140.WithoutEnforcement(func() {
+		caCert, _, caKey, err = initca.New(&csr.CertificateRequest{
+			CN:         commonName,
+			KeyRequest: csr.NewKeyRequest(),
+			CA: &csr.CAConfig{
+				Expiry: expiry,
+			},
+		})
 	})
 	s.Require().NoError(err)
 

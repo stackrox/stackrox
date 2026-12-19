@@ -2,6 +2,7 @@
 package diff
 
 import (
+	"crypto/fips140"
 	"os"
 
 	npgdiff "github.com/np-guard/netpol-analyzer/pkg/netpol/diff"
@@ -35,7 +36,14 @@ func (cmd *diffNetpolCommand) analyzeConnectivityDiff(analyzer diffAnalyzer) (w 
 		return warns, errs
 	}
 
-	connsDiff, err := analyzer.ConnDiffFromResourceInfos(info1, info2)
+	// ALLOW-NOTE(fips140=only): the np-guard analyzer derives workload
+	// variant keys from pod labels with SHA-1; used for map keys, not for
+	// security.
+	var connsDiff npgdiff.ConnectivityDiff
+	var err error
+	fips140.WithoutEnforcement(func() {
+		connsDiff, err = analyzer.ConnDiffFromResourceInfos(info1, info2)
+	})
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return warns, append(errs, errox.NotFound.New(err.Error()))

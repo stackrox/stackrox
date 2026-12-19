@@ -1,6 +1,7 @@
 package mtls
 
 import (
+	"crypto/fips140"
 	"testing"
 	"time"
 
@@ -33,10 +34,7 @@ func Test_CA_IssueCertForSubject(t *testing.T) {
 		},
 	}
 
-	cert, _, key, err := initca.New(&csr.CertificateRequest{
-		CN: "Fake CA",
-	})
-	require.NoError(t, err)
+	cert, key := newTestCA(t, "Fake CA")
 
 	ca, err := LoadCAForSigning(cert, key)
 	require.NoError(t, err)
@@ -54,10 +52,7 @@ func Test_CA_IssueCertForSubject(t *testing.T) {
 }
 
 func Test_CA_LoadForValidation(t *testing.T) {
-	certPEM, _, keyPEM, err := initca.New(&csr.CertificateRequest{
-		CN: "Fake CA",
-	})
-	require.NoError(t, err)
+	certPEM, keyPEM := newTestCA(t, "Fake CA")
 
 	ca, err := LoadCAForValidation(certPEM)
 	require.NoError(t, err)
@@ -85,10 +80,7 @@ func Test_CA_LoadForValidation(t *testing.T) {
 	assert.Equal(t, CentralSubject, subject, "extracted subject should match issued one")
 
 	// issue a leaf certificate with an unrelated CA and try to validate it
-	unrelatedCertPEM, _, unrelatedKeyPEM, err := initca.New(&csr.CertificateRequest{
-		CN: "Unrelated CA",
-	})
-	require.NoError(t, err)
+	unrelatedCertPEM, unrelatedKeyPEM := newTestCA(t, "Unrelated CA")
 
 	unrelatedSigningCA, err := LoadCAForSigning(unrelatedCertPEM, unrelatedKeyPEM)
 	require.NoError(t, err)
@@ -98,4 +90,20 @@ func Test_CA_LoadForValidation(t *testing.T) {
 
 	_, err = ca.ValidateAndExtractSubject(unrelatedIssuedCert.X509Cert)
 	require.Error(t, err, "expected validation to fail for unrelated CA")
+}
+
+// newTestCA generates a self-signed CA via cfssl's initca.
+//
+// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+// not a security-sensitive digest.
+func newTestCA(t *testing.T, cn string) (certPEM, keyPEM []byte) {
+	var err error
+	fips140.WithoutEnforcement(func() {
+		certPEM, _, keyPEM, err = initca.New(&csr.CertificateRequest{
+			CN: cn,
+		})
+	})
+	require.NoError(t, err)
+	return certPEM, keyPEM
 }
