@@ -1,0 +1,63 @@
+# Make kuttl ignore this file unless running in "separate" SecuredCluster namespace mode.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    sc_ns_mode: separate
+---
+# After disabling Scanner V4, Central and SecuredCluster operands must stay
+# healthy and the ROX_SCANNER_V4 env var must be gone from the central and
+# sensor containers. Kuttl cannot match a single element of the env array with
+# plain YAML assertions, so the env var checks are expressed as CEL expressions.
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+timeout: 900
+resourceRefs:
+- apiVersion: apps/v1
+  kind: Deployment
+  name: central
+  ref: central_deployment
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  namespace: kuttl-sc
+  ref: sensor_deployment
+assertAll:
+- celExpr: >-
+    central_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'central')
+      .exists(c, !has(c.env) || !c.env.exists(e, e.name == 'ROX_SCANNER_V4'))
+- celExpr: >-
+    sensor_deployment.spec.template.spec.containers
+      .filter(c, c.name == 'sensor')
+      .exists(c, !has(c.env) || !c.env.exists(e, e.name == 'ROX_SCANNER_V4'))
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: central
+status:
+  availableReplicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: central-db
+status:
+  availableReplicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sensor
+  namespace: kuttl-sc
+status:
+  availableReplicas: 1
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: admission-control
+  namespace: kuttl-sc
+status:
+  availableReplicas: 3
