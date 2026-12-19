@@ -88,7 +88,7 @@ var (
 	BackgroundMigration = registerFeature("Enable long-running background migrations in Central", "ROX_BACKGROUND_MIGRATION", enabled)
 
 	// ImageLayerFilter enables the image-layer evaluation filter (base vs application layers).
-	ImageLayerFilter = registerFeature("Enable image layer filtering in policy evaluation", "ROX_IMAGE_LAYER_FILTER")
+	ImageLayerFilter = registerFeature("Enable image layer filtering in policy evaluation", "ROX_IMAGE_LAYER_FILTER", enabled)
 
 	// PolicyWorkloadKindExclusion enables excluding all workloads of selected Kubernetes kinds (Job, CronJob) from a policy.
 	PolicyWorkloadKindExclusion = registerFeature("Enable excluding all workloads of a given kind from a policy", "ROX_POLICY_WORKLOAD_KIND_EXCLUSION", enabled)
