@@ -241,6 +241,21 @@ func (mr *MockCveViewMockRecorder) GetDeploymentIDs(ctx, q any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDeploymentIDs", reflect.TypeOf((*MockCveView)(nil).GetDeploymentIDs), ctx, q)
 }
 
+// GetDistroOccurrences mocks base method.
+func (m *MockCveView) GetDistroOccurrences(ctx context.Context, filter *v1.Query) ([]imagecve.DistroOccurrence, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetDistroOccurrences", ctx, filter)
+	ret0, _ := ret[0].([]imagecve.DistroOccurrence)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetDistroOccurrences indicates an expected call of GetDistroOccurrences.
+func (mr *MockCveViewMockRecorder) GetDistroOccurrences(ctx, filter any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDistroOccurrences", reflect.TypeOf((*MockCveView)(nil).GetDistroOccurrences), ctx, filter)
+}
+
 // GetImageIDs mocks base method.
 func (m *MockCveView) GetImageIDs(ctx context.Context, q *v1.Query) ([]string, error) {
 	m.ctrl.T.Helper()
