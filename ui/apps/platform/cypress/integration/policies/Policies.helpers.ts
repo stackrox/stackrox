@@ -1,3 +1,5 @@
+import type { RouteHandler } from 'cypress/types/net-stubbing';
+
 import * as api from '../../constants/apiEndpoints';
 import { selectors, url as policiesUrl } from './Policies.selectors';
 import { visitFromLeftNavExpandable } from '../../helpers/nav';
@@ -22,7 +24,9 @@ const routeMatcherMap = {
     },
 };
 
-export function visitPolicies(staticResponseMap) {
+type StaticResponseMap = Record<string, RouteHandler>;
+
+export function visitPolicies(staticResponseMap?: StaticResponseMap) {
     visit(policiesUrl, routeMatcherMap, staticResponseMap, { requestTimeout: 10000 });
 
     cy.get('h1:contains("Policy management")');
@@ -36,7 +40,7 @@ export function visitPoliciesFromLeftNav() {
     cy.get(`${pf6.tabButton}[aria-selected="true"]:contains("Policies")`);
 }
 
-export function visitPolicy(policyId, staticResponseMap) {
+export function visitPolicy(policyId: string, staticResponseMap?: StaticResponseMap) {
     const routeMatcherMapPolicy = {
         'policies/id': {
             method: 'GET',
