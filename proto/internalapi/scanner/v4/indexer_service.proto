@@ -6,6 +6,7 @@ syntax = "proto3";
 
 package scanner.v4;
 
+import "google/protobuf/empty.proto";
 import "internalapi/scanner/v4/common.proto";
 import "internalapi/scanner/v4/index_report.proto";
 
@@ -75,6 +76,18 @@ message GetRepositoryToCPEMappingResponse {
   map<string, RepositoryCPEInfo> mapping = 3;
 }
 
+// DatabaseStatus describes the PostgreSQL server the indexer is connected to.
+message DatabaseStatus {
+  // PostgreSQL version the server reports, e.g. "15.17".
+  string running_version = 1;
+  // PostgreSQL major this release expects, e.g. "16".
+  string expected_version = 2;
+}
+
+message IndexerMetadata {
+  DatabaseStatus database_status = 1;
+}
+
 // Indexer service creates manifests and store index reports.
 service Indexer {
   // CreateIndexReport creates an index report for the specified resource and returns the report.
@@ -96,4 +109,7 @@ service Indexer {
 
   // GetRepositoryToCPEMapping returns the repository-to-CPE mapping used for RHEL package matching.
   rpc GetRepositoryToCPEMapping(GetRepositoryToCPEMappingRequest) returns (GetRepositoryToCPEMappingResponse);
+
+  // GetMetadata returns information about the indexer deployment.
+  rpc GetMetadata(google.protobuf.Empty) returns (IndexerMetadata);
 }

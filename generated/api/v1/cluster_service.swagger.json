@@ -136,6 +136,16 @@
       },
       "title": "Configure per-namespace persistence for ProcessIndicators"
     },
+    "ScannerV4DatabaseStatusMode": {
+      "type": "string",
+      "enum": [
+        "MODE_INVALID",
+        "MODE_NORMAL",
+        "MODE_FALLBACK"
+      ],
+      "default": "MODE_INVALID",
+      "description": " - MODE_INVALID: Not reported.\n - MODE_NORMAL: Running the PostgreSQL major version expected.\n - MODE_FALLBACK: Running a different major version than expected version."
+    },
     "googleRpcStatus": {
       "type": "object",
       "properties": {
@@ -642,9 +652,33 @@
             "type": "string"
           },
           "description": "Collection of errors that occurred while trying to obtain scanner health info."
+        },
+        "databaseStatus": {
+          "$ref": "#/definitions/storageScannerV4DatabaseStatus"
         }
       },
       "description": "ScannerHealthInfo represents health info of a scanner instance that is deployed on a secured cluster (so called \"local scanner\").\nWhen the scanner is deployed on a central cluster, the following message is NOT used.\nScannerHealthInfo carries data about scanner deployment but does not include scanner health status\nderived from this data.\nAggregated scanner health status is not included because it is derived in central and not in the component that\nfirst reports ScannerHealthInfo (sensor).\n\nThe following fields are made optional/nullable because there can be errors when trying to obtain them and\n the default value of 0 might be confusing with the actual value 0. In case an error happens when trying to obtain\n a certain field, it will be absent (instead of having the default value)."
+    },
+    "storageScannerV4DatabaseStatus": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/definitions/ScannerV4DatabaseStatusMode"
+        },
+        "runningPostgresVersion": {
+          "type": "string",
+          "description": "PostgreSQL version the server reports, e.g. \"15.17\"."
+        },
+        "expectedPostgresVersion": {
+          "type": "string",
+          "description": "PostgreSQL major Scanner V4 expects, e.g. \"16\"."
+        },
+        "lastUpdated": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "description": "ScannerV4DatabaseStatus reports the state of the PostgreSQL server backing a Scanner V4\ndeployment."
     },
     "storageSensorDeploymentIdentification": {
       "type": "object",

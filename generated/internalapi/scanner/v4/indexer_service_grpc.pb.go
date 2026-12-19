@@ -15,6 +15,7 @@ import (
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"
+	emptypb "google.golang.org/protobuf/types/known/emptypb"
 )
 
 // This is a compile-time assertion to ensure that this generated file
@@ -29,6 +30,7 @@ const (
 	Indexer_HasIndexReport_FullMethodName            = "/scanner.v4.Indexer/HasIndexReport"
 	Indexer_StoreIndexReport_FullMethodName          = "/scanner.v4.Indexer/StoreIndexReport"
 	Indexer_GetRepositoryToCPEMapping_FullMethodName = "/scanner.v4.Indexer/GetRepositoryToCPEMapping"
+	Indexer_GetMetadata_FullMethodName               = "/scanner.v4.Indexer/GetMetadata"
 )
 
 // IndexerClient is the client API for Indexer service.
@@ -51,6 +53,8 @@ type IndexerClient interface {
 	StoreIndexReport(ctx context.Context, in *StoreIndexReportRequest, opts ...grpc.CallOption) (*StoreIndexReportResponse, error)
 	// GetRepositoryToCPEMapping returns the repository-to-CPE mapping used for RHEL package matching.
 	GetRepositoryToCPEMapping(ctx context.Context, in *GetRepositoryToCPEMappingRequest, opts ...grpc.CallOption) (*GetRepositoryToCPEMappingResponse, error)
+	// GetMetadata returns information about the indexer deployment.
+	GetMetadata(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*IndexerMetadata, error)
 }
 
 type indexerClient struct {
@@ -121,6 +125,16 @@ func (c *indexerClient) GetRepositoryToCPEMapping(ctx context.Context, in *GetRe
 	return out, nil
 }
 
+func (c *indexerClient) GetMetadata(ctx context.Context, in *emptypb.Empty, opts ...grpc.CallOption) (*IndexerMetadata, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IndexerMetadata)
+	err := c.cc.Invoke(ctx, Indexer_GetMetadata_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IndexerServer is the server API for Indexer service.
 // All implementations should embed UnimplementedIndexerServer
 // for forward compatibility.
@@ -141,6 +155,8 @@ type IndexerServer interface {
 	StoreIndexReport(context.Context, *StoreIndexReportRequest) (*StoreIndexReportResponse, error)
 	// GetRepositoryToCPEMapping returns the repository-to-CPE mapping used for RHEL package matching.
 	GetRepositoryToCPEMapping(context.Context, *GetRepositoryToCPEMappingRequest) (*GetRepositoryToCPEMappingResponse, error)
+	// GetMetadata returns information about the indexer deployment.
+	GetMetadata(context.Context, *emptypb.Empty) (*IndexerMetadata, error)
 }
 
 // UnimplementedIndexerServer should be embedded to have
@@ -167,6 +183,9 @@ func (UnimplementedIndexerServer) StoreIndexReport(context.Context, *StoreIndexR
 }
 func (UnimplementedIndexerServer) GetRepositoryToCPEMapping(context.Context, *GetRepositoryToCPEMappingRequest) (*GetRepositoryToCPEMappingResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetRepositoryToCPEMapping not implemented")
+}
+func (UnimplementedIndexerServer) GetMetadata(context.Context, *emptypb.Empty) (*IndexerMetadata, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetMetadata not implemented")
 }
 func (UnimplementedIndexerServer) testEmbeddedByValue() {}
 
@@ -296,6 +315,24 @@ func _Indexer_GetRepositoryToCPEMapping_Handler(srv interface{}, ctx context.Con
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Indexer_GetMetadata_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(emptypb.Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IndexerServer).GetMetadata(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Indexer_GetMetadata_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IndexerServer).GetMetadata(ctx, req.(*emptypb.Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Indexer_ServiceDesc is the grpc.ServiceDesc for Indexer service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -326,6 +363,10 @@ var Indexer_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetRepositoryToCPEMapping",
 			Handler:    _Indexer_GetRepositoryToCPEMapping_Handler,
+		},
+		{
+			MethodName: "GetMetadata",
+			Handler:    _Indexer_GetMetadata_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

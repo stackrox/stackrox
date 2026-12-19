@@ -5,6 +5,7 @@ package v1;
 import "api/v1/empty.proto";
 import weak "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "storage/cluster.proto";
 import "storage/integration_health.proto";
 
 option go_package = "./api/v1;v1";
@@ -27,6 +28,10 @@ message VulnDefinitionsInfo {
   google.protobuf.Timestamp last_updated_timestamp = 1;
 }
 
+message GetScannerV4DatabaseStatusResponse {
+  storage.ScannerV4DatabaseStatus status = 1;
+}
+
 service IntegrationHealthService {
   rpc GetImageIntegrations(Empty) returns (GetIntegrationHealthResponse) {
     option (google.api.http) = {get: "/v1/integrationhealth/imageintegrations"};
@@ -46,5 +51,11 @@ service IntegrationHealthService {
 
   rpc GetVulnDefinitionsInfo(VulnDefinitionsInfoRequest) returns (VulnDefinitionsInfo) {
     option (google.api.http) = {get: "/v1/integrationhealth/vulndefinitions"};
+  }
+
+  // GetScannerV4DatabaseStatus returns the state of the PostgreSQL server backing
+  // Scanner V4 in the Central cluster.
+  rpc GetScannerV4DatabaseStatus(Empty) returns (GetScannerV4DatabaseStatusResponse) {
+    option (google.api.http) = {get: "/v1/integrationhealth/scannerv4db"};
   }
 }
