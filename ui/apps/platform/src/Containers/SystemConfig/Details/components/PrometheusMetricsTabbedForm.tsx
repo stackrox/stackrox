@@ -19,10 +19,14 @@ import type { PrivateConfig, PrometheusMetricsCategory } from 'types/config.prot
 
 import {
     MetricCountBadge,
+    PrometheusMetricsRequiredAccessHint,
     PrometheusMetricsTable,
     categoryTitles,
     getMetricCount,
+    isAlwaysOnCategory,
+    predefinedMetrics,
 } from './PrometheusMetricsTabbedCard';
+import type { MetricsCategory } from './PrometheusMetricsTabbedCard';
 
 type PrometheusMetricsPeriodFormProps = {
     privateConfig: PrivateConfig;
@@ -35,19 +39,27 @@ function PrometheusMetricsPeriodForm({
     category,
     onChange,
 }: PrometheusMetricsPeriodFormProps): ReactElement {
+    const fieldId = `privateConfig.metrics.${category}.gatheringPeriodMinutes`;
     return (
         <FormGroup
             label="Gathering period in minutes (set to 0 to disable)"
             isRequired
-            fieldId={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
+            fieldId={fieldId}
         >
             <TextInput
                 isRequired
                 type="number"
-                id={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
-                name={`privateConfig.metrics.${category}.gatheringPeriodMinutes`}
-                value={privateConfig?.metrics?.[category]?.gatheringPeriodMinutes}
+                id={fieldId}
+                name={fieldId}
+                value={privateConfig?.metrics?.[category]?.gatheringPeriodMinutes ?? 0}
                 onChange={(event, value) => onChange(value, event)}
+                onBlur={async (event) => {
+                    // An empty value would be rejected by the server, and empty
+                    // effectively means 0, i.e. gathering disabled.
+                    if (event.target.value === '') {
+                        await onChange(0, event);
+                    }
+                }}
                 min={0}
             />
         </FormGroup>
@@ -68,19 +80,21 @@ export default function PrometheusMetricsTabbedForm({
     onChange,
     onCustomChange,
 }: PrometheusMetricsTabbedFormProps): ReactElement {
-    const categories = Object.keys(categoryTitles) as PrometheusMetricsCategory[];
-    const [activeTab, setActiveTab] = useState<PrometheusMetricsCategory>(categories[0]);
+    const categories = Object.keys(categoryTitles) as MetricsCategory[];
+    const [activeTab, setActiveTab] = useState<MetricsCategory>(categories[0]);
 
     return (
         <Card data-testid="prometheus-metrics-config">
             <Tabs
                 activeKey={activeTab}
-                onSelect={(_event, tabKey) => setActiveTab(tabKey as PrometheusMetricsCategory)}
+                onSelect={(_event, tabKey) => setActiveTab(tabKey as MetricsCategory)}
             >
                 {categories.map((category) => {
-                    const metricCount = getMetricCount(
-                        privateConfig?.metrics?.[category]?.descriptors
-                    );
+                    const alwaysOn = isAlwaysOnCategory(category);
+                    const descriptors = alwaysOn
+                        ? predefinedMetrics[category]
+                        : privateConfig?.metrics?.[category]?.descriptors;
+                    const metricCount = getMetricCount(descriptors);
 
                     return (
                         <Tab
@@ -95,25 +109,27 @@ export default function PrometheusMetricsTabbedForm({
                                 </TabTitleText>
                             }
                         >
+                            <PrometheusMetricsRequiredAccessHint category={category} />
                             <CardBody>
                                 <FormSection>
                                     <Grid hasGutter>
-                                        <GridItem md={12}>
-                                            <PrometheusMetricsPeriodForm
-                                                privateConfig={privateConfig}
-                                                category={category}
-                                                onChange={onChange}
-                                            />
-                                        </GridItem>
+                                        {!alwaysOn && (
+                                            <GridItem md={12}>
+                                                <PrometheusMetricsPeriodForm
+                                                    privateConfig={privateConfig}
+                                                    category={category}
+                                                    onChange={onChange}
+                                                />
+                                            </GridItem>
+                                        )}
                                         <GridItem md={12}>
                                             <FormGroup label="Metrics configuration" role="group">
                                                 <PrometheusMetricsTable
-                                                    descriptors={
-                                                        privateConfig?.metrics?.[category]
-                                                            ?.descriptors
-                                                    }
+                                                    descriptors={descriptors}
                                                     category={category}
-                                                    onCustomChange={onCustomChange}
+                                                    onCustomChange={
+                                                        alwaysOn ? undefined : onCustomChange
+                                                    }
                                                 />
                                             </FormGroup>
                                         </GridItem>
