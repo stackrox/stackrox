@@ -1,0 +1,90 @@
+name: CI-Failure auto backport labeler
+
+on:
+  # Runs for every push to master; the script exits cleanly for direct
+  # pushes (no merged PR) and for PRs whose ROX issues lack the CI_Failure
+  # label. Labels MUST be added with the RHACS bot token: events caused by
+  # the default GITHUB_TOKEN do not trigger the backport workflow.
+  push:
+    branches: [master]
+  # Only runs the unit tests of the scripts below; the label job is gated
+  # off for pull_request events.
+  pull_request:
+    paths:
+      - '.github/workflows/ci-failure-backport.yml'
+      - '.github/workflows/backport-pr.yaml'
+      - 'scripts/ci/backport_audit/**'
+      - 'scripts/ci/ci_failure_backport/**'
+  # Manual re-run / retro-apply on a specific PR.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 'PR number to label (ignores the triggering commit)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Dry run (print what would be labeled, change nothing)'
+        required: false
+        default: true
+        type: boolean
+
+# Disables permissions of the default GITHUB_TOKEN; the RHACS bot token is
+# used explicitly where needed.
+permissions: {}
+
+concurrency:
+  group: ci-failure-backport-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  label:
+    name: Label CI-failure fix for backport
+    # Only run the labeler in the upstream repository (forks have no
+    # secrets), and never for pull_request events (tests only).
+    if: >
+      github.repository == 'stackrox/stackrox' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        # The labeler only needs the scripts; git ls-remote queries the
+        # remote directly, so no full history is needed.
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # ratchet:actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Label CI-failure fix for backport
+        env:
+          GH_TOKEN: ${{ secrets.RHACS_BOT_GITHUB_TOKEN }}
+          JIRA_USER: ${{ vars.RHACS_BOT_GITHUB_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+          SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: python3 scripts/ci/ci-failure-backport.py label
+
+  test:
+    name: CI-failure backporter unit tests
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # ratchet:actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run unit tests
+        run: |
+          pip install pytest
+          pytest scripts/ci/ci_failure_backport/tests/ -v
+
+      - name: Lint
+        run: |
+          pip install ruff
+          ruff check scripts/ci/ci_failure_backport/
+          ruff format --check scripts/ci/ci_failure_backport/

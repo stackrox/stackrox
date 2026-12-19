@@ -1,6 +1,6 @@
 """Data models and exceptions for backport audit tool."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 # Exception hierarchy
@@ -59,6 +59,7 @@ class JiraIssue:
     assignee: str | None
     team: str | None
     component: str | None
+    labels: list[str] = field(default_factory=list)
     status: str | None = None
     priority: str | None = None
     severity: str | None = None
