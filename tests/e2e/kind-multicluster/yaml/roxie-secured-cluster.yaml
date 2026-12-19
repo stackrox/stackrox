@@ -1,0 +1,28 @@
+roxie:
+  version: "${MAIN_IMAGE_TAG}"
+  imageRegistry: "${MC_IMAGE_REGISTRY}"
+securedCluster:
+  namespace: ${ROX_NS}
+  resourceProfile: ci
+  spec:
+    clusterName: ${CLUSTER_NAME}
+    centralEndpoint: ${CENTRAL_ENDPOINT}
+    # No suite needs runtime collection, and collector would not schedule on
+    # a kind node anyway.
+    perNode:
+      collector:
+        collection: NoCollection
+    # Scanning is Central-driven: the Central cluster's Scanner V4 (enabled
+    # in roxie-central.yaml) scans images that Sensors report. The
+    # secured-cluster-side scannerV4 serves only delegated/local scanning,
+    # which no suite exercises here and which costs a PVC per cluster.
+    scannerV4:
+      scannerComponent: Disabled
+    # Same runner-capacity reason as the Central side.
+    admissionControl:
+      replicas: 1
+    sensor:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
