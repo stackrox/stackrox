@@ -1,0 +1,44 @@
+name: Create a no-layer kind-ocp cluster
+description: Create one kind-ocp cluster without OpenShift layers and configure its kubeconfig.
+
+inputs:
+  prefix:
+    description: Unique cluster prefix.
+    required: true
+
+outputs:
+  prefix:
+    description: Cluster prefix returned by kind-ocp.
+    value: ${{ steps.kind-ocp.outputs.prefix }}
+  state_root:
+    description: kind-ocp state root returned by kind-ocp.
+    value: ${{ steps.kind-ocp.outputs.state_root }}
+  clusters:
+    description: kind-ocp cluster inventory.
+    value: ${{ steps.kind-ocp.outputs.clusters }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create kind-ocp cluster without layers
+      id: kind-ocp
+      uses: stackrox/kind-ocp/.github/actions/create@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/create@v0.4.4
+      with:
+        count: "1"
+        prefix: ${{ inputs.prefix }}
+        profile: e2e-no-layers
+        config: tests/e2e/kind-ocp/kind-ocp-config.yaml
+        kind_ocp_version: v0.4.4
+
+    - name: Start cloud-provider-kind
+      uses: ./.github/actions/start-cloud-provider-kind
+
+    - name: Export the cluster kubeconfig
+      shell: bash
+      env:
+        CLUSTERS: ${{ steps.kind-ocp.outputs.clusters }}
+      run: |
+        set -euo pipefail
+        kubeconfig="$(jq -r 'to_entries[0].value.kubeconfig' <<<"$CLUSTERS")"
+        test -n "$kubeconfig"
+        echo "KUBECONFIG=$kubeconfig" >> "$GITHUB_ENV"
