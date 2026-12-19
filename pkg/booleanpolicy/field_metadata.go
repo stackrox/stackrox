@@ -16,7 +16,6 @@ import (
 	"github.com/stackrox/rox/pkg/booleanpolicy/query"
 	"github.com/stackrox/rox/pkg/booleanpolicy/querybuilders"
 	"github.com/stackrox/rox/pkg/booleanpolicy/violationmessages"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/sync"
 )
@@ -1001,37 +1000,35 @@ func initializeFieldMetadata() FieldMetadata {
 		[]RuntimeFieldType{}, operatorsForbidden,
 	)
 
-	if features.SensitiveFileActivity.Enabled() {
-		f.registerFieldMetadata(fieldnames.FilePath,
-			querybuilders.ForFieldLabelFilePath(augmentedobjs.FileAccessPathCustomTag), nil,
-			func(config *validateConfiguration, value string) (bool, error) {
-				if !filepath.IsAbs(value) {
-					return false, errors.New("path must be absolute")
-				}
+	f.registerFieldMetadata(fieldnames.FilePath,
+		querybuilders.ForFieldLabelFilePath(augmentedobjs.FileAccessPathCustomTag), nil,
+		func(config *validateConfiguration, value string) (bool, error) {
+			if !filepath.IsAbs(value) {
+				return false, errors.New("path must be absolute")
+			}
 
-				if slices.Contains(strings.Split(value, string(filepath.Separator)), "..") {
-					return false, errors.New("path must not contain traversal '..'")
-				}
+			if slices.Contains(strings.Split(value, string(filepath.Separator)), "..") {
+				return false, errors.New("path must not contain traversal '..'")
+			}
 
-				if !globstar.ValidatePattern(value) {
-					return false, errors.New("path contains invalid wildcard pattern")
-				}
+			if !globstar.ValidatePattern(value) {
+				return false, errors.New("path contains invalid wildcard pattern")
+			}
 
-				return true, nil
-			},
-			[]storage.EventSource{storage.EventSource_NODE_EVENT, storage.EventSource_DEPLOYMENT_EVENT},
-			[]RuntimeFieldType{FileAccess}, negationForbidden,
-		)
+			return true, nil
+		},
+		[]storage.EventSource{storage.EventSource_NODE_EVENT, storage.EventSource_DEPLOYMENT_EVENT},
+		[]RuntimeFieldType{FileAccess}, negationForbidden,
+	)
 
-		f.registerFieldMetadataRegex(fieldnames.FileOperation,
-			querybuilders.ForFieldLabel(search.FileOperation), nil,
-			func(*validateConfiguration) *regexp.Regexp {
-				return fileOperationRegex
-			},
-			[]storage.EventSource{storage.EventSource_NODE_EVENT, storage.EventSource_DEPLOYMENT_EVENT},
-			[]RuntimeFieldType{FileAccess},
-		)
-	}
+	f.registerFieldMetadataRegex(fieldnames.FileOperation,
+		querybuilders.ForFieldLabel(search.FileOperation), nil,
+		func(*validateConfiguration) *regexp.Regexp {
+			return fileOperationRegex
+		},
+		[]storage.EventSource{storage.EventSource_NODE_EVENT, storage.EventSource_DEPLOYMENT_EVENT},
+		[]RuntimeFieldType{FileAccess},
+	)
 
 	return f
 }

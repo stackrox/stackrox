@@ -107,8 +107,6 @@ spec:
           name: collector-profiles
       {{- end }}
 
-      [<- if .FeatureFlags.ROX_SENSITIVE_FILE_ACTIVITY >]
-
       {{- if ._rox.collector.famEnabled }}
       - name: fact
         image: {{ quote ._rox.image.fact.fullRef }}
@@ -153,8 +151,6 @@ spec:
           name: fact-config
           readOnly: true
       {{- end }}
-
-      [<- end >]
 
       - command:
         - stackrox/compliance
