@@ -1,27 +1,11 @@
 package oidc
 
 import (
-	"maps"
 	"testing"
 
-	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/auth/tokens"
 	"github.com/stretchr/testify/assert"
 )
-
-type mockClaimExtractor struct {
-	claims map[string]interface{}
-}
-
-func (e *mockClaimExtractor) Claims(input interface{}) error {
-	switch u := input.(type) {
-	case *map[string]interface{}:
-		maps.Copy((*u), e.claims)
-		return nil
-	default:
-		return errors.Errorf("unsupported type %T", input)
-	}
-}
 
 func TestMapCustomClaims(t *testing.T) {
 	for _, testCase := range []struct {
@@ -93,10 +77,7 @@ func TestMapCustomClaims(t *testing.T) {
 			claim := &tokens.ExternalUserClaim{
 				Attributes: make(map[string][]string, 0),
 			}
-			claimExtractor := &mockClaimExtractor{
-				claims: c.claims,
-			}
-			if err := mapCustomClaims(claim, c.mappings, claimExtractor); (err == nil) == c.wantErr {
+			if err := mapCustomClaims(claim, c.mappings, c.claims); (err == nil) == c.wantErr {
 				t.Errorf("mapCustomClaims() error = %v, wantErr %v", err, c.wantErr)
 				return
 			}
