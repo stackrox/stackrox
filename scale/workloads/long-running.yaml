@@ -12,6 +12,7 @@ deploymentWorkload:
     processWorkload:
       alertRate: 0.001
       processInterval: 1m0s
+      resolvedExecPathRate: 0.5
   updateInterval: 10m0s
 networkWorkload:
   batchSize: 100
