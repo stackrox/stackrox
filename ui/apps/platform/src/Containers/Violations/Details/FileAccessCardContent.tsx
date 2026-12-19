@@ -133,6 +133,12 @@ function FileAccessCardContent({ event }: FileAccessCardContentProps): ReactElem
                 {Number.isInteger(process?.signal?.uid) && (
                     <DescriptionListItem term="Process UID" desc={process.signal.uid} />
                 )}
+                {process?.userInfo?.username && (
+                    <DescriptionListItem term="Username" desc={process.userInfo.username} />
+                )}
+                {process?.userInfo?.uid && (
+                    <DescriptionListItem term="K8S UID" desc={process.userInfo.uid} />
+                )}
             </DescriptionList>
             {file.meta && <Title headingLevel="h4">File metadata</Title>}
             {file.meta && (
