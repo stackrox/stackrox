@@ -547,7 +547,7 @@ func (s *securedClusterCARotationSuite) TestErrorHandling() {
 	s.Run("empty namespace", func() {
 		_, err := IssueSecuredClusterCertsWithCAs("", clusterID, true, s.primaryCA, s.secondaryCA, "")
 		s.Error(err)
-		s.Contains(err.Error(), "namespace is required")
+		s.ErrorContains(err, "namespace is required")
 	})
 
 	s.Run("empty cluster ID", func() {
@@ -558,6 +558,6 @@ func (s *securedClusterCARotationSuite) TestErrorHandling() {
 	s.Run("nil primary CA", func() {
 		_, err := IssueSecuredClusterCertsWithCAs(namespace, clusterID, true, nil, s.secondaryCA, "")
 		s.Error(err)
-		s.Contains(err.Error(), "primary CA is required")
+		s.ErrorContains(err, "primary CA is required")
 	})
 }

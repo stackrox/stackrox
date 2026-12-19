@@ -94,7 +94,7 @@ func TestSendGetReport_NilReportRejected(t *testing.T) {
 
 	_, err := client.GetReport(context.Background(), clientConn, "")
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "IndexReport is nil")
+	assert.ErrorContains(t, err, "IndexReport is nil")
 }
 
 func TestSendGetReport_ErrorCodes(t *testing.T) {
@@ -171,7 +171,7 @@ func TestSendGetReport_ErrorCodes(t *testing.T) {
 			require.Error(t, err)
 			assert.ErrorIs(t, err, tc.wantErr)
 			if tc.wantInMsg != "" {
-				assert.Contains(t, err.Error(), tc.wantInMsg)
+				assert.ErrorContains(t, err, tc.wantInMsg)
 			}
 		})
 	}

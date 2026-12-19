@@ -11,6 +11,8 @@ import (
 
 	"github.com/klauspost/compress/gzip"
 	"github.com/klauspost/compress/zstd"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // There's no encoder in the stdlib or github.com/klauspost/compress for bzip2, so no testing for it.
@@ -33,9 +35,7 @@ func TestDetect(t *testing.T) {
 			wantKind := func(k Compression) func(_, _ *bytes.Buffer) bool {
 				return func(_, z *bytes.Buffer) bool {
 					_, d, err := Detect(bytes.NewReader(z.Bytes()))
-					if err != nil {
-						t.Fatal(err)
-					}
+					require.NoError(t, err)
 					ok := d == k
 					if !ok {
 						t.Errorf("guessed detection incorrectly! got: %v, want: %v", d, k)
@@ -57,9 +57,7 @@ func TestRead(t *testing.T) {
 			check := func(k Compression) func(_, _ *bytes.Buffer) bool {
 				return func(want, z *bytes.Buffer) bool {
 					r, err := Reader(z)
-					if err != nil {
-						t.Fatal(err)
-					}
+					require.NoError(t, err)
 					var got bytes.Buffer
 					got.Grow(want.Len())
 					if _, err := io.Copy(&got, r); err != nil {
@@ -81,9 +79,7 @@ func TestRead(t *testing.T) {
 func TestShortRead(t *testing.T) {
 	want := []byte("\xFF\xFF")
 	z, d, err := Detect(bytes.NewReader(want))
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer func() {
 		_ = z.Close()
 	}()
@@ -91,9 +87,7 @@ func TestShortRead(t *testing.T) {
 		t.Errorf("wrong compression? got: %v, want %v", got, want)
 	}
 	got, err := io.ReadAll(z)
-	if err != nil {
-		t.Errorf("read error: %v", err)
-	}
+	assert.NoError(t, err, "read error")
 	if !bytes.Equal(got, want) {
 		t.Errorf("bad roundtrip:\n%v\n%v", got, want)
 	}

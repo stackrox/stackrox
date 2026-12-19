@@ -147,7 +147,7 @@ func TestScopedTokenTransport_RoundTrip_Error(t *testing.T) {
 
 		assert.Error(t, err)
 		assert.Nil(t, resp)
-		assert.Contains(t, err.Error(), "not initialized")
+		assert.ErrorContains(t, err, "not initialized")
 	})
 
 	t.Run("base transport error propagates", func(t *testing.T) {
@@ -322,7 +322,7 @@ func TestTokenProvider_ErrorHandling(t *testing.T) {
 
 		_, err := provider.getTokenForScope(context.Background(), "namespace")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "not initialized")
+		assert.ErrorContains(t, err, "not initialized")
 	})
 
 	t.Run("empty token response returns error", func(t *testing.T) {
@@ -336,7 +336,7 @@ func TestTokenProvider_ErrorHandling(t *testing.T) {
 
 		_, err := provider.getTokenForScope(context.Background(), "namespace")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "empty token")
+		assert.ErrorContains(t, err, "empty token")
 
 		// Ensure nothing was cached for this scope
 		_, found := provider.tokenCache.Get("namespace")
@@ -354,7 +354,7 @@ func TestTokenProvider_ErrorHandling(t *testing.T) {
 
 		_, err := provider.getTokenForScope(context.Background(), "namespace-error")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "rpc failure")
+		assert.ErrorContains(t, err, "rpc failure")
 
 		// Ensure token is not cached for the failing scope
 		_, found := provider.tokenCache.Get("namespace-error")
@@ -401,7 +401,7 @@ func TestBuildTokenRequest(t *testing.T) {
 		req, err := emptyProvider.buildTokenRequest("namespace")
 		require.Error(t, err)
 		assert.Nil(t, req)
-		assert.Contains(t, err.Error(), "cluster ID not available")
+		assert.ErrorContains(t, err, "cluster ID not available")
 	})
 }
 
@@ -830,7 +830,7 @@ func TestScopedTokenTransport_RequestBodySizeLimit(t *testing.T) {
 			if tt.wantError {
 				assert.Error(t, err)
 				assert.Nil(t, resp)
-				assert.Contains(t, err.Error(), "maximum allowed size")
+				assert.ErrorContains(t, err, "maximum allowed size")
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, http.StatusOK, resp.StatusCode)

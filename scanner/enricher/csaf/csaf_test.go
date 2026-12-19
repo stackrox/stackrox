@@ -124,9 +124,7 @@ func TestConfigure(t *testing.T) {
 			}
 			err := e.Configure(ctx, f, nil)
 			if tc.Check == nil {
-				if err != nil {
-					t.Errorf("unexpected err: %v", err)
-				}
+				assert.NoError(t, err, "unexpected err")
 				return
 			}
 			tc.Check(t, err)
@@ -196,18 +194,14 @@ func TestEnrich(t *testing.T) {
 
 	e := &Enricher{}
 	kind, es, err := e.Enrich(ctx, g, vr)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	assert.NoError(t, err, "unexpected error")
 	if kind != csaf.Type {
 		t.Errorf("expected kind %q, got %q", csaf.Type, kind)
 	}
 
 	var enrichments map[string][]csaf.Advisory
 	err = json.Unmarshal(es[0], &enrichments)
-	if err != nil {
-		t.Errorf("unexpected error: %v", err)
-	}
+	assert.NoError(t, err, "unexpected error")
 
 	expected := map[string][]csaf.Advisory{
 		"foo": {expectedRecords[0]},

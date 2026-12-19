@@ -109,7 +109,7 @@ func TestGetVMDashboardCounts(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -194,7 +194,7 @@ func TestGetVMVulnSummary(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -297,7 +297,7 @@ func TestListVMCVEsByVM(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -389,7 +389,7 @@ func TestGetVMCVEComponents(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -518,7 +518,7 @@ func TestListVMComponents(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -709,7 +709,7 @@ func TestGetVMCVEDetail(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -926,7 +926,7 @@ func TestGetVM(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -1057,7 +1057,7 @@ func TestListVMs(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tt.expectedCount, result.GetTotalCount())
@@ -1122,7 +1122,7 @@ func TestListVMCVEs(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tt.expectedCount, result.GetTotalCount())
@@ -1193,7 +1193,7 @@ func TestListVMCVEAffectedVMs(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tt.expectedCount, result.GetTotalCount())

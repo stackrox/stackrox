@@ -313,7 +313,7 @@ func (s *UpdaterTestSuite) TestCheckRequiredComplianceCRDsExist() {
 			err := checkRequiredComplianceCRDsExist(&metaV1.APIResourceList{APIResources: apiResourceList})
 
 			if tc.expectError {
-				s.Require().Contains(err.Error(), tc.expectedErrorMsg, tc.msg)
+				s.Require().ErrorContains(err, tc.expectedErrorMsg, tc.msg)
 			} else {
 				s.Require().NoError(err, tc.msg)
 			}

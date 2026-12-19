@@ -307,7 +307,7 @@ func (t *ClientTestSuite) TestGetTLSTrustedCertsWithDifferentSensorChallengeShou
 
 	_, _, err = c.GetTLSTrustedCerts(context.Background())
 	t.Require().Error(err)
-	t.Contains(err.Error(), fmt.Sprintf(`validating Central response failed: Sensor token "some_token" did not match received token %q`, exampleChallengeToken))
+	t.ErrorContains(err, fmt.Sprintf(`validating Central response failed: Sensor token "some_token" did not match received token %q`, exampleChallengeToken))
 }
 
 func (t *ClientTestSuite) TestGetTLSTrustedCerts_SecondaryCA() {
@@ -446,7 +446,7 @@ func (t *ClientTestSuite) TestGetTLSTrustedCerts_SecondaryCA() {
 				t.ElementsMatch(expectedCAs, actualCAs)
 			} else {
 				t.Require().Error(err)
-				t.Contains(err.Error(), tc.expectedErrContains)
+				t.ErrorContains(err, tc.expectedErrContains)
 			}
 		})
 	}

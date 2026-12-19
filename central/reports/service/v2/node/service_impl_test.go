@@ -929,7 +929,7 @@ func (s *NodeReportServiceTestSuite) TestCancelNodeReport_WrongType() {
 
 	_, err := s.service.CancelNodeReport(ctx, &apiV2.ResourceByID{Id: reportID})
 	s.Error(err)
-	s.Contains(err.Error(), "not a node vulnerability report")
+	s.ErrorContains(err, "not a node vulnerability report")
 }
 
 func (s *NodeReportServiceTestSuite) TestPostViewBasedNodeReport_WrongType() {
@@ -990,7 +990,7 @@ func (s *NodeReportServiceTestSuite) TestDeleteNodeReport_WrongType() {
 		Id: reportID,
 	})
 	s.Error(err)
-	s.Contains(err.Error(), "not a node vulnerability report")
+	s.ErrorContains(err, "not a node vulnerability report")
 }
 
 func (s *NodeReportServiceTestSuite) TestUpdateNodeReportConfiguration_NotFound() {
@@ -1038,7 +1038,7 @@ func (s *NodeReportServiceTestSuite) TestRunNodeReport_NoIdentity() {
 		ReportConfigId: "test-config-id",
 	})
 	s.Error(err)
-	s.Contains(err.Error(), "user identity")
+	s.ErrorContains(err, "user identity")
 }
 
 func (s *NodeReportServiceTestSuite) TestGetNodeReportStatus_WrongType() {
@@ -1050,7 +1050,7 @@ func (s *NodeReportServiceTestSuite) TestGetNodeReportStatus_WrongType() {
 
 	_, err := s.service.GetNodeReportStatus(s.ctx, &apiV2.ResourceByID{Id: "report-id"})
 	s.Error(err)
-	s.Contains(err.Error(), "not a node vulnerability report")
+	s.ErrorContains(err, "not a node vulnerability report")
 }
 
 func (s *NodeReportServiceTestSuite) TestGetMyNodeReportHistory_UsesUserID() {

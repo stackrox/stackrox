@@ -1315,7 +1315,7 @@ func (s *TranslationTestSuite) TestTranslateWithCABundle() {
 
 			if tt.expectError {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedErrorText)
+				assert.ErrorContains(t, err, tt.expectedErrorText)
 			} else {
 				require.NoError(t, err)
 				caValue, err := result.PathValue("ca.cert")

@@ -16,6 +16,7 @@ import (
 	"github.com/stackrox/rox/tools/roxvet/analyzers/sortslices"
 	"github.com/stackrox/rox/tools/roxvet/analyzers/storeinterface"
 	"github.com/stackrox/rox/tools/roxvet/analyzers/structuredlogs"
+	"github.com/stackrox/rox/tools/roxvet/analyzers/testifyerrors"
 	"github.com/stackrox/rox/tools/roxvet/analyzers/testtags"
 	"github.com/stackrox/rox/tools/roxvet/analyzers/uncheckedifassign"
 	"github.com/stackrox/rox/tools/roxvet/analyzers/undeferredmutexunlocks"
@@ -42,6 +43,7 @@ func main() {
 		sortslices.Analyzer,
 		storeinterface.Analyzer,
 		structuredlogs.Analyzer,
+		testifyerrors.Analyzer,
 		testtags.Analyzer,
 		uncheckedifassign.Analyzer,
 		undeferredmutexunlocks.Analyzer,
