@@ -24,10 +24,21 @@ spec:
   taskRunTemplate:
     serviceAccountName: build-pipeline-operator-bundle
 
+  taskRunSpecs:
+  - pipelineTaskName: clone-repository
+    stepSpecs:
+    - name: clone
+      computeResources:
+        requests:
+          cpu: 350m
+          memory: 256Mi
+        limits:
+          memory: 256Mi
+
   timeouts:
     tasks: 10m
-    finally: 2m
-    pipeline: 12m
+    finally: 10m
+    pipeline: 20m
 
   workspaces:
   - name: git-auth
@@ -98,6 +109,7 @@ spec:
       taskRef: *post-bigquery-metrics-ref
 
     - name: clone-repository
+      retries: 3
       params:
       - name: url
         value: $(params.git-url)

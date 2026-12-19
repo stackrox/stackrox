@@ -173,6 +173,7 @@ spec:
       resolver: bundles
 
   - name: clone-repository
+    retries: 3
     params:
     - name: url
       value: $(params.git-url)
@@ -200,6 +201,7 @@ spec:
       workspace: git-auth
 
   - name: determine-image-expiration
+    retries: 3
     params:
     - name: DEFAULT_IMAGE_EXPIRES_AFTER
       value: $(params.image-expires-after)
@@ -216,6 +218,7 @@ spec:
       resolver: bundles
 
   - name: determine-image-tag
+    retries: 3
     params:
     - name: TAG_SUFFIX
       value: $(params.output-tag-suffix)
@@ -232,6 +235,7 @@ spec:
       resolver: bundles
 
   - name: prefetch-dependencies
+    retries: 1
     params:
     - name: input
       value: $(params.prefetch-input)
@@ -425,6 +429,8 @@ spec:
         value:
         - $(params.build-platforms)
     params:
+    - name: artifact-type
+      value: application
     - name: image-url
       value: $(tasks.build-image-index.results.IMAGE_URL)
     taskRef:
@@ -606,6 +612,7 @@ spec:
         value: task
       resolver: bundles
   - name: sast-crypto-scan
+    retries: 3
     taskRef:
       resolver: bundles
       params:
