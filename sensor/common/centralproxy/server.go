@@ -20,6 +20,7 @@ func StartProxyServer(h http.Handler) (*http.Server, error) {
 	}
 
 	tlsConfig := verifier.DefaultTLSServerConfig(nil, []tls.Certificate{cert})
+	tlsConfig.VerifyConnection = verifier.LogServerConnection
 
 	mux := http.NewServeMux()
 	mux.Handle("/proxy/central/", http.StripPrefix("/proxy/central", h))

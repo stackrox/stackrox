@@ -122,7 +122,12 @@ func (t *tlsConfigurerImpl) TLSConfig() (*tls.Config, error) {
 	if t == nil {
 		return nil, nil
 	}
-	return t.tlsConfigHolder.TLSConfig()
+	cfg, err := t.tlsConfigHolder.TLSConfig()
+	if err != nil {
+		return nil, err
+	}
+	verifier.LogServerConnections(cfg)
+	return cfg, nil
 }
 
 func (t *tlsConfigurerImpl) getCertificateFromDirectory(dir string) (*tls.Certificate, error) {
