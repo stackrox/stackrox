@@ -1430,6 +1430,11 @@ get_commit_sha() {
     fi
 }
 
+minimal_scanner_bundle_base_url() {
+    is_in_PR_context && pr_has_label ci-scanner-minimal-bundle || return 1
+    echo "https://definitions.stackrox.io/v4/vulnerability-bundles/ci-minimal"
+}
+
 pr_has_label() {
     if [[ -z "${1:-}" ]]; then
         die "usage: pr_has_label <expected label> [<pr details>]"

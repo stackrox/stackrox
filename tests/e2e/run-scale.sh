@@ -40,7 +40,13 @@ scale_test() {
 deploy_stackrox_in_scale_mode() {
     local roxie_envrc; roxie_envrc="$(mktemp)"
 
+    local roxie_config
+    roxie_config="$(mktemp)"
+    echo '{}' > "$roxie_config"
+    configure_scanner_bundle_for_pr "$roxie_config"
+
     "${ROOT}/scripts/roxie.sh" --verbose deploy \
+            --config "$roxie_config" \
             --single-namespace \
             --resources ci \
             --pause-reconciliation \
@@ -49,7 +55,7 @@ deploy_stackrox_in_scale_mode() {
     extend_roxie_envrc "$roxie_envrc"
     # shellcheck source=/dev/null
     source "$roxie_envrc"
-    rm -f "$roxie_envrc"
+    rm -f "$roxie_envrc" "$roxie_config"
 
     DEPLOY_DIR="deploy" \
     export_central_basic_auth_creds
