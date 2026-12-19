@@ -7,6 +7,7 @@ import (
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/safe"
+	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/sensor/common/pubsub"
 	pubsubErrors "github.com/stackrox/rox/sensor/common/pubsub/errors"
 	"github.com/stackrox/rox/sensor/common/pubsub/metrics"
@@ -14,6 +15,7 @@ import (
 
 const (
 	defaultBufferSize = 1000
+	defaultWorkers    = 1
 
 	bufferedConsumerLoggingRateLimiter = "pubsub-buffered-consumer"
 )
@@ -34,6 +36,17 @@ func WithBufferedConsumerSize(size int) pubsub.ConsumerOption[*BufferedConsumer]
 	}
 }
 
+// WithBufferedConsumerWorkers configures the number of concurrent worker goroutines
+// pulling from the consumer's buffer. Values <= 0 are ignored (default: 1).
+func WithBufferedConsumerWorkers(workers int) pubsub.ConsumerOption[*BufferedConsumer] {
+	return func(consumer *BufferedConsumer) {
+		if workers <= 0 {
+			return
+		}
+		consumer.workers = workers
+	}
+}
+
 func NewBufferedConsumer(opts ...pubsub.ConsumerOption[*BufferedConsumer]) pubsub.NewConsumer {
 	return func(laneID pubsub.LaneID, topic pubsub.Topic, consumerID pubsub.ConsumerID, callback pubsub.EventCallback) (pubsub.Consumer, error) {
 		if callback == nil {
@@ -46,12 +59,24 @@ func NewBufferedConsumer(opts ...pubsub.ConsumerOption[*BufferedConsumer]) pubsu
 			callback:   callback,
 			stopper:    concurrency.NewStopper(),
 			size:       defaultBufferSize,
+			workers:    defaultWorkers,
 		}
 		for _, opt := range opts {
 			opt(ret)
 		}
 		ret.buffer = safe.NewChannel[*bufferedEvent](ret.size, ret.stopper.LowLevel().GetStopRequestSignal())
-		go ret.run()
+		var wg sync.WaitGroup
+		wg.Add(ret.workers)
+		for range ret.workers {
+			go func() {
+				defer wg.Done()
+				ret.run()
+			}()
+		}
+		go func() {
+			wg.Wait()
+			ret.stopper.Flow().ReportStopped()
+		}()
 		return ret, nil
 	}
 }
@@ -62,6 +87,7 @@ type BufferedConsumer struct {
 	consumerID pubsub.ConsumerID
 	callback   pubsub.EventCallback
 	size       int
+	workers    int
 	stopper    concurrency.Stopper
 	buffer     *safe.Channel[*bufferedEvent]
 }
@@ -120,7 +146,6 @@ func (c *BufferedConsumer) Stop() {
 }
 
 func (c *BufferedConsumer) run() {
-	defer c.stopper.Flow().ReportStopped()
 	for {
 		// Priority 1: Check if stop requested
 		select {
