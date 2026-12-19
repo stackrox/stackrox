@@ -65,6 +65,11 @@ func (l *LoggerImpl) Log(level zapcore.Level, args ...interface{}) {
 }
 
 // Logf logs at level.
+// Known bug: for loggers created with LoggerForModule(), it adds one more level on the stack, which isn't skipped by
+// default. Therefore, logged lines will appear coming from logger.go (this file) and not the calling file. I.e.
+// pkg/mypackage: 2026/12/18 12:03:01.331803 logger.go:84: Info: this is my message
+// instead of
+// pkg/mypackage: 2026/12/18 12:03:01.331803 my_code_file.go:506: Info: this is my message
 func (l *LoggerImpl) Logf(level zapcore.Level, template string, args ...interface{}) {
 	switch level {
 	case zapcore.PanicLevel:
