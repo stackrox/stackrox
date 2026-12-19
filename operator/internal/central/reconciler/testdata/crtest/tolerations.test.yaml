@@ -1,0 +1,35 @@
+tests:
+- name: "with default settings"
+  expect: |
+    .deployments.central.spec.template.spec.tolerations | assertThat(. == null)
+    .deployments["config-controller"].spec.template.spec.tolerations | assertThat(. == null)
+
+- name: "with empty dict settings"
+  cr:
+    spec:
+      central:
+        tolerations: []
+      configAsCode:
+        tolerations: []
+  expect: |
+    .deployments.central.spec.template.spec.tolerations | assertThat(length == 0)
+    .deployments["config-controller"].spec.template.spec.tolerations | assertThat(length == 0)
+
+- name: "with populated settings via dictionary"
+  cr:
+    spec:
+      central:
+        tolerations:
+        - key: "node-role.kubernetes.io/infra"
+          operator: "Exists"
+        - key: "node-role.kubernetes.io/control-plane"
+          operator: "Exists"
+      configAsCode:
+        tolerations:
+        - key: "node-role.kubernetes.io/infra"
+          operator: "Exists"
+        - key: "node-role.kubernetes.io/control-plane"
+          operator: "Exists"
+  expect: |
+    .deployments.central.spec.template.spec.tolerations | assertThat(length == 2)
+    .deployments["config-controller"].spec.template.spec.tolerations | assertThat(length == 2)

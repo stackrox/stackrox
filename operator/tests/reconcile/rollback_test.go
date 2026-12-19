@@ -50,11 +50,12 @@ var _ = Describe("Upgrade failure with rollbacks disabled", func() {
 		})
 		Expect(err).NotTo(HaveOccurred())
 
-		translator := centralTranslation.New(mgr.GetClient())
-		Expect(stackroxReconciler.SetupReconcilerWithManager(
-			mgr, platform.CentralGVK, image.CentralServicesChartPrefix,
-			translator, nil,
-		)).To(Succeed())
+		Expect(stackroxReconciler.SetupReconcilerWithManager(mgr, stackroxReconciler.Pipeline{
+			GVK:           platform.CentralGVK,
+			ChartPrefix:   image.CentralServicesChartPrefix,
+			Translator:    centralTranslation.New(mgr.GetClient()),
+			PostRenderers: stackroxReconciler.DefaultPostRenderers(nil),
+		})).To(Succeed())
 
 		ctx, cancel = context.WithCancel(context.Background())
 		go func() {

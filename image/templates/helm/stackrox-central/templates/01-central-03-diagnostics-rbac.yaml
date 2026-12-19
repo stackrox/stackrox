@@ -1,5 +1,6 @@
 {{- include "srox.init" . -}}
-
+{{- /* Migrated to Go: operator/internal/resources/central/rbac.go. Do not edit; see image/templates/GO_DEFINED_RESOURCES_PLAN.md. */ -}}
+{{- if not (include "srox.isGoRendered" (list . "role" "stackrox-central-diagnostics")) }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -25,7 +26,9 @@ rules:
   verbs:
   - get
   - list
+{{- end }}
 ---
+{{- if not (include "srox.isGoRendered" (list . "rolebinding" "stackrox-central-diagnostics")) }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -43,3 +46,4 @@ subjects:
   - kind: ServiceAccount
     name: central
     namespace: {{ .Release.Namespace }}
+{{- end }}

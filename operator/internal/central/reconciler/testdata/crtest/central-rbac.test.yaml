@@ -1,0 +1,114 @@
+# Pins the complete output of the static central RBAC resources (templates 01-central-03-diagnostics-rbac.yaml and
+# 01-central-03-cloud-credentials-rbac.yaml), which are the first candidates for migration to Go.
+defs: |
+  def defaultLabels:
+    {
+      "app.kubernetes.io/component": "central",
+      "app.kubernetes.io/instance": "stackrox-central-services",
+      "app.kubernetes.io/managed-by": "Helm",
+      "app.kubernetes.io/name": "stackrox",
+      "app.kubernetes.io/part-of": "stackrox-central-services",
+      "app.kubernetes.io/version": "1.2.3",
+      "app.stackrox.io/managed-by": "operator",
+      "helm.sh/chart": "stackrox-central-services-1.23.4"
+    };
+
+  def defaultAnnotations:
+    {
+      "email": "support@stackrox.com",
+      "meta.helm.sh/release-name": "stackrox-central-services",
+      "meta.helm.sh/release-namespace": "stackrox",
+      "owner": "stackrox"
+    };
+
+  def centralServiceAccountSubject:
+    [{"kind": "ServiceAccount", "name": "central", "namespace": "stackrox"}];
+
+  def ownedByCR:
+    .metadata.ownerReferences | assertThat(. == [{
+      "apiVersion": "platform.stackrox.io/v1alpha1",
+      "blockOwnerDeletion": true,
+      "controller": true,
+      "kind": "Central",
+      "name": "stackrox-central-services",
+      "uid": "00000000-0000-0000-0000-000000000001"
+    }]);
+
+  def diagnosticsRBAC: [.roles["stackrox-central-diagnostics"], .rolebindings["stackrox-central-diagnostics"]];
+  def cloudCredentialsRBAC: [.roles["central-sts-config-reader"], .rolebindings["central-sts-config-reader"]];
+
+tests:
+- name: "diagnostics RBAC"
+  expect: |
+    .roles["stackrox-central-diagnostics"] | assertThat(.metadata.namespace == "stackrox")
+    .roles["stackrox-central-diagnostics"].rules | assertThat(. == [{
+      "apiGroups": ["*"],
+      "resources": ["deployments", "daemonsets", "replicasets", "configmaps", "services", "pods", "pods/log",
+        "events", "namespaces"],
+      "verbs": ["get", "list"]
+      }])
+    .rolebindings["stackrox-central-diagnostics"] | assertThat(.metadata.namespace == "stackrox")
+    .rolebindings["stackrox-central-diagnostics"].roleRef | assertThat(. == {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "stackrox-central-diagnostics"
+      })
+    .rolebindings["stackrox-central-diagnostics"].subjects | assertThat(. == centralServiceAccountSubject)
+    diagnosticsRBAC[] | .metadata.labels | assertThat(. == defaultLabels)
+    diagnosticsRBAC[] | .metadata.annotations | assertThat(. == defaultAnnotations)
+    diagnosticsRBAC[] | ownedByCR
+
+- name: "cloud credentials RBAC"
+  expect: |
+    .roles["central-sts-config-reader"] | assertThat(.metadata.namespace == "stackrox")
+    .roles["central-sts-config-reader"].rules | assertThat(. == [{
+      "apiGroups": [""],
+      "resources": ["secrets"],
+      "resourceNames": ["gcp-cloud-credentials"],
+      "verbs": ["get", "list", "watch"]
+      }])
+    .rolebindings["central-sts-config-reader"] | assertThat(.metadata.namespace == "stackrox")
+    .rolebindings["central-sts-config-reader"].roleRef | assertThat(. == {
+      "apiGroup": "rbac.authorization.k8s.io",
+      "kind": "Role",
+      "name": "central-sts-config-reader"
+      })
+    .rolebindings["central-sts-config-reader"].subjects | assertThat(. == centralServiceAccountSubject)
+    cloudCredentialsRBAC[] | .metadata.labels | assertThat(. == defaultLabels)
+    cloudCredentialsRBAC[] | .metadata.annotations | assertThat(. == defaultAnnotations)
+    cloudCredentialsRBAC[] | ownedByCR
+
+- name: "customized labels and annotations"
+  cr:
+    spec:
+      customize:
+        labels:
+          app.kubernetes.io/name: custom-name
+          custom-label: custom-label-value
+        annotations:
+          owner: custom-owner
+          custom-annotation: custom-annotation-value
+  expect: |
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | .metadata.labels | assertThat(. == defaultLabels + {
+      "app.kubernetes.io/name": "custom-name",
+      "custom-label": "custom-label-value"
+      })
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | .metadata.annotations | assertThat(. == defaultAnnotations + {
+      "owner": "custom-owner",
+      "custom-annotation": "custom-annotation-value"
+      })
+
+- name: "different namespace and CR name"
+  cr:
+    metadata:
+      name: my-central
+  cluster:
+    namespace: acs
+  expect: |
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | assertThat(.metadata.namespace == "acs")
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | .metadata.labels["app.kubernetes.io/instance"] | assertThat(. == "my-central")
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | .metadata.annotations | assertThat(
+      .["meta.helm.sh/release-name"] == "my-central" and .["meta.helm.sh/release-namespace"] == "acs")
+    (diagnosticsRBAC + cloudCredentialsRBAC)[] | .metadata.ownerReferences[0].name | assertThat(. == "my-central")
+    .rolebindings[] | select(.metadata.name == "stackrox-central-diagnostics" or .metadata.name == "central-sts-config-reader")
+      | .subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "central", "namespace": "acs"}])

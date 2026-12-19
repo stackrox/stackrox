@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	pkgExtensions "github.com/operator-framework/helm-operator-plugins/pkg/extensions"
 	pkgReconciler "github.com/operator-framework/helm-operator-plugins/pkg/reconciler"
 	"github.com/stackrox/rox/image"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
@@ -46,10 +47,60 @@ func securedClusterRequests(ctx context.Context, client ctrlClient.Client) []rec
 	return requests
 }
 
+// NewPipeline returns the pipeline that turns a SecuredCluster CR into Kubernetes objects.
+func NewPipeline(deps reconciler.PipelineDeps) reconciler.Pipeline {
+	renderCache := rendercache.NewRenderCache()
+
+	// Using uncached UncachedClient since this is reading secrets not
+	// owned by the operator so we can't guarantee labels for cache
+	// are set properly.
+	pullSecretRefInjector := legacy.NewImagePullSecretReferenceInjector(
+		deps.APIReader, "imagePullSecrets",
+		"secured-cluster-services-main", "stackrox", "stackrox-scanner", "stackrox-scanner-v4")
+	pullSecretRefInjector = pullSecretRefInjector.WithExtraImagePullSecrets(
+		"mainImagePullSecrets", "secured-cluster-services-main", "stackrox")
+	pullSecretRefInjector = pullSecretRefInjector.WithExtraImagePullSecrets(
+		"collectorImagePullSecrets", "secured-cluster-services-collector", "stackrox", "collector-stackrox")
+
+	return reconciler.Pipeline{
+		GVK:           platform.SecuredClusterGVK,
+		ChartPrefix:   image.SecuredClusterServicesChartPrefix,
+		RenderCache:   renderCache,
+		PostRenderers: reconciler.DefaultPostRenderers(renderCache),
+		// IMPORTANT: The FeatureDefaultingExtension implements feature-defaulting logic and therefore must be
+		// executed before all extensions that depend on defaulted features.
+		PreExtensions: []pkgExtensions.ReconcileExtension{
+			commonExtensions.RejectUnsafeRBAC(deps.APIReader, deps.EventRecorder, "securedclusters"),
+			extensions.VerifyCollisionFreeSecuredCluster(deps.Client),
+			extensions.FeatureDefaultingExtension(deps.Client),
+			extensions.CheckClusterNameExtension(),
+			proxy.ReconcileProxySecretExtension(deps.Client, deps.APIReader, deps.ProxyEnv),
+			commonExtensions.CheckForbiddenNamespacesExtension(commonExtensions.IsSystemNamespace),
+			extensions.ReconcileLocalScannerDBPasswordExtension(deps.Client, deps.APIReader),
+			extensions.ReconcileLocalScannerV4DBPasswordExtension(deps.Client, deps.APIReader),
+			extensions.SensorCAHashExtension(deps.Client, deps.APIReader, renderCache),
+			commonExtensions.ReconcileProductVersionStatusExtension(version.GetMainVersion()),
+		},
+		Translator: translation.WithEnrichment(
+			scTranslation.New(deps.Client, deps.APIReader),
+			proxy.NewProxyEnvVarsInjector(deps.ProxyEnv, deps.Logger),
+			tlsprofile.NewEnricher(deps.TLSProfile),
+			pullSecretRefInjector,
+		),
+	}
+}
+
 // RegisterNewReconciler registers a new helm reconciler in the given k8s controller manager
 func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlsprofile.TLSProfile) error {
-	renderCache := rendercache.NewRenderCache()
-	proxyEnv := proxy.GetProxyEnvVars() // fix at startup time
+	pipeline := NewPipeline(reconciler.PipelineDeps{
+		Client:        mgr.GetClient(),
+		APIReader:     mgr.GetAPIReader(),
+		EventRecorder: mgr.GetEventRecorder("securedcluster-controller"),
+		Logger:        mgr.GetLogger(),
+		ProxyEnv:      proxy.GetProxyEnvVars(), // fix at startup time
+		TLSProfile:    tlsProfile,
+	})
+
 	extraEventWatcher := pkgReconciler.WithExtraWatch(
 		source.Kind[*platform.Central](
 			mgr.GetCache(),
@@ -60,56 +111,37 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 			// Central creation and deletion affect the cluster-wide derived label; a
 			// Central in the same namespace also affects local scanner detection.
 			utils.CreateAndDeleteOnlyPredicate[*platform.Central]{}))
-	// IMPORTANT: The FeatureDefaultingExtension preExtensions implements feature-defaulting logic
-	// and therefore must be executed and registered first.
-	// New extensions shall be added to otherPreExtensions to guarantee this ordering.
-	otherPreExtensions := []pkgReconciler.Option{
-		pkgReconciler.WithPreExtension(extensions.CheckClusterNameExtension()),
-		pkgReconciler.WithPreExtension(proxy.ReconcileProxySecretExtension(mgr.GetClient(), mgr.GetAPIReader(), proxyEnv)),
-		pkgReconciler.WithPreExtension(commonExtensions.CheckForbiddenNamespacesExtension(commonExtensions.IsSystemNamespace)),
-		pkgReconciler.WithPreExtension(extensions.ReconcileLocalScannerDBPasswordExtension(mgr.GetClient(), mgr.GetAPIReader())),
-		pkgReconciler.WithPreExtension(extensions.ReconcileLocalScannerV4DBPasswordExtension(mgr.GetClient(), mgr.GetAPIReader())),
-		pkgReconciler.WithPreExtension(extensions.SensorCAHashExtension(mgr.GetClient(), mgr.GetAPIReader(), renderCache)),
-		pkgReconciler.WithPreExtension(commonExtensions.ReconcileProductVersionStatusExtension(version.GetMainVersion())),
-	}
 
-	// Plug in custom event predicate to skip reconciliation for updates caused by the status controller.
-	// to prevent unnecessary Helm dry-runs.
-	predicates := []pkgReconciler.Option{
+	opts := []pkgReconciler.Option{
+		extraEventWatcher,
+		// Watch the CABundle ConfigMap that Sensor creates
+		pkgReconciler.WithExtraWatch(
+			source.Kind(
+				mgr.GetCache(),
+				&corev1.ConfigMap{},
+				reconciler.HandleSiblings[*corev1.ConfigMap](platform.SecuredClusterGVK, mgr),
+				&utils.ResourceWithNamePredicate[*corev1.ConfigMap]{
+					Name: pkgKubernetes.TLSCABundleConfigMapName,
+				},
+			),
+		),
+		// Watch the Sensor TLS secret that triggers rollout restarts when CA rotation occurs.
+		pkgReconciler.WithExtraWatch(
+			source.Kind(
+				mgr.GetCache(),
+				&corev1.Secret{},
+				reconciler.HandleSiblings[*corev1.Secret](platform.SecuredClusterGVK, mgr),
+				&utils.ResourceWithNamePredicate[*corev1.Secret]{
+					Name: securedcluster.SensorTLSSecretName,
+				},
+			),
+		),
+		// Plug in custom event predicate to skip reconciliation for updates caused by the status controller.
+		// to prevent unnecessary Helm dry-runs.
 		pkgReconciler.WithPredicate(statusController.NewSkipStatusControllerUpdates(mgr.GetLogger(), platform.SecuredClusterGVK.Kind)),
+		pkgReconciler.WithAggressiveConflictResolution(true),
+		pkgReconciler.WithPauseReconcileAnnotation(commonExtensions.PauseReconcileAnnotation),
 	}
-
-	opts := make([]pkgReconciler.Option, 0, len(otherPreExtensions)+len(predicates)+10)
-	opts = append(opts, extraEventWatcher)
-	// Watch the CABundle ConfigMap that Sensor creates
-	opts = append(opts, pkgReconciler.WithExtraWatch(
-		source.Kind(
-			mgr.GetCache(),
-			&corev1.ConfigMap{},
-			reconciler.HandleSiblings[*corev1.ConfigMap](platform.SecuredClusterGVK, mgr),
-			&utils.ResourceWithNamePredicate[*corev1.ConfigMap]{
-				Name: pkgKubernetes.TLSCABundleConfigMapName,
-			},
-		),
-	))
-	// Watch the Sensor TLS secret that triggers rollout restarts when CA rotation occurs.
-	opts = append(opts, pkgReconciler.WithExtraWatch(
-		source.Kind(
-			mgr.GetCache(),
-			&corev1.Secret{},
-			reconciler.HandleSiblings[*corev1.Secret](platform.SecuredClusterGVK, mgr),
-			&utils.ResourceWithNamePredicate[*corev1.Secret]{
-				Name: securedcluster.SensorTLSSecretName,
-			},
-		),
-	))
-	opts = append(opts, pkgReconciler.WithPreExtension(commonExtensions.RejectUnsafeRBAC(mgr.GetAPIReader(), mgr.GetEventRecorder("securedcluster-controller"), "securedclusters")))
-	opts = append(opts, pkgReconciler.WithPreExtension(extensions.VerifyCollisionFreeSecuredCluster(mgr.GetClient())))
-	opts = append(opts, pkgReconciler.WithPreExtension(extensions.FeatureDefaultingExtension(mgr.GetClient())))
-	opts = append(opts, otherPreExtensions...)
-	opts = append(opts, predicates...)
-	opts = append(opts, pkgReconciler.WithAggressiveConflictResolution(true))
-	opts = append(opts, pkgReconciler.WithPauseReconcileAnnotation(commonExtensions.PauseReconcileAnnotation))
 	opts, err := commonExtensions.AddSelectorOptionIfNeeded(selector, opts)
 	if err != nil {
 		return err
@@ -117,27 +149,5 @@ func RegisterNewReconciler(mgr ctrl.Manager, selector string, tlsProfile *tlspro
 
 	opts = commonExtensions.AddMapKubeAPIsExtensionIfMapFileExists(opts, mgr.GetRESTMapper())
 
-	// Using uncached UncachedClient since this is reading secrets not
-	// owned by the operator so we can't guarantee labels for cache
-	// are set properly.
-	pullSecretRefInjector := legacy.NewImagePullSecretReferenceInjector(
-		mgr.GetAPIReader(), "imagePullSecrets",
-		"secured-cluster-services-main", "stackrox", "stackrox-scanner", "stackrox-scanner-v4")
-	pullSecretRefInjector = pullSecretRefInjector.WithExtraImagePullSecrets(
-		"mainImagePullSecrets", "secured-cluster-services-main", "stackrox")
-	pullSecretRefInjector = pullSecretRefInjector.WithExtraImagePullSecrets(
-		"collectorImagePullSecrets", "secured-cluster-services-collector", "stackrox", "collector-stackrox")
-
-	return reconciler.SetupReconcilerWithManager(
-		mgr, platform.SecuredClusterGVK,
-		image.SecuredClusterServicesChartPrefix,
-		translation.WithEnrichment(
-			scTranslation.New(mgr.GetClient(), mgr.GetAPIReader()),
-			proxy.NewProxyEnvVarsInjector(proxyEnv, mgr.GetLogger()),
-			tlsprofile.NewEnricher(tlsProfile),
-			pullSecretRefInjector,
-		),
-		renderCache,
-		opts...,
-	)
+	return reconciler.SetupReconcilerWithManager(mgr, pipeline, opts...)
 }

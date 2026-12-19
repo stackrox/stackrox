@@ -1,0 +1,27 @@
+defs: |
+  def container(obj; name):
+  obj.spec.template.spec.containers[] | select(.name == name);
+
+  def envVars(obj; container):
+  container(obj; container) | .env | from_entries;
+
+tests:
+  # Converted from helmtest with a changed expectation: the chart default is to not configure a key, but the
+  # operator disables telemetry by default in development builds (see isTelemetryEnabled).
+  - name: Central telemetry should be disabled by default in development builds
+    expect: |
+      envVars(.deployments.central; "central")["ROX_TELEMETRY_STORAGE_KEY_V1"] | assertThat(. == "DISABLED")
+
+  - name: Central telemetry should be configured when enabled
+    set:
+      spec.central.telemetry.enabled: true
+      spec.central.telemetry.storage.key: "key"
+    expect: |
+      envVars(.deployments.central; "central")["ROX_TELEMETRY_STORAGE_KEY_V1"] | assertThat(. == "key")
+
+  - name: Central telemetry should have DISABLED key when not enabled
+    set:
+      spec.central.telemetry.enabled: false
+      spec.central.telemetry.storage.key: "key"
+    expect: |
+      envVars(.deployments.central; "central")["ROX_TELEMETRY_STORAGE_KEY_V1"] | assertThat(. == "DISABLED")

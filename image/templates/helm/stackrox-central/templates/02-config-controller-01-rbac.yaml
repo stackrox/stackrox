@@ -1,5 +1,7 @@
 {{- include "srox.init" . -}}
+{{- /* Migrated to Go: operator/internal/resources/central/rbac.go. Do not edit; see image/templates/GO_DEFINED_RESOURCES_PLAN.md. */ -}}
 {{- if ._rox.configAsCode.enabled }}
+{{- if (not (include "srox.isGoRendered" (list . "role" "config-controller-manager-role"))) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -24,6 +26,8 @@ rules:
     - patch
     - update
     - watch
+{{- end }}
+{{- if (not (include "srox.isGoRendered" (list . "rolebinding" "config-controller-manager-rolebinding"))) }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -42,4 +46,5 @@ subjects:
 - kind: ServiceAccount
   name: config-controller
   namespace: {{.Release.Namespace}}
+{{- end }}
 {{- end }}

@@ -104,17 +104,9 @@ func getUseExisting(vals chartutil.Values, key string) ([]string, error) {
 }
 
 func (i *injector) enrich(ctx context.Context, vals chartutil.Values, key string, secretNames []string, namespaceName string) (chartutil.Values, error) {
-	var secretNamesToAdd []string
-
-	existingSecretNames, err := i.getExistingSecretNames(ctx, namespaceName)
+	secretNamesToAdd, err := ExistingSecretNames(ctx, i.client, namespaceName, secretNames)
 	if err != nil {
 		return nil, err
-	}
-
-	for _, existingName := range existingSecretNames {
-		if slices.Contains(secretNames, existingName) {
-			secretNamesToAdd = append(secretNamesToAdd, existingName)
-		}
 	}
 
 	if len(secretNamesToAdd) == 0 {
@@ -123,23 +115,25 @@ func (i *injector) enrich(ctx context.Context, vals chartutil.Values, key string
 	return appendUseExisting(vals, key, secretNamesToAdd)
 }
 
-func (i *injector) getExistingSecretNames(ctx context.Context, namespaceName string) ([]string, error) {
+// ExistingSecretNames returns the names of those of the given candidate secrets that exist in the given namespace,
+// in the order in which they are listed by the client.
+func ExistingSecretNames(ctx context.Context, client ctrlClient.Reader, namespaceName string, candidates []string) ([]string, error) {
 	existingSecrets := corev1.SecretList{}
 
-	err := i.client.List(ctx, &existingSecrets, &ctrlClient.ListOptions{Namespace: namespaceName})
+	err := client.List(ctx, &existingSecrets, &ctrlClient.ListOptions{Namespace: namespaceName})
 	if err != nil {
-		return []string{}, fmt.Errorf("failed to list secrets in namespace: %s: %w", namespaceName, err)
+		return nil, fmt.Errorf("failed to list secrets in namespace: %s: %w", namespaceName, err)
 	}
 
-	secretNames := make([]string, len(existingSecrets.Items))
-	for i, secret := range existingSecrets.Items {
-		secretNames[i] = secret.Name
+	var existingNames []string
+	for _, secret := range existingSecrets.Items {
+		if slices.Contains(candidates, secret.Name) {
+			existingNames = append(existingNames, secret.Name)
+		}
 	}
-
-	return secretNames, nil
+	return existingNames, nil
 }
 
-// appendUseExisting creates or appends secretNamesToAdd to vals[key]["useExisting"] slice, with error checking.
 func appendUseExisting(vals chartutil.Values, key string, secretNamesToAdd []string) (chartutil.Values, error) {
 	if vals == nil {
 		vals = chartutil.Values{}

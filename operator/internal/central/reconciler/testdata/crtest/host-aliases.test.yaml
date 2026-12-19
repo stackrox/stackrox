@@ -1,0 +1,92 @@
+tests:
+- name: "with default settings"
+  expect: |
+    .deployments.central.spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["config-controller"].spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["central-db"].spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases | assertThat(. == null)
+- name: "with central host aliases"
+  cr:
+    spec:
+      central:
+        hostAliases:
+        - ip: "127.0.0.1"
+          hostnames: ["foo.local", "bar.local"]
+  expect: |
+    .deployments.central.spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments.central.spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments.central.spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments.central.spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments.central.spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")
+- name: "with central db host aliases"
+  cr:
+    spec:
+      central:
+        db:
+          hostAliases:
+          - ip: "127.0.0.1"
+            hostnames: ["foo.local", "bar.local"]
+  expect: |
+    .deployments.central.spec.template.spec.hostAliases | assertThat(. == null)
+    .deployments["central-db"].spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments["central-db"].spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments["central-db"].spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments["central-db"].spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments["central-db"].spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")
+- name: "with config controller host aliases"
+  cr:
+    spec:
+      configAsCode:
+        hostAliases:
+        - ip: "127.0.0.1"
+          hostnames: ["foo.local", "bar.local"]
+  expect: |
+    .deployments["config-controller"].spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments["config-controller"].spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments["config-controller"].spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments["config-controller"].spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments["config-controller"].spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")
+- name: "with scannerV4 indexer host aliases"
+  cr:
+    spec:
+      scannerV4:
+        indexer:
+          hostAliases:
+          - ip: "127.0.0.1"
+            hostnames: [ "foo.local", "bar.local" ]
+  expect: |
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments["scanner-v4-indexer"].spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")
+- name: "with scannerV4 matcher host aliases"
+  cr:
+    spec:
+      scannerV4:
+        matcher:
+          hostAliases:
+          - ip: "127.0.0.1"
+            hostnames: [ "foo.local", "bar.local" ]
+  expect: |
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments["scanner-v4-matcher"].spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")
+- name: "with scannerV4 db host aliases"
+  cr:
+    spec:
+      scannerV4:
+        db:
+          hostAliases:
+          - ip: "127.0.0.1"
+            hostnames: [ "foo.local", "bar.local" ]
+  expect: |
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases | assertThat(length == 1)
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases[0].ip | assertThat(. == "127.0.0.1")
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases[0].hostnames | assertThat(length == 2)
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases[0].hostnames[0] | assertThat(. == "foo.local")
+    .deployments["scanner-v4-db"].spec.template.spec.hostAliases[0].hostnames[1] | assertThat(. == "bar.local")

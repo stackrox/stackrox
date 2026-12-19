@@ -1,0 +1,182 @@
+# Pins the complete output of the config-controller resources (templates 02-config-controller-00-serviceaccount.yaml,
+# 02-config-controller-01-rbac.yaml, 02-config-controller-03-networkpolicy.yaml) and of the central-db
+# ServiceAccount and NetworkPolicy (01-central-00-db-serviceaccount.yaml, 01-central-10-db-networkpolicy.yaml).
+defs: |
+  def labelsFor(component):
+    {
+      "app.kubernetes.io/component": component,
+      "app.kubernetes.io/instance": "stackrox-central-services",
+      "app.kubernetes.io/managed-by": "Helm",
+      "app.kubernetes.io/name": "stackrox",
+      "app.kubernetes.io/part-of": "stackrox-central-services",
+      "app.kubernetes.io/version": "1.2.3",
+      "app.stackrox.io/managed-by": "operator",
+      "helm.sh/chart": "stackrox-central-services-1.23.4"
+    };
+
+  def defaultAnnotations:
+    {
+      "email": "support@stackrox.com",
+      "meta.helm.sh/release-name": "stackrox-central-services",
+      "meta.helm.sh/release-namespace": "stackrox",
+      "owner": "stackrox"
+    };
+
+  def configControllerObjects:
+    [.serviceaccounts["config-controller"], .roles["config-controller-manager-role"],
+      .rolebindings["config-controller-manager-rolebinding"], .networkpolicys["config-controller"]];
+
+  def centralDBObjects: [.serviceaccounts["central-db"], .networkpolicys["central-db"]];
+
+  def dbIngressFrom: .networkpolicys["central-db"].spec.ingress[0].from | map(.podSelector.matchLabels.app);
+
+tests:
+- name: "default settings"
+  expect: |
+    .serviceaccounts["config-controller"] | assertThat(.metadata.namespace == "stackrox" and has("imagePullSecrets") == false)
+    .serviceaccounts["central-db"] | assertThat(.metadata.namespace == "stackrox" and has("imagePullSecrets") == false)
+    .roles["config-controller-manager-role"] | assertThat(.metadata.namespace == "stackrox")
+    .roles["config-controller-manager-role"].rules | assertThat(. == [{
+        "apiGroups": ["config.stackrox.io"],
+        "resources": ["securitypolicies", "securitypolicies/status"],
+        "verbs": ["create", "delete", "get", "list", "patch", "update", "watch"]
+      }])
+    .rolebindings["config-controller-manager-rolebinding"] | assertThat(.metadata.namespace == "stackrox")
+    .rolebindings["config-controller-manager-rolebinding"].roleRef | assertThat(. == {
+        "apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "config-controller-manager-role"
+      })
+    .rolebindings["config-controller-manager-rolebinding"].subjects | assertThat(. == [
+        {"kind": "ServiceAccount", "name": "config-controller", "namespace": "stackrox"}
+      ])
+    .networkpolicys["config-controller"] | assertThat(.metadata.namespace == "stackrox")
+    .networkpolicys["config-controller"].spec | assertThat(. == {
+        "podSelector": {"matchLabels": {"app": "config-controller"}},
+        "policyTypes": ["Ingress"]
+      })
+    .networkpolicys["central-db"] | assertThat(.metadata.namespace == "stackrox")
+    .networkpolicys["central-db"].spec | assertThat(. == {
+        "ingress": [{
+          "from": [
+            {"podSelector": {"matchLabels": {"app": "central"}}},
+            {"podSelector": {"matchLabels": {"app": "central-worker"}}}
+          ],
+          "ports": [{"port": 5432, "protocol": "TCP"}]
+        }],
+        "podSelector": {"matchLabels": {"app": "central-db"}},
+        "policyTypes": ["Ingress", "Egress"]
+      })
+    configControllerObjects[] | .metadata.labels | assertThat(. == labelsFor("config-controller"))
+    centralDBObjects[] | .metadata.labels | assertThat(. == labelsFor("central"))
+    (configControllerObjects + centralDBObjects)[] | .metadata.annotations | assertThat(. == defaultAnnotations)
+    (configControllerObjects + centralDBObjects)[] | .metadata.ownerReferences[0] | assertThat(.kind == "Central" and .name == "stackrox-central-services")
+
+- name: "image pull secrets from the CR and pre-existing default secrets, sorted"
+  cr:
+    spec:
+      imagePullSecrets:
+      - name: zeta
+      - name: alpha
+  cluster:
+    objects:
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: stackrox-scanner
+        namespace: stackrox
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: unrelated
+        namespace: stackrox
+  expect: |
+    [.serviceaccounts["config-controller"], .serviceaccounts["central-db"]][] | .imagePullSecrets | assertThat(. == [
+        {"name": "alpha"}, {"name": "stackrox-scanner"}, {"name": "zeta"}
+      ])
+
+- name: "config as code disabled"
+  cr:
+    spec:
+      configAsCode:
+        configAsCodeComponent: Disabled
+  expect: |
+    .serviceaccounts["config-controller"] | assertThat(. == null)
+    .roles["config-controller-manager-role"] | assertThat(. == null)
+    .rolebindings["config-controller-manager-rolebinding"] | assertThat(. == null)
+    # The network policy does not depend on whether config as code is enabled.
+    .networkpolicys["config-controller"] | assertThat(. != null)
+
+- name: "network policies disabled"
+  cr:
+    spec:
+      network:
+        policies: Disabled
+  expect: |
+    .networkpolicys["config-controller"] | assertThat(. == null)
+    .networkpolicys["central-db"] | assertThat(. == null)
+    .serviceaccounts["config-controller"] | assertThat(. != null)
+
+- name: "external central DB"
+  cr:
+    spec:
+      central:
+        db:
+          connectionString: "host=central-db.example.com port=5432 user=postgres"
+          passwordSecret:
+            name: my-central-db-password
+  cluster:
+    objects:
+    - apiVersion: v1
+      kind: Secret
+      metadata:
+        name: my-central-db-password
+        namespace: stackrox
+      data:
+        password: cGFzc3dvcmQ=
+  expect: |
+    .serviceaccounts["central-db"] | assertThat(. == null)
+    .networkpolicys["central-db"] | assertThat(. == null)
+
+- name: "central-worker disabled"
+  cr:
+    spec:
+      centralWorker:
+        enabled: false
+  expect: |
+    dbIngressFrom | assertThat(. == ["central"])
+
+- name: "central-worker without explicit enabled field, with deployment defaults"
+  # The central-worker stays enabled: the CR defaults are merged into the spec before translation.
+  cr:
+    spec:
+      customize:
+        deploymentDefaults:
+          nodeSelector:
+            foo: bar
+  expect: |
+    dbIngressFrom | assertThat(. == ["central", "central-worker"])
+
+- name: "customized labels and annotations"
+  cr:
+    spec:
+      customize:
+        labels:
+          custom-label: custom-label-value
+        annotations:
+          custom-annotation: custom-annotation-value
+  expect: |
+    configControllerObjects[] | .metadata.labels | assertThat(. == labelsFor("config-controller") + {"custom-label": "custom-label-value"})
+    centralDBObjects[] | .metadata.labels | assertThat(. == labelsFor("central") + {"custom-label": "custom-label-value"})
+    (configControllerObjects + centralDBObjects)[] | .metadata.annotations | assertThat(. == defaultAnnotations + {"custom-annotation": "custom-annotation-value"})
+
+- name: "different namespace and CR name"
+  cr:
+    metadata:
+      name: my-central
+  cluster:
+    namespace: acs
+  expect: |
+    (configControllerObjects + centralDBObjects)[] | assertThat(.metadata.namespace == "acs")
+    (configControllerObjects + centralDBObjects)[] | .metadata.labels["app.kubernetes.io/instance"] | assertThat(. == "my-central")
+    .rolebindings["config-controller-manager-rolebinding"].subjects | assertThat(. == [
+        {"kind": "ServiceAccount", "name": "config-controller", "namespace": "acs"}
+      ])
