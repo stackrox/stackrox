@@ -20,9 +20,9 @@ const _Kind_name = "InvalidKindDevelopmentKindRCKindReleaseKindNightlyKind"
 var _Kind_index = [...]uint8{0, 11, 26, 32, 43, 54}
 
 func (i Kind) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Kind_index)-1 {
+	if i < 0 || i > 4 {
 		return "Kind(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _Kind_name[_Kind_index[idx]:_Kind_index[idx+1]]
 }

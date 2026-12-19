@@ -22,9 +22,9 @@ const _QueryType_name = "SEARCHGETCOUNTDELETESELECTDELETERETURNINGIDSEXISTS"
 var _QueryType_index = [...]uint8{0, 6, 9, 14, 20, 26, 44, 50}
 
 func (i QueryType) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_QueryType_index)-1 {
+	if i < 0 || i > 6 {
 		return "QueryType(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _QueryType_name[_QueryType_index[idx]:_QueryType_index[idx+1]]
 }

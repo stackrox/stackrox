@@ -44,9 +44,9 @@ const _Resource_name = "AlertDeploymentProcessIndicatorProcessListeningOnPortIma
 var _Resource_index = [...]uint16{0, 5, 15, 31, 53, 58, 64, 73, 86, 90, 103, 119, 135, 149, 162, 166, 177, 196, 199, 235, 257, 288, 312, 339, 363, 388, 419, 428, 447, 461}
 
 func (i Resource) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Resource_index)-1 {
+	if i < 0 || i > 28 {
 		return "Resource(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _Resource_name[_Resource_index[idx]:_Resource_index[idx+1]]
 }

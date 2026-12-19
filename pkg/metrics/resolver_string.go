@@ -45,9 +45,9 @@ const _Resolver_name = "ClusterComplianceComlianceControlCVEsDeploymentsGroupsIm
 var _Resolver_index = [...]uint16{0, 7, 17, 33, 37, 48, 54, 60, 75, 83, 93, 98, 107, 121, 129, 134, 138, 145, 160, 168, 174, 184, 188, 206, 215, 223, 234, 248, 260, 275, 286}
 
 func (i Resolver) String() string {
-	idx := int(i) - 0
-	if i < 0 || idx >= len(_Resolver_index)-1 {
+	if i < 0 || i > 29 {
 		return "Resolver(" + strconv.FormatInt(int64(i), 10) + ")"
 	}
+	idx := int64(i) - 0
 	return _Resolver_name[_Resolver_index[idx]:_Resolver_index[idx+1]]
 }
