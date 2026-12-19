@@ -60,21 +60,11 @@ sensor:
               operator: DoesNotExist
 
 admissionControl:
-[<- if .FeatureFlags.ROX_ADMISSION_CONTROLLER_CONFIG >]
   listenOnCreates: true
   listenOnUpdates: true
   listenOnEvents: true
-[<- else >]
-  listenOnCreates: false
-  listenOnUpdates: false
-  listenOnEvents: {{ not ._rox.env.openshift }}
-[<- end >]
   dynamic:
-[<- if .FeatureFlags.ROX_ADMISSION_CONTROLLER_CONFIG >]
     scanInline: true
-[<- else >]
-    scanInline: false
-[<- end >]
     disableBypass: false
     timeout: 10
   replicas: 3
@@ -112,10 +102,8 @@ fact:
 auditLogs:
   disableCollection: {{ ne ._rox.env.openshift 4 }}
 
-[<- if .FeatureFlags.ROX_AUTO_LOCK_PROCESS_BASELINES >]
 autoLockProcessBaselines:
   enabled: false
-[<- end >]
 
 network:
   enableNetworkPolicies: true

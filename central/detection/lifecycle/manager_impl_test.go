@@ -17,7 +17,6 @@ import (
 	connectionMocks "github.com/stackrox/rox/central/sensor/service/connection/mocks"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/process/filter"
@@ -300,24 +299,14 @@ func TestFilterOutDisabledPolicies(t *testing.T) {
 func (suite *ManagerTestSuite) TestAutoLockProcessBaselines() {
 	clusterId := fixtureconsts.Cluster1
 
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "true")
 	suite.cluster.EXPECT().GetCluster(gomock.Any(), clusterId).Return(clusterAutolockEnabled, true, nil)
 	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
 	suite.True(enabled)
 }
 
-func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesFeatureFlagDisabled() {
-	clusterId := fixtureconsts.Cluster1
-
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "false")
-	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
-	suite.False(enabled)
-}
-
 func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesDisabled() {
 	clusterId := fixtureconsts.Cluster1
 
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "true")
 	suite.cluster.EXPECT().GetCluster(gomock.Any(), clusterId).Return(clusterAutolockDisabled, true, nil)
 	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
 	suite.False(enabled)
@@ -326,7 +315,6 @@ func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesDisabled() {
 func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesManual() {
 	clusterId := fixtureconsts.Cluster1
 
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "true")
 	suite.cluster.EXPECT().GetCluster(gomock.Any(), clusterId).Return(clusterAutolockManualEnabled, true, nil)
 	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
 	suite.True(enabled)
@@ -335,7 +323,6 @@ func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesManual() {
 func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesUnknown() {
 	clusterId := fixtureconsts.Cluster1
 
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "true")
 	suite.cluster.EXPECT().GetCluster(gomock.Any(), clusterId).Return(clusterAutolockUnknownEnabled, true, nil)
 	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
 	suite.True(enabled)
@@ -344,7 +331,6 @@ func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesUnknown() {
 func (suite *ManagerTestSuite) TestAutoLockProcessBaselinesNoCluster() {
 	clusterId := fixtureconsts.Cluster1
 
-	suite.T().Setenv(features.AutoLockProcessBaselines.EnvVar(), "true")
 	suite.cluster.EXPECT().GetCluster(gomock.Any(), clusterId).Return(nil, false, nil)
 	enabled := suite.manager.isAutoLockEnabledForCluster(clusterId)
 	suite.False(enabled)

@@ -29,10 +29,8 @@ clusterConfig:
       disableBypass: {{ ._rox.admissionControl.dynamic.disableBypass }}
       enforceOnUpdates: {{ ._rox.admissionControl.dynamic.enforceOnUpdates }}
     registryOverride: {{ ._rox.registryOverride }}
-    [<- if .FeatureFlags.ROX_AUTO_LOCK_PROCESS_BASELINES >]
     autoLockProcessBaselinesConfig:
       enabled: {{ ._rox.autoLockProcessBaselines.enabled }}
-    [<- end >]
     processIndicators:
       noPersistence: {{ ._rox.processIndicators.noPersistence }}
       excludeOpenshiftNs: {{ ._rox.processIndicators.excludeOpenshiftNs }}

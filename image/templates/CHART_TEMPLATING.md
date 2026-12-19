@@ -58,10 +58,9 @@ During meta-templating, variables are accessed via the top-level context (`.`). 
 Feature flags provide a way to customize chart behavior during feature development. They can be accessed in templates like this:
 
 ```yaml
-[<- if .FeatureFlags.ROX_ADMISSION_CONTROLLER_CONFIG >]
-  listenOnCreates: true
-[<- else >]
-  listenOnCreates: false
+[<- if .FeatureFlags.ROX_SENSITIVE_FILE_ACTIVITY >]
+fact:
+  exposeMonitoring: {{ ._rox.exposeMonitoring }}
 [<- end >]
 ```
 
