@@ -1,0 +1,28 @@
+{{- include "srox.init" . -}}
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: lightspeed-operator-query
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "srox.labels" (list . "serviceaccount" "lightspeed-operator-query") | nindent 4 }}
+  annotations:
+    {{- include "srox.annotations" (list . "serviceaccount" "lightspeed-operator-query") | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "srox.globalResourceName" (list . "stackrox-lightspeed-query-access") }}
+  labels:
+    {{- include "srox.labels" (list . "clusterrolebinding" "acs-lightspeed-query-access") | nindent 4 }}
+  annotations:
+    {{- include "srox.annotations" (list . "clusterrolebinding" "acs-lightspeed-query-access") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: lightspeed-operator-query-access
+subjects:
+  - kind: ServiceAccount
+    name: central
+    namespace: {{ .Release.Namespace }}

@@ -198,6 +198,9 @@ spec:
         - name: central-bound-sa-token
           mountPath: /var/run/secrets/openshift/serviceaccount
           readOnly: true
+        - name: lightspeed-token
+          mountPath: /var/run/secrets/lightspeed
+          readOnly: true
         {{- end }}
         {{- if ._rox.central.notifierSecretsEncryption }}
         {{- if ._rox.central.notifierSecretsEncryption.enabled }}
@@ -295,6 +298,10 @@ spec:
               path: token
               audience: openshift
               expirationSeconds: 3600
+      - name: lightspeed-token
+        secret:
+          secretName: lightspeed-operator-query-token
+          optional: true
       {{- end }}
       {{- if ._rox.central.notifierSecretsEncryption }}
       {{- if ._rox.central.notifierSecretsEncryption.enabled }}
