@@ -26,7 +26,7 @@ else
   echo "No valid IP address was found, falling back to resolve Kubernetes service DNS"
   svc_name=$(echo "$ip_or_dns" | awk -F'.' '{NF--; print}')
   svc_namespace=$(echo "$ip_or_dns" | awk -F'.' '{print $NF}')
-  target_ip=$(kubectl -n "$svc_namespace" get svc "$svc_name" -o template --template={{.spec.clusterIP}})
+  target_ip=$(kubectl -n "$svc_namespace" get svc "$svc_name" -o template --template='{{.spec.clusterIP}}')
   if [[ -z "$target_ip" ]]; then
     echo "Error: could not resolve '$ip_or_dns'"
     exit 1
