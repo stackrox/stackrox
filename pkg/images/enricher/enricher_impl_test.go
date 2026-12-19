@@ -10,7 +10,6 @@ import (
 	delegatorMocks "github.com/stackrox/rox/pkg/delegatedregistry/mocks"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/images/integration"
 	"github.com/stackrox/rox/pkg/images/integration/mocks"
 	imgTypes "github.com/stackrox/rox/pkg/images/types"
@@ -66,8 +65,6 @@ func (m *baseImageGetterMock) get(_ context.Context, _ []string) ([]*storage.Bas
 }
 
 func TestEnricherFlow(t *testing.T) {
-	t.Setenv(features.BaseImageDetection.EnvVar(), "true")
-
 	cases := []struct {
 		name                   string
 		ctx                    EnrichmentContext
@@ -1549,8 +1546,6 @@ func TestMetadataUpToDate(t *testing.T) {
 }
 
 func TestEnrichImageWithBaseImages(t *testing.T) {
-	t.Setenv(features.BaseImageDetection.EnvVar(), "true")
-
 	ctrl := gomock.NewController(t)
 
 	// ... (Existing Registry/Scanner setup remains exactly the same) ...

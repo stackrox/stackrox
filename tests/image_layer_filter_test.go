@@ -30,7 +30,7 @@ import (
 //
 // Behavioral coverage is provided by unit tests (pkg/booleanpolicy/filter/image_layer_test.go and
 // central/policy/service/validator_test.go) plus manual end-to-end validation performed during
-// development. Behavioral e2e was deferred because it requires ROX_BASE_IMAGE_DETECTION plus a test
+// development. Behavioral e2e was deferred because it requires a test
 // image with populated baseImageInfo (exact recompressed layer-blob digest matching via the podman
 // pipeline), which is not reliably reproducible in CI.
 func TestImageLayerFilterE2E(t *testing.T) {
