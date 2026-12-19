@@ -4,7 +4,10 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/process/secrets"
 	"github.com/stackrox/rox/pkg/protoassert"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func getProcessIndicator(name string, path string, args string, uid uint32) *storage.ProcessIndicator {
@@ -91,4 +94,16 @@ func TestUpdateRuntimeAlertViolationMessage(t *testing.T) {
 			protoassert.Equal(t, getAlertProcessViolation(tc.expectedMessage, tc.processes...), processViolation)
 		})
 	}
+}
+
+func TestUpdateProcessAlertViolationMessageMasksSecrets(t *testing.T) {
+	process := getProcessIndicator("mysql", "/usr/bin/mysql", "--password=secret123", 1)
+	processViolation := getAlertProcessViolation("", process)
+
+	UpdateProcessAlertViolationMessage(processViolation)
+
+	require.NotEmpty(t, processViolation.GetMessage())
+	assert.Contains(t, processViolation.GetMessage(), secrets.RedactedValue)
+	assert.NotContains(t, processViolation.GetMessage(), "secret123")
+	assert.Equal(t, "--password=secret123", process.GetSignal().GetArgs())
 }
