@@ -1,0 +1,18 @@
+{
+    "include": ["files"],
+    "entry": [
+        // Reporter config, passed as --reporter-options configFile= in package.json scripts.
+        "cypress/mocha.config.js",
+        // Replaces @openshift-console/dynamic-plugin-sdk in component tests, see vite.config.js.
+        "cypress/mocks/openshift-console-sdk.ts",
+        "src/ConsolePlugin/PluginProvider.tsx",
+        "src/ConsolePlugin/AdministrationNamespaceSecurityTab/AdministrationNamespaceSecurityTab.tsx",
+        "src/ConsolePlugin/CveDetailPage/CveDetailPage.tsx",
+        "src/ConsolePlugin/ImageDetailPage/ImageDetailPage.tsx",
+        "src/ConsolePlugin/ProjectSecurityTab/ProjectSecurityTab.tsx",
+        "src/ConsolePlugin/SecurityVulnerabilitiesPage/SecurityVulnerabilitiesPage.tsx",
+        "src/ConsolePlugin/WorkloadSecurityTab/WorkloadSecurityTab.tsx",
+    ],
+    // Loading webpack.ocp-plugin.config.js runs `make tag`, so its entry points are listed above instead.
+    "webpack": false,
+}
