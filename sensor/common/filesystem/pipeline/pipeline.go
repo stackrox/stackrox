@@ -245,6 +245,10 @@ func (p *Pipeline) buildIndicator(fs *sensorAPI.FileActivity) *storage.ProcessIn
 	return &storage.ProcessIndicator{
 		Id:     uuid.NewV4().String(),
 		Signal: signal,
+		UserInfo: &storage.ProcessIndicator_UserInfo{
+			Uid:      process.GetK8SInfo().GetUid(),
+			Username: process.GetUsername(),
+		},
 	}
 }
 
