@@ -1,5 +1,7 @@
 PERSISTENT_FLAGS:
   - ca
+  - config-context
+  - config-file
   - direct-grpc
   - endpoint
   - force-http1
@@ -15,6 +17,8 @@ PERSISTENT_FLAGS:
 central:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -35,6 +39,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -55,6 +61,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -73,6 +81,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -93,6 +103,8 @@ central:
         - valid-until
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -110,6 +122,8 @@ central:
     list:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -127,6 +141,8 @@ central:
     revoke:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -146,6 +162,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -167,6 +185,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -186,6 +206,8 @@ central:
         - interrupt
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -204,6 +226,8 @@ central:
           - force
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - direct-grpc
           - endpoint
           - force-http1
@@ -220,6 +244,8 @@ central:
       status:
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - direct-grpc
           - endpoint
           - force-http1
@@ -236,6 +262,8 @@ central:
   debug:
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -253,6 +281,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -270,6 +300,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -285,6 +317,8 @@ central:
       stats:
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - direct-grpc
           - endpoint
           - force-http1
@@ -301,6 +335,8 @@ central:
         reset:
           INHERITED_FLAGS:
             - ca
+            - config-context
+            - config-file
             - direct-grpc
             - endpoint
             - force-http1
@@ -325,6 +361,8 @@ central:
         - with-database-only
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -345,6 +383,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -366,6 +406,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -383,6 +425,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -398,6 +442,8 @@ central:
     deployments:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -414,6 +460,8 @@ central:
     images:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -430,6 +478,8 @@ central:
     nodes:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -446,6 +496,8 @@ central:
     pods:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -465,6 +517,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -482,6 +536,8 @@ central:
         - output
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -502,6 +558,8 @@ central:
         - output-secrets
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -519,6 +577,8 @@ central:
     list:
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -538,6 +598,8 @@ central:
         - force
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -557,6 +619,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -572,6 +636,8 @@ central:
   machine-to-machine:
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -592,6 +658,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -610,6 +678,8 @@ central:
       - output
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -625,6 +695,8 @@ central:
   userpki:
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -646,6 +718,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -666,6 +740,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -686,6 +762,8 @@ central:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -705,6 +783,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -723,6 +803,8 @@ central:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -741,6 +823,8 @@ cluster:
     - timeout
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -758,6 +842,8 @@ cluster:
       - name
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -775,6 +861,8 @@ cluster:
 collector:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -790,6 +878,8 @@ collector:
   support-packages:
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -810,6 +900,8 @@ collector:
         - timeout
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -825,6 +917,8 @@ collector:
 completion:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -840,6 +934,8 @@ completion:
 declarative-config:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -859,6 +955,8 @@ declarative-config:
       - secret
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -880,6 +978,8 @@ declarative-config:
         - namespace-label-selector
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - config-map
         - direct-grpc
         - endpoint
@@ -907,6 +1007,8 @@ declarative-config:
         - ui-endpoint
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - config-map
         - direct-grpc
         - endpoint
@@ -927,6 +1029,8 @@ declarative-config:
           - audience
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -960,6 +1064,8 @@ declarative-config:
           - mode
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -986,6 +1092,8 @@ declarative-config:
       openshift-auth:
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -1019,6 +1127,8 @@ declarative-config:
           - sso-url
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -1047,6 +1157,8 @@ declarative-config:
           - ca-file
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -1075,6 +1187,8 @@ declarative-config:
         - name
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - config-map
         - direct-grpc
         - endpoint
@@ -1102,6 +1216,8 @@ declarative-config:
           - webhook-username
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -1128,6 +1244,8 @@ declarative-config:
           - truncate
         INHERITED_FLAGS:
           - ca
+          - config-context
+          - config-file
           - config-map
           - direct-grpc
           - endpoint
@@ -1153,6 +1271,8 @@ declarative-config:
         - scope-constraint
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - config-map
         - direct-grpc
         - endpoint
@@ -1176,6 +1296,8 @@ declarative-config:
         - permission-set
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - config-map
         - direct-grpc
         - endpoint
@@ -1199,6 +1321,8 @@ declarative-config:
       - secret
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1216,6 +1340,8 @@ deployment:
     - timeout
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1252,6 +1378,8 @@ deployment:
       - row-jsonpath-expressions
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1270,6 +1398,8 @@ doc:
     - output
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1287,6 +1417,8 @@ image:
     - timeout
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1324,6 +1456,8 @@ image:
       - row-jsonpath-expressions
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1347,6 +1481,8 @@ image:
       - retry-delay
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1383,6 +1519,8 @@ image:
       - row-jsonpath-expressions
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1402,6 +1540,8 @@ log-convert:
     - module
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1417,6 +1557,8 @@ log-convert:
 netpol:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1432,6 +1574,8 @@ netpol:
   connectivity:
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1456,6 +1600,8 @@ netpol:
         - strict
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -1481,6 +1627,8 @@ netpol:
         - strict
       INHERITED_FLAGS:
         - ca
+        - config-context
+        - config-file
         - direct-grpc
         - endpoint
         - force-http1
@@ -1503,6 +1651,8 @@ netpol:
       - strict
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1520,6 +1670,8 @@ sbom:
     - timeout
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1549,6 +1701,8 @@ sbom:
       - row-jsonpath-expressions
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1565,6 +1719,8 @@ sbom:
 scanner:
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1588,6 +1744,8 @@ scanner:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1607,6 +1765,8 @@ scanner:
       - timeout
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1625,6 +1785,8 @@ sensor:
     - timeout
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
@@ -1644,6 +1806,8 @@ sensor:
       - output
     INHERITED_FLAGS:
       - ca
+      - config-context
+      - config-file
       - direct-grpc
       - endpoint
       - force-http1
@@ -1663,6 +1827,8 @@ version:
     - json
   INHERITED_FLAGS:
     - ca
+    - config-context
+    - config-file
     - direct-grpc
     - endpoint
     - force-http1
