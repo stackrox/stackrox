@@ -148,6 +148,12 @@ const (
 	ImageScan_OS_CVES_STALE                   ImageScan_Note = 4
 	ImageScan_LANGUAGE_CVES_UNAVAILABLE       ImageScan_Note = 5
 	ImageScan_CERTIFIED_RHEL_SCAN_UNAVAILABLE ImageScan_Note = 6
+	// COMPONENT_VERSION_UNAVAILABLE means CVE matching was skipped for at least
+	// one Go component because its version is empty or "(devel)" and cannot be
+	// compared. Comparable versions, including v0.0.0 pseudo-versions, are not
+	// marked. This is distinct from suppressing OSV findings that Red Hat VEX
+	// already covers.
+	ImageScan_COMPONENT_VERSION_UNAVAILABLE ImageScan_Note = 7
 )
 
 // Enum value maps for ImageScan_Note.
@@ -160,6 +166,7 @@ var (
 		4: "OS_CVES_STALE",
 		5: "LANGUAGE_CVES_UNAVAILABLE",
 		6: "CERTIFIED_RHEL_SCAN_UNAVAILABLE",
+		7: "COMPONENT_VERSION_UNAVAILABLE",
 	}
 	ImageScan_Note_value = map[string]int32{
 		"UNSET":                           0,
@@ -169,6 +176,7 @@ var (
 		"OS_CVES_STALE":                   4,
 		"LANGUAGE_CVES_UNAVAILABLE":       5,
 		"CERTIFIED_RHEL_SCAN_UNAVAILABLE": 6,
+		"COMPONENT_VERSION_UNAVAILABLE":   7,
 	}
 )
 
@@ -2162,7 +2170,7 @@ const file_storage_image_proto_rawDesc = "" +
 	"DataSource\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
-	"\x06mirror\x18\x03 \x01(\tR\x06mirror\"\x94\x04\n" +
+	"\x06mirror\x18\x03 \x01(\tR\x06mirror\"\xb7\x04\n" +
 	"\tImageScan\x12'\n" +
 	"\x0fscanner_version\x18\x06 \x01(\tR\x0escannerVersion\x127\n" +
 	"\tscan_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\bscanTime\x12C\n" +
@@ -2173,7 +2181,7 @@ const file_storage_image_proto_rawDesc = "" +
 	"\vdata_source\x18\x03 \x01(\v2\x13.storage.DataSourceR\n" +
 	"dataSource\x12-\n" +
 	"\x05notes\x18\x05 \x03(\x0e2\x17.storage.ImageScan.NoteR\x05notes\x12\x14\n" +
-	"\x04hash\x18\a \x01(\x04H\x00R\x04hash\"\xac\x01\n" +
+	"\x04hash\x18\a \x01(\x04H\x00R\x04hash\"\xcf\x01\n" +
 	"\x04Note\x12\t\n" +
 	"\x05UNSET\x10\x00\x12\x12\n" +
 	"\x0eOS_UNAVAILABLE\x10\x01\x12\x15\n" +
@@ -2181,7 +2189,8 @@ const file_storage_image_proto_rawDesc = "" +
 	"\x13OS_CVES_UNAVAILABLE\x10\x03\x12\x11\n" +
 	"\rOS_CVES_STALE\x10\x04\x12\x1d\n" +
 	"\x19LANGUAGE_CVES_UNAVAILABLE\x10\x05\x12#\n" +
-	"\x1fCERTIFIED_RHEL_SCAN_UNAVAILABLE\x10\x06B\v\n" +
+	"\x1fCERTIFIED_RHEL_SCAN_UNAVAILABLE\x10\x06\x12!\n" +
+	"\x1dCOMPONENT_VERSION_UNAVAILABLE\x10\aB\v\n" +
 	"\thashoneof\"e\n" +
 	"\x1eImageSignatureVerificationData\x12C\n" +
 	"\aresults\x18\x01 \x03(\v2).storage.ImageSignatureVerificationResultR\aresults\"\xde\x03\n" +
