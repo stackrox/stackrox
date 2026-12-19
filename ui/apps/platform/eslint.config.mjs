@@ -644,9 +644,7 @@ export default [
             'import-x/no-extraneous-dependencies': [
                 'error',
                 {
-                    devDependencies: [
-                        path.join(import.meta.dirname, 'src/test-utils/*'), // TODO delete renderWithRedux.js
-                    ],
+                    devDependencies: [path.join(import.meta.dirname, 'src/test-utils/*')],
                 },
             ],
 
@@ -949,7 +947,6 @@ export default [
         files: ['src/**/*.{js,jsx,ts,tsx}'],
         ignores: [
             'src/Components/CheckboxTable.jsx', // deprecated
-            'src/Components/CollapsibleCard.jsx', // deprecated
             'src/Components/ColorPicker.jsx', // rewrite
             'src/Components/ExportButton.jsx', // deprecated
             'src/Components/Popper.jsx', // replace or rewrite
@@ -996,7 +993,6 @@ export default [
             'src/constants/listColumns.jsx', // deferred
             'src/constants/networkStatuses.js', // deferred
             'src/constants/pageTypes.js', // deprecated
-            'src/constants/reduxFormPropTypes.js', // deprecated
             'src/constants/searchParams.js', // deferred
             'src/constants/sortFields.js', // deferred
             'src/constants/url.js', // deprecated
@@ -1057,7 +1053,6 @@ export default [
         ignores: [
             'src/Components/**', // most or all deprecated
             'src/constants/entityPageProps.js', // deprecated
-            'src/constants/reduxFormPropTypes.js', // deprecated
             'src/Containers/ConfigManagement/**', // deprecated
             'src/Containers/Images/**', // deprecated
             'src/Containers/Login/LoginPage.jsx', // rewrite in TypeScript
@@ -1242,13 +1237,6 @@ export default [
                         },
                         {
                             name: '@testing-library/user-event',
-                            message: unitTestRestrictedImportMessage,
-                        },
-                    ],
-                    patterns: [
-                        {
-                            // Wrappers around render, whether imported by alias or by path.
-                            regex: '(^|/)test-utils/renderWith(Redux|Router)(\\.jsx?)?$',
                             message: unitTestRestrictedImportMessage,
                         },
                     ],
