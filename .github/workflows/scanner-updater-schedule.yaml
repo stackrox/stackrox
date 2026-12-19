@@ -17,12 +17,15 @@ permissions:
 jobs:
   build-matrix:
     permissions:
+      id-token: write
       contents: read
       actions: read
     if: >-
       github.repository_owner == 'stackrox' && (
-        github.event_name != 'pull_request' ||
-        contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns')
+        github.ref == 'refs/heads/master' ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.id == github.event.repository.id &&
+         contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns'))
       )
     runs-on: ubuntu-24.04
     outputs:
@@ -38,7 +41,8 @@ jobs:
       if: github.event_name != 'pull_request'
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: ${{ vars.SCANNER_V4_GCP_PROJECT_ID }}
 
     - name: Set up Cloud SDK
       if: github.event_name != 'pull_request'
@@ -139,6 +143,7 @@ jobs:
       contents: read
       checks: read
       actions: read
+      id-token: write
     uses: ./.github/workflows/scanner-updater-export.yaml
     with:
       source: ${{ matrix.source }}
@@ -149,8 +154,6 @@ jobs:
       skip_freshness_check: ${{ github.event_name == 'pull_request' }}
     secrets:
       GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
-      GOOGLE_SA_CIRCLECI_SCANNER: ${{ secrets.GOOGLE_SA_CIRCLECI_SCANNER }}
-      GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
       SLACK_ONCALL_SCANNER_WEBHOOK: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
 
   send-notification:
