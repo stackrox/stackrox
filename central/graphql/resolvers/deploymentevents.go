@@ -10,6 +10,7 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/containerid"
+	"github.com/stackrox/rox/pkg/process/secrets"
 	processBaselinePkg "github.com/stackrox/rox/pkg/processbaseline"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/search/paginated"
@@ -270,7 +271,7 @@ func (resolver *Resolver) getProcessActivityEvents(ctx context.Context, query *v
 			id:                  graphql.ID(indicator.GetId()),
 			name:                indicator.GetSignal().GetExecFilePath(),
 			timestamp:           timestamp,
-			args:                indicator.GetSignal().GetArgs(),
+			args:                secrets.Mask(indicator.GetSignal().GetArgs()),
 			uid:                 int32(indicator.GetSignal().GetUid()),
 			parentName:          parentName,
 			parentUID:           parentUID,

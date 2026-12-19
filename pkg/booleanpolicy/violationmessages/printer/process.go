@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/process/secrets"
 	"github.com/stackrox/rox/pkg/set"
 )
 
@@ -22,7 +23,7 @@ func UpdateProcessAlertViolationMessage(v *storage.Alert_ProcessViolation) {
 
 	for _, process := range processes {
 		pathSet.Add(process.GetSignal().GetExecFilePath())
-		argsSet.Add(process.GetSignal().GetArgs())
+		argsSet.Add(secrets.Mask(process.GetSignal().GetArgs()))
 		uidSet.Add(int(process.GetSignal().GetUid()))
 	}
 

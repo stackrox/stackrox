@@ -19,6 +19,7 @@ import (
 	ops "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/postgres"
 	pkgSchema "github.com/stackrox/rox/pkg/postgres/schema"
+	"github.com/stackrox/rox/pkg/process/secrets"
 	"github.com/stackrox/rox/pkg/sac"
 	pkgSearch "github.com/stackrox/rox/pkg/search"
 	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
@@ -57,11 +58,19 @@ func (ds *datastoreImpl) Search(ctx context.Context, q *v1.Query) ([]pkgSearch.R
 }
 
 func (ds *datastoreImpl) SearchRawProcessIndicators(ctx context.Context, q *v1.Query) ([]*storage.ProcessIndicator, error) {
-	return ds.storage.GetByQuery(ctx, q)
+	indicators, err := ds.storage.GetByQuery(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	maskIndicators(indicators)
+	return indicators, nil
 }
 
 func (ds *datastoreImpl) GetByQueryFn(ctx context.Context, query *v1.Query, fn func(obj *storage.ProcessIndicator) error) error {
-	return ds.storage.GetByQueryFn(ctx, query, fn)
+	return ds.storage.GetByQueryFn(ctx, query, func(obj *storage.ProcessIndicator) error {
+		maskIndicatorArgs(obj)
+		return fn(obj)
+	})
 }
 
 func (ds *datastoreImpl) GetProcessIndicator(ctx context.Context, id string) (*storage.ProcessIndicator, bool, error) {
@@ -69,7 +78,7 @@ func (ds *datastoreImpl) GetProcessIndicator(ctx context.Context, id string) (*s
 	if err != nil || !exists {
 		return nil, false, err
 	}
-
+	maskIndicatorArgs(indicator)
 	return indicator, true, nil
 }
 
@@ -89,11 +98,14 @@ func (ds *datastoreImpl) GetProcessIndicators(ctx context.Context, ids []string)
 	if len(indicators) == 0 {
 		return nil, false, nil
 	}
-
+	maskIndicators(indicators)
 	return indicators, len(indicators) != 0, nil
 }
 
 func (ds *datastoreImpl) AddProcessIndicators(ctx context.Context, indicators ...*storage.ProcessIndicator) error {
+	// Indicators are normally masked before their ID is derived. Mask again so a
+	// caller that skipped normalization cannot persist a plaintext secret.
+	maskIndicators(indicators)
 	for identifierBatch := range slices.Chunk(indicators, addBatchSize) {
 		err := ds.storage.UpsertMany(ctx, identifierBatch)
 		if err != nil {
@@ -111,7 +123,10 @@ func (ds *datastoreImpl) AddProcessIndicators(ctx context.Context, indicators ..
 }
 
 func (ds *datastoreImpl) WalkByQuery(ctx context.Context, q *v1.Query, fn func(pi *storage.ProcessIndicator) error) error {
-	return ds.storage.WalkByQuery(ctx, q, fn)
+	return ds.storage.WalkByQuery(ctx, q, func(pi *storage.ProcessIndicator) error {
+		maskIndicatorArgs(pi)
+		return fn(pi)
+	})
 }
 
 func (ds *datastoreImpl) RemoveProcessIndicators(ctx context.Context, ids []string, reason string) error {
@@ -204,7 +219,12 @@ func (ds *datastoreImpl) IterateOverProcessIndicatorsRiskView(ctx context.Contex
 	}
 
 	// We do not need the entire process indicator to process risk.  That object is large.  Use a view instead
-	err := pgSearch.RunSelectRequestForSchemaFn[views.ProcessIndicatorRiskView](ctx, ds.db, pkgSchema.ProcessIndicatorsSchema, cloned, fn)
+	err := pgSearch.RunSelectRequestForSchemaFn[views.ProcessIndicatorRiskView](ctx, ds.db, pkgSchema.ProcessIndicatorsSchema, cloned, func(view *views.ProcessIndicatorRiskView) error {
+		if view != nil {
+			view.SignalArgs = secrets.Mask(view.SignalArgs)
+		}
+		return fn(view)
+	})
 	if err != nil {
 		log.Errorf("unable to iterate over indicators for risk processing: %v", err)
 	}
@@ -294,4 +314,21 @@ func (ds *datastoreImpl) Stop() {
 
 func (ds *datastoreImpl) Wait(cancelWhen concurrency.Waitable) bool {
 	return concurrency.WaitInContext(ds.stopper.Client().Stopped(), cancelWhen)
+}
+
+func maskIndicators(indicators []*storage.ProcessIndicator) {
+	for _, indicator := range indicators {
+		maskIndicatorArgs(indicator)
+	}
+}
+
+func maskIndicatorArgs(indicator *storage.ProcessIndicator) {
+	if indicator == nil {
+		return
+	}
+	signal := indicator.GetSignal()
+	if signal == nil {
+		return
+	}
+	signal.Args = secrets.Mask(signal.GetArgs())
 }
