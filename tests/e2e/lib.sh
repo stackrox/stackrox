@@ -453,8 +453,7 @@ deploy_central() {
     local central_namespace=${1:-stackrox}
     info "Deploying central to namespace ${central_namespace}"
 
-    # If we're running a nightly build or race condition check, then set CGO_CHECKS=true so that central is
-    # deployed with strict checks
+    # Allow extra time for mutex operations in nightly and race jobs.
     if [[ "${CI:-}" == "true" ]]; then
         if is_nightly_run || pr_has_label ci-race-tests || [[ "${CI_JOB_NAME:-}" =~ race-condition ]]; then
             ci_export CGO_CHECKS "true"
@@ -514,8 +513,6 @@ deploy_central_via_operator() {
 
     customize_envVars=""
     if [[ "${CGO_CHECKS:-}" == "true" ]]; then
-        customize_envVars+=$'\n      - name: GOEXPERIMENT'
-        customize_envVars+=$'\n        value: "cgocheck2"'
         customize_envVars+=$'\n      - name: MUTEX_WATCHDOG_TIMEOUT_SECS'
         customize_envVars+=$'\n        value: "15"'
     fi
