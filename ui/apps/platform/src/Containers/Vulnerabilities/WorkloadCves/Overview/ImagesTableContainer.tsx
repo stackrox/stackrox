@@ -21,6 +21,7 @@ type ImagesTableContainerProps = {
     filterToolbar: TableEntityToolbarProps['filterToolbar'];
     entityToggleGroup: TableEntityToolbarProps['entityToggleGroup'];
     rowCount: number;
+    rowCountPending?: boolean;
     pagination: ReturnType<typeof useURLPagination>;
     sort: ReturnType<typeof useURLSort>;
     workloadCvesScopedQueryString: string;
@@ -37,6 +38,7 @@ function ImagesTableContainer({
     filterToolbar,
     entityToggleGroup,
     rowCount,
+    rowCountPending,
     pagination,
     sort,
     workloadCvesScopedQueryString,
@@ -75,6 +77,8 @@ function ImagesTableContainer({
                 entityToggleGroup={entityToggleGroup}
                 pagination={pagination}
                 tableRowCount={rowCount}
+                isRowCountPending={rowCountPending}
+                currentPageItemCount={data?.images?.length ?? 0}
                 isFiltered={isFiltered}
             >
                 <ToolbarItem align={{ default: 'alignEnd' }}>

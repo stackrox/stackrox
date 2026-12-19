@@ -20,6 +20,7 @@ type DeploymentsTableContainerProps = {
     filterToolbar: TableEntityToolbarProps['filterToolbar'];
     entityToggleGroup: TableEntityToolbarProps['entityToggleGroup'];
     rowCount: number;
+    rowCountPending?: boolean;
     pagination: ReturnType<typeof useURLPagination>;
     sort: ReturnType<typeof useURLSort>;
     workloadCvesScopedQueryString: string;
@@ -33,6 +34,7 @@ function DeploymentsTableContainer({
     filterToolbar,
     entityToggleGroup,
     rowCount,
+    rowCountPending,
     pagination,
     sort,
     workloadCvesScopedQueryString,
@@ -68,6 +70,8 @@ function DeploymentsTableContainer({
                 entityToggleGroup={entityToggleGroup}
                 pagination={pagination}
                 tableRowCount={rowCount}
+                isRowCountPending={rowCountPending}
+                currentPageItemCount={data?.deployments?.length ?? 0}
                 isFiltered={isFiltered}
             >
                 <ToolbarItem align={{ default: 'alignEnd' }}>
