@@ -98,17 +98,22 @@ function getNavDescriptions(isFeatureFlagEnabled: IsFeatureFlagEnabled): NavDesc
             path: vulnerabilityReportsPath,
             routeKey: ['vulnerabilities/reports/images', 'vulnerabilities/reports/nodes'],
         },
-        {
-            type: 'separator',
-            key: 'following-workload-cves',
-        },
-        {
-            type: 'link',
-            content: <NavigationContent variant="Deprecated">Dashboard</NavigationContent>,
-            path: vulnManagementPath,
-            routeKey: 'vulnerability-management',
-        },
     ];
+
+    if (isFeatureFlagEnabled('ROX_VULN_MGMT_LEGACY_NAV')) {
+        vulnerabilityManagementChildren.push(
+            {
+                type: 'separator',
+                key: 'before-legacy-dashboard',
+            },
+            {
+                type: 'link',
+                content: <NavigationContent variant="Deprecated">Dashboard</NavigationContent>,
+                path: vulnManagementPath,
+                routeKey: 'vulnerability-management',
+            }
+        );
+    }
 
     return [
         {
