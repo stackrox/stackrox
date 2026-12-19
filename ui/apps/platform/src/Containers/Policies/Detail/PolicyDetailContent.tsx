@@ -5,7 +5,7 @@ import { Flex, Grid, Stack, Title } from '@patternfly/react-core';
 
 import { fetchNotifierIntegrations } from 'services/NotifierIntegrationsService';
 import type { NotifierIntegration } from 'types/notifier.proto';
-import type { Policy } from 'types/policy.proto';
+import type { ClientPolicy } from 'types/policy.proto';
 import PolicyOverview from './PolicyOverview';
 import BooleanPolicyLogicSection from '../Wizard/Step3/BooleanPolicyLogicSection';
 import PolicyScopeSection from './PolicyScopeSection';
@@ -13,7 +13,8 @@ import PolicyBehaviorSection from './PolicyBehaviorSection';
 import PolicyFiltersSection from './PolicyFiltersSection';
 
 type PolicyDetailContentProps = {
-    policy: Policy;
+    // ClientPolicy so compound criteria (e.g. Disallowed Annotation) keep key/value objects.
+    policy: ClientPolicy;
     isReview?: boolean;
 };
 
