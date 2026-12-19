@@ -179,4 +179,11 @@ message SplunkViolation {
     // The extended attribute name, populated for XATTR_SET and XATTR_REMOVE operations.
     string xattr_name = 14;
   }
+
+  UserInfo user_info = 8;
+
+  message UserInfo {
+    string username = 1;
+    string uid = 2;
+  }
 }

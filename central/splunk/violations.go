@@ -273,6 +273,12 @@ func extractViolations(alert *storage.Alert, fromTime time.Time, toTime time.Tim
 			violation.FileAccessInfo = extractFileAccessInfo(fileAccess)
 			if proc := fileAccess.GetProcess(); proc != nil {
 				violation.ProcessInfo = extractProcessInfo(alert.GetId(), proc)
+				if user_info := proc.GetUserInfo(); user_info != nil {
+					violation.UserInfo = &integrations.SplunkViolation_UserInfo{
+						Username: user_info.GetUsername(),
+						Uid:      user_info.GetUid(),
+					}
+				}
 			}
 		}
 
