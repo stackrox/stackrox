@@ -95,7 +95,7 @@ func GetRoxctlHTTPClient(config *HttpClientConfig) (RoxctlHTTPClient, error) {
 			return false, nil
 		}
 		if err != nil {
-			config.Logger.WarnfLn(err.Error())
+			config.Logger.WarnfLn("%s", err.Error())
 		}
 		return true, nil
 	}
