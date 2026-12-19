@@ -18,6 +18,7 @@ import (
 	notifierMocks "github.com/stackrox/rox/pkg/notifier/mocks"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
+	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
 	"github.com/stretchr/testify/assert"
@@ -884,6 +885,15 @@ func (s *patchAlertTests) TestResolveAlert() {
 	_, err := s.service.ResolveAlert(context.Background(), &v1.ResolveAlertRequest{Id: alerttest.FakeAlertID})
 	s.NoError(err)
 	s.Equal(fakeAlert.GetState(), storage.ViolationState_RESOLVED)
+}
+
+func (s *patchAlertTests) TestResolveAlertsSACDeniedDoesNotDeadlock() {
+	fakeAlert := alerttest.NewFakeAlert()
+	ctx := sac.WithNoAccess(context.Background())
+	s.storage.EXPECT().SearchRawAlerts(ctx, gomock.Any(), true).Return([]*storage.Alert{fakeAlert}, nil)
+
+	_, err := s.service.ResolveAlerts(ctx, &v1.ResolveAlertsRequest{Query: "Violation State:ACTIVE"})
+	s.ErrorContains(err, sac.ErrResourceAccessDenied.Error())
 }
 
 func (s *baseSuite) TestDeleteAlerts() {
