@@ -2,6 +2,7 @@ package reprocessor
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	alertDSMocks "github.com/stackrox/rox/central/alert/datastore/mocks"
@@ -11,7 +12,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 	"golang.org/x/sync/semaphore"
@@ -56,91 +56,88 @@ func (s *platformReprocessorImplTestSuite) TearDownTest() {
 }
 
 func (s *platformReprocessorImplTestSuite) TestRunReprocessing() {
-	ctx := sac.WithAllAccess(context.Background())
-	s.configDatastore.EXPECT().GetPlatformComponentConfig(gomock.Any()).Return(&storage.PlatformComponentConfig{NeedsReevaluation: true}, true, nil).AnyTimes()
-	s.configDatastore.EXPECT().MarkPCCReevaluated(gomock.Any()).Return(nil).AnyTimes()
-
-	// Case: Needs reprocessing is false for both alerts and deployments
-	s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(nil, nil).AnyTimes()
-
-	s.reprocessor.RunReprocessor()
-
-	deployments := testDeployments()
-
-	// Case: Alerts and deployments are updated
-
-	// Mock calls made by alert reprocessing loop
-	s.alertDatastore.EXPECT().WalkByQuery(ctx, gomock.Any(), gomock.Any()).DoAndReturn(walk()).AnyTimes()
-	s.alertDatastore.EXPECT().WalkByQuery(ctx, gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
-	s.alertDatastore.EXPECT().UpsertAlerts(ctx, expectedAlerts()).Return(nil).AnyTimes()
-
-	// Mock calls made by deployment reprocessing loop
-	s.deploymentDatastore.EXPECT().SearchRawDeployments(ctx, gomock.Any()).Return(deployments, nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().SearchRawDeployments(ctx, gomock.Any()).Return(nil, nil).AnyTimes()
-
-	expectedDeps := expectedDeployments()
-	s.deploymentDatastore.EXPECT().UpsertDeployment(ctx, expectedDeps[0]).Return(nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().UpsertDeployment(ctx, expectedDeps[1]).Return(nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().UpsertDeployment(ctx, expectedDeps[2]).Return(nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().UpsertDeployment(ctx, expectedDeps[3]).Return(nil).AnyTimes()
+	deployments := expectedDeployments()
+	gomock.InOrder(
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(walk()),
+		s.alertDatastore.EXPECT().UpsertAlerts(gomock.Any(), expectedAlerts()).Return(nil),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(testDeployments(), nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), deployments[0]).Return(nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), deployments[1]).Return(nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), deployments[2]).Return(nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), deployments[3]).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(nil, nil),
+		s.configDatastore.EXPECT().MarkPCCReevaluated(gomock.Any()).Return(nil),
+	)
 
 	s.reprocessor.RunReprocessor()
 }
 
-func (s *platformReprocessorImplTestSuite) TestStartAndStop() {
-	// ROX-29358: Fix this test and then remove this skip
-	s.T().SkipNow()
-	s.alertDatastore.EXPECT().Count(gomock.Any(), gomock.Any(), true).Return(6, nil).AnyTimes()
-	s.deploymentDatastore.EXPECT().Count(gomock.Any(), gomock.Any()).Return(4, nil).AnyTimes()
+func (s *platformReprocessorImplTestSuite) TestSkipsCompletedReevaluation() {
+	s.configDatastore.EXPECT().GetPlatformComponentConfig(gomock.Any()).Return(&storage.PlatformComponentConfig{}, true, nil)
 
-	// Mock calls made by alert reprocessing loop
-	proceedAlertLoop := concurrency.NewSignal()
-	inAlertLoop := concurrency.NewSignal()
-	s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(walk()).Times(1)
-	s.alertDatastore.EXPECT().UpsertAlerts(gomock.Any(), expectedAlerts()).Do(func(_, _ any) {
-		inAlertLoop.Signal()
-		proceedAlertLoop.Wait()
-	}).Return(nil).Times(1)
+	s.reprocessor.RunReprocessor()
+}
 
-	// No calls should be made by deployment reprocessing loop after Stop
-	s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Times(0)
-	s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), gomock.Any()).Times(0)
+func (s *platformReprocessorImplTestSuite) TestAlertWriteFailureLeavesReevaluationPending() {
+	gomock.InOrder(
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(walk()),
+		s.alertDatastore.EXPECT().UpsertAlerts(gomock.Any(), expectedAlerts()).Return(errors.New("alert write failed")),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(nil, nil),
+	)
 
-	reprocessor := New(s.alertDatastore, s.configDatastore, s.deploymentDatastore, s.matcher)
-	reprocessor.Start()
-	// Wait until execution has entered alert reprocessing loop. The loop will pause waiting for proceedAlertLoop signal
-	inAlertLoop.Wait()
-	// Stop reprocessor
-	reprocessor.Stop()
-	// Let the loop proceed
-	proceedAlertLoop.Signal()
+	s.reprocessor.RunReprocessor()
+}
 
-	// Alert reprocessing loop completes successfully. Mock calls made by alert reprocessing loop
-	s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).
-		DoAndReturn(walk()).Times(1)
-	s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).Times(1)
-	s.alertDatastore.EXPECT().UpsertAlerts(gomock.Any(), expectedAlerts()).Return(nil).Times(1)
+func (s *platformReprocessorImplTestSuite) TestDeploymentWriteFailureCanRetry() {
+	gomock.InOrder(
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(testDeployments()[:1], nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), expectedDeployments()[0]).Return(errors.New("deployment write failed")),
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(testDeployments()[:1], nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), expectedDeployments()[0]).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(nil, nil),
+		s.configDatastore.EXPECT().MarkPCCReevaluated(gomock.Any()).Return(nil),
+	)
 
-	proceedDeploymentLoop := concurrency.NewSignal()
-	inDeploymentLoop := concurrency.NewSignal()
-	// Stop is called when we are in the middle of deployment reprocessing loop. Mock calls made by deployment reprocessing loop
-	s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(testDeployments(), nil).Times(1)
-	s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), gomock.Any()).Return(nil).Times(3)
-	s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), gomock.Any()).Do(func(_, _ any) {
-		inDeploymentLoop.Signal()
-		proceedDeploymentLoop.Wait()
-	}).Return(nil).Times(1)
+	s.reprocessor.RunReprocessor()
+	s.reprocessor.RunReprocessor()
+}
 
-	reprocessor = New(s.alertDatastore, s.configDatastore, s.deploymentDatastore, s.matcher)
-	reprocessor.Start()
-	// Wait until execution has entered deployment reprocessing loop. The loop will pause waiting for proceedAlertLoop signal
-	inDeploymentLoop.Wait()
-	// Stop reprocessor
-	reprocessor.Stop()
-	// Let the loop proceed
-	proceedDeploymentLoop.Signal()
+func (s *platformReprocessorImplTestSuite) TestStopDuringAlertReprocessingLeavesReevaluationPending() {
+	gomock.InOrder(
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).DoAndReturn(walk()),
+		s.alertDatastore.EXPECT().UpsertAlerts(gomock.Any(), expectedAlerts()).DoAndReturn(func(context.Context, []*storage.Alert) error {
+			s.reprocessor.stopSignal.Signal()
+			return nil
+		}),
+	)
+
+	s.reprocessor.RunReprocessor()
+}
+
+func (s *platformReprocessorImplTestSuite) TestStopDuringDeploymentReprocessingLeavesReevaluationPending() {
+	gomock.InOrder(
+		s.expectPendingReevaluation(),
+		s.alertDatastore.EXPECT().WalkByQuery(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil),
+		s.deploymentDatastore.EXPECT().SearchRawDeployments(gomock.Any(), gomock.Any()).Return(testDeployments()[:1], nil),
+		s.deploymentDatastore.EXPECT().UpsertDeployment(gomock.Any(), expectedDeployments()[0]).DoAndReturn(func(context.Context, *storage.Deployment) error {
+			s.reprocessor.stopSignal.Signal()
+			return nil
+		}),
+	)
+
+	s.reprocessor.RunReprocessor()
+}
+
+func (s *platformReprocessorImplTestSuite) expectPendingReevaluation() *gomock.Call {
+	return s.configDatastore.EXPECT().GetPlatformComponentConfig(gomock.Any()).Return(&storage.PlatformComponentConfig{NeedsReevaluation: true}, true, nil)
 }
 
 func testAlerts() []*storage.Alert {
