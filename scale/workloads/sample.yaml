@@ -80,7 +80,6 @@ virtualMachineWorkload:
   numPackages: 100
 
 # File activity workload generates synthetic file access events.
-# Requires file activity monitoring enabled on the secured cluster.
 fileActivityWorkload:
   # Every time the specified interval is reached...
   activityInterval: 1s
