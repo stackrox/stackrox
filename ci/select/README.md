@@ -73,9 +73,9 @@ use a `!` exclusion inside that clause — see below.
 
 ## How rules match and decide
 
-A pattern is a Go regular expression, prefix-anchored to the repository-relative
-path: it must match from the start but need not match the whole path, so
-`^central/` matches every file under `central/`. Prefix an entry with `!` to make
+A pattern is a Go regular expression matched against the repository-relative
+path; anchoring is controlled by the pattern itself, so `^central/` matches
+every file under `central/` and `\.go$` matches every Go file. Prefix an entry with `!` to make
 it a *negative* pattern. A rule reaches its verdict in two steps.
 
 **1. Per file.** A file **matches the set** when at least one positive pattern
