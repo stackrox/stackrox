@@ -70,14 +70,19 @@ func New(datastore datastore.DataStore, ar customMetrics.Runner) Service {
 	return &serviceImpl{
 		datastore:  datastore,
 		aggregator: ar,
+		applyPlatformComponentRegexes: func(regexes []*regexp.Regexp) {
+			matcher.Singleton().SetRegexes(regexes)
+			go reprocessor.Singleton().RunReprocessor()
+		},
 	}
 }
 
 type serviceImpl struct {
 	v1.UnimplementedConfigServiceServer
 
-	datastore  datastore.DataStore
-	aggregator customMetrics.Runner
+	datastore                     datastore.DataStore
+	aggregator                    customMetrics.Runner
+	applyPlatformComponentRegexes func([]*regexp.Regexp)
 }
 
 // RegisterServiceServer registers this service with the given gRPC Server.
@@ -150,18 +155,8 @@ func (s *serviceImpl) PutConfig(ctx context.Context, req *v1.PutConfigRequest) (
 		return nil, err
 	}
 
-	regexes := make([]*regexp.Regexp, 0)
-	if platformConfig := req.GetConfig().GetPlatformComponentConfig(); platformConfig != nil {
-		for _, rule := range platformConfig.GetRules() {
-			if len(rule.GetNamespaceRule().GetRegex()) == 0 || len(rule.GetName()) == 0 {
-				return nil, errors.New("invalid regex for rule " + rule.GetName() + " in platform component config")
-			}
-			regex, compileErr := regexp.Compile(rule.GetNamespaceRule().GetRegex())
-			if compileErr != nil {
-				return nil, compileErr
-			}
-			regexes = append(regexes, regex)
-		}
+	if _, err := compilePlatformComponentRules(req.GetConfig().GetPlatformComponentConfig().GetRules()); err != nil {
+		return nil, err
 	}
 
 	customMetricsCfg, err := s.aggregator.ValidateConfiguration(
@@ -175,6 +170,11 @@ func (s *serviceImpl) PutConfig(ctx context.Context, req *v1.PutConfigRequest) (
 	if err := s.datastore.UpsertConfig(ctx, req.GetConfig()); err != nil {
 		return nil, err
 	}
+	// UpsertConfig replaces the platform component config with the rules it stored.
+	regexes, err := compilePlatformComponentRules(req.GetConfig().GetPlatformComponentConfig().GetRules())
+	if err != nil {
+		return nil, err
+	}
 
 	// Application:
 
@@ -183,8 +183,7 @@ func (s *serviceImpl) PutConfig(ctx context.Context, req *v1.PutConfigRequest) (
 	} else {
 		phonehome.Singleton().Disable()
 	}
-	matcher.Singleton().SetRegexes(regexes)
-	go reprocessor.Singleton().RunReprocessor()
+	s.applyPlatformComponentRegexes(regexes)
 	s.aggregator.Reconfigure(customMetricsCfg)
 
 	return req.GetConfig(), nil
@@ -241,8 +240,24 @@ func (s *serviceImpl) GetPlatformComponentConfig(ctx context.Context, _ *v1.Empt
 }
 
 func (s *serviceImpl) UpdatePlatformComponentConfig(ctx context.Context, req *v1.PutPlatformComponentConfigRequest) (*storage.PlatformComponentConfig, error) {
-	regexes := make([]*regexp.Regexp, 0)
-	for _, rule := range req.GetRules() {
+	if _, err := compilePlatformComponentRules(req.GetRules()); err != nil {
+		return nil, err
+	}
+	config, err := s.datastore.UpsertPlatformComponentConfigRules(ctx, req.GetRules())
+	if err != nil {
+		return nil, err
+	}
+	regexes, err := compilePlatformComponentRules(config.GetRules())
+	if err != nil {
+		return nil, err
+	}
+	s.applyPlatformComponentRegexes(regexes)
+	return config, nil
+}
+
+func compilePlatformComponentRules(rules []*storage.PlatformComponentConfig_Rule) ([]*regexp.Regexp, error) {
+	regexes := make([]*regexp.Regexp, 0, len(rules))
+	for _, rule := range rules {
 		if len(rule.GetNamespaceRule().GetRegex()) == 0 || len(rule.GetName()) == 0 {
 			return nil, errors.New("invalid regex for rule " + rule.GetName() + " in platform component config")
 		}
@@ -252,13 +267,7 @@ func (s *serviceImpl) UpdatePlatformComponentConfig(ctx context.Context, req *v1
 		}
 		regexes = append(regexes, regex)
 	}
-	config, err := s.datastore.UpsertPlatformComponentConfigRules(ctx, req.GetRules())
-	if err != nil {
-		return nil, err
-	}
-	matcher.Singleton().SetRegexes(regexes)
-	go reprocessor.Singleton().RunReprocessor()
-	return config, nil
+	return regexes, nil
 }
 
 func (s *serviceImpl) GetDefaultRedHatLayeredProductsRegex(_ context.Context, _ *v1.Empty) (*v1.GetDefaultRedHatLayeredProductsRegexResponse, error) {
