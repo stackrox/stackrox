@@ -10,6 +10,7 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/pkg/errors"
 	"github.com/prometheus/client_golang/prometheus"
+	clusterDatastore "github.com/stackrox/rox/central/cluster/datastore"
 	clusterUtil "github.com/stackrox/rox/central/cluster/util"
 	"github.com/stackrox/rox/central/image/datastore"
 	iiStore "github.com/stackrox/rox/central/imageintegration/store"
@@ -126,6 +127,7 @@ type serviceImpl struct {
 
 	scanWaiterManagerV2 waiter.Manager[*storage.ImageV2]
 
+	clusters         clusterDatastore.DataStore
 	clusterSACHelper sachelper.ClusterSacHelper
 
 	signatureIntegrationDataStore signatureIntegrationDS.DataStore
@@ -273,7 +275,7 @@ func (s *serviceImpl) internalScanRespFromImageV2(ctx context.Context, imgV2 *st
 		allNames, err = s.datastoreV2.GetImageNames(ctx, imgV2.GetDigest())
 		if err != nil {
 			log.Warnw("Failed to retrieve image names by digest",
-				logging.FromContext(ctx),
+				logging.FromContextWithClusterName(ctx, s.clusters),
 				logging.ImageName(imgV2.GetName().GetFullName()),
 				logging.ImageID(imgV2.GetId()),
 				logging.String("digest", imgV2.GetDigest()),
@@ -571,7 +573,7 @@ func (s *serviceImpl) enrichImage(ctx context.Context, img *storage.Image, fetch
 
 	if _, err := s.enricher.EnrichImage(ctx, enrichmentContext, img); err != nil {
 		log.Errorw("Enriching image",
-			logging.FromContext(ctx),
+			logging.FromContextWithClusterName(ctx, s.clusters),
 			logging.ImageName(img.GetName().GetFullName()),
 			logging.ImageID(img.GetId()),
 			logging.Err(err),
@@ -603,7 +605,7 @@ func (s *serviceImpl) enrichImageV2(ctx context.Context, imgV2 *storage.ImageV2,
 
 	if _, err := s.enricherV2.EnrichImage(ctx, enrichmentContext, imgV2); err != nil {
 		log.Errorw("Enriching image",
-			logging.FromContext(ctx),
+			logging.FromContextWithClusterName(ctx, s.clusters),
 			logging.ImageName(imgV2.GetName().GetFullName()),
 			logging.ImageID(imgV2.GetId()),
 			logging.Err(err),
@@ -874,7 +876,7 @@ func (s *serviceImpl) EnrichLocalImageInternal(ctx context.Context, request *v1.
 		// secured clusters are failing.
 		hasErrors = true
 		log.Warnw("Received image enrichment request with errors",
-			logging.FromContext(ctx),
+			logging.FromContextWithClusterName(ctx, s.clusters),
 			logging.ImageName(request.GetImageName().GetFullName()),
 			logging.ImageID(imgID),
 			logging.Err(errors.New(request.GetError())),
@@ -945,7 +947,7 @@ func (s *serviceImpl) EnrichLocalImageInternal(ctx context.Context, request *v1.
 			if err := s.enrichWithVulnerabilities(img, request); err != nil {
 				imgName := pkgUtils.IfThenElse(existingImg != nil, existingImg.GetName().GetFullName(), request.GetImageName().GetFullName())
 				log.Errorw("Enriching image with vulnerabilities",
-					logging.FromContext(ctx),
+					logging.FromContextWithClusterName(ctx, s.clusters),
 					logging.ImageName(imgName),
 					logging.ImageID(imgID),
 					logging.Err(err),
@@ -1027,7 +1029,7 @@ func (s *serviceImpl) enrichLocalImageV2Internal(ctx context.Context, request *v
 		// secured clusters are failing.
 		hasErrors = true
 		log.Warnw("Received image enrichment request with errors",
-			logging.FromContext(ctx),
+			logging.FromContextWithClusterName(ctx, s.clusters),
 			logging.ImageName(request.GetImageName().GetFullName()),
 			logging.ImageID(imgID),
 			logging.Err(errors.New(request.GetError())),
@@ -1097,7 +1099,7 @@ func (s *serviceImpl) enrichLocalImageV2Internal(ctx context.Context, request *v
 			if err := s.enrichWithVulnerabilitiesV2(img, request); err != nil {
 				imgName := pkgUtils.IfThenElse(existingImg != nil, existingImg.GetName().GetFullName(), request.GetImageName().GetFullName())
 				log.Errorw("Enriching image with vulnerabilities",
-					logging.FromContext(ctx),
+					logging.FromContextWithClusterName(ctx, s.clusters),
 					logging.ImageName(imgName),
 					logging.ImageID(imgID),
 					logging.Err(err),

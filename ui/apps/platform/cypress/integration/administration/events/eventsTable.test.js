@@ -71,14 +71,19 @@ describe('Administration Events table', () => {
         cy.get('th:contains("Count")');
     });
 
-    it('has link to event page', () => {
+    it('identifies a watched image in the table and on its event page', () => {
+        cy.intercept('GET', '/v1/watchedimages', {
+            watchedImages: [{ name: 'gke.gcr.io/calico/node:v3.23.5-gke.10' }],
+        });
         visitAdministrationEvents(staticResponseMapForEvents);
+        cy.get(pf6.tableCell('Resource type')).findByText('Watched image').should('be.visible');
         visitAdministrationEventFromTableRow(0, staticResponseMapForEvent);
 
         const { createdAt, id, lastOccurredAt, numOccurrences, resource } = event;
         const { name: resourceName, type: resourceType } = resource;
 
         cy.get('h1:contains("Image Scanning")');
+        cy.findByText('Watched image').should('be.visible');
         cy.get(getDescriptionListGroupSelector('Resource type', resourceType));
         cy.get(getDescriptionListGroupSelector('Resource name', resourceName));
         cy.get(getDescriptionListTermSelector('Resource ID')).should('not.exist');
@@ -109,16 +114,29 @@ describe('Administration Events table', () => {
             created: event.createdAt,
         };
         const query = { query: `Image ID:"${imageId}"` };
-        cy.intercept({ pathname: '/v1/deployments', query }, { deployments: [deployment] });
-        cy.intercept({ pathname: '/v1/deploymentscount', query }, { count: 1 });
-        visitAdministrationEvents(staticResponseMapForEvents);
-        visitAdministrationEventFromTableRow(0, {
-            [eventAlias]: {
-                body: { event: { ...event, resource: { ...event.resource, id: imageId } } },
-            },
+        cy.intercept({ pathname: '/v1/deployments', query }, { deployments: [deployment] }).as(
+            'relatedDeployments'
+        );
+        cy.intercept({ pathname: '/v1/deploymentscount', query }, { count: 1 }).as(
+            'relatedDeploymentsCount'
+        );
+        const imageEvent = { ...event, resource: { ...event.resource, id: imageId } };
+        visitAdministrationEvents({
+            ...staticResponseMapForEvents,
+            [eventsAlias]: { body: { events: [imageEvent] } },
         });
-
         const allImages = '/main/vulnerabilities/all-images';
+        cy.findByRole('button', { name: 'Related deployments', expanded: false });
+        cy.get('@relatedDeployments.all').should('have.length', 0);
+        cy.get('@relatedDeploymentsCount.all').should('have.length', 0);
+        cy.findByRole('button', { name: 'Related deployments' }).click();
+        cy.findByRole('table', { name: 'Related deployments' })
+            .findByRole('link', { name: deployment.name })
+            .should('have.attr', 'href', `${allImages}/deployments/${deployment.id}`);
+
+        visitAdministrationEventFromTableRow(0, {
+            [eventAlias]: { body: { event: imageEvent } },
+        });
         cy.findByRole('link', { name: imageId }).should(
             'have.attr',
             'href',

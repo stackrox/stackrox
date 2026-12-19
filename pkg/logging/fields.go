@@ -55,13 +55,29 @@ func (c *ContextField) MarshalLogObject(enc zapcore.ObjectEncoder) error {
 	return nil
 }
 
+type clusterNameGetter interface {
+	GetClusterName(ctx context.Context, id string) (string, bool, error)
+}
+
 // FromContext provides selected context values as structured log fields.
 func FromContext(ctx context.Context) zap.Field {
-	context := &ContextField{}
-	if clusterID := metadata.ValueFromIncomingContext(ctx, ClusterIDContextValue); clusterID != nil {
-		context.add(ClusterID(clusterID[0]))
+	return FromContextWithClusterName(ctx, nil)
+}
+
+// FromContextWithClusterName includes the cluster name when the incoming cluster ID can be resolved.
+func FromContextWithClusterName(ctx context.Context, clusters clusterNameGetter) zap.Field {
+	fields := &ContextField{}
+	ids := metadata.ValueFromIncomingContext(ctx, ClusterIDContextValue)
+	if len(ids) == 0 || ids[0] == "" {
+		return zap.Inline(fields)
 	}
-	return zap.Inline(context)
+	fields.add(ClusterID(ids[0]))
+	if clusters != nil {
+		if name, found, err := clusters.GetClusterName(ctx, ids[0]); err == nil && found {
+			fields.add(ClusterName(name))
+		}
+	}
+	return zap.Inline(fields)
 }
 
 // Err wraps err into a zap.Field instance with a well-known name 'error'.

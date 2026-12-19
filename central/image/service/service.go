@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/stackrox/rox/central/administration/events"
+	clusterDatastore "github.com/stackrox/rox/central/cluster/datastore"
 	"github.com/stackrox/rox/central/image/datastore"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
 	"github.com/stackrox/rox/central/risk/manager"
@@ -49,7 +50,7 @@ func New(
 	metadataCache cache.ImageMetadata,
 	scanWaiterManager waiter.Manager[*storage.Image],
 	scanWaiterManagerV2 waiter.Manager[*storage.ImageV2],
-	clusterSACHelper sachelper.ClusterSacHelper,
+	clusters clusterDatastore.DataStore,
 	signatureIntegrationDataStore signatureIntegrationDS.DataStore,
 ) Service {
 	images.SetCentralScanSemaphoreLimit(float64(env.MaxParallelImageScanInternal.IntegerSetting()))
@@ -66,7 +67,8 @@ func New(
 		scanWaiterManager:             scanWaiterManager,
 		scanWaiterManagerV2:           scanWaiterManagerV2,
 		internalScanSemaphore:         semaphore.NewWeighted(int64(env.MaxParallelImageScanInternal.IntegerSetting())),
-		clusterSACHelper:              clusterSACHelper,
+		clusters:                      clusters,
+		clusterSACHelper:              sachelper.NewClusterSacHelper(clusters),
 		signatureIntegrationDataStore: signatureIntegrationDataStore,
 	}
 }
