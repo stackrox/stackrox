@@ -10,6 +10,7 @@ import (
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/pkg/grpc/testutils"
 	"github.com/stackrox/rox/pkg/protoassert"
+	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/scannerv4/repositorytocpe"
 	"github.com/stackrox/rox/scanner/indexer"
 	"github.com/stackrox/rox/scanner/indexer/mocks"
@@ -428,5 +429,32 @@ func (s *indexerServiceTestSuite) Test_HasIndexReport() {
 		r, err := s.service.HasIndexReport(s.ctx, req)
 		s.NoError(err)
 		s.True(r.GetExists())
+	})
+}
+
+func (s *indexerServiceTestSuite) Test_GetMetadata() {
+	dbStatus := &v4.DatabaseStatus{
+		RunningVersion:  "15.17",
+		ExpectedVersion: "16",
+	}
+
+	s.Run("reports the database status", func() {
+		s.indexerMock.
+			EXPECT().
+			DatabaseStatus(gomock.Any()).
+			Return(dbStatus, nil)
+		r, err := s.service.GetMetadata(s.ctx, protocompat.ProtoEmpty())
+		s.NoError(err)
+		protoassert.Equal(s.T(), dbStatus, r.GetDatabaseStatus())
+	})
+
+	s.Run("when the database cannot be queried then error", func() {
+		s.indexerMock.
+			EXPECT().
+			DatabaseStatus(gomock.Any()).
+			Return(nil, errors.New("broken"))
+		r, err := s.service.GetMetadata(s.ctx, protocompat.ProtoEmpty())
+		s.Error(err)
+		s.Nil(r)
 	})
 }

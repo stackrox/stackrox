@@ -9,6 +9,7 @@ import (
 	"time"
 
 	v1 "github.com/stackrox/rox/generated/api/v1"
+	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/images/types"
@@ -814,6 +815,10 @@ func (*emptyClient) Close() error {
 }
 
 func (*emptyClient) GetImageAnalysis(_ context.Context, _ *storage.Image, _ *registryTypes.Config) (*scannerclient.ImageAnalysis, error) {
+	return nil, nil
+}
+
+func (*emptyClient) GetDatabaseStatus(_ context.Context) (*v4.DatabaseStatus, error) {
 	return nil, nil
 }
 

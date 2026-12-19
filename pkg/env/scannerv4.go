@@ -39,4 +39,9 @@ var (
 	// Java packages. The ROX_SCANNER_V4_MAVEN_SEARCH feature flag must be enabled to have any effect.
 	// Default: https://search.maven.org/solrsearch/select
 	ScannerV4MavenSearchURL = RegisterSetting("ROX_SCANNER_V4_MAVEN_SEARCH_URL", WithDefault("https://search.maven.org/solrsearch/select"))
+
+	// ScannerV4DBStatusInterval specifies how long Central reuses the status it last read
+	// from the Scanner V4 database in its own cluster.
+	// Default: 5 minutes
+	ScannerV4DBStatusInterval = registerDurationSetting("ROX_SCANNER_V4_DB_STATUS_INTERVAL", 5*time.Minute)
 )
