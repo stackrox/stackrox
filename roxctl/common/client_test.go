@@ -2,6 +2,7 @@ package common
 
 import (
 	"crypto/tls"
+	"fmt"
 	"net/http"
 	"reflect"
 	"testing"
@@ -45,17 +46,23 @@ func Test_newHTTPTransport_honorsProxyEnv(t *testing.T) {
 }
 
 func Test_setCustomHeaders(t *testing.T) {
+	previousCommand := RoxctlCommand
+	t.Cleanup(func() { RoxctlCommand = previousCommand })
+	RoxctlCommand = ""
+	t.Setenv(env.ExecutionEnvironment.EnvVar(), "")
+
+	start := RoxctlCommandIndex.Load()
 	headers := http.Header{}
 	setCustomHeaders(phonehome.Headers(headers).Set)
 	assert.Len(t, headers, 2)
 	assert.Equal(t, "", headers.Get(clientconn.RoxctlCommandHeader))
-	assert.Equal(t, "1", headers.Get(clientconn.RoxctlCommandIndexHeader))
+	assert.Equal(t, fmt.Sprint(start+1), headers.Get(clientconn.RoxctlCommandIndexHeader))
 
 	t.Setenv(env.ExecutionEnvironment.EnvVar(), "test")
 	RoxctlCommand = "custom command"
 	setCustomHeaders(phonehome.Headers(headers).Set)
 	assert.Len(t, headers, 3)
 	assert.Equal(t, RoxctlCommand, headers.Get(clientconn.RoxctlCommandHeader))
-	assert.Equal(t, "2", headers.Get(clientconn.RoxctlCommandIndexHeader))
+	assert.Equal(t, fmt.Sprint(start+2), headers.Get(clientconn.RoxctlCommandIndexHeader))
 	assert.Equal(t, "test", headers.Get(clientconn.ExecutionEnvironment))
 }

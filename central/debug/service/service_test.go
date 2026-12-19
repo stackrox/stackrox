@@ -283,7 +283,7 @@ func (s *debugServiceTestSuite) TestGetLogs() {
 	s.Require().NoError(err)
 	s.Assert().JSONEq(`[
 	  {
-		"encodingError":"json: error calling MarshalJSON for type json.RawMessage: invalid character 'o' in literal null (expecting 'u')",
+		"encodingError":"json: error calling MarshalJSON for type *jsontext.Value: invalid character 'o' in literal null (expecting 'u')",
 		"raw":"not a json"
 	  },
 	  {
