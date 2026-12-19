@@ -160,6 +160,20 @@ func (mr *MockDeploymentStoreMockRecorder) GetAll() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAll", reflect.TypeOf((*MockDeploymentStore)(nil).GetAll))
 }
 
+// GetAllIDs mocks base method.
+func (m *MockDeploymentStore) GetAllIDs() []string {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetAllIDs")
+	ret0, _ := ret[0].([]string)
+	return ret0
+}
+
+// GetAllIDs indicates an expected call of GetAllIDs.
+func (mr *MockDeploymentStoreMockRecorder) GetAllIDs() *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAllIDs", reflect.TypeOf((*MockDeploymentStore)(nil).GetAllIDs))
+}
+
 // GetBuiltDeployment mocks base method.
 func (m *MockDeploymentStore) GetBuiltDeployment(id string) (*storage.Deployment, bool) {
 	m.ctrl.T.Helper()

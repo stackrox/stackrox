@@ -236,11 +236,10 @@ func getDockerConfigFromSecret(secret *v1.Secret) config.DockerConfig {
 	return dockerConfig
 }
 
-func imageIntegationIDSetFromSecret(secret *v1.Secret) (set.StringSet, error) {
+func imageIntegrationIDSetFromSecret(secret *v1.Secret, dockerConfig config.DockerConfig) (set.StringSet, error) {
 	if secret == nil {
 		return nil, nil
 	}
-	dockerConfig := getDockerConfigFromSecret(secret)
 	if len(dockerConfig) == 0 {
 		return nil, nil
 	}
@@ -284,12 +283,14 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	sensorEvents := make([]*central.SensorEvent, 0, len(dockerConfig)+1)
 	registries := make([]*storage.ImagePullSecret_Registry, 0, len(dockerConfig))
 
-	var ocpServiceAccountName string
-	for _, annotation := range ocpSAAnnotations {
-		if name, ok := secret.GetAnnotations()[annotation]; ok {
-			ocpServiceAccountName = name
-			break
-		}
+	ocpServiceAccountName := serviceAccountAnnotation(secret)
+
+	// Parse the old config once, for the integration diff and the skip check below:
+	// either docker config type parses, so a secret recreated as the other type still
+	// has its old integrations cleaned up; other types never created any.
+	var oldDockerConfig config.DockerConfig
+	if isDockerConfigSecretType(oldSecret) {
+		oldDockerConfig = getDockerConfigFromSecret(oldSecret)
 	}
 
 	s.processSecretForLocalScanning(secret, action, dockerConfig, ocpServiceAccountName)
@@ -359,7 +360,7 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 
 	if sourcedIntegration {
 		// Compute diff between old and new secret to automatically clean up delete secrets
-		oldIntegrations, err := imageIntegationIDSetFromSecret(oldSecret)
+		oldIntegrations, err := imageIntegrationIDSetFromSecret(oldSecret, oldDockerConfig)
 		if err != nil {
 			log.Errorf("error getting ids from old secret %q: %v", string(oldSecret.UID), err)
 		} else {
@@ -409,9 +410,9 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 	events := component.NewEvent(sensorEvents...)
 	events.AddSensorEvent(secretToSensorEvent(action, protoSecret))
 
-	// When adding new docker config secrets we need to reprocess every deployment in this cluster.
-	// This is because the field `NotPullable` could be updated and hence new image scan results will appear.
-	events.AddDeploymentReference(resolver.ResolveAllDeployments())
+	if deploymentReprocessingRequired(secret, oldSecret, dockerConfig, oldDockerConfig) {
+		events.AddDeploymentReference(resolver.ResolveAllDeployments())
+	}
 
 	return events
 }
@@ -431,6 +432,77 @@ func skipIntegrationCreate(secret *v1.Secret) bool {
 		return true
 	}
 
+	return false
+}
+
+// isDockerConfigSecretType is a nil-safe check for the types getDockerConfigFromSecret
+// can parse; its default branch panics (utils.Should) on any other type.
+func isDockerConfigSecretType(secret *v1.Secret) bool {
+	if secret == nil {
+		return false
+	}
+	switch secret.Type {
+	case v1.SecretTypeDockerConfigJson, v1.SecretTypeDockercfg:
+		return true
+	}
+	return false
+}
+
+// serviceAccountAnnotation returns the name of the service account that the secret
+// belongs to, if any: the registry store treats entries of SA-bound secrets as
+// cluster-local registry hosts.
+func serviceAccountAnnotation(secret *v1.Secret) string {
+	for _, annotation := range ocpSAAnnotations {
+		if name, ok := secret.GetAnnotations()[annotation]; ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// deploymentReprocessingRequired reports whether the change from oldSecret to secret can
+// affect a deployment-derived field. The only such fields are the image classifications
+// computed in DeploymentStore.BuildDeploymentWithDependencies (e.g. IsClusterLocal via the
+// registry store's cluster-local hosts), and they depend on the registry address set and
+// the secret's service-account classification, not on credentials — the registry store
+// refreshes those itself. Skipping credential-only rotations avoids re-resolving every
+// deployment per update, which saturated the event pipeline and OOMKilled Sensor under
+// high secret churn (ROX-40034).
+func deploymentReprocessingRequired(secret, oldSecret *v1.Secret, newConfig, oldConfig config.DockerConfig) bool {
+	if oldSecret == nil || oldSecret.Type != secret.Type {
+		return true
+	}
+	if serviceAccountAnnotation(secret) != serviceAccountAnnotation(oldSecret) {
+		return true
+	}
+	if !hasValidRegistryEntry(oldConfig) {
+		// The previous update returned before reprocessing (no valid registry entry),
+		// so classifications may be stale.
+		return true
+	}
+	return dockerConfigRegistrySetChanged(oldConfig, newConfig)
+}
+
+func hasValidRegistryEntry(dockerConfig config.DockerConfig) bool {
+	for registryAddr, dce := range dockerConfig {
+		if validateSecret(strings.TrimSpace(registryAddr), dce) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// dockerConfigRegistrySetChanged reports whether the registry address set differs.
+// Keys are compared raw, so an address reformatting over-triggers — the safe direction.
+func dockerConfigRegistrySetChanged(oldConfig, newConfig config.DockerConfig) bool {
+	if len(oldConfig) != len(newConfig) {
+		return true
+	}
+	for registryAddr := range newConfig {
+		if _, ok := oldConfig[registryAddr]; !ok {
+			return true
+		}
+	}
 	return false
 }
 
