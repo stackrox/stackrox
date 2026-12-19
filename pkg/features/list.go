@@ -46,6 +46,9 @@ var (
 	// Flattens Image Data Model for improved accuracy and performance
 	FlattenImageData = registerFeature("Uses a flattened Image Data Model for improved accuracy and performance", "ROX_FLATTEN_IMAGE_DATA", enabled)
 
+	// ImageWorkloadHistory enables recording the workload that last ran an image
+	ImageWorkloadHistory = registerFeature("Record image workload history", "ROX_IMAGE_WORKLOAD_HISTORY")
+
 	// Provides only necessary configuration options for admission controller
 	AdmissionControllerConfig = registerFeature("Provides only necessary configuration options for admission controller", "ROX_ADMISSION_CONTROLLER_CONFIG", enabled)
 
