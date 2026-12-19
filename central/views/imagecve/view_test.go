@@ -526,12 +526,22 @@ func (s *ImageCVEViewTestSuite) testCases() []testCase {
 	wordpressDebian := s.findImageByName("quay.io/appcontainers/wordpress:debian")
 	s.Require().NotNil(wordpressDebian)
 
+	inactive, err := search.ParseQuery("Inactive Image:true")
+	s.Require().NoError(err)
 	return []testCase{
 		{
 			desc:        "search all",
 			ctx:         context.Background(),
 			q:           search.EmptyQuery(),
 			matchFilter: matchAllFilter(),
+		},
+		{
+			desc: "inactive images",
+			ctx:  context.Background(),
+			q:    inactive,
+			matchFilter: matchAllFilter().withImageFilter(func(image testImage) bool {
+				return len(s.testImagesToDeployments[image.GetId()]) == 0
+			}),
 		},
 		{
 			desc: "search one cve",

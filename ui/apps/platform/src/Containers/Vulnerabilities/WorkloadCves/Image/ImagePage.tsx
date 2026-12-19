@@ -44,14 +44,17 @@ import useInvalidateVulnerabilityQueries from '../../hooks/useInvalidateVulnerab
 import ImagePageVulnerabilities from './ImagePageVulnerabilities';
 import ImagePageResources from './ImagePageResources';
 import ImagePageSignatureVerification from './ImagePageSignatureVerification';
-import { detailsTabValues } from '../../types';
 import ImageDetailBadges, { imageV2DetailsFragment } from '../components/ImageDetailBadges';
 import type { ImageDetails } from '../components/ImageDetailBadges';
 import getImageScanMessage from '../utils/getImageScanMessage';
 import { DEFAULT_VM_PAGE_SIZE } from '../../constants';
 import { getImageBaseNameDisplay } from '../utils/images';
 import { wrapInQuotes } from 'utils/searchUtils';
-import { getRegexScopedQueryString, parseQuerySearchFilter } from '../../utils/searchUtils';
+import {
+    getRegexScopedQueryString,
+    getWorkloadUserSearchFilter,
+    parseQuerySearchFilter,
+} from '../../utils/searchUtils';
 import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import type { defaultColumns as deploymentResourcesDefaultColumns } from './DeploymentResourceTable';
 import { createScheduledReportForImageVulnerabilitiesURL } from '../../Reports/ImageVulnerabilityReports/imageVulnerabilityReports.utils';
@@ -111,20 +114,26 @@ function ImagePage({
     deploymentResourceColumnOverrides,
 }: ImagePageProps) {
     const navigate = useNavigate();
-    const { urlBuilder, pageTitle, baseSearchFilter, viewContext } = useWorkloadCveViewContext();
+    const { urlBuilder, pageTitle, baseSearchFilter, viewContext, overviewEntityTabs } =
+        useWorkloadCveViewContext();
     const { imageId } = useParams() as { imageId: string };
 
     const { data, error } = useQuery<{ image: ImageData }, { id: string }>(imageV2DetailsQuery, {
         variables: { id: imageId },
     });
 
-    const [activeTabKey, setActiveTabKey] = useURLStringUnion('detailsTab', detailsTabValues);
+    const includesDeployments = overviewEntityTabs.includes('Deployment');
+    const detailTabs = includesDeployments
+        ? (['Vulnerabilities', 'Resources', 'Signature verification'] as const)
+        : (['Vulnerabilities', 'Signature verification'] as const);
+    const [activeTabKey, setActiveTabKey] = useURLStringUnion('detailsTab', detailTabs);
     const { invalidateAll: refetchAll } = useInvalidateVulnerabilityQueries();
 
     const pagination = useURLPagination(DEFAULT_VM_PAGE_SIZE);
 
     // Search filter management
-    const { searchFilter, setSearchFilter } = useURLSearch();
+    const { searchFilter: urlSearchFilter, setSearchFilter } = useURLSearch();
+    const searchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 
     const { hasReadWriteAccess } = usePermissions();
@@ -313,15 +322,20 @@ function ImagePage({
                                 }
                             />
                         </Tab>
-                        <Tab eventKey="Resources" title={<TabTitleText>Resources</TabTitleText>}>
-                            <ImagePageResources
-                                imageId={imageId}
-                                pagination={pagination}
-                                deploymentResourceColumnOverrides={
-                                    deploymentResourceColumnOverrides
-                                }
-                            />
-                        </Tab>
+                        {includesDeployments && (
+                            <Tab
+                                eventKey="Resources"
+                                title={<TabTitleText>Resources</TabTitleText>}
+                            >
+                                <ImagePageResources
+                                    imageId={imageId}
+                                    pagination={pagination}
+                                    deploymentResourceColumnOverrides={
+                                        deploymentResourceColumnOverrides
+                                    }
+                                />
+                            </Tab>
+                        )}
                         <Tab
                             eventKey="Signature verification"
                             title={<TabTitleText>Signature verification</TabTitleText>}

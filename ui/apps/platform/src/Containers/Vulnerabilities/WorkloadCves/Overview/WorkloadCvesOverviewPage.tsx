@@ -38,13 +38,19 @@ import { runImageViewBasedReport } from 'services/ReportsService';
 import type { VulnerabilityState } from 'types/cve.proto';
 import { vulnerabilityImageViewBasedJobsPath } from 'routePaths';
 
-import { searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport } from '../../searchFilterConfig';
-import { isVulnMgmtLocalStorage, workloadEntityTabValues } from '../../types';
+import {
+    imageCVESearchFilterConfig,
+    imageComponentSearchFilterConfig,
+    imageSearchFilterConfig,
+    searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport,
+} from '../../searchFilterConfig';
+import { isVulnMgmtLocalStorage } from '../../types';
 import type { DefaultFilters, VulnMgmtLocalStorage, WorkloadEntityTab } from '../../types';
 import { normalizeLocalStorageKeys } from '../../utils/localStorageUtils';
 import {
     getNamespaceViewPagePath,
     getRegexScopedQueryString,
+    getWorkloadUserSearchFilter,
     normalizeSearchFilterKeys,
     parseQuerySearchFilter,
 } from '../../utils/searchUtils';
@@ -113,21 +119,27 @@ export const defaultStorage: VulnMgmtLocalStorage = {
     },
 } as const;
 
-function WorkloadCvesOverviewPage() {
+function WorkloadCvesOverviewPage({ canViewNamespaces }: { canViewNamespaces: boolean }) {
     const apolloClient = useApolloClient();
     const navigate = useNavigate();
 
     const { isFeatureFlagEnabled } = useFeatureFlags();
 
-    const { hasReadAccess, hasReadWriteAccess } = usePermissions();
+    const { hasReadWriteAccess } = usePermissions();
     const hasWriteAccessForWatchedImage = hasReadWriteAccess('WatchedImage');
-    const hasReadAccessForNamespaces = hasReadAccess('Namespace');
     const hasWriteAccessForImage = hasReadWriteAccess('Image'); // SBOM Generation mutates image scan state.
 
     const { analyticsTrack } = useAnalytics();
 
-    const { urlBuilder, pageTitle, pageTitleDescription, baseSearchFilter, viewContext } =
-        useWorkloadCveViewContext();
+    const {
+        urlBuilder,
+        pageTitle,
+        pageTitleDescription,
+        baseSearchFilter,
+        viewContext,
+        overviewEntityTabs,
+    } = useWorkloadCveViewContext();
+    const includesDeployments = overviewEntityTabs.includes('Deployment');
     const currentVulnerabilityState = useVulnerabilityState();
 
     // TODO We can potentially abstract the detection of "zero cve view"
@@ -138,8 +150,7 @@ function WorkloadCvesOverviewPage() {
 
     const [activeEntityTabKey, setActiveEntityTabKey] = useURLStringUnion(
         'entityTab',
-        workloadEntityTabValues,
-        isViewingWithCves ? 'CVE' : 'Image'
+        overviewEntityTabs
     );
 
     const [localStorageValue, setStoredValue] = useLocalStorage(
@@ -150,15 +161,20 @@ function WorkloadCvesOverviewPage() {
     );
 
     const { searchFilter: urlSearchFilter, setSearchFilter: setURLSearchFilter } = useURLSearch();
+    const userSearchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
     const isFirstRender = useIsFirstRender();
 
     // If this is the first render of the page, and no other filters are applied, use the default filters
     // as the search filters to apply on the first run of the query. This will only happen once, and on a
     // subsequent render the default filters will be synced with the URL params and page state, if needed.
-    const shouldSyncDefaultFilters = isFirstRender && isEmpty(urlSearchFilter) && isViewingWithCves;
+    const shouldSyncDefaultFilters =
+        isFirstRender && isEmpty(userSearchFilter) && isViewingWithCves;
     const searchFilter = shouldSyncDefaultFilters
-        ? localStorageValue.preferences.defaultFilters
-        : urlSearchFilter;
+        ? getWorkloadUserSearchFilter(
+              localStorageValue.preferences.defaultFilters,
+              baseSearchFilter
+          )
+        : userSearchFilter;
 
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 
@@ -283,7 +299,13 @@ function WorkloadCvesOverviewPage() {
     // Keep getSearchFilterConfigWithFeatureFlagDependency for ROX_SCANNER_V4.
     const searchFilterConfig = getSearchFilterConfigWithFeatureFlagDependency(
         isFeatureFlagEnabled,
-        searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport
+        includesDeployments
+            ? searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport
+            : [
+                  imageCVESearchFilterConfig,
+                  imageSearchFilterConfig,
+                  imageComponentSearchFilterConfig,
+              ]
     );
 
     // Report-specific state management
@@ -407,7 +429,7 @@ function WorkloadCvesOverviewPage() {
                                             direction={{ default: 'row' }}
                                             alignItems={{ default: 'alignItemsCenter' }}
                                         >
-                                            {hasReadAccessForNamespaces && (
+                                            {canViewNamespaces && (
                                                 <Link
                                                     to={urlBuilder.vulnMgmtBase(
                                                         getNamespaceViewPagePath()
@@ -436,6 +458,7 @@ function WorkloadCvesOverviewPage() {
                         rowActions: hideColumnIf(!showDeferralUI),
                     }}
                     imageTableColumnOverrides={{
+                        deployments: hideColumnIf(!includesDeployments),
                         cvesBySeverity: hideColumnIf(!isViewingWithCves),
                         rowActions: hideColumnIf(
                             !hasWriteAccessForWatchedImage && !hasWriteAccessForImage
