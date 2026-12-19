@@ -10,6 +10,7 @@ import (
 	"github.com/stackrox/rox/pkg/auth/permissions"
 	"github.com/stackrox/rox/pkg/auth/permissions/utils"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/grpc/authz"
@@ -30,14 +31,17 @@ func Test_permissionChecker_Authorized(t *testing.T) {
 		Resource: "dummy-3", Scope: permissions.GlobalScope,
 	}
 
-	testRole := roletest.NewResolvedRoleWithDenyAll("Dummy", nil)
+	rolePermissions := map[string]storage.Access{
+		string(clusterScopedResource.Resource): storage.Access_READ_WRITE_ACCESS,
+	}
+	testRoleWithPermissions := roletest.NewResolvedRoleWithDenyAll("Dummy", rolePermissions)
+	testRoleWithNoPermissions := roletest.NewResolvedRoleWithDenyAll("Dummy", nil)
+	testRoleWithEmptyPermissions := roletest.NewResolvedRoleWithDenyAll("Dummy", map[string]storage.Access{})
 
 	id := mocks.NewMockIdentity(gomock.NewController(t))
-	ctx := authn.ContextWithIdentity(context.Background(), id, t)
-	id.EXPECT().Roles().Return([]permissions.ResolvedRole{testRole}).AnyTimes()
-	id.EXPECT().Permissions().Return(map[string]storage.Access{
-		string(clusterScopedResource.Resource): storage.Access_READ_WRITE_ACCESS,
-	}).AnyTimes()
+	ctx := authn.ContextWithIdentity(t.Context(), id, t)
+	id.EXPECT().Roles().Return([]permissions.ResolvedRole{testRoleWithPermissions}).AnyTimes()
+	id.EXPECT().Permissions().Return(rolePermissions).AnyTimes()
 
 	// There is a slight difference between idWithNoPermissions and
 	// idWithEmptyPermissions in the way what Permissions() returns.
@@ -46,13 +50,13 @@ func Test_permissionChecker_Authorized(t *testing.T) {
 	// no permissions.
 
 	idWithNoPermissions := mocks.NewMockIdentity(gomock.NewController(t))
-	ctxWithNoPermissions := authn.ContextWithIdentity(context.Background(), idWithNoPermissions, t)
-	idWithNoPermissions.EXPECT().Roles().Return([]permissions.ResolvedRole{testRole}).AnyTimes()
+	ctxWithNoPermissions := authn.ContextWithIdentity(t.Context(), idWithNoPermissions, t)
+	idWithNoPermissions.EXPECT().Roles().Return([]permissions.ResolvedRole{testRoleWithNoPermissions}).AnyTimes()
 	idWithNoPermissions.EXPECT().Permissions().Return(nil).AnyTimes()
 
 	idWithEmptyPermissions := mocks.NewMockIdentity(gomock.NewController(t))
 	ctxWithEmptyPermissions := authn.ContextWithIdentity(context.Background(), idWithEmptyPermissions, t)
-	idWithEmptyPermissions.EXPECT().Roles().Return([]permissions.ResolvedRole{testRole}).AnyTimes()
+	idWithEmptyPermissions.EXPECT().Roles().Return([]permissions.ResolvedRole{testRoleWithEmptyPermissions}).AnyTimes()
 	idWithEmptyPermissions.EXPECT().Permissions().Return(map[string]storage.Access{}).AnyTimes()
 
 	tests := []struct {
@@ -118,20 +122,32 @@ func Test_permissionChecker_Authorized(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := With(tt.requiredPermissions...)
-			err := p.Authorized(tt.ctx, "not used")
-			assert.ErrorIs(t, err, tt.err)
+		t.Run(tt.name, func(it *testing.T) {
+			for subCaseName, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+				it.Run(subCaseName, func(iit *testing.T) {
+					subCaseCtx := tt.ctx
+					if acmAccessControlDelegationEnabled {
+						iit.Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+						identity := authn.IdentityFromContextOrNil(subCaseCtx)
+						if identity != nil {
+							subCaseCtx = permissions.ContextWithResolvedRoles(subCaseCtx, identity.Roles())
+						}
+					}
+					p := With(tt.requiredPermissions...)
+					err := p.Authorized(subCaseCtx, "not used")
+					assert.ErrorIs(iit, err, tt.err)
 
-			// Once authentication is successful, Authenticated authorizer shall
-			// not return errox.NotAuthorized in contrast to With authorizer;
-			// otherwise the two should behave the same.
-			a := Authenticated()
-			err2 := a.Authorized(tt.ctx, "not used")
-			if errors.Is(err, errox.NotAuthorized) {
-				assert.ErrorIs(t, err2, nil)
-			} else {
-				assert.ErrorIs(t, err2, tt.err)
+					// Once authentication is successful, Authenticated authorizer shall
+					// not return errox.NotAuthorized in contrast to With authorizer;
+					// otherwise the two should behave the same.
+					a := Authenticated()
+					err2 := a.Authorized(subCaseCtx, "not used")
+					if errors.Is(err, errox.NotAuthorized) {
+						assert.ErrorIs(iit, err2, nil)
+					} else {
+						assert.ErrorIs(iit, err2, tt.err)
+					}
+				})
 			}
 		})
 	}

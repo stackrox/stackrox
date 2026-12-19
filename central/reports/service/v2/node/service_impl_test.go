@@ -21,6 +21,7 @@ import (
 	permissionsMocks "github.com/stackrox/rox/pkg/auth/permissions/mocks"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	mockIdentity "github.com/stackrox/rox/pkg/grpc/authn/mocks"
 	"github.com/stackrox/rox/pkg/grpc/testutils"
@@ -35,6 +36,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
+)
+
+var (
+	acmAccessControlDelegationEnabledCases = map[string]bool{
+		"ACM Access control delegation enabled":  true,
+		"ACM Access control delegation disabled": false,
+	}
 )
 
 func TestNodeReportService(t *testing.T) {
@@ -139,104 +147,137 @@ func (s *NodeReportServiceTestSuite) getValidNodeReportConfig() *apiV2.ReportCon
 }
 
 func (s *NodeReportServiceTestSuite) TestPostNodeReportConfiguration() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
-	}
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
 
-	accessScope := &storage.SimpleAccessScope{
-		Rules: &storage.SimpleAccessScope_Rules{
-			IncludedClusters: []string{"cluster-1"},
-		},
-	}
-
-	requestConfig := s.getValidNodeReportConfig()
-	mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
-	ctx := authn.ContextWithIdentity(s.ctx, mockID, s.T())
-
-	mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
-	mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
-	mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
-
-	mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-	mockRole.EXPECT().GetAccessScope().Return(accessScope).Times(1)
-	mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).Times(1)
-
-	s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
-		Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
-
-	s.reportConfigDataStore.EXPECT().AddReportConfiguration(gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, cfg *storage.ReportConfiguration) (string, error) {
-			s.Equal(storage.ReportConfiguration_NODE_VULNERABILITY, cfg.GetType())
-			protoassert.Equal(s.T(), creator, cfg.GetCreator())
-			s.NotNil(cfg.GetNodeVulnReportFilters())
-			return cfg.GetId(), nil
-		}).Times(1)
-
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), requestConfig.GetId()).
-		DoAndReturn(func(_ context.Context, _ string) (*storage.ReportConfiguration, bool, error) {
-			return &storage.ReportConfiguration{
-				Id:          requestConfig.GetId(),
-				Name:        requestConfig.GetName(),
-				Description: requestConfig.GetDescription(),
-				Type:        storage.ReportConfiguration_NODE_VULNERABILITY,
-				Creator:     creator,
-				Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
-					NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
-						Query: "Cluster:cluster-1",
-						CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{
-							AllVuln: true,
-						},
-					},
+			accessScope := &storage.SimpleAccessScope{
+				Rules: &storage.SimpleAccessScope_Rules{
+					IncludedClusters: []string{"cluster-1"},
 				},
-			}, true, nil
-		}).Times(1)
+			}
 
-	s.scheduler.EXPECT().UpsertReportSchedule(gomock.Any()).Return(nil).Times(1)
+			requestConfig := s.getValidNodeReportConfig()
+			mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
+			ctx := authn.ContextWithIdentity(s.ctx, mockID, s.T())
 
-	result, err := s.service.PostNodeReportConfiguration(ctx, requestConfig)
-	s.NoError(err)
-	s.Equal(requestConfig.GetId(), result.GetId())
-	s.Equal(apiV2.ReportConfiguration_NODE_VULNERABILITY, result.GetType())
+			mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
+			mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
+			mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
+
+			mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+			mockRole.EXPECT().GetAccessScope().Return(accessScope).Times(1)
+			mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).Times(1)
+
+			s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
+				Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
+
+			s.reportConfigDataStore.EXPECT().AddReportConfiguration(gomock.Any(), gomock.Any()).
+				DoAndReturn(func(_ context.Context, cfg *storage.ReportConfiguration) (string, error) {
+					s.Equal(storage.ReportConfiguration_NODE_VULNERABILITY, cfg.GetType())
+					protoassert.Equal(s.T(), creator, cfg.GetCreator())
+					s.NotNil(cfg.GetNodeVulnReportFilters())
+					return cfg.GetId(), nil
+				}).Times(1)
+
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), requestConfig.GetId()).
+				DoAndReturn(func(_ context.Context, _ string) (*storage.ReportConfiguration, bool, error) {
+					return &storage.ReportConfiguration{
+						Id:          requestConfig.GetId(),
+						Name:        requestConfig.GetName(),
+						Description: requestConfig.GetDescription(),
+						Type:        storage.ReportConfiguration_NODE_VULNERABILITY,
+						Creator:     creator,
+						Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
+							NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
+								Query: "Cluster:cluster-1",
+								CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{
+									AllVuln: true,
+								},
+							},
+						},
+					}, true, nil
+				}).Times(1)
+
+			s.scheduler.EXPECT().UpsertReportSchedule(gomock.Any()).Return(nil).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			result, err := s.service.PostNodeReportConfiguration(ctx, requestConfig)
+			s.NoError(err)
+			s.Equal(requestConfig.GetId(), result.GetId())
+			s.Equal(apiV2.ReportConfiguration_NODE_VULNERABILITY, result.GetType())
+		})
+	}
 }
 
 func (s *NodeReportServiceTestSuite) TestPostNodeReportConfiguration_GetAfterCreateMissing() {
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	requestConfig := s.getValidNodeReportConfig()
-	ctx := s.getContextForUser(creator)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			requestConfig := s.getValidNodeReportConfig()
+			ctx := s.getContextForUser(creator)
 
-	s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
-		Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
-	s.reportConfigDataStore.EXPECT().AddReportConfiguration(gomock.Any(), gomock.Any()).
-		Return(requestConfig.GetId(), nil).Times(1)
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), requestConfig.GetId()).
-		Return(nil, false, nil).Times(1)
+			s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
+				Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
+			s.reportConfigDataStore.EXPECT().AddReportConfiguration(gomock.Any(), gomock.Any()).
+				Return(requestConfig.GetId(), nil).Times(1)
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), requestConfig.GetId()).
+				Return(nil, false, nil).Times(1)
 
-	result, err := s.service.PostNodeReportConfiguration(ctx, requestConfig)
-	s.Error(err)
-	s.Nil(result)
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			result, err := s.service.PostNodeReportConfiguration(ctx, requestConfig)
+			s.Error(err)
+			s.Nil(result)
+		})
+	}
 }
 
 func (s *NodeReportServiceTestSuite) TestPostNodeReportConfiguration_ValidationError() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
+
+			invalidConfig := s.getValidNodeReportConfig()
+			invalidConfig.Filter = &apiV2.ReportConfiguration_NodeVulnReportFilters{
+				NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
+					Query:     "Cluster:cluster-1",
+					CvesSince: nil,
+				},
+			}
+
+			s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
+				Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.PostNodeReportConfiguration(ctx, invalidConfig)
+			s.Error(err)
+		})
 	}
-	ctx := s.getContextForUser(creator)
-
-	invalidConfig := s.getValidNodeReportConfig()
-	invalidConfig.Filter = &apiV2.ReportConfiguration_NodeVulnReportFilters{
-		NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
-			Query:     "Cluster:cluster-1",
-			CvesSince: nil,
-		},
-	}
-
-	s.notifierDataStore.EXPECT().GetScrubbedNotifier(gomock.Any(), "email-notifier-id").
-		Return(&storage.Notifier{Type: notifiers.EmailType}, true, nil).Times(1)
-
-	_, err := s.service.PostNodeReportConfiguration(ctx, invalidConfig)
-	s.Error(err)
 }
 
 func (s *NodeReportServiceTestSuite) TestGetNodeReportConfiguration() {
@@ -335,80 +376,91 @@ func (s *NodeReportServiceTestSuite) TestDeleteNodeReportConfiguration_ActiveSna
 }
 
 func (s *NodeReportServiceTestSuite) TestRunNodeReport() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
-	}
-	ctx := s.getContextForUser(creator)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
 
-	configID := "test-config-id"
-	protoReportConfig := &storage.ReportConfiguration{
-		Id:          configID,
-		Name:        "test node report",
-		Description: "test description",
-		Type:        storage.ReportConfiguration_NODE_VULNERABILITY,
-		Creator:     creator,
-		ResourceScope: &storage.ResourceScope{
-			ScopeReference: &storage.ResourceScope_EntityScope{
-				EntityScope: &storage.EntityScope{
-					Rules: []*storage.EntityScopeRule{
-						{
-							Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
-							Field:  storage.EntityField_FIELD_ID,
-							Values: []*storage.RuleValue{
+			configID := "test-config-id"
+			protoReportConfig := &storage.ReportConfiguration{
+				Id:          configID,
+				Name:        "test node report",
+				Description: "test description",
+				Type:        storage.ReportConfiguration_NODE_VULNERABILITY,
+				Creator:     creator,
+				ResourceScope: &storage.ResourceScope{
+					ScopeReference: &storage.ResourceScope_EntityScope{
+						EntityScope: &storage.EntityScope{
+							Rules: []*storage.EntityScopeRule{
 								{
-									Value:     "cluster-1",
-									MatchType: storage.MatchType_EXACT,
+									Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
+									Field:  storage.EntityField_FIELD_ID,
+									Values: []*storage.RuleValue{
+										{
+											Value:     "cluster-1",
+											MatchType: storage.MatchType_EXACT,
+										},
+									},
 								},
 							},
 						},
 					},
 				},
-			},
-		},
-		Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
-			NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
-				Query: "Cluster:cluster-1",
-				CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{
-					AllVuln: true,
-				},
-			},
-		},
-		Notifiers: []*storage.NotifierConfiguration{
-			{
-				NotifierConfig: &storage.NotifierConfiguration_EmailConfig{
-					EmailConfig: &storage.EmailNotifierConfiguration{
-						NotifierId:   "email-notifier-id",
-						MailingLists: []string{"test@example.com"},
+				Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
+					NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
+						Query: "Cluster:cluster-1",
+						CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{
+							AllVuln: true,
+						},
 					},
 				},
-			},
-		},
+				Notifiers: []*storage.NotifierConfiguration{
+					{
+						NotifierConfig: &storage.NotifierConfiguration_EmailConfig{
+							EmailConfig: &storage.EmailNotifierConfiguration{
+								NotifierId:   "email-notifier-id",
+								MailingLists: []string{"test@example.com"},
+							},
+						},
+					},
+				},
+			}
+
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
+				Return(protoReportConfig, true, nil).AnyTimes()
+
+			s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).
+				Return([]*storage.Notifier{
+					{
+						Id:   "email-notifier-id",
+						Name: "Email Notifier",
+						Type: "email",
+					},
+				}, nil).AnyTimes()
+
+			s.scheduler.EXPECT().SubmitReportRequest(gomock.Any(), gomock.Any(), false).
+				DoAndReturn(func(_ context.Context, reportReq interface{}, _ bool) (string, error) {
+					return "on-demand-report-id", nil
+				}).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			result, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
+				ReportConfigId: configID,
+			})
+			s.NoError(err)
+			s.Equal(configID, result.GetReportConfigId())
+			s.Equal("on-demand-report-id", result.GetReportId())
+		})
 	}
-
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
-		Return(protoReportConfig, true, nil).AnyTimes()
-
-	s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).
-		Return([]*storage.Notifier{
-			{
-				Id:   "email-notifier-id",
-				Name: "Email Notifier",
-				Type: "email",
-			},
-		}, nil).AnyTimes()
-
-	s.scheduler.EXPECT().SubmitReportRequest(gomock.Any(), gomock.Any(), false).
-		DoAndReturn(func(_ context.Context, reportReq interface{}, _ bool) (string, error) {
-			return "on-demand-report-id", nil
-		}).Times(1)
-
-	result, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
-		ReportConfigId: configID,
-	})
-	s.NoError(err)
-	s.Equal(configID, result.GetReportConfigId())
-	s.Equal("on-demand-report-id", result.GetReportId())
 }
 
 func (s *NodeReportServiceTestSuite) TestCancelNodeReport() {
@@ -472,46 +524,57 @@ func (s *NodeReportServiceTestSuite) TestDeleteNodeReport() {
 }
 
 func (s *NodeReportServiceTestSuite) TestPostViewBasedNodeReport() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
-	}
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
 
-	req := &apiV2.ReportRequestViewBased{
-		Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
-		Filter: &apiV2.ReportRequestViewBased_NodeVulnReportFilters{
-			NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
-				Query: "Cluster:cluster-1",
-				CvesSince: &apiV2.NodeVulnerabilityReportFilters_AllVuln{
-					AllVuln: true,
+			req := &apiV2.ReportRequestViewBased{
+				Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
+				Filter: &apiV2.ReportRequestViewBased_NodeVulnReportFilters{
+					NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
+						Query: "Cluster:cluster-1",
+						CvesSince: &apiV2.NodeVulnerabilityReportFilters_AllVuln{
+							AllVuln: true,
+						},
+					},
 				},
-			},
-		},
+			}
+
+			mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
+			mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
+			mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
+			mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
+			mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
+			mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).AnyTimes()
+			mockRole.EXPECT().GetAccessScope().Return(&storage.SimpleAccessScope{
+				Rules: &storage.SimpleAccessScope_Rules{
+					IncludedClusters: []string{"cluster-1"},
+				},
+			}).AnyTimes()
+
+			ctxWithIdentity := authn.ContextWithIdentity(s.ctx, mockID, s.T())
+
+			s.scheduler.EXPECT().SubmitReportRequest(gomock.Any(), gomock.Any(), false).
+				DoAndReturn(func(_ context.Context, reportReq interface{}, _ bool) (string, error) {
+					return "view-based-report-id", nil
+				}).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctxWithIdentity)
+				ctxWithIdentity = permissions.ContextWithResolvedRoles(ctxWithIdentity, identity.Roles())
+			}
+			result, err := s.service.PostViewBasedNodeReport(ctxWithIdentity, req)
+			s.NoError(err)
+			s.NotEmpty(result.GetReportID())
+			s.Equal("view-based-report-id", result.GetReportID())
+		})
 	}
-
-	mockRole := permissionsMocks.NewMockResolvedRole(s.mockCtrl)
-	mockID := mockIdentity.NewMockIdentity(s.mockCtrl)
-	mockID.EXPECT().UID().Return(creator.GetId()).AnyTimes()
-	mockID.EXPECT().FullName().Return(creator.GetName()).AnyTimes()
-	mockID.EXPECT().FriendlyName().Return(creator.GetName()).AnyTimes()
-	mockID.EXPECT().Roles().Return([]permissions.ResolvedRole{mockRole}).AnyTimes()
-	mockRole.EXPECT().GetAccessScope().Return(&storage.SimpleAccessScope{
-		Rules: &storage.SimpleAccessScope_Rules{
-			IncludedClusters: []string{"cluster-1"},
-		},
-	}).AnyTimes()
-
-	ctxWithIdentity := authn.ContextWithIdentity(s.ctx, mockID, s.T())
-
-	s.scheduler.EXPECT().SubmitReportRequest(gomock.Any(), gomock.Any(), false).
-		DoAndReturn(func(_ context.Context, reportReq interface{}, _ bool) (string, error) {
-			return "view-based-report-id", nil
-		}).Times(1)
-
-	result, err := s.service.PostViewBasedNodeReport(ctxWithIdentity, req)
-	s.NoError(err)
-	s.NotEmpty(result.GetReportID())
-	s.Equal("view-based-report-id", result.GetReportID())
 }
 
 func (s *NodeReportServiceTestSuite) TestListNodeReportConfigurations() {
@@ -807,22 +870,33 @@ func (s *NodeReportServiceTestSuite) TestDeleteNodeReportConfiguration_WrongType
 }
 
 func (s *NodeReportServiceTestSuite) TestRunNodeReport_WrongType() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
+
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "config-id").
+				Return(&storage.ReportConfiguration{
+					Id:   "config-id",
+					Type: storage.ReportConfiguration_VULNERABILITY,
+				}, true, nil).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
+				ReportConfigId: "config-id",
+			})
+			s.Error(err)
+		})
 	}
-	ctx := s.getContextForUser(creator)
-
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "config-id").
-		Return(&storage.ReportConfiguration{
-			Id:   "config-id",
-			Type: storage.ReportConfiguration_VULNERABILITY,
-		}, true, nil).Times(1)
-
-	_, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
-		ReportConfigId: "config-id",
-	})
-	s.Error(err)
 }
 
 func (s *NodeReportServiceTestSuite) TestUpdateNodeReportConfiguration_WrongType() {
@@ -840,23 +914,41 @@ func (s *NodeReportServiceTestSuite) TestUpdateNodeReportConfiguration_WrongType
 }
 
 func (s *NodeReportServiceTestSuite) TestPostNodeReportConfiguration_WrongType() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
+
+			wrongConfig := s.getValidNodeReportConfig()
+			wrongConfig.Type = apiV2.ReportConfiguration_VULNERABILITY
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.PostNodeReportConfiguration(ctx, wrongConfig)
+			s.Error(err)
+		})
 	}
-	ctx := s.getContextForUser(creator)
-
-	wrongConfig := s.getValidNodeReportConfig()
-	wrongConfig.Type = apiV2.ReportConfiguration_VULNERABILITY
-
-	_, err := s.service.PostNodeReportConfiguration(ctx, wrongConfig)
-	s.Error(err)
 }
 
 func (s *NodeReportServiceTestSuite) TestPostNodeReportConfiguration_RequiresIdentity() {
-	_, err := s.service.PostNodeReportConfiguration(s.ctx, s.getValidNodeReportConfig())
-	s.Error(err)
-	s.ErrorIs(err, errox.NoCredentials)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			_, err := s.service.PostNodeReportConfiguration(s.ctx, s.getValidNodeReportConfig())
+			s.Error(err)
+			s.ErrorIs(err, errox.NoCredentials)
+		})
+	}
 }
 
 func (s *NodeReportServiceTestSuite) TestCancelNodeReport_NotFound() {
@@ -933,18 +1025,29 @@ func (s *NodeReportServiceTestSuite) TestCancelNodeReport_WrongType() {
 }
 
 func (s *NodeReportServiceTestSuite) TestPostViewBasedNodeReport_WrongType() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
-	}
-	ctx := s.getContextForUser(creator)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
 
-	req := &apiV2.ReportRequestViewBased{
-		Type: apiV2.ReportRequestViewBased_VULNERABILITY,
-	}
+			req := &apiV2.ReportRequestViewBased{
+				Type: apiV2.ReportRequestViewBased_VULNERABILITY,
+			}
 
-	_, err := s.service.PostViewBasedNodeReport(ctx, req)
-	s.Error(err)
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			_, err := s.service.PostViewBasedNodeReport(ctx, req)
+			s.Error(err)
+		})
+	}
 }
 
 func (s *NodeReportServiceTestSuite) TestDeleteNodeReport_NotFound() {
@@ -1012,33 +1115,48 @@ func (s *NodeReportServiceTestSuite) TestUpdateNodeReportConfiguration_NotFound(
 }
 
 func (s *NodeReportServiceTestSuite) TestRunNodeReport_ConfigNotFound() {
-	creator := &storage.SlimUser{
-		Id:   "uid",
-		Name: "name",
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+
+			creator := &storage.SlimUser{
+				Id:   "uid",
+				Name: "name",
+			}
+			ctx := s.getContextForUser(creator)
+
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "nonexistent").
+				Return(nil, false, nil).Times(1)
+
+			_, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
+				ReportConfigId: "nonexistent",
+			})
+			s.Error(err)
+		})
 	}
-	ctx := s.getContextForUser(creator)
-
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "nonexistent").
-		Return(nil, false, nil).Times(1)
-
-	_, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
-		ReportConfigId: "nonexistent",
-	})
-	s.Error(err)
 }
 
 func (s *NodeReportServiceTestSuite) TestRunNodeReport_NoIdentity() {
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "test-config-id").
-		Return(&storage.ReportConfiguration{
-			Id:   "test-config-id",
-			Type: storage.ReportConfiguration_NODE_VULNERABILITY,
-		}, true, nil).Times(1)
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), "test-config-id").
+				Return(&storage.ReportConfiguration{
+					Id:   "test-config-id",
+					Type: storage.ReportConfiguration_NODE_VULNERABILITY,
+				}, true, nil).Times(1)
 
-	_, err := s.service.RunNodeReport(s.ctx, &apiV2.RunReportRequest{
-		ReportConfigId: "test-config-id",
-	})
-	s.Error(err)
-	s.Contains(err.Error(), "user identity")
+			_, err := s.service.RunNodeReport(s.ctx, &apiV2.RunReportRequest{
+				ReportConfigId: "test-config-id",
+			})
+			s.Error(err)
+			s.Contains(err.Error(), "user identity")
+		})
+	}
 }
 
 func (s *NodeReportServiceTestSuite) TestGetNodeReportStatus_WrongType() {
@@ -1305,81 +1423,103 @@ func (s *NodeReportServiceTestSuite) TestDeleteNodeReportConfigurationWithCentra
 }
 
 func (s *NodeReportServiceTestSuite) TestRunNodeReportWithCentralWorker() {
-	s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
 
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	ctx := s.getContextForUser(creator)
-	configID := "test-config-id"
-	protoReportConfig := &storage.ReportConfiguration{
-		Id:      configID,
-		Name:    "test node report",
-		Type:    storage.ReportConfiguration_NODE_VULNERABILITY,
-		Creator: creator,
-		ResourceScope: &storage.ResourceScope{
-			ScopeReference: &storage.ResourceScope_EntityScope{
-				EntityScope: &storage.EntityScope{
-					Rules: []*storage.EntityScopeRule{
-						{
-							Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
-							Field:  storage.EntityField_FIELD_ID,
-							Values: []*storage.RuleValue{{Value: "cluster-1", MatchType: storage.MatchType_EXACT}},
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			ctx := s.getContextForUser(creator)
+			configID := "test-config-id"
+			protoReportConfig := &storage.ReportConfiguration{
+				Id:      configID,
+				Name:    "test node report",
+				Type:    storage.ReportConfiguration_NODE_VULNERABILITY,
+				Creator: creator,
+				ResourceScope: &storage.ResourceScope{
+					ScopeReference: &storage.ResourceScope_EntityScope{
+						EntityScope: &storage.EntityScope{
+							Rules: []*storage.EntityScopeRule{
+								{
+									Entity: storage.EntityType_ENTITY_TYPE_CLUSTER,
+									Field:  storage.EntityField_FIELD_ID,
+									Values: []*storage.RuleValue{{Value: "cluster-1", MatchType: storage.MatchType_EXACT}},
+								},
+							},
 						},
 					},
 				},
-			},
-		},
-		Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
-			NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
-				Query:     "Cluster:cluster-1",
-				CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{AllVuln: true},
-			},
-		},
+				Filter: &storage.ReportConfiguration_NodeVulnReportFilters{
+					NodeVulnReportFilters: &storage.NodeVulnerabilityReportFilters{
+						Query:     "Cluster:cluster-1",
+						CvesSince: &storage.NodeVulnerabilityReportFilters_AllVuln{AllVuln: true},
+					},
+				},
+			}
+
+			s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
+				Return(protoReportConfig, true, nil).AnyTimes()
+			s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).
+				Return(nil, nil).AnyTimes()
+			s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).
+				Return([]*storage.ReportSnapshot{}, nil).Times(1)
+			s.reportSnapshotDataStore.EXPECT().AddReportSnapshot(gomock.Any(), gomock.Any()).
+				Return("on-demand-report-id", nil).Times(1)
+			s.db.EXPECT().Exec(gomock.Any(), "SELECT pg_notify($1, $2)", pgNotify.ReportRequestSubmitted, "on-demand-report-id").
+				Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			result, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
+				ReportConfigId:           configID,
+				ReportNotificationMethod: apiV2.NotificationMethod_DOWNLOAD,
+			})
+			s.NoError(err)
+			s.Equal("on-demand-report-id", result.GetReportId())
+		})
 	}
-
-	s.reportConfigDataStore.EXPECT().GetReportConfiguration(gomock.Any(), configID).
-		Return(protoReportConfig, true, nil).AnyTimes()
-	s.notifierDataStore.EXPECT().GetManyNotifiers(gomock.Any(), gomock.Any()).
-		Return(nil, nil).AnyTimes()
-	s.reportSnapshotDataStore.EXPECT().SearchReportSnapshots(gomock.Any(), gomock.Any()).
-		Return([]*storage.ReportSnapshot{}, nil).Times(1)
-	s.reportSnapshotDataStore.EXPECT().AddReportSnapshot(gomock.Any(), gomock.Any()).
-		Return("on-demand-report-id", nil).Times(1)
-	s.db.EXPECT().Exec(gomock.Any(), "SELECT pg_notify($1, $2)", pgNotify.ReportRequestSubmitted, "on-demand-report-id").
-		Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
-
-	result, err := s.service.RunNodeReport(ctx, &apiV2.RunReportRequest{
-		ReportConfigId:           configID,
-		ReportNotificationMethod: apiV2.NotificationMethod_DOWNLOAD,
-	})
-	s.NoError(err)
-	s.Equal("on-demand-report-id", result.GetReportId())
 }
 
 func (s *NodeReportServiceTestSuite) TestPostViewBasedNodeReportWithCentralWorker() {
-	s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
+	for name, acmAccessControlDelegationEnabled := range acmAccessControlDelegationEnabledCases {
+		s.Run(name, func() {
+			if acmAccessControlDelegationEnabled {
+				s.T().Setenv(features.ACMAccessControlDelegation.EnvVar(), "true")
+			}
+			s.T().Setenv(env.CentralWorkerEnabled.EnvVar(), "true")
 
-	creator := &storage.SlimUser{Id: "uid", Name: "name"}
-	ctx := s.getContextForUser(creator)
-	req := &apiV2.ReportRequestViewBased{
-		Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
-		Filter: &apiV2.ReportRequestViewBased_NodeVulnReportFilters{
-			NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
-				Query:     "Cluster:cluster-1",
-				CvesSince: &apiV2.NodeVulnerabilityReportFilters_AllVuln{AllVuln: true},
-			},
-		},
+			creator := &storage.SlimUser{Id: "uid", Name: "name"}
+			ctx := s.getContextForUser(creator)
+			req := &apiV2.ReportRequestViewBased{
+				Type: apiV2.ReportRequestViewBased_NODE_VULNERABILITY,
+				Filter: &apiV2.ReportRequestViewBased_NodeVulnReportFilters{
+					NodeVulnReportFilters: &apiV2.NodeVulnerabilityReportFilters{
+						Query:     "Cluster:cluster-1",
+						CvesSince: &apiV2.NodeVulnerabilityReportFilters_AllVuln{AllVuln: true},
+					},
+				},
+			}
+
+			s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).
+				Return(0, nil).Times(1)
+			s.reportSnapshotDataStore.EXPECT().AddReportSnapshot(gomock.Any(), gomock.Any()).
+				Return("view-based-report-id", nil).Times(1)
+			s.db.EXPECT().Exec(gomock.Any(), "SELECT pg_notify($1, $2)", pgNotify.ReportRequestSubmitted, "view-based-report-id").
+				Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
+
+			if acmAccessControlDelegationEnabled {
+				identity := authn.IdentityFromContextOrNil(ctx)
+				ctx = permissions.ContextWithResolvedRoles(ctx, identity.Roles())
+			}
+			result, err := s.service.PostViewBasedNodeReport(ctx, req)
+			s.NoError(err)
+			s.Equal("view-based-report-id", result.GetReportID())
+		})
 	}
-
-	s.reportSnapshotDataStore.EXPECT().Count(gomock.Any(), gomock.Any()).
-		Return(0, nil).Times(1)
-	s.reportSnapshotDataStore.EXPECT().AddReportSnapshot(gomock.Any(), gomock.Any()).
-		Return("view-based-report-id", nil).Times(1)
-	s.db.EXPECT().Exec(gomock.Any(), "SELECT pg_notify($1, $2)", pgNotify.ReportRequestSubmitted, "view-based-report-id").
-		Return(pgconn.NewCommandTag("SELECT 1"), nil).Times(1)
-
-	result, err := s.service.PostViewBasedNodeReport(ctx, req)
-	s.NoError(err)
-	s.Equal("view-based-report-id", result.GetReportID())
 }
 
 func (s *NodeReportServiceTestSuite) TestCancelNodeReportWithCentralWorker() {
