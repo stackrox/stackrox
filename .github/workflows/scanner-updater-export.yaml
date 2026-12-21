@@ -31,8 +31,6 @@ on:
     secrets:
       GCP_SERVICE_ACCOUNT_STACKROX_CI:
         required: true
-      GOOGLE_SA_CIRCLECI_SCANNER:
-        required: true
       GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER:
         required: true
       SLACK_ONCALL_SCANNER_WEBHOOK:
@@ -91,6 +89,9 @@ jobs:
         exit 1
 
   update:
+    permissions:
+      contents: read
+      id-token: write
     needs: recheck
     if: always() && (needs.recheck.result == 'skipped' || needs.recheck.outputs.result == 'run')
     runs-on: ubuntu-24.04
@@ -179,7 +180,7 @@ jobs:
       if: ${{ inputs.skip_freshness_check }}
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_CIRCLECI_SCANNER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 
     - name: Set up Cloud SDK
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
