@@ -1,6 +1,15 @@
 import { useState } from 'react';
-import { Alert, Button, Form, TextArea, pluralize } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import {
+    Alert,
+    Button,
+    Form,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
+    TextArea,
+    pluralize,
+} from '@patternfly/react-core';
 import * as yup from 'yup';
 import { useFormik } from 'formik';
 import isEqual from 'lodash/isEqual';
@@ -11,6 +20,8 @@ import type { VulnerabilityException } from 'services/VulnerabilityExceptionServ
 import FormLabelGroup from 'Components/PatternFly/FormLabelGroup';
 import useRestMutation from 'hooks/useRestMutation';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
+
+const ariaLabelledBy = 'request-approval-title';
 
 type RequestApprovalButtonModalProps = {
     exception: VulnerabilityException;
@@ -70,46 +81,42 @@ function RequestApprovalButtonModal({ exception, onSuccess }: RequestApprovalBut
             <Button variant="primary" onClick={openModal}>
                 Approve request
             </Button>
-            <Modal
-                variant="small"
-                title={modalTitle}
-                isOpen={isModalOpen}
-                onClose={onClose}
-                actions={[
+            <Modal variant="small" isOpen={isModalOpen} aria-labelledby={ariaLabelledBy}>
+                <ModalHeader title={modalTitle} labelId={ariaLabelledBy} />
+                {errorMessage && (
+                    <Alert isInline variant="danger" title={errorMessage} component="p" />
+                )}
+                <ModalBody>
+                    <Form>
+                        <FormLabelGroup
+                            isRequired
+                            label="Approval rationale"
+                            fieldId="rationale"
+                            errors={formik.errors}
+                        >
+                            <TextArea
+                                type="text"
+                                id="rationale"
+                                value={formik.values.rationale}
+                                onChange={(event) => formik.handleChange(event)}
+                                onBlur={formik.handleBlur}
+                            />
+                        </FormLabelGroup>
+                    </Form>
+                </ModalBody>
+                <ModalFooter>
                     <Button
-                        key="approve"
                         variant="primary"
                         isLoading={formik.isSubmitting}
                         isDisabled={isSubmitDisabled}
                         onClick={() => formik.handleSubmit()}
                     >
                         Approve
-                    </Button>,
-                    <Button key="cancel" variant="link" onClick={onClose}>
+                    </Button>
+                    <Button variant="link" onClick={onClose}>
                         Cancel
-                    </Button>,
-                ]}
-                showClose={false}
-            >
-                {errorMessage && (
-                    <Alert isInline variant="danger" title={errorMessage} component="p" />
-                )}
-                <Form>
-                    <FormLabelGroup
-                        isRequired
-                        label="Approval rationale"
-                        fieldId="rationale"
-                        errors={formik.errors}
-                    >
-                        <TextArea
-                            type="text"
-                            id="rationale"
-                            value={formik.values.rationale}
-                            onChange={(event) => formik.handleChange(event)}
-                            onBlur={formik.handleBlur}
-                        />
-                    </FormLabelGroup>
-                </Form>
+                    </Button>
+                </ModalFooter>
             </Modal>
         </>
     );

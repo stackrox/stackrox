@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
+import { Button, Modal, ModalBody, ModalHeader } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { differenceInDays } from 'date-fns';
 
@@ -18,6 +17,8 @@ import useAnalytics, {
     VIEW_BASED_REPORT_JOB_DETAILS_VIEWED,
 } from 'hooks/useAnalytics';
 import ViewBasedReportJobDetails from './ViewBasedReportJobDetails';
+
+const ariaLabelledBy = 'view-based-job-title';
 
 export type ViewBasedReportsTableProps<T> = {
     tableState: TableUIState<T>;
@@ -154,14 +155,17 @@ function ViewBasedReportsTable<T extends ViewBasedReportSnapshot>({
             {selectedJobDetails && (
                 <Modal
                     variant="small"
-                    title="Request parameters"
                     isOpen={isModalOpen}
                     onClose={() => {
                         setSelectedJobDetails(null);
                         closeModal();
                     }}
+                    aria-labelledby={ariaLabelledBy}
                 >
-                    <ViewBasedReportJobDetails reportSnapshot={selectedJobDetails} />
+                    <ModalHeader title="View-based job" labelId={ariaLabelledBy} />
+                    <ModalBody>
+                        <ViewBasedReportJobDetails reportSnapshot={selectedJobDetails} />
+                    </ModalBody>
                 </Modal>
             )}
         </>
