@@ -118,9 +118,13 @@
   {{ include "srox.warn" (list . "'monitoring.openshift.enabled' is set to true, but the chart is not being deployed in an OpenShift 4 cluster. Proceeding with 'monitoring.openshift.enabled=false'.") }}
   {{ $_ := set $._rox.monitoring.openshift "enabled" false }}
 {{ end }}
+{{/* Custom monitoring is an explicit opt-in, so an unsatisfiable setting is a configuration
+     error the caller must fix, not something to silently disable. */}}
 {{ if and $._rox.monitoring.openshift.custom.enabled (ne $._rox.env.openshift 4) }}
-  {{ include "srox.warn" (list . "Central custom metrics scraping is supported only on OpenShift; disabling monitoring.openshift.custom.enabled.") }}
-  {{ $_ := set $._rox.monitoring.openshift.custom "enabled" false }}
+  {{ include "srox.fail" "'monitoring.openshift.custom.enabled' is set to true, but the chart is not being deployed in OpenShift 4 mode. Central custom metrics are scraped by the cluster's OpenShift Prometheus. Set 'env.openshift' to '4' in order to enable OpenShift 4 features, or unset 'monitoring.openshift.custom.enabled'." }}
+{{ end }}
+{{ if and $._rox.monitoring.openshift.custom.enabled (not $._rox.sensor.centralProxy.enabled) }}
+  {{ include "srox.fail" "'monitoring.openshift.custom.enabled' is set to true, but 'sensor.centralProxy.enabled' is false. Central custom metrics are scraped through the Sensor central proxy. Set 'sensor.centralProxy.enabled' to true as well." }}
 {{ end }}
 [<- if .AutoSensePodSecurityPolicies >]
 {{/* Detect enablePodSecurityPolicies */}}

@@ -67,16 +67,22 @@ tests:
     .services["sensor-webhook"].metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == null)
     [.deployments.sensor.spec.template.spec.containers[0].env[] | select(.name == "ROX_ENABLE_SECURE_METRICS")] | assertThat(length == 0)
 
-- name: "Central custom metrics opt-in is ignored outside OpenShift"
+- name: "Central custom metrics opt-in fails outside OpenShift"
   set:
     env.openshift: false
     monitoring.openshift.enabled: true
     monitoring.openshift.custom.enabled: true
+  expectError: true
   expect: |
-    .servicemonitors["sensor-central-metrics-stackrox"] | assertThat(. == null)
-    .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
-    .rolebindings["rhacs-sensor-auth-reader-stackrox"] | assertThat(. == null)
-    .services["sensor-proxy"] | assertThat(. == null)
+    .error | assertThat(contains("'monitoring.openshift.custom.enabled' is set to true") and contains("but the chart is not being deployed in OpenShift 4 mode"))
+
+- name: "Central custom metrics opt-in fails without the Sensor central proxy"
+  set:
+    env.openshift: 4
+    monitoring.openshift.custom.enabled: true
+  expectError: true
+  expect: |
+    .error | assertThat(contains("'monitoring.openshift.custom.enabled' is set to true") and contains("'sensor.centralProxy.enabled' is false"))
 
 - name: "Custom monitoring uses the Sensor namespace override"
   set:
@@ -99,6 +105,8 @@ tests:
 - name: "Custom and operational monitoring can both be enabled"
   set:
     env.openshift: 4
+    # The operator owns the proxy enablement default; the chart has none.
+    sensor.centralProxy.enabled: true
     monitoring.openshift.enabled: true
     monitoring.openshift.custom.enabled: true
   expect: &both-enabled |
@@ -113,6 +121,7 @@ tests:
 - name: "Legacy operational monitoring preserves custom opt-in"
   set:
     env.openshift: 4
+    sensor.centralProxy.enabled: true
     enableOpenShiftMonitoring: true
     monitoring.openshift.custom.enabled: true
   expect: *both-enabled
@@ -120,6 +129,7 @@ tests:
 - name: "Operational monitoring defaults preserve custom opt-in"
   set:
     env.openshift: 4
+    sensor.centralProxy.enabled: true
     monitoring.openshift.custom.enabled: true
   expect: *both-enabled
 
