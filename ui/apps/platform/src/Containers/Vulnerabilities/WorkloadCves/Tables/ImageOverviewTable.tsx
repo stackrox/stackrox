@@ -44,7 +44,7 @@ export const defaultColumns = {
         isUntoggleAble: true,
     },
     cvesBySeverity: {
-        title: 'CVEs by severity',
+        title: 'Total CVEs by severity',
         isShownByDefault: true,
     },
     operatingSystem: {
@@ -81,7 +81,7 @@ export const imageListQuery = gql`
                 tag
                 fullName
             }
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity {
                 critical {
                     total
                 }
@@ -132,7 +132,7 @@ export const imageV2ListQuery = gql`
                 tag
                 fullName
             }
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity {
                 critical {
                     total
                 }
@@ -245,11 +245,10 @@ function ImageOverviewTable({
                     </Th>
                     <TooltipTh
                         className={getVisibilityClass('cvesBySeverity')}
-                        tooltip="CVEs by severity across this image"
+                        tooltip="Total CVEs by severity across this image, independent of the applied filters"
                         sort={getSortParams('Severity Rank')}
                     >
-                        CVEs by severity
-                        {isFiltered && <DynamicColumnIcon />}
+                        Total CVEs by severity
                     </TooltipTh>
                     <Th
                         className={getVisibilityClass('operatingSystem')}
@@ -402,7 +401,7 @@ function ImageOverviewTable({
                                     </Td>
                                     <Td
                                         className={getVisibilityClass('cvesBySeverity')}
-                                        dataLabel="CVEs by severity"
+                                        dataLabel="Total CVEs by severity"
                                     >
                                         <SeverityCountLabels
                                             criticalCount={criticalCount}
