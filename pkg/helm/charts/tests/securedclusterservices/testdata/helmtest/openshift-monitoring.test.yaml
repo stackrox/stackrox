@@ -55,7 +55,7 @@ tests:
     monitoring.openshift.custom.enabled: true
   expectError: true
   expect: |
-    .error | assertThat(contains("'monitoring.openshift.custom.enabled' is set to true") and contains("but the chart is not being deployed in OpenShift 4 mode"))
+    .error | assertThat(contains("monitoring.openshift.custom.enabled=true only supported on OpenShift"))
 
 - name: "Central custom metrics opt-in fails without the Sensor central proxy"
   set:
@@ -63,7 +63,7 @@ tests:
     monitoring.openshift.custom.enabled: true
   expectError: true
   expect: |
-    .error | assertThat(contains("'monitoring.openshift.custom.enabled' is set to true") and contains("'sensor.centralProxy.enabled' is false"))
+    .error | assertThat(contains("monitoring.openshift.custom.enabled=true requires sensor.centralProxy.enabled=true"))
 
 - name: "Custom monitoring uses the Sensor namespace override"
   set:
