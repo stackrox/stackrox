@@ -1,5 +1,15 @@
 # StackRox Kubernetes Security Platform - Secured Cluster Services Helm Chart
 
+> **DEPRECATION WARNING**
+>
+> This Helm chart is deprecated. Do not use it for new installations. The
+> supported way to install Red Hat Advanced Cluster Security is the
+> [ACS Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/install-install_central_operator_other_platforms_concept#install-operator-other-platforms_procedure).
+> This chart will not be published for ACS versions 5.1 and newer.
+> Existing Helm-based installations continue to work, but should be migrated
+> to the operator: see
+> [Migrating from Helm to the Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/install-migrate_to_operator_overview).
+
 This Helm chart allows you to deploy the necessary services on a StackRox
 secured cluster: StackRox Sensor, StackRox Collector, and StackRox Admission
 Control. It also deploys StackRox Scanner V4 by default.
