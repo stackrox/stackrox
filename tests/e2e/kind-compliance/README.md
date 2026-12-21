@@ -15,7 +15,9 @@ a compliance-flavored readiness gate.
 `compliance_multicluster`, run via `make -C tests
 compliance-v2-multicluster-tests`) creates one `ComplianceScanConfiguration`
 targeting every staged cluster and verifies the fan-out end to end: every
-cluster's ComplianceSuite runs to completion (phase `DONE`), and each
+cluster's ComplianceSuite runs to its terminal state (phase `DONE`, result
+`NON-COMPLIANT` — the profile yields real FAIL checks), each cluster's live
+`ScanSettingBinding` references the requested profile, and each
 cluster's real per-cluster PASS/FAIL results round-trip to Central and are
 attributed to that cluster — Central's rows are compared, keyed by check
 UID, against each cluster's own live `ComplianceCheckResult` objects, so a
@@ -40,6 +42,10 @@ cloud-provider-kind, roxie) are the framework README's recipe; the
 suite-specific deltas are the cluster config and the entrypoint:
 
 ```bash
+# 0. Same WORK the script defaults to (the recipe below uses it throughout;
+#    the CI workflow pins it the same way):
+WORK="${TMPDIR:-/tmp}/kind-co-ci/co-ci"
+
 # 1. Create the clusters with THIS suite's config (openshift-compliance
 #    under SCC-admission watching) and start cloud-provider-kind:
 kind-ocp create --config tests/e2e/kind-compliance/kind-ocp-config.yaml \
@@ -48,17 +54,20 @@ setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null
 
 # 2. Stand up CO + StackRox + verify readiness (MAIN_IMAGE_TAG must exist on
 #    quay.io/stackrox-io, e.g. a released tag or a PR-build tag):
+export MAIN_IMAGE_TAG=<tag>
 tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
 # 3. Point the Go test at the new Central and run it:
-export API_ENDPOINT="$(cat /tmp/kind-co-ci/co-ci/state/api-endpoint)"
+export API_ENDPOINT="$(cat "$WORK/state/api-endpoint")"
 export ROX_USERNAME=admin
-export ROX_ADMIN_PASSWORD="$(cat /tmp/kind-co-ci/co-ci/state/admin-password)"
-export MC_PROOF_FILE="/tmp/kind-co-ci/co-ci/state/proof.json"
-export MC_KUBECONFIG_DIR="/tmp/kind-co-ci/co-ci/kc"
+export ROX_ADMIN_PASSWORD="$(cat "$WORK/state/admin-password")"
+export MC_PROOF_FILE="$WORK/state/proof.json"
+export MC_KUBECONFIG_DIR="$WORK/kc"
 make -C tests compliance-v2-multicluster-tests
 
-# 4. Tear down:
+# 4. Tear down (stop the provider first: it watches Docker and would
+#    otherwise reconcile against the dying clusters):
+pkill -f cloud-provider-kind
 kind-ocp delete --config '' --prefix co-ci
 ```
 
