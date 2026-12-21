@@ -14,7 +14,8 @@ type imageCVEV2Resolver struct {
 	root *Resolver
 	data *storage.ImageCVEV2
 
-	flatData imagecveflat.CveFlat
+	flatData        imagecveflat.CveFlat
+	operatingSystem *string
 }
 
 func (resolver *Resolver) wrapImageCVEV2WithContext(ctx context.Context, value *storage.ImageCVEV2, ok bool, err error) (*imageCVEV2Resolver, error) {
