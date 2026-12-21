@@ -2,11 +2,14 @@ package extensions
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/operator/internal/common"
+	"github.com/stackrox/rox/operator/internal/common/admissionpolicy"
 	"github.com/stackrox/rox/operator/internal/utils"
 	"github.com/stackrox/rox/pkg/env"
 	corev1 "k8s.io/api/core/v1"
@@ -21,11 +24,12 @@ const (
 	// envIgnoreUnsafeRBAC, if set to true, causes the operator to skip the check for unsafe RBAC.
 	envIgnoreUnsafeRBAC = "IGNORE_UNSAFE_RBAC"
 	// Field values for the tainted condition.
-	taintedConditionType    = "Tainted"
-	taintedConditionReason  = "UnsafeRBAC"
-	taintedConditionMessage = "The operator could not verify that RBAC was safe for this resource. " + unsafeRBACRecovery
-	unsafeRBACRecovery      = "Review this resource and correct unsafe RBAC before deleting and recreating it from a trusted manifest. " +
-		"See https://access.redhat.com/security/vulnerabilities/RHSB-2026-022 for guidance."
+	taintedConditionType           = "Tainted"
+	taintedConditionReason         = "UnsafeRBAC"
+	taintedConditionMessage        = "The operator could not verify that RBAC was safe for this resource. " + unsafeRBACRecoveryInstructions
+	unsafeRBACRecoveryInstructions = "Review this resource and correct unsafe RBAC before deleting and recreating it from a trusted manifest. " +
+		"For background on the vulnerability, see https://access.redhat.com/security/vulnerabilities/RHSB-2026-022. " + rhacsRecoveryGuidance
+	rhacsRecoveryGuidance = "For RHACS-specific instructions, see https://access.redhat.com/kb/7151037."
 )
 
 var (
@@ -63,6 +67,23 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder ev
 		return nil
 	}
 
+	// Skip the RBAC check only if we can verify that the admission policy was
+	// active when this CR was created. If either timestamp is missing or the CR
+	// is too old, check RBAC below. If the policy lookup fails, return the error
+	// so reconciliation retries without tainting the CR.
+	var activationTime time.Time
+	created := u.GetCreationTimestamp()
+	if !created.IsZero() {
+		var err error
+		activationTime, err = admissionpolicy.ActivationTime(ctx, client)
+		if err != nil {
+			return errors.Wrap(err, "could not verify RHACS admission policy")
+		}
+		if !activationTime.IsZero() && created.Time.After(activationTime) {
+			return nil
+		}
+	}
+
 	unsafe, err := common.FindUnsafeRBAC(ctx, client, resource)
 	if err == nil && unsafe {
 		err = errors.New("default edit or admin ClusterRole allows creating " + resource)
@@ -70,13 +91,21 @@ func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder ev
 	if err != nil {
 		// Covers both transient lookup errors and evidence of unsafe RBAC.
 		logger.Info("Unsafe RBAC check failed", "error", err)
+		message := taintedConditionMessage
+		errorContext := "unsafe RBAC check failed. " + unsafeRBACRecoveryInstructions
+		if !activationTime.IsZero() {
+			message = fmt.Sprintf("The operator stopped this deployment because it couldn't verify that the account "+
+				"that created this resource had the required cluster-wide permissions. "+
+				"Delete and recreate the resource from a trusted manifest after %s. "+rhacsRecoveryGuidance, activationTime.Format(time.RFC3339Nano))
+			errorContext = message
+		}
 		statusUpdater(utils.UpdateStatusCondition(
 			taintedConditionType,
 			metav1.ConditionTrue,
 			taintedConditionReason,
-			taintedConditionMessage))
-		recorder.Eventf(u, nil, corev1.EventTypeWarning, taintedConditionReason, "Reconcile", "%s", taintedConditionMessage)
-		return errors.Wrapf(err, "unsafe RBAC check failed. %s", unsafeRBACRecovery)
+			message))
+		recorder.Eventf(u, nil, corev1.EventTypeWarning, taintedConditionReason, "Reconcile", "%s", message)
+		return errors.Wrap(err, errorContext)
 	}
 
 	return nil

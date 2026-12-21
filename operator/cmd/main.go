@@ -31,6 +31,7 @@ import (
 	"github.com/pkg/errors"
 	platform "github.com/stackrox/rox/operator/api/v1alpha1"
 	centralReconciler "github.com/stackrox/rox/operator/internal/central/reconciler"
+	"github.com/stackrox/rox/operator/internal/common/admissionpolicy"
 	commonLabels "github.com/stackrox/rox/operator/internal/common/labels"
 	status "github.com/stackrox/rox/operator/internal/common/status"
 	securedClusterReconciler "github.com/stackrox/rox/operator/internal/securedcluster/reconciler"
@@ -217,6 +218,12 @@ func run() error {
 	//+kubebuilder:scaffold:builder
 
 	operandTLSProfile := tlsprofile.ConvertProfile(clusterTLSProfile, forceOpenShiftTLSProfile.BooleanSetting())
+
+	if centralReconcilerEnabled.BooleanSetting() || securedClusterReconcilerEnabled.BooleanSetting() {
+		if err := admissionpolicy.SetupWithManager(mgr); err != nil {
+			return errors.Wrap(err, "unable to register RHACS admission policy controller")
+		}
+	}
 
 	if centralReconcilerEnabled.BooleanSetting() {
 		if err = centralReconciler.RegisterNewReconciler(mgr, centralLabelSelector, operandTLSProfile); err != nil {
