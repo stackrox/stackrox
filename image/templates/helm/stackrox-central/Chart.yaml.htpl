@@ -3,5 +3,6 @@ name: stackrox-central-services
 icon: [< required "" .ChartRepo.IconURL >]
 description: Helm Chart for StackRox Central Service
 type: application
+deprecated: true
 version: [< required "" .Versions.ChartVersion >]
 appVersion: [< required "" .Versions.MainVersion >]
