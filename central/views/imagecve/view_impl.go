@@ -2,7 +2,6 @@ package imagecve
 
 import (
 	"context"
-	"sort"
 
 	imagev2common "github.com/stackrox/rox/central/imagev2/common"
 	"github.com/stackrox/rox/central/views"
@@ -108,10 +107,6 @@ func (v *imageCVECoreViewImpl) Get(ctx context.Context, q *v1.Query, options vie
 
 	ret := make([]CveCore, 0, paginated.GetLimit(q.GetPagination().GetLimit(), 100))
 	err = pgSearch.RunSelectRequestForSchemaFn[imageCVECoreResponse](queryCtx, v.db, v.schema, withSelectCVECoreResponseQuery(cloned, cveIDsToFilter, options), func(r *imageCVECoreResponse) error {
-		// For each record, sort the IDs so that result looks consistent.
-		sort.SliceStable(r.CVEIDs, func(i, j int) bool {
-			return r.CVEIDs[i] < r.CVEIDs[j]
-		})
 		ret = append(ret, r)
 		return nil
 	})

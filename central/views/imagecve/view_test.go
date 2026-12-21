@@ -1091,13 +1091,6 @@ func (s *ImageCVEViewTestSuite) compileExpected(images []testImage, filter *filt
 					cveMap[val.CVE] = val
 				}
 
-				// Add CVE ID (V2 format) from database object
-				id := vuln.GetId()
-
-				if !slices.Contains(val.GetCVEIDs(), id) {
-					val.CVEIDs = append(val.CVEIDs, id)
-				}
-
 				val.TopCVSS = new(max(val.GetTopCVSS(), vuln.GetCvss()))
 
 				if val.GetFirstDiscoveredInSystem().After(vulnTime) {
@@ -1140,11 +1133,6 @@ func (s *ImageCVEViewTestSuite) compileExpected(images []testImage, filter *filt
 
 	expected := make([]*imageCVECoreResponse, 0, len(cveMap))
 	for _, entry := range cveMap {
-		// Deduplicate and sort CVE IDs
-		entry.CVEIDs = set.NewStringSet(entry.CVEIDs...).AsSlice()
-		sort.SliceStable(entry.CVEIDs, func(i, j int) bool {
-			return entry.CVEIDs[i] < entry.CVEIDs[j]
-		})
 		expected = append(expected, entry)
 	}
 	if options.SkipGetImagesBySeverity {

@@ -32,10 +32,6 @@ func (c *imageCVECoreResponse) GetCVE() string {
 	return c.CVE
 }
 
-func (c *imageCVECoreResponse) GetCVEIDs() []string {
-	return c.CVEIDs
-}
-
 func (c *imageCVECoreResponse) GetImagesBySeverity() common.ResourceCountByCVESeverity {
 	return &common.ResourceCountByImageCVESeverity{
 		CriticalSeverityCount:         c.ImagesWithCriticalSeverity,
