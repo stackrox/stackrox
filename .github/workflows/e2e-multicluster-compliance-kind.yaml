@@ -1,19 +1,7 @@
-# Multi-cluster compliance e2e on kind-ocp: the compliance suite's driver on
-# the multi-cluster kind-ocp framework (tests/e2e/kind-multicluster/). Stands
-# up StackRox Central + two secured clusters on kind-ocp clusters, each
-# running a real Compliance Operator installed via OLM, then the Go e2e test
-# asserts one scan configuration fans out to both clusters and real PASS/FAIL
-# results round-trip to Central, attributed per cluster. See
-# tests/e2e/kind-compliance/ and
-# tests/compliance_operator_v2_multicluster_test.go.
-#
-# Dispatched by .github/workflows/e2e-dispatch.yaml when the PR carries the
-# e2e-multicluster-compliance-kind label. Branch/tag pushes never select it
-# (the dispatcher marks the job pr_only), and the label alone does not fire
-# the dispatcher: trigger with a push to the PR head branch. Manual
-# workflow_dispatch is post-merge only — GitHub offers it solely for
-# workflows on the default branch, which this one does not reach until the
-# PR lands on master.
+# The compliance suite's driver on the multi-cluster kind-ocp framework
+# (tests/e2e/kind-multicluster/). Dispatched by
+# .github/workflows/e2e-dispatch.yaml; the trigger recipe lives in
+# tests/e2e/kind-compliance/README.md (## CI).
 name: e2e-multicluster-compliance-kind
 
 on:
@@ -39,17 +27,13 @@ permissions:
   pull-requests: read
 
 env:
-  # Pinned CO catalog; the operator and content (ProfileBundle) images both
-  # come from its CSV, so this digest is the deliberate pin -- but it pins
-  # the catalog, not the mutable-tag images the CSV references (see the
-  # suite README's known limitations).
+  # Pins the catalog, not the mutable-tag operator/content images its CSV
+  # references (README, known limitations).
   CO_CATALOG_IMAGE: ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8
   MC_CLUSTER_PREFIX: co-ci
   MC_CLUSTER_COUNT: "2"
-  # The framework's scanning-gate probe image: quay's busybox mirror rather
-  # than the docker.io default, so the gate never depends on docker hub
-  # availability or rate limits (the indexer pulls it to build a fresh
-  # index; quay egress is already proven by the stackrox image pulls).
+  # quay's busybox mirror rather than the docker.io default: the scanning
+  # gate must not depend on docker hub availability or rate limits.
   MC_SCAN_PROBE_IMAGE: quay.io/prometheus/busybox:latest
   # Pin the script's work dir so the setup and test steps agree (the script
   # otherwise derives it from $TMPDIR, which GitHub sets on the runner).
@@ -96,9 +80,8 @@ jobs:
           # The input, not the action ref, decides the kind-ocp binary;
           # the v0.5.0 actions still default to v0.4.4.
           kind_ocp_version: v0.5.0
-          # Checksum-verified release asset instead of go install: skips
-          # the Go toolchain download and compile in this and the delete
-          # step.
+          # Release asset instead of go install: skips the Go toolchain
+          # download and compile.
           use_release_binary: 'true'
 
       - name: Start the load balancer provider
@@ -107,10 +90,8 @@ jobs:
         with:
           clusters_file: ${{ steps.kindocp.outputs.clusters_file }}
 
-      # The create action emits per-cluster kubeconfig paths and contexts;
-      # the setup script wants them as KUBECONFIG and MC_CLUSTER_CONTEXTS.
-      # Runs under always() so diagnostics keep the inventory whenever the
-      # create action emitted one, even when a later step failed.
+      # always() so the diagnostics step keeps the cluster inventory even
+      # when a later step failed.
       - name: Export cluster kubeconfig and contexts
         if: always() && steps.kindocp.outputs.clusters != '' && steps.kindocp.outputs.clusters != '{}'
         env:
@@ -128,9 +109,8 @@ jobs:
 
 
       - name: Stand up Central + secured clusters with Compliance Operator
-        # A step-level timeout (below the 120m job limit) guarantees the
-        # always() diagnostics and teardown steps still get their turn when
-        # setup runs away -- a job-level timeout would cancel the whole job.
+        # Step-level, not job-level: a job timeout would cancel the always()
+        # diagnostics and teardown steps when setup runs away.
         timeout-minutes: 60
         env:
           # Public registry: PR main/central-db images are published there,
@@ -143,17 +123,14 @@ jobs:
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
       - name: Add Go bin directory to PATH (for the report target)
-        # The tests Makefile's report target installs go-junit-report into
-        # $(go env GOPATH)/bin but invokes it by bare name; the job
-        # preamble's Go setup does not put that directory on PATH.
+        # The tests Makefile's report target invokes go-junit-report by bare
+        # name; nothing else puts $(go env GOPATH)/bin on PATH.
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Run multi-cluster compliance Go tests
         timeout-minutes: 50
         env:
           ROX_USERNAME: admin
-          # Framework outputs: the verified cluster inventory (proof.json)
-          # and one self-contained kubeconfig per staged cluster (kc/).
           MC_PROOF_FILE: ${{ env.WORK }}/state/proof.json
           MC_KUBECONFIG_DIR: ${{ env.WORK }}/kc
         run: |
@@ -208,9 +185,8 @@ jobs:
         with:
           paths: 'tests/report.xml'
 
-      # Ordered before the delete step: the provider watches Docker, and
-      # stopping first avoids reconciling against dying clusters. Emits the
-      # captured provider log; a no-op when start never ran.
+      # Ordered before the delete step: the provider watches Docker;
+      # stopping first avoids reconciling against dying clusters.
       - name: Stop the load balancer provider
         if: always()
         uses: stackrox/kind-ocp/.github/actions/stop-load-balancer@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/stop-load-balancer@v0.5.0
