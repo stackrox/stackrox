@@ -297,7 +297,6 @@ func TestMetricsHandlerProfileAndDenials(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			setupCentralCapsForTest(t)
-			t.Setenv("ROX_OCP_CONSOLE_INTEGRATION", "false")
 			caps := []centralsensor.CentralCapability{centralsensor.InternalTokenAPISupported, centralsensor.CentralProxyPathFiltering}
 			if tc.capable {
 				caps = append(caps, centralsensor.CentralProxyPermissionSetTokens)
