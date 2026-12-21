@@ -620,6 +620,23 @@ func TestUpdater_Initialized(t *testing.T) {
 		assert.True(t, got, `expecting "ready" got "not ready"`)
 	})
 
+	// The matcher migration that resets update timestamps to the epoch relies on
+	// this to keep serving scans while bundles are re-imported.
+	t.Run("when not initialized and get last update is the epoch then return ready", func(t *testing.T) {
+		ctx := test.Logging(t)
+		ctrl := gomock.NewController(t)
+		metaMock := mocks.NewMockMatcherMetadataStore(ctrl)
+		metaMock.
+			EXPECT().
+			GetLastVulnerabilityUpdate(gomock.Any()).
+			Return(time.Unix(0, 0).UTC(), nil)
+		u := Updater{
+			metadataStore: metaMock,
+		}
+		got := u.Initialized(ctx)
+		assert.True(t, got, `expecting "ready" got "not ready"`)
+	})
+
 	t.Run("when not initialized and get last update fails then log return not ready", func(t *testing.T) {
 		var buf bytes.Buffer
 		h := slog.NewJSONHandler(&buf, nil)
