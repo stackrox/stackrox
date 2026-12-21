@@ -1,14 +1,14 @@
 # Central template for the compliance suite: the framework's
-# ../kind-multicluster/yaml/roxie-central.yaml with Scanner V4 disabled.
-# This suite proves compliance fan-out, never image scanning, and the
-# scanner trio (indexer + matcher + db) requests ~1.3 CPU on the Central
-# cluster -- exactly the budget the co-located Compliance Operator and its
-# scan pods need on the shared 4-vCPU runner. With the scanner present the
-# sensor pod, the last component scheduled, goes Pending with
-# "Insufficient cpu" (run 50777292336). verify_scanning is opted out in
-# setup-multicluster-compliance-ci.sh to match: the framework's hook
-# contract says a suite that deploys no scanner overrides it to return 0.
-# Everything else is kept identical to the framework template.
+# ../kind-multicluster/yaml/roxie-central.yaml with the Scanner V4
+# components' CPU requests cut to 10m. The scanner trio at the framework's
+# defaults (indexer 400m + matcher 400m + db 510m of requests) starves the
+# co-located sensor pod into Pending ("Insufficient cpu", run 50777292336)
+# beside the Compliance Operator on the shared 4-vCPU runner; this suite
+# never scans images, so the scanner idles at near-zero CPU while keeping
+# the framework's default topology and its scanning gate exercised. 10m
+# rather than 0: charts often treat a zero request as unset, and the ci
+# profile's limits stay, so the indexer can still burst to index the gate's
+# probe image. Everything else is kept identical to the framework template.
 roxie:
   version: "${MAIN_IMAGE_TAG}"
   imageRegistry: "${MC_IMAGE_REGISTRY}"
@@ -16,8 +16,44 @@ central:
   namespace: ${ROX_NS}
   resourceProfile: ci
   spec:
+    customize:
+      # Scanner V4 runs against the frozen ci-minimal vulnerability bundle
+      # (stackrox PR #23544, open at time of writing). Central fetches the
+      # bundle from definitions.stackrox.io and serves it to the matcher
+      # over its own scannerdefinitions endpoint. SCANNER_V4_MATCHER_READINESS
+      # makes the matcher pod Ready only once the store is loaded, so a
+      # Ready matcher is a serving matcher -- the scanning gate relies on it.
+      envVars:
+      - name: SCANNER_V4_MATCHER_READINESS
+        value: vulnerability
+      - name: SCANNER_V4_MATCHER_VULNERABILITY_VERSION
+        value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce
     scannerV4:
-      scannerComponent: Disabled
+      scannerComponent: Enabled
+      db:
+        persistence:
+          persistentVolumeClaim:
+            size: 10Gi
+        resources:
+          requests:
+            cpu: 10m
+            memory: 400Mi
+      indexer:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 300Mi
+      matcher:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 300Mi
     central:
       # ci-profile requests starve central-db into Pending next to the
       # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
