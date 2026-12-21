@@ -1,4 +1,4 @@
-[<- if .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION >]
+[<- if not .KubectlOutput >]
 {{- include "srox.init" . -}}
 
 {{- if and (eq ._rox.env.openshift 4) ._rox.consolePlugin.enabled ._rox.sensor.centralProxy.enabled }}

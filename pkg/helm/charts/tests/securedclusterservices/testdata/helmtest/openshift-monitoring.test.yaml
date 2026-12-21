@@ -112,6 +112,58 @@ tests:
     monitoring.openshift.custom.enabled: true
   expect: *both-enabled
 
+- name: "Proxy resources without console integration or custom metrics"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+    sensor.centralProxy.enabled: true
+    monitoring.openshift.enabled: false
+  expect: |
+    assertSensorProxyDeployed
+    .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == "sensor-proxy-tls")
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
+    .servicemonitors["sensor-central-metrics-stackrox"] | assertThat(. == null)
+
+- name: "Custom metrics alone enable the proxy and Prometheus ingress without console integration"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+    sensor.centralProxy.enabled: true
+    monitoring.openshift.enabled: false
+    monitoring.openshift.custom.enabled: true
+  expect: |
+    assertSensorProxyDeployed
+    assertCustomMetricsScraping("stackrox")
+    assertProxyPrometheusIngress
+    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(length == 1)
+    .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == "sensor-proxy-tls")
+    .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
+
+- name: "Both monitoring modes work without console integration"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+    sensor.centralProxy.enabled: true
+    monitoring.openshift.enabled: true
+    monitoring.openshift.custom.enabled: true
+  expect: |
+    assertCustomMetricsScraping("stackrox")
+    .servicemonitors["sensor-monitor-stackrox"].spec.endpoints[] | select(.path == "metrics") | .port | assertThat(. == "monitoring-tls")
+    .networkpolicys["sensor-proxy"].spec.ingress | assertThat(length == 1)
+
+- name: "Operational monitoring alone does not enable custom metrics scraping without console integration"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+    sensor.centralProxy.enabled: true
+    monitoring.openshift.enabled: true
+    monitoring.openshift.custom.enabled: false
+  expect: |
+    .services["sensor-proxy"] | assertThat(. != null)
+    .networkpolicys["sensor-proxy"] | assertThat(. == null)
+    .servicemonitors["sensor-central-metrics-stackrox"] | assertThat(. == null)
+    .servicemonitors["sensor-monitor-stackrox"].spec.endpoints[] | select(.path == "metrics") | .port | assertThat(. == "monitoring-tls")
+
 - name: "When enabled (legacy)"
   set:
     enableOpenShiftMonitoring: true
