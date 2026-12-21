@@ -46,6 +46,11 @@ env:
   CO_CATALOG_IMAGE: ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8
   MC_CLUSTER_PREFIX: co-ci
   MC_CLUSTER_COUNT: "2"
+  # The framework's scanning-gate probe image: quay's busybox mirror rather
+  # than the docker.io default, so the gate never depends on docker hub
+  # availability or rate limits (the indexer pulls it to build a fresh
+  # index; quay egress is already proven by the stackrox image pulls).
+  MC_SCAN_PROBE_IMAGE: quay.io/prometheus/busybox:latest
   # Pin the script's work dir so the setup and test steps agree (the script
   # otherwise derives it from $TMPDIR, which GitHub sets on the runner).
   WORK: /tmp/kind-co-ci/co-ci
