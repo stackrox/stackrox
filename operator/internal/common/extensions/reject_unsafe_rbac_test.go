@@ -9,7 +9,9 @@ import (
 	"github.com/operator-framework/helm-operator-plugins/pkg/extensions"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	admissionv1 "k8s.io/api/admissionregistration/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -41,16 +43,21 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			Verbs:     []string{"create"},
 		}},
 	}
+	activationTime := time.Date(2026, time.December, 17, 12, 0, 0, 0, time.UTC)
+	const policyName = "rhacs-require-cluster-privileges"
 
 	tests := map[string]struct {
-		status       map[string]interface{}
-		deleting     bool
-		roles        []ctrlClient.Object
-		lookupErr    error
-		wantErr      bool
-		wantTerminal bool
-		wantLookup   bool
-		wantTainted  bool
+		status        map[string]interface{}
+		deleting      bool
+		created       time.Time
+		roles         []ctrlClient.Object
+		lookupErr     error
+		policyReadErr error
+		wantErr       bool
+		wantTerminal  bool
+		wantLookup    bool
+		wantTainted   bool
+		wantMessage   string
 	}{
 		"deleting tainted resource": {
 			status:   taintedStatus,
@@ -84,6 +91,35 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			wantLookup:  true,
 			wantTainted: true,
 		},
+		"unsafe RBAC and resource created at activation time": {
+			created:     activationTime,
+			roles:       []ctrlClient.Object{unsafeEdit},
+			wantErr:     true,
+			wantLookup:  true,
+			wantTainted: true,
+			wantMessage: "The operator stopped this deployment because it couldn't verify that the account " +
+				"that created this resource had the required cluster-wide permissions. " +
+				"Delete and recreate the resource from a trusted manifest after 2026-12-17T12:00:00Z. " +
+				"For RHACS-specific instructions, see https://access.redhat.com/kb/7151037.",
+		},
+		"unsafe RBAC and resource created after activation time": {
+			created: activationTime.Add(time.Second),
+			roles:   []ctrlClient.Object{unsafeEdit},
+		},
+		"unsafe RBAC and admission policy API unavailable": {
+			created:       activationTime.Add(time.Second),
+			roles:         []ctrlClient.Object{unsafeEdit},
+			policyReadErr: &meta.NoKindMatchError{GroupKind: admissionv1.SchemeGroupVersion.WithKind("ValidatingAdmissionPolicy").GroupKind()},
+			wantErr:       true,
+			wantLookup:    true,
+			wantTainted:   true,
+		},
+		"unsafe RBAC and admission policy read failed": {
+			created:       activationTime.Add(time.Second),
+			roles:         []ctrlClient.Object{unsafeEdit},
+			policyReadErr: assert.AnError,
+			wantErr:       true,
+		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -98,14 +134,37 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 			lookedUp := false
 			sch := runtime.NewScheme()
 			require.NoError(t, rbacv1.AddToScheme(sch))
+			require.NoError(t, admissionv1.AddToScheme(sch))
+			objects := tt.roles
+			if !tt.created.IsZero() {
+				u.SetCreationTimestamp(metav1.NewTime(tt.created))
+				objects = append(objects,
+					&admissionv1.ValidatingAdmissionPolicy{ObjectMeta: metav1.ObjectMeta{
+						Name: policyName, UID: "policy", Generation: 1,
+					}},
+					&admissionv1.ValidatingAdmissionPolicyBinding{ObjectMeta: metav1.ObjectMeta{
+						Name: policyName, UID: "binding", Generation: 1,
+						Annotations: map[string]string{
+							"platform.stackrox.io/admission-policy-activation": `{"policy":"policy/1","binding":"binding/1","after":"2026-12-17T12:00:00Z"}`,
+						},
+					}},
+				)
+			}
 			client := fake.NewClientBuilder().
 				WithScheme(sch).
-				WithObjects(tt.roles...).
+				WithObjects(objects...).
 				WithInterceptorFuncs(interceptor.Funcs{
 					Get: func(ctx context.Context, c ctrlClient.WithWatch, key ctrlClient.ObjectKey, obj ctrlClient.Object, opts ...ctrlClient.GetOption) error {
-						lookedUp = true
-						if tt.lookupErr != nil {
-							return tt.lookupErr
+						switch obj.(type) {
+						case *admissionv1.ValidatingAdmissionPolicy:
+							if tt.policyReadErr != nil {
+								return tt.policyReadErr
+							}
+						case *rbacv1.ClusterRole:
+							lookedUp = true
+							if tt.lookupErr != nil {
+								return tt.lookupErr
+							}
 						}
 						return c.Get(ctx, key, obj, opts...)
 					},
@@ -128,11 +187,16 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 				assert.NotErrorIs(t, err, reconcile.TerminalError(nil))
 			}
 			assert.Equal(t, tt.wantLookup, lookedUp, "RBAC lookup")
-			tainted, _ := isTainted(&unstructured.Unstructured{Object: map[string]interface{}{"status": status.Object}})
+			tainted, message := isTainted(&unstructured.Unstructured{Object: map[string]interface{}{"status": status.Object}})
 			assert.Equal(t, tt.wantTainted, tainted, "taint set")
 			if tt.wantTainted {
 				require.Len(t, recorder.Events, 1)
-				assert.Equal(t, "Warning UnsafeRBAC "+taintedConditionMessage, <-recorder.Events)
+				wantMessage := tt.wantMessage
+				if wantMessage == "" {
+					wantMessage = taintedConditionMessage
+				}
+				assert.Equal(t, wantMessage, message)
+				assert.Equal(t, "Warning UnsafeRBAC "+wantMessage, <-recorder.Events)
 			} else {
 				assert.Empty(t, recorder.Events)
 			}
