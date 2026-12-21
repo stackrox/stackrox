@@ -1,0 +1,9 @@
+/* Hide [ Base URL: ... ] text in Swagger UI */
+.swagger-ui .info .base-url {
+    display: none !important;
+}
+
+/* Hide Schemes select element (because only HTTPS:) in Swagger UI */
+.swagger-ui .scheme-container {
+    display: none !important;
+}

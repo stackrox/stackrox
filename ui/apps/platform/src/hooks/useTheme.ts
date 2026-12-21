@@ -31,6 +31,7 @@ export function useTheme(): UseThemeReturn {
         } else {
             htmlElement.classList.remove('pf-v6-theme-dark');
         }
+        htmlElement.classList.toggle('dark-mode', isDarkMode); // swagger-ui-react
 
         // Apply Tailwind theme class
         htmlElement.classList.remove('theme-light', 'theme-dark');
