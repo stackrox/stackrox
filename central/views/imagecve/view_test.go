@@ -253,32 +253,36 @@ func incrAffectedImageCount(val *imageCVECoreResponse) {
 func (s *ImageCVEViewTestSuite) TestGetImageCVECore() {
 	for _, tc := range s.testCases() {
 		s.T().Run(tc.desc, func(t *testing.T) {
-			actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
-			if tc.expectedErr != "" {
-				s.ErrorContains(err, tc.expectedErr)
-				return
-			}
-			assert.NoError(t, err)
-
-			expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
-			assertResponsesAreEqual(t, expected, actual, tc.testOrder)
-
-			if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
-				return
-			}
-
-			for _, record := range actual {
-				// The total count should be equal to aggregation of the all severity counts.
-				assert.Equal(t,
-					record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
-					record.GetAffectedImageCount(),
-				)
-
-			}
+			s.checkImageCVECore(t, tc)
 		})
+	}
+}
+
+func (s *ImageCVEViewTestSuite) checkImageCVECore(t *testing.T, tc testCase) {
+	t.Helper()
+	actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
+	if tc.expectedErr != "" {
+		assert.ErrorContains(t, err, tc.expectedErr)
+		return
+	}
+	assert.NoError(t, err)
+
+	expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
+	assertResponsesAreEqual(t, expected, actual, tc.testOrder)
+
+	if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
+		return
+	}
+
+	for _, record := range actual {
+		// The total count should be equal to aggregation of the all severity counts.
+		assert.Equal(t,
+			record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
+			record.GetAffectedImageCount(),
+		)
 	}
 }
 
@@ -460,29 +464,7 @@ func (s *ImageCVEViewTestSuite) TestGetImageCVECoreWithPagination() {
 			applyPaginationProps(tc, paginationTestCase)
 
 			s.T().Run(tc.desc, func(t *testing.T) {
-				actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
-				if tc.expectedErr != "" {
-					s.ErrorContains(err, tc.expectedErr)
-					return
-				}
-				assert.NoError(t, err)
-
-				expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
-				assertResponsesAreEqual(t, expected, actual, tc.testOrder)
-
-				if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
-					return
-				}
-
-				for _, record := range actual {
-					assert.Equal(t,
-						record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
-						record.GetAffectedImageCount(),
-					)
-				}
+				s.checkImageCVECore(t, *tc)
 			})
 		}
 	}
