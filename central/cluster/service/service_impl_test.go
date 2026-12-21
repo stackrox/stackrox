@@ -11,6 +11,7 @@ import (
 	probeSourcesMocks "github.com/stackrox/rox/central/probesources/mocks"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
+	grpcTestUtils "github.com/stackrox/rox/pkg/grpc/testutils"
 	"github.com/stackrox/rox/pkg/images/defaults"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/search"
@@ -18,6 +19,10 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 )
+
+func TestClusterServiceAuthorization(t *testing.T) {
+	grpcTestUtils.AssertRPCsDenySensors(t, &serviceImpl{})
+}
 
 func TestClusterService(t *testing.T) {
 	suite.Run(t, new(ClusterServiceTestSuite))

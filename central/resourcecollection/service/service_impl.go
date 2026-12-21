@@ -16,7 +16,6 @@ import (
 	"github.com/stackrox/rox/pkg/errox"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/protoconv"
@@ -31,7 +30,7 @@ const (
 )
 
 var (
-	authorizer = or.SensorOr(perrpc.FromMap(map[authz.Authorizer][]string{
+	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 		user.With(permissions.View(resources.WorkflowAdministration)): {
 			v1.CollectionService_GetCollection_FullMethodName,
 			v1.CollectionService_GetCollectionCount_FullMethodName,
@@ -45,7 +44,7 @@ var (
 			v1.CollectionService_UpdateCollection_FullMethodName,
 			v1.CollectionService_DryRunCollection_FullMethodName,
 		},
-	}))
+	})
 	defaultCollectionSortOption = &v1.QuerySortOption{
 		Field:    search.CollectionName.String(),
 		Reversed: false,
