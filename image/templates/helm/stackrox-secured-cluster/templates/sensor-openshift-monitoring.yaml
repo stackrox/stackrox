@@ -6,7 +6,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: secured-cluster-prometheus-k8s
-  namespace: {{ ._rox._namespace }}
+  namespace: {{ ._rox._namespace | quote }}
   labels:
     {{- include "srox.labels" (list . "role" "secured-cluster-prometheus-k8s") | nindent 4 }}
   annotations:
@@ -29,7 +29,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: secured-cluster-prometheus-k8s
-  namespace: {{ ._rox._namespace }}
+  namespace: {{ ._rox._namespace | quote }}
   labels:
     {{- include "srox.labels" (list . "rolebinding" "secured-cluster-prometheus-k8s") | nindent 4 }}
   annotations:
@@ -72,7 +72,7 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: sensor
-    namespace: "{{ ._rox._namespace }}"
+    namespace: {{ ._rox._namespace | quote }}
 {{- end }}
 
 {{- if ._rox.monitoring.openshift.enabled }}
