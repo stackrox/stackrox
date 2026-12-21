@@ -242,13 +242,12 @@ function inject_test_env_vars() {
 
   log "Injecting test environment variables into operator deployment..."
 
-  # Patch the deployment to add NO_PROXY and ROX_ADMISSION_CONTROLLER_CONFIG env vars
-  # These are required for operator e2e test assertions
+  # Patch the deployment to add the NO_PROXY env var.
+  # This is required for operator e2e test assertions.
   # Note: This may produce "hides previous definition" warnings if vars already exist (e.g., after OLMv1 upgrade reconciliation)
   # These warnings are harmless - the last value wins, which is what we want for test env injection
   if ! "${ROOT_DIR}/operator/hack/retry-kubectl.sh" < /dev/null patch deployment "${deployment_name}" -n "${operator_ns}" --type='json' -p='[
-    {"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "NO_PROXY", "value": "127.1.2.3/8"}},
-    {"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "ROX_ADMISSION_CONTROLLER_CONFIG", "value": "true"}}
+    {"op": "add", "path": "/spec/template/spec/containers/0/env/-", "value": {"name": "NO_PROXY", "value": "127.1.2.3/8"}}
   ]'; then
     # Fail rather than warn: the e2e assertions depend on these variables, so continuing would
     # turn a clear setup failure into a confusing assertion failure much later in the run.

@@ -1314,10 +1314,7 @@ func configureFromHelmConfig(cluster *storage.Cluster, helmConfig *storage.Compl
 	cluster.AdmissionControllerEvents = staticConfig.GetAdmissionControllerEvents()
 	cluster.TolerationsConfig = staticConfig.GetTolerationsConfig().CloneVT()
 	cluster.SlimCollector = staticConfig.GetSlimCollector()
-	cluster.AdmissionControllerFailOnError = false
-	if features.AdmissionControllerConfig.Enabled() {
-		cluster.AdmissionControllerFailOnError = staticConfig.GetAdmissionControllerFailOnError()
-	}
+	cluster.AdmissionControllerFailOnError = staticConfig.GetAdmissionControllerFailOnError()
 	cluster.HelmConfig = helmConfig.CloneVT()
 
 }

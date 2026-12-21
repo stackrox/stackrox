@@ -10,7 +10,7 @@ tests:
       .secrets["helm-cluster-config"].stringData["config.yaml"] | fromyaml | .clusterConfig.dynamicConfig.autoLockProcessBaselinesConfig.enabled | assertThat(. == true)
   - name: "Process baseline auto-locking should be disabled"
     values:
-      autoLockProcessBaelines:
+      autoLockProcessBaselines:
         enabled: false
     expect: |
       .secrets["helm-cluster-config"].stringData["config.yaml"] | fromyaml | .clusterConfig.dynamicConfig.autoLockProcessBaselinesConfig.enabled | assertThat(. == false)
