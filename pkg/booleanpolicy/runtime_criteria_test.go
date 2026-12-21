@@ -7,13 +7,11 @@ import (
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/booleanpolicy/fieldnames"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures"
 	"github.com/stackrox/rox/pkg/kubernetes"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protoutils"
 	"github.com/stackrox/rox/pkg/set"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1016,8 +1014,6 @@ func (suite *RuntimeCriteriaTestSuite) TestDeploymentFileAccess() {
 			},
 		},
 	} {
-		testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, true)
-		defer testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, false)
 		ResetFieldMetadataSingleton(suite.T())
 		defer ResetFieldMetadataSingleton(suite.T())
 
@@ -1328,8 +1324,6 @@ func (suite *RuntimeCriteriaTestSuite) TestDeploymentEffectiveFileAccess() {
 			},
 		},
 	} {
-		testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, true)
-		defer testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, false)
 		ResetFieldMetadataSingleton(suite.T())
 		defer ResetFieldMetadataSingleton(suite.T())
 
@@ -1707,8 +1701,6 @@ func (suite *RuntimeCriteriaTestSuite) TestDeploymentDualPathMatching() {
 			},
 		},
 	} {
-		testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, true)
-		defer testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, false)
 		ResetFieldMetadataSingleton(suite.T())
 		defer ResetFieldMetadataSingleton(suite.T())
 
@@ -2042,8 +2034,6 @@ func (suite *RuntimeCriteriaTestSuite) TestDeploymentFileAccessWithProcessCriter
 			},
 		},
 	} {
-		testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, true)
-		defer testutils.MustUpdateFeature(suite.T(), features.SensitiveFileActivity, false)
 		ResetFieldMetadataSingleton(suite.T())
 		defer ResetFieldMetadataSingleton(suite.T())
 

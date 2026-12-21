@@ -353,7 +353,7 @@ jobs:
           sudo ln -sf /usr/include/asm /usr/include/x86_64-linux-musl/asm
 
       - name: Build Go Binaries
-        run: GOOS=linux GOARCH=${{ matrix.arch }} CGO_ENABLED=0 make build-prep main-build-nodeps roxctl_linux-${{ matrix.arch }}
+        run: GOOS=linux GOARCH=${{ matrix.arch }} CGO_ENABLED=0 make build-prep main-build-nodeps
 
       - name: Bundle the build to preserve permissions
         run: tar -cvf go-binaries-build.tar bin/linux_${{ matrix.arch }}
@@ -900,9 +900,9 @@ jobs:
         cat > build-comment.md <<EOF
         ## 🚀 Build Images Ready
 
-        Images are ready for commit ${{ needs.define-job-matrix.outputs.short-commit }}. To use with deploy scripts:
+        Images are ready for commit ${{ needs.define-job-matrix.outputs.short-commit }}. To deploy with roxie:
         \`\`\`bash
-        export MAIN_IMAGE_TAG=${{ needs.define-job-matrix.outputs.build-tag }}
+        roxie deploy -t ${{ needs.define-job-matrix.outputs.build-tag }}
         \`\`\`
         EOF
 
@@ -1275,7 +1275,7 @@ jobs:
         paths: 'junit-reports/**/*.xml'
 
     - name: Report junit failures in jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       if: always()
       with:
         enable-auto-priority: true

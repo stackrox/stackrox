@@ -79,7 +79,7 @@ virtualMachineWorkload:
   # Number of fake packages to include in each index report
   numPackages: 100
 
-# File activity workload generates synthetic file access events (requires ROX_SENSITIVE_FILE_ACTIVITY=true)
+# File activity workload generates synthetic file access events.
 fileActivityWorkload:
   # Every time the specified interval is reached...
   activityInterval: 1s

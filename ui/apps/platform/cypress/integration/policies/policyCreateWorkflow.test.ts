@@ -23,7 +23,6 @@ import {
 } from './policyWizard.helpers';
 
 function getCriteriaCategories() {
-    const hasSFA = hasFeatureFlag('ROX_SENSITIVE_FILE_ACTIVITY');
     return {
         build: ['Image registry', 'Image contents', 'Image scanning'],
         deploy: [
@@ -48,10 +47,10 @@ function getCriteriaCategories() {
             'Process activity',
             'Baseline deviation',
             'User issued container commands',
-            ...(hasSFA ? ['File activity'] : []),
+            'File activity',
         ],
         runtimeAuditLog: ['Resource operation (Required)', 'Resource attributes'],
-        runtimeNode: [...(hasSFA ? ['File activity'] : []), 'Process activity'],
+        runtimeNode: ['File activity', 'Process activity'],
     };
 }
 
@@ -330,11 +329,7 @@ describe('Policy creation workflow', () => {
         });
     });
 
-    it('should create a Runtime Node Event policy with File activity criteria', function () {
-        if (!hasFeatureFlag('ROX_SENSITIVE_FILE_ACTIVITY')) {
-            this.skip();
-        }
-
+    it('should create a Runtime Node Event policy with File activity criteria', () => {
         const policyName = POLICY_NAMES.runtimeNode;
         visitPolicies();
         startPolicyWizard();

@@ -34,15 +34,6 @@ func Or(authorizers ...authz.Authorizer) authz.Authorizer {
 	}
 }
 
-// SensorOr returns an Authorizer that authorizes any sensor,
-// or anything that the passed authorizer authorizes.
-func SensorOr(authorizer authz.Authorizer) authz.Authorizer {
-	return Or(
-		idcheck.SensorsOnly(),
-		authorizer,
-	)
-}
-
 // ScannerOr returns an Authorizer that authorizes the scanner,
 // or anything that the passed authorizer authorizes.
 func ScannerOr(authorizer authz.Authorizer) authz.Authorizer {

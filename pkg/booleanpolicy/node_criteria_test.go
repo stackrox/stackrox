@@ -4,8 +4,6 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -355,8 +353,6 @@ func (s *NodeCriteriaTestSuite) TestNodeFileAccess() {
 			},
 		},
 	} {
-		testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, true)
-		defer testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, false)
 		ResetFieldMetadataSingleton(s.T())
 		defer ResetFieldMetadataSingleton(s.T())
 

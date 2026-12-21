@@ -1631,7 +1631,6 @@ export const policyCriteriaDescriptors: Descriptor[] = [
         warn: warnBroadFilePath,
         canBooleanLogic: false,
         lifecycleStages: ['RUNTIME'],
-        featureFlagDependency: ['ROX_SENSITIVE_FILE_ACTIVITY'],
     },
     {
         label: 'File operation',
@@ -1643,7 +1642,6 @@ export const policyCriteriaDescriptors: Descriptor[] = [
         options: fileOperationOptions,
         canBooleanLogic: false,
         lifecycleStages: ['RUNTIME'],
-        featureFlagDependency: ['ROX_SENSITIVE_FILE_ACTIVITY'],
     },
 ];
 

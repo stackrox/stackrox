@@ -23,9 +23,7 @@ import (
 	"github.com/stackrox/rox/pkg/endpoints"
 	"github.com/stackrox/rox/pkg/errorhelpers"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/grpc/authn"
 	"github.com/stackrox/rox/pkg/grpc/authz"
-	"github.com/stackrox/rox/pkg/grpc/authz/or"
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/nodes/enricher"
@@ -40,7 +38,7 @@ import (
 
 var (
 	authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
-		or.SensorOr(user.With(permissions.View(resources.Integration))): {
+		user.With(permissions.View(resources.Integration)): {
 			v1.ImageIntegrationService_GetImageIntegration_FullMethodName,
 			v1.ImageIntegrationService_GetImageIntegrations_FullMethodName,
 		},
@@ -111,15 +109,6 @@ func (s *serviceImpl) GetImageIntegrations(ctx context.Context, request *v1.GetI
 		return nil, err
 	}
 
-	identity := authn.IdentityFromContextOrNil(ctx)
-	if identity != nil {
-		svc := identity.Service()
-		if svc != nil && svc.GetType() == storage.ServiceType_SENSOR_SERVICE {
-			return &v1.GetImageIntegrationsResponse{Integrations: integrations}, nil
-		}
-	}
-
-	// Remove secrets for other API accessors.
 	for _, i := range integrations {
 		scrubImageIntegration(i)
 	}

@@ -734,6 +734,33 @@ export default [
         },
     },
     {
+        // ROX-40093: Can be removed after upgrading to react-router v7
+        files: ['src/**/*.{js,jsx,ts,tsx}'],
+        ignores: [
+            'src/test-utils/ComponentTestProvider.tsx',
+            'src/hooks/useURLParameter.test.tsx',
+            'src/hooks/useURLPagination.test.tsx',
+        ],
+
+        // languageOptions from previous configuration object
+
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    // Replaces the paths from the generic configuration for these files.
+                    paths: [
+                        ...restrictedImportPaths,
+                        {
+                            name: 'react-router-dom',
+                            message: 'Import from react-router-dom-v5-compat instead.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         files: ['**/*.{js,jsx,ts,tsx}'], // generic configuration includes cypress and src folders
         ignores: [
             'src/Containers/VulnMgmt/**', // deprecated
@@ -863,7 +890,6 @@ export default [
             'src/Containers/Images/**', // deprecated
             'src/Containers/Login/**', // rewrite in PatternFly, and then delete; also in tailwind.config.js file
             'src/Containers/MainPage/Header/Header.tsx', // investigate ignore-react-onclickoutside
-            'src/Containers/Risk/**', // rewrite in PatternFly, and then delete; also in tailwind.config.js file
             'src/Containers/VulnMgmt/**', // deprecated
             'src/Containers/Workflow/**', // deprecated
         ],
@@ -934,7 +960,6 @@ export default [
             'src/Components/visuals/Sunburst.jsx', // deprecated
             'src/Components/visuals/SunburstDetailSection.jsx', // deprecated
             'src/Containers/Login/LoginPage.jsx', // rewrite
-            'src/Containers/Risk/KeyValuePairs.jsx', // rewrite?
         ],
 
         // languageOptions from previous configuration object
@@ -958,7 +983,6 @@ export default [
             'src/Containers/Images/**', // deprecated
             'src/Containers/Login/LoginPage.jsx', // rewrite pending PatternFly 6
             'src/Containers/Login/TestLoginResultsPage.jsx', // rewrite pending PatternFly 6
-            'src/Containers/Risk/**', // rewrite in progress
             'src/Containers/ThemeProvider.jsx', // deleted in PatternFly 6
             'src/Containers/User/UserPage.jsx', // rewrite pending PatternFly 6
             'src/Containers/Violations/useEntitiesByIdsCache.js', // rewrite if still relevant
@@ -1039,10 +1063,6 @@ export default [
             'src/Containers/Login/LoginPage.jsx', // rewrite in TypeScript
             'src/Containers/Login/TestLoginResultsPage.jsx', // rewrite in TypeScript
             'src/Containers/MainPage/Header/UserMenu.tsx', // rewritten in TypeScript
-            'src/Containers/Risk/Process/Binaries.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/Process/BinaryCollapsible.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/Process/Signal.jsx', // rewrite in TypeScript?
-            'src/Containers/Risk/KeyValuePairs.jsx', // rewrite in TypeScript?
             'src/Containers/User/UserPage.jsx', // rewrite in TypeScript
             'src/Containers/VulnMgmt/**', // deprecated
             'src/Containers/Workflow//**', // deprecated

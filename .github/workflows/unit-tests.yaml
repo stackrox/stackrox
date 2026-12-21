@@ -107,7 +107,7 @@ jobs:
     - name: Report test failures to Jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -202,7 +202,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -316,7 +316,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -382,7 +382,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -427,7 +427,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -476,7 +476,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true
@@ -579,7 +579,7 @@ jobs:
     - name: Report junit failures in jira
       if: (!cancelled())
       id: junit2jira
-      uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+      uses: stackrox/actions/test/junit2jira@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/test/junit2jira@v1.0.51
       with:
         dry-run: ${{ github.event_name != 'push' }}
         enable-auto-priority: true

@@ -133,7 +133,7 @@ export type PortConfig = {
     exposureInfos: ExposureInfo[];
 };
 
-export type ExposureLevel = 'UNSET' | 'EXTERNAL' | 'NODE' | 'INTERNAL' | 'HOST';
+export type ExposureLevel = 'UNSET' | 'EXTERNAL' | 'NODE' | 'INTERNAL' | 'HOST' | 'ROUTE';
 
 export type ExposureInfo = {
     level: ExposureLevel;

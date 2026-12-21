@@ -1,0 +1,31 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: rhacs-require-cluster-privileges
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["platform.stackrox.io"]
+        apiVersions: ["*"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["centrals", "securedclusters"]
+  variables:
+    - name: canListAllSecrets
+      expression: "authorizer.group('').resource('secrets').check('list').allowed()"
+    - name: canUpdateAllDeployments
+      expression: "authorizer.group('apps').resource('deployments').check('update').allowed()"
+  validations:
+    - expression: "variables.canListAllSecrets && variables.canUpdateAllDeployments"
+      reason: Forbidden
+      messageExpression: >-
+        'Creating or updating a ' + request.kind.kind +
+        ' requires cluster-wide permission to list secrets and update deployments.'
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: rhacs-require-cluster-privileges
+spec:
+  policyName: rhacs-require-cluster-privileges
+  validationActions: [Deny, Audit]

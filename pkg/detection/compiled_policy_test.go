@@ -165,11 +165,6 @@ func TestCompiledPolicyWorkloadKindExclusionFlagOff(t *testing.T) {
 // TestProcessAndFileAccessMatchers verifies that when a policy contains both Process and FileAccess fields,
 // only the file access matcher is created, not both matchers.
 func TestProcessAndFileAccessMatchers(t *testing.T) {
-	t.Setenv(features.SensitiveFileActivity.EnvVar(), "true")
-	if !features.SensitiveFileActivity.Enabled() {
-		t.Fatal("Failed to enable SensitiveFileActivity feature flag")
-	}
-
 	type matcherType int
 	const (
 		noMatcher matcherType = iota

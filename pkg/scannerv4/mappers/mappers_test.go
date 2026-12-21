@@ -60,6 +60,30 @@ func Test_ToProtoV4IndexReport(t *testing.T) {
 	}
 }
 
+func TestIndexReportLegacyListsHaveStableOrder(t *testing.T) {
+	report := &claircore.IndexReport{
+		Packages:      make(map[string]*claircore.Package),
+		Distributions: make(map[string]*claircore.Distribution),
+		Repositories:  make(map[string]*claircore.Repository),
+	}
+	for _, id := range []string{"c", "a", "b"} {
+		report.Packages[id] = &claircore.Package{ID: id}
+		report.Distributions[id] = &claircore.Distribution{ID: id}
+		report.Repositories[id] = &claircore.Repository{ID: id}
+	}
+	converted, err := ToProtoV4IndexReport(report)
+	require.NoError(t, err)
+	contents := converted.GetContents()
+	require.Len(t, contents.GetPackagesDEPRECATED(), len(report.Packages))
+	require.Len(t, contents.GetDistributionsDEPRECATED(), len(report.Distributions))
+	require.Len(t, contents.GetRepositoriesDEPRECATED(), len(report.Repositories))
+	for i, id := range []string{"a", "b", "c"} {
+		assert.Equal(t, id, contents.GetPackagesDEPRECATED()[i].GetId())
+		assert.Equal(t, id, contents.GetDistributionsDEPRECATED()[i].GetId())
+		assert.Equal(t, id, contents.GetRepositoriesDEPRECATED()[i].GetId())
+	}
+}
+
 func Test_ToProtoV4VulnerabilityReport(t *testing.T) {
 	now := time.Now()
 	protoNow, err := protocompat.ConvertTimeToTimestampOrError(now)

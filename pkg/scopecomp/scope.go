@@ -5,7 +5,6 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/regexutils"
 	"github.com/stackrox/rox/pkg/utils"
@@ -73,20 +72,14 @@ func CompileScope(scope *storage.Scope, clusterLabelProvider ClusterLabelProvide
 		namespaceLabelProvider: namespaceLabelProvider,
 	}
 
-	if !features.LabelBasedPolicyScoping.Enabled() && (scope.GetClusterLabel() != nil || scope.GetNamespaceLabel() != nil) {
-		return nil, errors.New("cluster_label and namespace_label scopes require ROX_LABEL_BASED_POLICY_SCOPING feature flag to be enabled")
+	cs.ClusterLabelKey, cs.ClusterLabelValue, err = compileLabelMatchers(scope.GetClusterLabel(), clusterLabelType)
+	if err != nil {
+		return nil, err
 	}
 
-	if features.LabelBasedPolicyScoping.Enabled() {
-		cs.ClusterLabelKey, cs.ClusterLabelValue, err = compileLabelMatchers(scope.GetClusterLabel(), clusterLabelType)
-		if err != nil {
-			return nil, err
-		}
-
-		cs.NamespaceLabelKey, cs.NamespaceLabelValue, err = compileLabelMatchers(scope.GetNamespaceLabel(), namespaceLabelType)
-		if err != nil {
-			return nil, err
-		}
+	cs.NamespaceLabelKey, cs.NamespaceLabelValue, err = compileLabelMatchers(scope.GetNamespaceLabel(), namespaceLabelType)
+	if err != nil {
+		return nil, err
 	}
 
 	cs.LabelKey, cs.LabelValue, err = compileLabelMatchers(scope.GetLabel(), deploymentLabelType)

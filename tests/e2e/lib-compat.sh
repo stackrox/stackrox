@@ -250,17 +250,13 @@ collect_feature_flags() {
     env_with_default ROX_IMAGE_LAYER_FILTER "true"
     env_with_default ROX_POLICY_WORKLOAD_KIND_EXCLUSION "true"
     env_with_default ROX_VIRTUAL_MACHINES_ENHANCED_DATA_MODEL "true"
-    env_with_default ROX_LABEL_BASED_POLICY_SCOPING "true"
     env_with_default ROX_VULN_MGMT_LEGACY_SNOOZE "true"
     env_with_default ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS "true"
-    env_with_default ROX_COMPLIANCE_SURFACE_STALE_DATA "true"
-    env_with_default ROX_COMPLIANCE_CUSTOM_NODE_ROLES "true"
     env_with_default ROX_UI_SECRETS_PAGE_MIGRATION "true"
     env_with_default ROX_AI_INTEGRATIONS "true"
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
 
     # Defaults unchanged, but can be modified by test suites.
-    env_with_default ROX_SENSITIVE_FILE_ACTIVITY
     env_with_default ROX_BASE_IMAGE_DETECTION
 }
 

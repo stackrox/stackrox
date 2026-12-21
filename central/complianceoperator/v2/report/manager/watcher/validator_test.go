@@ -45,7 +45,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			expectFn:               withExpectCall(nil),
 			expectedFailedClusters: make(map[string]*report.FailedCluster),
 		},
-		"not-applicable scans are removed from results": {
+		"not-applicable scans stay in the shared results": {
 			results: func() *ScanConfigWatcherResults {
 				r := getScanConfigResults(1, 0, 0, 1, nil)
 				r.ScanResults["cluster-0:not-applicable-scan"] = &ScanWatcherResults{
@@ -55,12 +55,15 @@ func TestValidateScanConfigResults(t *testing.T) {
 						Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
 					},
 				}
+				// The not-applicable scan completed, so it must not count as a missing
+				// result for the cluster.
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:not-applicable-scan")
 				return r
 			}(),
 			expectFn:                 withExpectCall(nil),
 			expectedFailedClusters:   make(map[string]*report.FailedCluster),
 			checkScanResultsCount:    true,
-			expectedScanResultsCount: 1,
+			expectedScanResultsCount: 2,
 		},
 		"cluster with only not-applicable scans is flagged": {
 			results: func() *ScanConfigWatcherResults {
@@ -90,7 +93,7 @@ func TestValidateScanConfigResults(t *testing.T) {
 			},
 			expectedError:            true,
 			checkScanResultsCount:    true,
-			expectedScanResultsCount: 0,
+			expectedScanResultsCount: 1,
 		},
 		"two failed clusters": {
 			results: getScanConfigResults(2, 2, 0, 1, nil),
@@ -184,6 +187,112 @@ func TestValidateScanConfigResults(t *testing.T) {
 			expectedFailedClusters: getFailedClusters(2, 2, 2, 1),
 			expectedError:          true,
 		},
+		"cluster with partial scan results is flagged": {
+			results: func() *ScanConfigWatcherResults {
+				r := getScanConfigResults(1, 0, 0, 1, nil)
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:scan-1", "cluster-0:scan-2")
+				return r
+			}(),
+			expectFn: withExpectCall(nil),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId: "cluster-0",
+					Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, 1, 3)},
+				},
+			},
+			expectedError: true,
+		},
+		"cluster with all expected scan results is not flagged": {
+			results: func() *ScanConfigWatcherResults {
+				r := getScanConfigResults(1, 0, 0, 2, nil)
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:scan-1")
+				return r
+			}(),
+			expectFn:               withExpectCall(nil),
+			expectedFailedClusters: make(map[string]*report.FailedCluster),
+		},
+		"missing scan is not masked by a not-applicable scan": {
+			results: func() *ScanConfigWatcherResults {
+				r := getScanConfigResults(1, 0, 0, 1, nil)
+				r.ScanResults["cluster-0:not-applicable-scan"] = &ScanWatcherResults{
+					Scan: &storage.ComplianceOperatorScanV2{
+						ClusterId: "cluster-0",
+						ScanName:  "not-applicable-scan",
+						Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+					},
+				}
+				// The third expected scan never reported; the not-applicable result
+				// counts as received, so the cluster is partially covered, not
+				// fully not-applicable.
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:not-applicable-scan", "cluster-0:never-reported-scan")
+				return r
+			}(),
+			expectFn: withExpectCall(nil),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId: "cluster-0",
+					Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, 2, 3)},
+				},
+			},
+			expectedError: true,
+		},
+		"only not-applicable cluster with a missing scan is not reported as all-not-applicable": {
+			results: func() *ScanConfigWatcherResults {
+				return &ScanConfigWatcherResults{
+					ScanResults: map[string]*ScanWatcherResults{
+						"cluster-0:not-applicable-scan": {
+							Scan: &storage.ComplianceOperatorScanV2{
+								ClusterId: "cluster-0",
+								ScanName:  "not-applicable-scan",
+								Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+							},
+						},
+					},
+					ExpectedScans: set.NewStringSet("cluster-0:not-applicable-scan", "cluster-0:never-reported-scan"),
+					ScanConfig: &storage.ComplianceOperatorScanConfigurationV2{
+						Clusters: []*storage.ComplianceOperatorScanConfigurationV2_Cluster{
+							{ClusterId: "cluster-0"},
+						},
+					},
+				}
+			}(),
+			expectFn: withExpectCall(nil),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId: "cluster-0",
+					Reasons:   []string{fmt.Sprintf(report.SCAN_RESULTS_INCOMPLETE_FMT, 1, 2)},
+				},
+			},
+			expectedError: true,
+		},
+		"partial coverage does not override scan failure reasons": {
+			results: func() *ScanConfigWatcherResults {
+				r := getScanConfigResults(0, 1, 0, 1, errors.New("some error"))
+				r.ExpectedScans = set.NewStringSet("cluster-0:scan-0", "cluster-0:scan-1", "cluster-0:scan-2")
+				return r
+			}(),
+			expectFn: withExpectCall(func(ds *mocksComplianceIntegrationDS.MockDataStore) {
+				ds.EXPECT().GetComplianceIntegrationByCluster(ctx, newClusterIdMatcher(0, 1)).
+					Times(1).Return([]*storage.ComplianceIntegration{
+					{
+						OperatorInstalled: true,
+						Version:           minimumComplianceOperatorVersion,
+						OperatorStatus:    storage.COStatus_HEALTHY,
+					},
+				}, nil)
+			}),
+			expectedFailedClusters: map[string]*report.FailedCluster{
+				"cluster-0": {
+					ClusterId:       "cluster-0",
+					OperatorVersion: minimumComplianceOperatorVersion,
+					Reasons:         []string{report.INTERNAL_ERROR},
+					FailedScans: []*storage.ComplianceOperatorScanV2{
+						{ClusterId: "cluster-0"},
+					},
+				},
+			},
+			expectedError: true,
+		},
 	}
 	for tName, tCase := range cases {
 		t.Run(tName, func(tt *testing.T) {
@@ -209,6 +318,51 @@ func TestValidateScanConfigResults(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The same *ScanConfigWatcherResults is shared by every snapshot subscribed to a run
+// and validated once per snapshot (e.g. a scheduled and an on-demand report). This is a
+// regression test against the validator dropping not-applicable scans from the shared
+// results: the first validation used to report SCAN_NOT_APPLICABLE for the cluster
+// while the second, finding the deleted entries, misdiagnosed a healthy compliance
+// operator integration as an internal error.
+func TestValidateScanConfigResultsIsRepeatable(t *testing.T) {
+	ctx := t.Context()
+	coIntegrationDS := getMockedIntegration(t)
+	results := &ScanConfigWatcherResults{
+		ScanResults: map[string]*ScanWatcherResults{
+			"cluster-0:not-applicable-scan": {
+				Scan: &storage.ComplianceOperatorScanV2{
+					ClusterId: "cluster-0",
+					ScanName:  "not-applicable-scan",
+					Status:    &storage.ScanStatus{Result: ScanResultNotApplicable},
+				},
+			},
+		},
+		ExpectedScans: set.NewStringSet("cluster-0:not-applicable-scan"),
+		ScanConfig: &storage.ComplianceOperatorScanConfigurationV2{
+			Clusters: []*storage.ComplianceOperatorScanConfigurationV2_Cluster{
+				{ClusterId: "cluster-0"},
+			},
+		},
+	}
+	// No mock DS calls are expected: with the mutating implementation, the second
+	// validation took the cluster-health fallback and failed on this unfulfilled
+	// expectation before even returning the wrong reason.
+	first, firstErr := ValidateScanConfigResults(ctx, results, coIntegrationDS)
+	second, secondErr := ValidateScanConfigResults(ctx, results, coIntegrationDS)
+
+	require.Len(t, first, 1)
+	require.Len(t, second, 1)
+	assert.Equal(t, []string{report.SCAN_NOT_APPLICABLE}, first["cluster-0"].Reasons)
+	assert.Equal(t, []string{report.SCAN_NOT_APPLICABLE}, second["cluster-0"].Reasons)
+	assert.Error(t, firstErr)
+	assert.Equal(t, firstErr.Error(), secondErr.Error())
+
+	// The shared input must be left exactly as the second validation received it.
+	require.Len(t, results.ScanResults, 1)
+	assert.Contains(t, results.ScanResults, "cluster-0:not-applicable-scan")
+	assert.True(t, results.ExpectedScans.Contains("cluster-0:not-applicable-scan"))
 }
 
 func TestValidateScanResults(t *testing.T) {

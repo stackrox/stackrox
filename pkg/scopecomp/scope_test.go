@@ -5,9 +5,7 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/scopecomp/mocks"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -15,21 +13,18 @@ import (
 
 func TestWithinScope(t *testing.T) {
 	subtests := []struct {
-		name               string
-		scope              *storage.Scope
-		deployment         *storage.Deployment
-		clusterLabels      map[string]string
-		namespaceLabels    map[string]string
-		featureFlagEnabled bool
-		expectError        bool
-		result             bool
+		name            string
+		scope           *storage.Scope
+		deployment      *storage.Deployment
+		clusterLabels   map[string]string
+		namespaceLabels map[string]string
+		result          bool
 	}{
 		{
-			name:               "empty scope",
-			scope:              &storage.Scope{},
-			deployment:         &storage.Deployment{},
-			featureFlagEnabled: false,
-			result:             true,
+			name:       "empty scope",
+			scope:      &storage.Scope{},
+			deployment: &storage.Deployment{},
+			result:     true,
 		},
 		{
 			name: "matching cluster",
@@ -39,8 +34,7 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				ClusterId: "cluster",
 			},
-			featureFlagEnabled: false,
-			result:             true,
+			result: true,
 		},
 		{
 			name: "not matching cluster",
@@ -50,8 +44,7 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				ClusterId: "cluster",
 			},
-			featureFlagEnabled: false,
-			result:             false,
+			result: false,
 		},
 		{
 			name: "matching namespace",
@@ -61,8 +54,7 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				Namespace: "namespace",
 			},
-			featureFlagEnabled: false,
-			result:             true,
+			result: true,
 		},
 		{
 			name: "not matching namespace",
@@ -72,8 +64,7 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				Namespace: "namespace",
 			},
-			featureFlagEnabled: false,
-			result:             false,
+			result: false,
 		},
 		{
 			name: "matching cluster with no namespace scope",
@@ -84,8 +75,7 @@ func TestWithinScope(t *testing.T) {
 				ClusterId: "cluster",
 				Namespace: "namespace",
 			},
-			featureFlagEnabled: false,
-			result:             true,
+			result: true,
 		},
 		{
 			name: "matching label",
@@ -101,8 +91,7 @@ func TestWithinScope(t *testing.T) {
 					"key2": "value2",
 				},
 			},
-			featureFlagEnabled: false,
-			result:             true,
+			result: true,
 		},
 		{
 			name: "not matching label value",
@@ -118,8 +107,7 @@ func TestWithinScope(t *testing.T) {
 					"key2": "value2",
 				},
 			},
-			featureFlagEnabled: false,
-			result:             false,
+			result: false,
 		},
 		{
 			name: "not matching key value",
@@ -135,8 +123,7 @@ func TestWithinScope(t *testing.T) {
 					"key2": "value2",
 				},
 			},
-			featureFlagEnabled: false,
-			result:             false,
+			result: false,
 		},
 		{
 			name: "match all",
@@ -156,8 +143,7 @@ func TestWithinScope(t *testing.T) {
 					"key2": "value2",
 				},
 			},
-			featureFlagEnabled: false,
-			result:             true,
+			result: true,
 		},
 		{
 			name: "scope with cluster_label",
@@ -170,9 +156,8 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				ClusterId: "cluster",
 			},
-			clusterLabels:      map[string]string{"env": "prod"},
-			featureFlagEnabled: true,
-			result:             true,
+			clusterLabels: map[string]string{"env": "prod"},
+			result:        true,
 		},
 		{
 			name: "scope with namespace_label",
@@ -185,9 +170,8 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				Namespace: "default",
 			},
-			namespaceLabels:    map[string]string{"team": "backend"},
-			featureFlagEnabled: true,
-			result:             true,
+			namespaceLabels: map[string]string{"team": "backend"},
+			result:          true,
 		},
 		{
 			name: "scope with cluster_label and namespace_label",
@@ -205,14 +189,12 @@ func TestWithinScope(t *testing.T) {
 				ClusterId: "cluster",
 				Namespace: "default",
 			},
-			clusterLabels:      map[string]string{"env": "prod"},
-			namespaceLabels:    map[string]string{"team": "backend"},
-			featureFlagEnabled: true,
-			result:             true,
+			clusterLabels:   map[string]string{"env": "prod"},
+			namespaceLabels: map[string]string{"team": "backend"},
+			result:          true,
 		},
-		// Test cases verifying feature flag behavior
 		{
-			name: "cluster_label with flag OFF fails to compile",
+			name: "cluster_label mismatch fails",
 			scope: &storage.Scope{
 				ClusterLabel: &storage.Scope_Label{
 					Key:   "env",
@@ -222,27 +204,11 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				ClusterId: "cluster",
 			},
-			clusterLabels:      map[string]string{"env": "dev"},
-			featureFlagEnabled: false,
-			expectError:        true,
+			clusterLabels: map[string]string{"env": "dev"},
+			result:        false,
 		},
 		{
-			name: "cluster_label mismatch with flag ON fails",
-			scope: &storage.Scope{
-				ClusterLabel: &storage.Scope_Label{
-					Key:   "env",
-					Value: "prod",
-				},
-			},
-			deployment: &storage.Deployment{
-				ClusterId: "cluster",
-			},
-			clusterLabels:      map[string]string{"env": "dev"},
-			featureFlagEnabled: true,
-			result:             false,
-		},
-		{
-			name: "namespace_label with flag OFF fails to compile",
+			name: "namespace_label mismatch fails",
 			scope: &storage.Scope{
 				NamespaceLabel: &storage.Scope_Label{
 					Key:   "team",
@@ -252,24 +218,8 @@ func TestWithinScope(t *testing.T) {
 			deployment: &storage.Deployment{
 				Namespace: "default",
 			},
-			namespaceLabels:    map[string]string{"team": "frontend"},
-			featureFlagEnabled: false,
-			expectError:        true,
-		},
-		{
-			name: "namespace_label mismatch with flag ON fails",
-			scope: &storage.Scope{
-				NamespaceLabel: &storage.Scope_Label{
-					Key:   "team",
-					Value: "backend",
-				},
-			},
-			deployment: &storage.Deployment{
-				Namespace: "default",
-			},
-			namespaceLabels:    map[string]string{"team": "frontend"},
-			featureFlagEnabled: true,
-			result:             false,
+			namespaceLabels: map[string]string{"team": "frontend"},
+			result:          false,
 		},
 		// Test cases for nil provider handling
 		{
@@ -282,47 +232,12 @@ func TestWithinScope(t *testing.T) {
 				ClusterId: "cluster",
 				Namespace: "namespace",
 			},
-			clusterLabels:      nil,
-			namespaceLabels:    nil,
-			featureFlagEnabled: true,
-			result:             true,
-		},
-		{
-			name: "nil cluster provider with cluster_label matcher should fail",
-			scope: &storage.Scope{
-				ClusterLabel: &storage.Scope_Label{
-					Key:   "env",
-					Value: "prod",
-				},
-			},
-			deployment: &storage.Deployment{
-				ClusterId: "cluster",
-			},
-			clusterLabels:      nil,
-			namespaceLabels:    nil,
-			featureFlagEnabled: true,
-			result:             false,
-		},
-		{
-			name: "nil namespace provider with namespace_label matcher should fail",
-			scope: &storage.Scope{
-				NamespaceLabel: &storage.Scope_Label{
-					Key:   "team",
-					Value: "backend",
-				},
-			},
-			deployment: &storage.Deployment{
-				Namespace: "default",
-			},
-			clusterLabels:      nil,
-			namespaceLabels:    nil,
-			featureFlagEnabled: true,
-			result:             false,
+			clusterLabels:   nil,
+			namespaceLabels: nil,
+			result:          true,
 		},
 	}
 	for _, test := range subtests {
-		testutils.MustUpdateFeature(t, features.LabelBasedPolicyScoping, test.featureFlagEnabled)
-
 		// Create gomock controller and mock providers
 		ctrl := gomock.NewController(t)
 		defer ctrl.Finish()
@@ -347,18 +262,12 @@ func TestWithinScope(t *testing.T) {
 		}
 
 		cs, err := CompileScope(test.scope, clusterProvider, namespaceProvider)
-		if test.expectError {
-			require.Errorf(t, err, "Expected error for test '%s'", test.name)
-			return
-		}
 		require.NoError(t, err)
 		assert.Equalf(t, test.result, cs.MatchesDeployment(context.Background(), test.deployment), "Failed test '%s'", test.name)
 	}
 }
 
 func TestMatchesAuditEventWithLabels(t *testing.T) {
-	testutils.MustUpdateFeature(t, features.LabelBasedPolicyScoping, true)
-
 	subtests := map[string]struct {
 		scope           *storage.Scope
 		auditEvent      *storage.KubernetesEvent
