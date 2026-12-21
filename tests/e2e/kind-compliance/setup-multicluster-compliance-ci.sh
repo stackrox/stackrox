@@ -154,6 +154,29 @@ install_co() {
 }
 
 # ---------------------------------------------------------------------------
+# Scanner opt-out and Central sizing (overrides of the framework's
+# extendable hooks; verify()/deploy() call them)
+# ---------------------------------------------------------------------------
+# The suite's central config disables Scanner V4 (see yaml/roxie-central.yaml
+# for why). The compliance fan-out never scans images; the scanner trio's
+# ~1.3 CPU of requests on the Central cluster starves the co-located sensor
+# pod (the last component scheduled) into Pending with "Insufficient cpu"
+# on the shared 4-vCPU runner.
+write_central_config() {
+  MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
+    envsubst "$CENTRAL_TEMPLATE_VARS" \
+    <"$SUITE_DIR/yaml/roxie-central.yaml" >"$WORK/roxie-central.yaml"
+}
+
+# Framework hook contract: a suite that deploys no scanner overrides
+# verify_scanning to return 0 (the framework's gate would otherwise wait
+# for scanner-v4 indexer/matcher pods this deploy never creates).
+verify_scanning() {
+  info "scanning gate skipped: the compliance suite deploys no scanner"
+  return 0
+}
+
+# ---------------------------------------------------------------------------
 # Compliance readiness gate (override of the framework's extendable
 # cluster_ready; verify() calls it per cluster)
 # ---------------------------------------------------------------------------

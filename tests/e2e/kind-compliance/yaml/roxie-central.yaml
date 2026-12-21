@@ -1,0 +1,36 @@
+# Central template for the compliance suite: the framework's
+# ../kind-multicluster/yaml/roxie-central.yaml with Scanner V4 disabled.
+# This suite proves compliance fan-out, never image scanning, and the
+# scanner trio (indexer + matcher + db) requests ~1.3 CPU on the Central
+# cluster -- exactly the budget the co-located Compliance Operator and its
+# scan pods need on the shared 4-vCPU runner. With the scanner present the
+# sensor pod, the last component scheduled, goes Pending with
+# "Insufficient cpu" (run 50777292336). verify_scanning is opted out in
+# setup-multicluster-compliance-ci.sh to match: the framework's hook
+# contract says a suite that deploys no scanner overrides it to return 0.
+# Everything else is kept identical to the framework template.
+roxie:
+  version: "${MAIN_IMAGE_TAG}"
+  imageRegistry: "${MC_IMAGE_REGISTRY}"
+central:
+  namespace: ${ROX_NS}
+  resourceProfile: ci
+  spec:
+    scannerV4:
+      scannerComponent: Disabled
+    central:
+      # ci-profile requests starve central-db into Pending next to the
+      # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
+      # only; the profile's limits stay.
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      db:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 1Gi
+      exposure:
+        loadBalancer:
+          enabled: true

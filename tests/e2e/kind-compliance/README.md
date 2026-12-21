@@ -31,6 +31,11 @@ fan out to.
   its `stage` → `deploy` → `verify` stages around the CO install. Assumes
   the kind-ocp clusters already exist (CI creates them with the composite
   action; locally, you create them — see below).
+- `yaml/roxie-central.yaml` — the framework's Central template with
+  Scanner V4 disabled: the compliance fan-out never scans images, and the
+  scanner trio's ~1.3 CPU of requests starves the co-located sensor pod on
+  the shared 4-vCPU runner. `verify_scanning` is opted out to match (the
+  framework's hook contract allows exactly that).
 - `kind-ocp-config.yaml` — this suite's kind-ocp cluster config: adds
   `openshift-compliance` to the SCC-admission watched namespaces (see the
   file for why; kind-ocp appends `openshift-service-ca` itself).
