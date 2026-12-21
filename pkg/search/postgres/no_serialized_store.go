@@ -63,6 +63,9 @@ func WithoutChildren() FetchOption {
 // NoSerializedStore is the store interface for types without a serialized column.
 type NoSerializedStore[T any] interface {
 	Exists(ctx context.Context, id string) (bool, error)
+	// ExistsByQuery tells whether any object matches the query. It applies the
+	// same SAC read filtering as Search and Count. It answers existence for rows matching the
+	// query's WHERE clause; pagination and ordering in the query are ignored.
 	ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error)
 	Count(ctx context.Context, q *v1.Query) (int, error)
 	Search(ctx context.Context, q *v1.Query) ([]search.Result, error)
@@ -234,9 +237,9 @@ func (s *noSerializedGenericStore[T]) Exists(ctx context.Context, id string) (bo
 }
 
 // ExistsByQuery tells whether any object in the store matches the query. It
-// applies the same SAC read filtering as Search and Count.
+// applies the same SAC read filtering as Search and Count. It answers existence for rows matching the query's WHERE clause; pagination and ordering in the query are ignored.
 func (s *noSerializedGenericStore[T]) ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error) {
-	defer s.setPostgresOperationDurationTime(time.Now(), ops.Exists)
+	defer s.setPostgresOperationDurationTime(time.Now(), ops.ExistsByQuery)
 
 	return RunExistsRequestForSchema(ctx, s.schema, q, s.db)
 }

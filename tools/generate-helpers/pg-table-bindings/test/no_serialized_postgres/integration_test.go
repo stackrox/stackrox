@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -341,6 +342,56 @@ func (s *NoSerializedIntegrationSuite) TestWalkByQueryWithOptions_EmptyResult() 
 	}, pgSearch.WithoutChildren())
 	s.Require().NoError(err)
 	s.Equal(0, walked)
+}
+func (s *NoSerializedIntegrationSuite) TestExistsByQuery() {
+	obj := s.makeTestObject("exists-by-query")
+	query := &v1.Query{
+		Query: &v1.Query_BaseQuery{
+			BaseQuery: &v1.BaseQuery{
+				Query: &v1.BaseQuery_MatchFieldQuery{
+					MatchFieldQuery: &v1.MatchFieldQuery{
+						Field: "Test NoSer Name",
+						Value: obj.GetName(),
+					},
+				},
+			},
+		},
+	}
+	missingQuery := &v1.Query{
+		Query: &v1.Query_BaseQuery{
+			BaseQuery: &v1.BaseQuery{
+				Query: &v1.BaseQuery_MatchFieldQuery{
+					MatchFieldQuery: &v1.MatchFieldQuery{
+						Field: "Test NoSer Name",
+						Value: "no-such-name",
+					},
+				},
+			},
+		},
+	}
+
+	// No rows match before insert.
+	exists, err := s.store.ExistsByQuery(s.ctx, query)
+	s.Require().NoError(err)
+	s.False(exists)
+
+	s.Require().NoError(s.store.Upsert(s.ctx, obj))
+
+	// A query that matches returns true.
+	exists, err = s.store.ExistsByQuery(s.ctx, query)
+	s.Require().NoError(err)
+	s.True(exists)
+
+	// A query that does not match returns false.
+	exists, err = s.store.ExistsByQuery(s.ctx, missingQuery)
+	s.Require().NoError(err)
+	s.False(exists)
+
+	// A denied context sees absent (denied-as-absent), matching Count.
+	deniedCtx := sac.WithNoAccess(context.Background())
+	exists, err = s.store.ExistsByQuery(deniedCtx, query)
+	s.Require().NoError(err)
+	s.False(exists)
 }
 
 func (s *NoSerializedIntegrationSuite) makeTestObject(name string) *storage.TestNoSerialized {
