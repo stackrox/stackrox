@@ -137,10 +137,12 @@ func insertIntoProcessIndicators(batch *pgx.Batch, obj *storage.ProcessIndicator
 		pgutils.NilOrUUID(obj.GetClusterId()),
 		obj.GetNamespace(),
 		protocompat.NilOrTime(obj.GetContainerStartTime()),
+		obj.GetUserInfo().GetUsername(),
+		obj.GetUserInfo().GetUid(),
 		serialized,
 	}
 
-	finalStr := "INSERT INTO process_indicators (Id, DeploymentId, ContainerName, PodId, PodUid, Signal_ContainerId, Signal_Time, Signal_Name, Signal_Args, Signal_ExecFilePath, Signal_ExecFilePathResolved, Signal_Uid, ClusterId, Namespace, ContainerStartTime, serialized) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) ON CONFLICT(Id) DO UPDATE SET Id = EXCLUDED.Id, DeploymentId = EXCLUDED.DeploymentId, ContainerName = EXCLUDED.ContainerName, PodId = EXCLUDED.PodId, PodUid = EXCLUDED.PodUid, Signal_ContainerId = EXCLUDED.Signal_ContainerId, Signal_Time = EXCLUDED.Signal_Time, Signal_Name = EXCLUDED.Signal_Name, Signal_Args = EXCLUDED.Signal_Args, Signal_ExecFilePath = EXCLUDED.Signal_ExecFilePath, Signal_ExecFilePathResolved = EXCLUDED.Signal_ExecFilePathResolved, Signal_Uid = EXCLUDED.Signal_Uid, ClusterId = EXCLUDED.ClusterId, Namespace = EXCLUDED.Namespace, ContainerStartTime = EXCLUDED.ContainerStartTime, serialized = EXCLUDED.serialized"
+	finalStr := "INSERT INTO process_indicators (Id, DeploymentId, ContainerName, PodId, PodUid, Signal_ContainerId, Signal_Time, Signal_Name, Signal_Args, Signal_ExecFilePath, Signal_ExecFilePathResolved, Signal_Uid, ClusterId, Namespace, ContainerStartTime, UserInfo_Username, UserInfo_Uid, serialized) VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) ON CONFLICT(Id) DO UPDATE SET Id = EXCLUDED.Id, DeploymentId = EXCLUDED.DeploymentId, ContainerName = EXCLUDED.ContainerName, PodId = EXCLUDED.PodId, PodUid = EXCLUDED.PodUid, Signal_ContainerId = EXCLUDED.Signal_ContainerId, Signal_Time = EXCLUDED.Signal_Time, Signal_Name = EXCLUDED.Signal_Name, Signal_Args = EXCLUDED.Signal_Args, Signal_ExecFilePath = EXCLUDED.Signal_ExecFilePath, Signal_ExecFilePathResolved = EXCLUDED.Signal_ExecFilePathResolved, Signal_Uid = EXCLUDED.Signal_Uid, ClusterId = EXCLUDED.ClusterId, Namespace = EXCLUDED.Namespace, ContainerStartTime = EXCLUDED.ContainerStartTime, UserInfo_Username = EXCLUDED.UserInfo_Username, UserInfo_Uid = EXCLUDED.UserInfo_Uid, serialized = EXCLUDED.serialized"
 	batch.Queue(finalStr, values...)
 
 	return nil
@@ -162,6 +164,8 @@ var copyColsProcessIndicators = []string{
 	"clusterid",
 	"namespace",
 	"containerstarttime",
+	"userinfo_username",
+	"userinfo_uid",
 	"serialized",
 }
 
@@ -211,6 +215,8 @@ func copyFromProcessIndicators(ctx context.Context, s pgSearch.Deleter, tx *post
 			pgutils.NilOrUUID(obj.GetClusterId()),
 			obj.GetNamespace(),
 			protocompat.NilOrTime(obj.GetContainerStartTime()),
+			obj.GetUserInfo().GetUsername(),
+			obj.GetUserInfo().GetUid(),
 			serialized,
 		}, nil
 	})

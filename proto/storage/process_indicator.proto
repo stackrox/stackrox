@@ -35,8 +35,9 @@ message ProcessIndicator {
   string image_id = 12;
 
   message UserInfo {
-    string username = 1;
-    string uid = 2;
+    string username = 1; // @gotags: search:"Username,hidden"
+    // The Kubernetes UID as captured by the collector daemonset
+    string uid = 2; // @gotags: search:"Kubernetes UID,hidden"
   }
   UserInfo user_info = 13;
 }

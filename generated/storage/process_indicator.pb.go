@@ -451,9 +451,10 @@ func (x *ProcessSignal) GetLineageInfo() []*ProcessSignal_LineageInfo {
 }
 
 type ProcessIndicator_UserInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
-	Uid           string                 `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Username string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty" search:"Username,hidden"` // @gotags: search:"Username,hidden"
+	// The Kubernetes UID as captured by the collector daemonset
+	Uid           string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty" search:"Kubernetes UID,hidden"` // @gotags: search:"Kubernetes UID,hidden"
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

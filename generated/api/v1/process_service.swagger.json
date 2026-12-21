@@ -195,7 +195,8 @@
           "type": "string"
         },
         "uid": {
-          "type": "string"
+          "type": "string",
+          "title": "The Kubernetes UID as captured by the collector daemonset"
         }
       }
     },
