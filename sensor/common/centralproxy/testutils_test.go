@@ -179,7 +179,6 @@ var errTransportError = errors.New("transport error")
 // It registers a cleanup function that clears the capabilities and allowed paths.
 func setupCentralCapsForTest(t *testing.T) {
 	t.Helper()
-	t.Setenv("ROX_OCP_CONSOLE_INTEGRATION", "true")
 	centralcaps.Set([]centralsensor.CentralCapability{
 		centralsensor.InternalTokenAPISupported,
 		centralsensor.CentralProxyPathFiltering,
