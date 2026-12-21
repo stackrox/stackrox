@@ -88,7 +88,8 @@ jobs:
       if: github.event_name == 'schedule'
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: ${{ vars.SCANNER_V4_GCP_PROJECT_ID }}
 
     - name: Authenticate with Google Cloud (pull request)
       if: github.event_name == 'pull_request'
@@ -123,11 +124,7 @@ jobs:
         cd bundles
         echo "uploading files to $BUCKET"
         ls -lh .
-        if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-          gcloud storage rsync --recursive . "$BUCKET"
-        else
-          gsutil cp -r . "$BUCKET"
-        fi
+        gcloud storage rsync --recursive . "$BUCKET"
 
   offline-bundle-notification:
     needs:
