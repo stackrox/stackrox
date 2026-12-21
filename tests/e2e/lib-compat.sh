@@ -243,7 +243,6 @@ EOF
 # environment variables.
 collect_feature_flags() {
     # Disabled by default in StackRox, but enabled by default for test deployments.
-    env_with_default ROX_CISA_KEV "true"
     env_with_default ROX_VULNERABILITY_REPORTS_ENHANCED_FILTERING "true"
     env_with_default ROX_NODE_VULNERABILITY_REPORTS "true"
     env_with_default ROX_TAILORED_PROFILES "true"

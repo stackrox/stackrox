@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -12,7 +11,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/csv"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/stringutils"
 )
 
@@ -32,6 +30,8 @@ var (
 		"CVSS",
 		"NVDCVSS",
 		"EPSS Probability Percentage",
+		"CISA KEV",
+		"Known Ransomware Campaign",
 		"Discovered At",
 		"Image Created Date",
 		"Reference",
@@ -95,25 +95,9 @@ func formatCSVRow(r *ImageCVEQueryResponse) []string {
 		strings.ToTitle(stringutils.GetUpTo(r.GetSeverity().String(), "_")),
 		FormatCVSSScore(r.GetCVSS()),
 		FormatCVSSScore(r.GetNVDCVSS()),
-		epssScore}
-
-	if features.KnownExploitedVulnerabilities.Enabled() {
-		var cisaKev string
-		if r.GetCisaKev() != nil {
-			cisaKev = strconv.FormatBool(*r.GetCisaKev())
-		} else {
-			cisaKev = "Not Available"
-		}
-		var knownRansomware string
-		if r.GetKnownRansomwareCampaign() != nil {
-			knownRansomware = strconv.FormatBool(*r.GetKnownRansomwareCampaign())
-		} else {
-			knownRansomware = "Not Available"
-		}
-		csvRow = append(csvRow, cisaKev, knownRansomware)
-	}
-
-	csvRow = append(csvRow,
+		epssScore,
+		formatOptionalBool(r.GetCisaKev()),
+		formatOptionalBool(r.GetKnownRansomwareCampaign()),
 		r.GetDiscoveredAtImage(),
 		r.GetImageCreatedAt(),
 		r.Link,
@@ -122,19 +106,19 @@ func formatCSVRow(r *ImageCVEQueryResponse) []string {
 		originDisplayName(r.GetOrigin()),
 		r.GetVulnerabilityState(),
 		r.GetContainerName(),
-	)
-
+	}
 	return csvRow
 }
 
-func formatCol() []string {
-	csvHeaderCols := csvHeader
-	if features.KnownExploitedVulnerabilities.Enabled() {
-		csvHeaderCols = append(csvHeaderCols[:0:0], csvHeader...)
-		epssIdx := slices.Index(csvHeaderCols, "EPSS Probability Percentage")
-		csvHeaderCols = slices.Insert(csvHeaderCols, epssIdx+1, "CISA KEV", "Known Ransomware Campaign")
+func formatOptionalBool(value *bool) string {
+	if value == nil {
+		return "Not Available"
 	}
-	return csvHeaderCols
+	return strconv.FormatBool(*value)
+}
+
+func formatCol() []string {
+	return csvHeader
 }
 
 func csvReportName(configName string) string {
@@ -172,23 +156,8 @@ func GenerateCSV(cveResponses []*ImageCVEQueryResponse, configName string) (*byt
 			FormatCVSSScore(r.GetCVSS()),
 			FormatCVSSScore(r.GetNVDCVSS()),
 			epssScore,
-		}
-		if features.KnownExploitedVulnerabilities.Enabled() {
-			var cisaKev string
-			if r.GetCisaKev() != nil {
-				cisaKev = strconv.FormatBool(*r.GetCisaKev())
-			} else {
-				cisaKev = "Not Available"
-			}
-			var knownRansomware string
-			if r.GetKnownRansomwareCampaign() != nil {
-				knownRansomware = strconv.FormatBool(*r.GetKnownRansomwareCampaign())
-			} else {
-				knownRansomware = "Not Available"
-			}
-			row = append(row, cisaKev, knownRansomware)
-		}
-		row = append(row,
+			formatOptionalBool(r.GetCisaKev()),
+			formatOptionalBool(r.GetKnownRansomwareCampaign()),
 			r.GetDiscoveredAtImage(),
 			r.GetImageCreatedAt(),
 			r.Link,
@@ -197,7 +166,7 @@ func GenerateCSV(cveResponses []*ImageCVEQueryResponse, configName string) (*byt
 			originDisplayName(r.GetOrigin()),
 			r.GetVulnerabilityState(),
 			r.GetContainerName(),
-		)
+		}
 		csvWriter.AddValue(row)
 	}
 
