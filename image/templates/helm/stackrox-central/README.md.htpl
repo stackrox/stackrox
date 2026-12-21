@@ -8,7 +8,7 @@
 > This chart will not be published for ACS versions 5.1 and newer.
 > Existing Helm-based installations continue to work, but should be migrated
 > to the operator: see
-> [Migrating from Helm to the Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/4.11/html/installing/migrate-to-operator).
+> [Migrating from Helm to the Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/install-migrate_to_operator_overview).
 
 This Helm chart allows you to deploy the central services of the StackRox
 Kubernetes Security Platform: StackRox Central and Scanner V4.
