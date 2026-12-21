@@ -26,7 +26,6 @@ tests:
     assertProxyPrometheusIngress
     .networkpolicys["sensor-proxy"].spec.ingress | assertThat(length == 1)
     .services["sensor-proxy"].metadata.annotations["service.beta.openshift.io/serving-cert-secret-name"] | assertThat(. == "sensor-proxy-tls")
-    .services["sensor-proxy"].metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == "true")
     .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
 
 - name: "Both monitoring modes work without console integration"

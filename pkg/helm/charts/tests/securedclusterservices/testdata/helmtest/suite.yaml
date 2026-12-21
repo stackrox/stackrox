@@ -69,11 +69,13 @@ defs: |
     .deployments.sensor.spec.template.spec.containers[] | select(.name == "sensor");
 
   # Wiring that exists whenever the Sensor central proxy is enabled: the proxy
-  # Service, and the proxy container port and TLS volume in the Sensor deployment.
+  # Service with its ServiceMonitor selector label, and the proxy container port
+  # and TLS volume in the Sensor deployment.
   def assertSensorProxyDeployed:
     [
       ([.services["sensor-proxy"].spec.ports[] | select(.name == "https")]
         | assertThat(. == [{"name": "https", "port": 443, "targetPort": "proxy-https", "protocol": "TCP"}])),
+      (.services["sensor-proxy"].metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == "true")),
       ([sensorContainer | .ports[]? | select(.name == "proxy-https")]
         | assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])),
       ([sensorContainer | .volumeMounts[]? | select(.name == "proxy-tls-volume")]

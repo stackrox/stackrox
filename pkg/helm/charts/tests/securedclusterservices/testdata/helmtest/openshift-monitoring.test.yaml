@@ -43,7 +43,6 @@ tests:
     .servicemonitors["sensor-monitor-stackrox"] | assertThat(. == null)
     .servicemonitors["admission-control-monitor-stackrox"] | assertThat(. == null)
     .rolebindings["rhacs-admission-control-auth-reader-stackrox"] | assertThat(. == null)
-    .services["sensor-proxy"].metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == "true")
     .services.sensor.metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == null)
     .services["sensor-webhook"].metadata.labels["stackrox.io/sensor-proxy"] | assertThat(. == null)
     envVars(.deployments.sensor; "sensor")["ROX_ENABLE_SECURE_METRICS"] | assertThat(. == null)
