@@ -61,6 +61,63 @@ defs: |
   def saOnlyRefersTo(pullSecretNames):
       [.imagePullSecrets[] | .name] | sort | assertThat(. == (pullSecretNames | sort));
 
+  # Please keep the Sensor central proxy defs below in sync with the ones in the
+  # feature-flags test suite, where they are mirrored because that suite cannot
+  # see this file's defs.
+
+  def sensorContainer:
+    .deployments.sensor.spec.template.spec.containers[] | select(.name == "sensor");
+
+  # Wiring that exists whenever the Sensor central proxy is enabled: the proxy
+  # Service, and the proxy container port and TLS volume in the Sensor deployment.
+  def assertSensorProxyDeployed:
+    [
+      ([.services["sensor-proxy"].spec.ports[] | select(.name == "https")]
+        | assertThat(. == [{"name": "https", "port": 443, "targetPort": "proxy-https", "protocol": "TCP"}])),
+      ([sensorContainer | .ports[]? | select(.name == "proxy-https")]
+        | assertThat(. == [{"name": "proxy-https", "containerPort": 9444}])),
+      ([sensorContainer | .volumeMounts[]? | select(.name == "proxy-tls-volume")]
+        | assertThat(. == [{"name": "proxy-tls-volume", "mountPath": "/run/secrets/stackrox.io/proxy-tls/", "readOnly": true}])),
+      ([.deployments.sensor.spec.template.spec.volumes[]? | select(.name == "proxy-tls-volume")]
+        | assertThat(. == [{"name": "proxy-tls-volume", "secret": {"secretName": "sensor-proxy-tls", "optional": true}}]))
+    ][];
+
+  # Resources that exist when the cluster's Prometheus scrapes Central's custom
+  # metrics through the Sensor central proxy, parameterized by the namespace the
+  # secured cluster is deployed into.
+  def assertCustomMetricsScraping(ns):
+    [
+      (.servicemonitors["sensor-central-metrics-stackrox"].metadata.namespace | assertThat(. == "openshift-monitoring")),
+      ([.servicemonitors["sensor-central-metrics-stackrox"].spec.endpoints[] | select(.path == "/proxy/central/metrics")]
+        | assertThat(. == [{
+            "interval": "30s",
+            "path": "/proxy/central/metrics",
+            "port": "https",
+            "scheme": "https",
+            "tlsConfig": {
+              "caFile": "/etc/prometheus/configmaps/serving-certs-ca-bundle/service-ca.crt",
+              "certFile": "/etc/prometheus/secrets/metrics-client-certs/tls.crt",
+              "keyFile": "/etc/prometheus/secrets/metrics-client-certs/tls.key",
+              "serverName": ("sensor-proxy." + ns + ".svc")
+            }
+          }])),
+      (.servicemonitors["sensor-central-metrics-stackrox"].spec.selector.matchLabels["stackrox.io/sensor-proxy"] | assertThat(. == "true")),
+      (.servicemonitors["sensor-central-metrics-stackrox"].spec.namespaceSelector.matchNames | assertThat(. == [ns])),
+      (.roles["secured-cluster-prometheus-k8s"] | assertThat(. != null)),
+      (.rolebindings["secured-cluster-prometheus-k8s"].subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "prometheus-k8s", "namespace": "openshift-monitoring"}])),
+      (.rolebindings["rhacs-sensor-auth-reader-stackrox"].roleRef.name | assertThat(. == "extension-apiserver-authentication-reader")),
+      (.rolebindings["rhacs-sensor-auth-reader-stackrox"].subjects | assertThat(. == [{"kind": "ServiceAccount", "name": "sensor", "namespace": ns}]))
+    ][];
+
+  # The NetworkPolicy rule admitting the cluster's Prometheus to the Sensor central proxy.
+  def assertProxyPrometheusIngress:
+    [.networkpolicys["sensor-proxy"].spec.ingress[]?
+      | select(.from[]?.namespaceSelector.matchLabels["kubernetes.io/metadata.name"] == "openshift-monitoring")]
+    | assertThat(. == [{
+        "from": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "openshift-monitoring"}}, "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}}}],
+        "ports": [{"port": 9444, "protocol": "TCP"}]
+      }]);
+
 server:
   visibleSchemas:
   - kubernetes-1.20.2
