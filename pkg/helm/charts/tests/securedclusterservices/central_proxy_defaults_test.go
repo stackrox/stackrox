@@ -41,8 +41,22 @@ func TestCentralProxyDefaults(t *testing.T) {
 	tpl, err := image.GetDefaultImage().GetSecuredClusterServicesChartTemplate()
 	require.NoError(t, err)
 
-	for method, operator := range map[string]bool{"helm": false, "operator": true} {
-		t.Run(method, func(t *testing.T) {
+	// This test complements the helmtest suites: they render one fixed chart
+	// instantiation, while this test instantiates the chart with MetaValues the
+	// yaml-driven suites cannot express (the install method and the
+	// ROX_OCP_CONSOLE_INTEGRATION feature flag), and compares the rendered
+	// clients.json against the permission-set and route constants the Sensor
+	// proxy itself uses, to catch drift between the rendered defaults and the
+	// in-code policy.
+	installMethods := []struct {
+		name     string
+		operator bool
+	}{
+		{name: "helm", operator: false},
+		{name: "operator", operator: true},
+	}
+	for _, method := range installMethods {
+		t.Run(method.name, func(t *testing.T) {
 			for name, tc := range map[string]struct {
 				values          string
 				featureDisabled bool
@@ -74,7 +88,7 @@ func TestCentralProxyDefaults(t *testing.T) {
 			} {
 				t.Run(name, func(t *testing.T) {
 					meta := metaUtil.MakeMetaValuesForTest(t)
-					meta.Operator = operator
+					meta.Operator = method.operator
 					meta.FeatureFlags["ROX_OCP_CONSOLE_INTEGRATION"] = !tc.featureDisabled
 					ch, err := tpl.InstantiateAndLoad(meta)
 					require.NoError(t, err)
