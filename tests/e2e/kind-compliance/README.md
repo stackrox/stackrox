@@ -33,7 +33,7 @@ fan out to.
   action; locally, you create them — see below).
 - `yaml/roxie-central.yaml` — the framework's Central template with the
   Scanner V4 CPU requests cut to 10m: at the framework's defaults the trio
-  (indexer 400m + matcher 400m + db 510m) requests ~1.3 CPU and starves the
+  (indexer 400m + matcher 400m + db 250m) requests ~1.05 CPU and starves the
   co-located sensor pod — the last component scheduled — into Pending
   ("Insufficient cpu") on the shared 4-vCPU runner. 10m rather than 0
   because charts often treat a zero request as unset; the ci profile's
