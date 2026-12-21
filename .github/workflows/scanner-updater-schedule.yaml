@@ -21,7 +21,7 @@ jobs:
       contents: read
       actions: read
     if: >-
-      github.repository_owner == 'stackrox' && (
+      github.repository == 'stackrox/stackrox' && (
         github.ref == 'refs/heads/master' ||
         (github.event_name == 'pull_request' &&
          github.event.pull_request.head.repo.id == github.event.repository.id &&

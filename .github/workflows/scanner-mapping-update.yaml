@@ -9,7 +9,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    if:  ${{ github.repository_owner == 'stackrox' }}
+    if:  ${{ github.repository == 'stackrox/stackrox' }}
     runs-on: ubuntu-24.04
     env:
       REPOMAPPING_DIR: repomapping

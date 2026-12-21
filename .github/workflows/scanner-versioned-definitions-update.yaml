@@ -440,7 +440,12 @@ jobs:
       id-token: write
     needs:
     - build-and-run
-    if: ${{ (failure() || success()) && github.ref == 'refs/heads/master' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false')) }}
+    if: >-
+      (failure() || success()) &&
+      github.repository == 'stackrox/stackrox' &&
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false'))
     runs-on: ubuntu-24.04
     steps:
     # Checkout to run ./.github/actions/download-artifact-with-retry

@@ -164,7 +164,9 @@ jobs:
     needs:
     - fetch-nvd-feeds
     runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: >-
+      github.repository == 'stackrox/stackrox' &&
+      github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     steps:
     - name: Checkout repository
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -197,7 +199,9 @@ jobs:
     needs:
     - fetch-nvd-api
     runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: >-
+      github.repository == 'stackrox/stackrox' &&
+      github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     steps:
     - name: Checkout repository
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0

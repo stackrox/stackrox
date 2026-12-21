@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   build-matrix:
-    if: github.repository_owner == 'stackrox'
+    if: github.repository == 'stackrox/stackrox'
     runs-on: ubuntu-24.04
     outputs:
       streams: ${{ steps.emit.outputs.streams }}
