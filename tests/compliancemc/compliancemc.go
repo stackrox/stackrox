@@ -1,8 +1,7 @@
-// Package compliancemc holds the pure comparison logic the multi-cluster
-// compliance e2e test (build tag compliance_multicluster) uses to verify
-// Central's per-cluster check results are attributed to the cluster that
-// produced them. Plain package, no e2e build tag, so the repo's standard
-// unit-test invocation runs its tests (same pattern as tests/k8sutil).
+// Package compliancemc compares Central's per-cluster compliance check
+// results with the clusters' own, proving per-cluster attribution. Plain
+// package, no e2e build tag: the repo's standard unit-test invocation runs
+// its tests (same pattern as tests/k8sutil).
 package compliancemc
 
 import (
@@ -20,9 +19,9 @@ type CentralRow struct {
 }
 
 // NormalizeCOStatus maps a CO check status to the v2 status Central reports
-// for the same check. Kept in lockstep with the production converters, which
-// do not agree on unknown statuses: sensor maps the seven real statuses
-// one-to-one and drops the rest, central's storage-to-v2 converter reports
+// for it. The default must stay in lockstep with the production converters,
+// which disagree on unknown statuses: sensor maps the seven real statuses
+// one-to-one and drops the rest; central's storage-to-v2 converter reports
 // the leftovers as MANUAL.
 func NormalizeCOStatus(status complianceoperatorv1.ComplianceCheckStatus) v2.ComplianceCheckStatus {
 	switch status {
@@ -45,10 +44,10 @@ func NormalizeCOStatus(status complianceoperatorv1.ComplianceCheckStatus) v2.Com
 	}
 }
 
-// CompareCheckResults returns nil when Central's rows attribute each
-// cluster's results to exactly that cluster -- same check UIDs with the same
-// statuses per cluster ID, no duplicate rows, no rows for cluster IDs
-// outside expected -- and one human-readable line per mismatch otherwise.
+// CompareCheckResults returns one human-readable line per attribution
+// mismatch; nil when Central's rows match each cluster's own results exactly
+// (same check UIDs and statuses per cluster ID, no duplicate rows, no rows
+// for cluster IDs outside expected).
 func CompareCheckResults(expected map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, central []CentralRow) []string {
 	centralByCluster := make(map[string]map[string]v2.ComplianceCheckStatus, len(expected))
 	var mismatches []string

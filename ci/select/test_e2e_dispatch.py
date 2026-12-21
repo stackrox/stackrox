@@ -7,7 +7,6 @@ from unittest import mock
 
 import e2e_dispatch
 
-# Inputs main() reads from input__* environment variables.
 BASE_ENV = {
     'event_name': 'pull_request',
     'is_fork': 'false',
@@ -20,10 +19,6 @@ BASE_ENV = {
 
 
 def run_main(env_overrides, pr_labels=()):
-    """Run e2e_dispatch.main() with the given inputs and PR labels.
-
-    Returns the jobs dict the selector emitted.
-    """
     env = {f'input__{k}': v for k, v in {**BASE_ENV, **env_overrides}.items()}
     gh_output = tempfile.NamedTemporaryFile(delete=False)
     try:

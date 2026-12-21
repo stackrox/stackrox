@@ -32,14 +32,28 @@ fan out to.
   the kind-ocp clusters already exist (CI creates them with the composite
   action; locally, you create them — see below).
 - `yaml/roxie-central.yaml` — the framework's Central template with the
-  Scanner V4 components' CPU requests cut to 10m: at the framework's
-  defaults the trio requests ~1.3 CPU and starves the co-located sensor
-  pod on the shared 4-vCPU runner ("Insufficient cpu"). The scanner stays
-  enabled and the framework's scanning gate stays active — this suite's
-  workflow is the only CI the gate gets.
+  Scanner V4 CPU requests cut to 10m: at the framework's defaults the trio
+  (indexer 400m + matcher 400m + db 510m) requests ~1.3 CPU and starves the
+  co-located sensor pod — the last component scheduled — into Pending
+  ("Insufficient cpu") on the shared 4-vCPU runner. 10m rather than 0
+  because charts often treat a zero request as unset; the ci profile's
+  limits stay, so the indexer can still burst for the scanning gate's
+  probe. The scanner stays enabled and the framework's scanning gate stays
+  active — this suite's workflow is the only CI the gate gets.
 - `kind-ocp-config.yaml` — this suite's kind-ocp cluster config: adds
   `openshift-compliance` to the SCC-admission watched namespaces (see the
   file for why; kind-ocp appends `openshift-service-ca` itself).
+
+Env, set before sourcing (defaults in parentheses): `MC_CLUSTER_PREFIX`
+(`co-ci`, this suite's own default, so its clusters and `$WORK` never
+collide with the framework's `mc-ci` ones), `WORK`
+(`${TMPDIR:-/tmp}/kind-co-ci/<prefix>`), `CO_CATALOG_IMAGE` (pinned catalog
+digest; the operator and ProfileBundle images come from its CSV — see known
+limitations), `REAL_PROFILE_NAME` (`ocp4-cis`, the profile the readiness
+gate waits for), `TIMEOUT_ROLLOUT` (`900`s, CO install + rollout waits).
+The framework's env is documented in the framework README. Tools: kubectl,
+jq, envsubst, roxie; kind-ocp and cloud-provider-kind are needed only
+outside, to create the clusters.
 
 ## Run it locally
 Prerequisites and shared steps (docker, kubectl, jq, envsubst,
@@ -79,19 +93,19 @@ kind-ocp delete --config '' --prefix co-ci
 
 ## CI
 `.github/workflows/e2e-multicluster-compliance-kind.yaml` runs the flow on
-GitHub Actions: it creates the kind-ocp clusters (kind-ocp's own create
-action, plus cloud-provider-kind), runs `up` against the PR's `main`/`central-db` images
-(already waited for by the shared dispatcher), then the Go test, and uploads
-diagnostics. It is a reusable workflow dispatched by
-`.github/workflows/e2e-dispatch.yaml`, and it is pilot-only: branch/tag
-pushes never select it (the dispatcher marks the job `pr_only`), and on PRs
-it runs only when the PR carries the `e2e-multicluster-compliance-kind`
-label. The label alone does not start a run — the dispatcher fires only on
-PR events — so after labeling, trigger a run by pushing to the PR head
-branch. Pre-merge, a manual `workflow_dispatch` is not an option: GitHub
-offers dispatch solely for workflows on the default branch, and this one is
-not on `master` until the PR lands. The dispatch entry point (which takes an
-explicit `tag`) becomes available then.
+GitHub Actions: kind-ocp's create action plus cloud-provider-kind make the
+clusters, `up` runs against the PR's `main`/`central-db` images (already
+waited for by the shared dispatcher), then the Go test runs and diagnostics
+are uploaded. The workflow is dispatched by
+`.github/workflows/e2e-dispatch.yaml` and is pilot-only: branch/tag pushes
+never select it (the dispatcher marks the job `pr_only`), and on PRs it runs
+only when the PR carries the `e2e-multicluster-compliance-kind` label. The
+label alone does not start a run — the dispatcher fires only on PR events —
+so after labeling, trigger a run by pushing to the PR head branch. A manual
+`workflow_dispatch` works only post-merge: GitHub offers it solely for
+workflows on the default branch, which this one reaches only when the PR
+lands. The dispatch entry point (which takes an explicit `tag`) becomes
+available then.
 
 ## Known limitations / hardening TODO
 - The CO catalog digest pins the catalog, not the mutable-tag operator and

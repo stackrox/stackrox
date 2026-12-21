@@ -1,14 +1,6 @@
-# Central template for the compliance suite: the framework's
-# ../kind-multicluster/yaml/roxie-central.yaml with the Scanner V4
-# components' CPU requests cut to 10m. The scanner trio at the framework's
-# defaults (indexer 400m + matcher 400m + db 510m of requests) starves the
-# co-located sensor pod into Pending ("Insufficient cpu", run 50777292336)
-# beside the Compliance Operator on the shared 4-vCPU runner; this suite
-# never scans images, so the scanner idles at near-zero CPU while keeping
-# the framework's default topology and its scanning gate exercised. 10m
-# rather than 0: charts often treat a zero request as unset, and the ci
-# profile's limits stay, so the indexer can still burst to index the gate's
-# probe image. Everything else is kept identical to the framework template.
+# The framework's ../kind-multicluster/yaml/roxie-central.yaml with the
+# Scanner V4 CPU requests cut to 10m (sizing rationale: README.md).
+# Everything else is kept identical to the framework template.
 roxie:
   version: "${MAIN_IMAGE_TAG}"
   imageRegistry: "${MC_IMAGE_REGISTRY}"
@@ -17,12 +9,10 @@ central:
   resourceProfile: ci
   spec:
     customize:
-      # Scanner V4 runs against the frozen ci-minimal vulnerability bundle
-      # (stackrox PR #23544, open at time of writing). Central fetches the
-      # bundle from definitions.stackrox.io and serves it to the matcher
-      # over its own scannerdefinitions endpoint. SCANNER_V4_MATCHER_READINESS
-      # makes the matcher pod Ready only once the store is loaded, so a
-      # Ready matcher is a serving matcher -- the scanning gate relies on it.
+      # Scanner V4 runs on the frozen ci-minimal vulnerability bundle (see
+      # the framework README). The readiness env var keeps the matcher
+      # NotReady until the store is loaded, so a Ready matcher is a serving
+      # matcher -- the scanning gate relies on it.
       envVars:
       - name: SCANNER_V4_MATCHER_READINESS
         value: vulnerability

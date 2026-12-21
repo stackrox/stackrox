@@ -1,45 +1,9 @@
 #!/usr/bin/env bash
 # @language: bash
 #
-# Compliance suite on the multi-cluster kind-ocp framework: sources
-# ../kind-multicluster/setup-multicluster-ci.sh (prechecks, kubeconfig
-# staging, roxie deploy, verify) and adds the compliance half -- a real
-# Compliance Operator installed via OLM per cluster, and a compliance
-# readiness gate (registered in Central, CO integration HEALTHY, a real
-# profile synced). The test assertions live in
+# Compliance suite on the multi-cluster kind-ocp framework. Env reference
+# and local-run recipe: README.md. The test assertions live in
 # tests/compliance_operator_v2_multicluster_test.go.
-#
-# USAGE:
-#   setup-multicluster-compliance-ci.sh up        # CO + StackRox + verify
-#   setup-multicluster-compliance-ci.sh verify    # re-run verification only
-#
-# KEY ENV added by THIS script (the framework's env -- MC_CLUSTER_CONTEXTS,
-# MC_CLUSTER_COUNT, KUBECONFIG, MAIN_IMAGE_TAG, MC_IMAGE_REGISTRY, ROXIE,
-# ROX_ADMIN_PASSWORD, TIMEOUT_RESULTS -- is documented in the framework
-# script; all have defaults; override in CI):
-#   MC_CLUSTER_PREFIX=co-ci             kind-ocp cluster name prefix (this
-#                                       suite's own default, so its clusters
-#                                       and $WORK never collide with the
-#                                       framework's mc-ci ones)
-#   WORK=<tmp>/kind-co-ci/<prefix>      state/work dir (charts, kubeconfigs,
-#                                       admin password, proof.json)
-#   CO_CATALOG_IMAGE=...@sha256:...     CO catalog pin. The operator (CSV) and
-#                                       content (ProfileBundle) images both
-#                                       come from this catalog's CSV, so this
-#                                       digest is the deliberate pin -- it
-#                                       pins the catalog, not the mutable-tag
-#                                       images the CSV references (see the
-#                                       suite README's known limitations).
-#   REAL_PROFILE_NAME=ocp4-cis          a real profile to gate readiness on,
-#                                       once it has synced to Central
-#   TIMEOUT_ROLLOUT=900                 seconds (CO install + rollout waits)
-#
-# REQUIRES: kubectl, roxie (or scripts/roxie.sh + network to fetch it), jq,
-#           envsubst.
-#           kind-ocp (>= v0.3.0) and cloud-provider-kind are only needed
-#           OUTSIDE, to create the clusters and their LB support.
-#
-# See tests/e2e/kind-compliance/README.md for the local-run recipe.
 set -euo pipefail
 
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,12 +22,10 @@ REAL_PROFILE_NAME="${REAL_PROFILE_NAME:-ocp4-cis}"
 TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 
 # ---------------------------------------------------------------------------
-# Compliance Operator (full OpenShift fidelity, via kind-ocp's OLM)
+# Compliance Operator install
 # ---------------------------------------------------------------------------
 
-# Install via OLM: CatalogSource + OperatorGroup + Subscription, then wait for
-# the resolved CSV to succeed and the operator Deployment to roll out. The
-# CatalogSource lives in the `olm` namespace, NOT openshift-marketplace:
+# The CatalogSource lives in the `olm` namespace, NOT openshift-marketplace:
 # kind-ocp's OLM resolves Subscriptions only against CatalogSources in its
 # own namespace.
 install_co_olm() {
@@ -101,15 +63,15 @@ spec:
   installPlanApproval: Automatic
 EOF
   info "waiting for Subscription/compliance-operator-sub to resolve a CSV"
-  # Every kubectl poll carries --request-timeout so a stalled request
-  # cannot outlive the deadline check below it.
+  # Every kubectl poll carries --request-timeout so a stalled request cannot
+  # outlive the deadline check below it.
   local deadline="" csv phase
   deadline=$(( $(date +%s) + TIMEOUT_ROLLOUT ))
   csv=""
   while [[ -z "$csv" ]]; do
     csv="$(kubectl --request-timeout=30s -n "$CO_NS" get subscription compliance-operator-sub -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
-    # Fallback: the catalog's declared channel head name may not match the
-    # CSV it actually ships; use whatever compliance-operator CSV OLM
+    # The catalog's declared channel head name may not match the CSV it
+    # actually ships; fall back to whatever compliance-operator CSV OLM
     # installed. The lookup stays retryable so a transient kubectl failure
     # cannot abort setup before the deadline below.
     if [[ -z "$csv" ]] || ! kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
@@ -131,8 +93,6 @@ EOF
   kubectl -n "$CO_NS" rollout status deploy/compliance-operator --timeout="${TIMEOUT_ROLLOUT}s"
 }
 
-# Wait for the operator-created ProfileBundles to parse the content image and
-# become VALID.
 wait_profilebundles_valid() {
   local pb deadline st
   for pb in ocp4 rhcos4; do
@@ -154,15 +114,8 @@ install_co() {
 }
 
 # ---------------------------------------------------------------------------
-# Central sizing (override of the framework's extendable write_central_config
-# hook; deploy() calls it)
+# Central sizing: overrides the framework's write_central_config
 # ---------------------------------------------------------------------------
-# The suite's central config keeps Scanner V4 enabled but cuts the scanner
-# trio's CPU requests to 10m (see yaml/roxie-central.yaml for why): at the
-# framework's defaults their ~1.3 CPU of requests starves the co-located
-# sensor pod (the last component scheduled) into Pending with
-# "Insufficient cpu" on the shared 4-vCPU runner. The framework's scanning
-# gate stays active -- this suite's job is the only CI the gate gets.
 write_central_config() {
   MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
     envsubst "$CENTRAL_TEMPLATE_VARS" \
@@ -170,8 +123,7 @@ write_central_config() {
 }
 
 # ---------------------------------------------------------------------------
-# Compliance readiness gate (override of the framework's extendable
-# cluster_ready; verify() calls it per cluster)
+# Compliance readiness gate: overrides the framework's cluster_ready
 # ---------------------------------------------------------------------------
 # No scan is created here: Central rejects a second scan configuration
 # reusing a profile already bound on a cluster, so a setup-side scan would
@@ -179,8 +131,6 @@ write_central_config() {
 cluster_ready() {
   local name="$1" cid="${2:-}" deadline status profiles
   info "waiting for cluster '$name' to be compliance-ready in Central"
-  # The framework's verify passes the Central record id already validated
-  # against the cluster's live identity; no name->id lookup is needed here.
   [[ -n "$cid" ]] || die "cluster_ready needs the validated Central cluster id"
   deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
   while :; do

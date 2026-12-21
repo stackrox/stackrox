@@ -11,9 +11,8 @@ class Job:
     require_konflux_build: bool = False
     is_ui_test: bool = False
     require_nightly: bool = False
-    # Pilot jobs whose cost is too high to pay on every push: pr_only jobs
-    # never run on branch/tag pushes, only on PRs and only when opted into
-    # via require_pr_label.
+    # Too costly to run on every push: pr_only jobs never run on branch/tag
+    # pushes, only on PRs, and only when opted into via require_pr_label.
     pr_only: bool = False
 
     def should_run(self, inputs):
@@ -71,7 +70,6 @@ def main():
 
     jobs_registry = [
         Job(name='e2e-byodb-tests', require_pr_label=True),
-        # Pilot: multi-cluster compliance e2e on kind (Central + N secured clusters).
         Job(name='e2e-multicluster-compliance-kind', require_pr_label=True, pr_only=True),
         Job(name='e2e-db-backup-restore-tests-gke'),
         Job(name='e2e-db-backup-restore-tests-gke-konflux', require_konflux_build=True),

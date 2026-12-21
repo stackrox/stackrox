@@ -40,8 +40,7 @@ type stagedCluster struct {
 }
 
 // proofRow is one cluster row of the framework's readiness artifact,
-// proof.json (see tests/e2e/kind-multicluster): name, ready flag, and the
-// Central cluster id the readiness gate resolved.
+// proof.json (tests/e2e/kind-multicluster).
 type proofRow struct {
 	Name      string `json:"name"`
 	Ready     bool   `json:"ready"`
@@ -89,9 +88,7 @@ func stagedClusters(t *testing.T) []stagedCluster {
 	return clusters
 }
 
-// scanConfigStatus fetches the scan configuration's status by the id
-// CreateComplianceScanConfiguration returned, instead of listing every
-// config. Each call gets its own deadline so a stalled RPC cannot wedge the
+// Each call gets its own deadline so a stalled RPC cannot wedge the
 // surrounding poll past its budget.
 func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -110,10 +107,10 @@ func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctr
 	return newDynamicClientForConfig(t, restCfg)
 }
 
-// requireClusterSuiteCheck asserts on the cluster itself that the suite ran
-// to the expected terminal state: phase DONE and -- because this fixture's
-// profile yields real FAIL checks -- result NON-COMPLIANT. A bare phase
-// check would let a DONE/ERROR suite with well-formed rows pass.
+// The suite must reach the terminal state phase DONE and result
+// NON-COMPLIANT, because this fixture's profile yields real FAIL checks;
+// a bare phase check would let a DONE/ERROR suite with well-formed rows
+// pass.
 func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc stagedCluster) {
 	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
 	defer cancel()
@@ -127,11 +124,10 @@ func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scan
 		scanName, sc.name, sc.id, suite.Status.Result, suite.Status.ErrorMessage)
 }
 
-// requireBindingProfileCheck asserts the live ScanSettingBinding (which
-// Sensor creates from the Central scan config, named after the suite)
-// references the requested profile: without it, any installed profile
-// yielding PASS and FAIL rows under the suite label would satisfy the
-// UID-keyed comparison.
+// Sensor creates the live ScanSettingBinding from the Central scan config,
+// named after the suite. It must reference the requested profile: without
+// this check, any installed profile yielding PASS and FAIL rows under the
+// suite label would satisfy the UID-keyed comparison.
 func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc stagedCluster) {
 	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
 	defer cancel()
@@ -148,10 +144,9 @@ func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, sc
 		scanName, sc.name, sc.id, profile, binding.Profiles)
 }
 
-// checkResultsByUID returns the cluster's own check results keyed by
-// ComplianceCheckResult object UID: Sensor forwards that UID as the result
-// id and Central exposes it as check_uid, so comparing Central's rows by
-// UID against this map proves per-cluster attribution.
+// Sensor forwards each ComplianceCheckResult object UID as the result id
+// and Central exposes it as check_uid, so keying this map by UID and
+// comparing Central's rows against it proves per-cluster attribution.
 func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName string,
 	sc stagedCluster) map[string]complianceoperatorv1.ComplianceCheckStatus {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -172,11 +167,10 @@ func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName st
 	return results
 }
 
-// centralRowsForScanConfig fetches all of Central's check-result rows for
-// the scan configuration, paging past the endpoint's 1000-row page cap and
-// failing on truncation instead of comparing a partial set. Pages are
-// sorted by _id because the SQL pagination builder maps DocID to the
-// primary key (the result UID), making offsets deterministic.
+// Pages past the endpoint's 1000-row cap, sorted by _id because the SQL
+// pagination builder maps DocID to the primary key (the result UID), making
+// offsets deterministic; fails on truncation rather than compare a partial
+// set.
 func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
 	const pageLimit = 1000
@@ -212,15 +206,10 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	return rows
 }
 
-// TestComplianceV2MultiClusterScanFanout verifies compliance over more than
-// one secured cluster -- a scenario no Prow job or single-cluster kind test
-// can cover -- using the multi-cluster kind harness in
-// tests/e2e/kind-compliance: one scan configuration targeting every staged
-// cluster must fan out, every cluster's ComplianceSuite must run to its
-// terminal state (phase DONE, result NON-COMPLIANT -- the profile yields
-// real FAIL checks), the ScanSettingBinding must reference the requested
-// profile, and real per-cluster PASS/FAIL results must round-trip to Central
-// attributed to the cluster that produced them.
+// TestComplianceV2MultiClusterScanFanout fans one scan configuration out to
+// every staged cluster and verifies per-cluster attribution end to end --
+// a scenario no single-cluster test can cover. See
+// tests/e2e/kind-compliance/README.md for the harness and the full contract.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
@@ -292,9 +281,7 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 	})
 
-	// One poll, by the created config's id: Central must report exactly the
-	// staged clusters, each with the suite in its terminal state. The exact
-	// count also rejects rows for clusters that were never staged.
+	// The exact count also rejects rows for clusters that were never staged.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		ours, err := scanConfigStatus(ctx, scanCfgSvc, created.GetId())
 		require.NoError(c, err)

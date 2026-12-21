@@ -1,5 +1,3 @@
-# kind-ocp cluster config for the compliance suite (passed to kind-ocp's
-# create action, or locally to `kind-ocp create --config`).
 layers:
   scc-admission:
     # openshift-compliance is watched because CO's ProfileBundle parser pods

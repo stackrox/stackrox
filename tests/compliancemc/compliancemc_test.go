@@ -34,9 +34,7 @@ func TestCompareCheckResults(t *testing.T) {
 	cases := map[string]struct {
 		expected map[string]map[string]complianceoperatorv1.ComplianceCheckStatus
 		central  []CentralRow
-		// want holds substrings that must appear in the mismatches;
-		// empty means the comparison must pass with no mismatches.
-		want []string
+		want     []string
 	}{
 		"identical checks correctly attributed pass": {
 			expected: map[string]map[string]complianceoperatorv1.ComplianceCheckStatus{"A": clusterA, "B": clusterB},
