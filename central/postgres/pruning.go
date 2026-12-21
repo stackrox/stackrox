@@ -132,6 +132,9 @@ const (
 			SELECT 1 FROM deployments_containers dc
 			WHERE dc.image_idv2 = img.id
 		)`
+
+	pruneOrphanedImageLastWorkload = `DELETE FROM ` + schema.ImageLastWorkloadsTableName + ` h
+		WHERE NOT EXISTS (SELECT 1 FROM ` + schema.ImagesV2TableName + ` i WHERE i.id = h.image_id_v2)`
 )
 
 var (
@@ -284,6 +287,16 @@ func PruneAdministrationEvents(ctx context.Context, pool postgres.DB, retentionD
 		int(retentionDuration.Minutes()))
 	if _, err := pool.Exec(ctx, query); err != nil {
 		log.Errorf("failed to prune administration events: %v", err)
+	}
+}
+
+// PruneOrphanedImageWorkloadHistory removes last-workload rows whose image no longer exists.
+func PruneOrphanedImageWorkloadHistory(ctx context.Context, pool postgres.DB) {
+	pruneCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, pruningTimeout)
+	defer cancel()
+
+	if _, err := pool.Exec(pruneCtx, pruneOrphanedImageLastWorkload); err != nil {
+		log.Errorf("failed to prune orphaned image workload history: %v", err)
 	}
 }
 

@@ -100,6 +100,7 @@ import (
 	iiService "github.com/stackrox/rox/central/imageintegration/service"
 	iiStore "github.com/stackrox/rox/central/imageintegration/store"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
+	imageWorkloadHistoryService "github.com/stackrox/rox/central/imagev2/workloadhistory/service"
 	installationStore "github.com/stackrox/rox/central/installation/store"
 	integrationHealthService "github.com/stackrox/rox/central/integrationhealth/service"
 	"github.com/stackrox/rox/central/internal"
@@ -498,6 +499,10 @@ func servicesToRegister() []pkgGRPC.APIService {
 
 	if features.BaseImageDetection.Enabled() {
 		servicesToRegister = append(servicesToRegister, baseImageService.Singleton())
+	}
+
+	if features.ImageWorkloadHistory.Enabled() && features.FlattenImageData.Enabled() {
+		servicesToRegister = append(servicesToRegister, imageWorkloadHistoryService.Singleton())
 	}
 
 	if features.OCPConsoleIntegration.Enabled() {

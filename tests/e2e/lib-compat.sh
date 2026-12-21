@@ -258,6 +258,7 @@ collect_feature_flags() {
 
     # Defaults unchanged, but can be modified by test suites.
     env_with_default ROX_BASE_IMAGE_DETECTION
+    env_with_default ROX_IMAGE_WORKLOAD_HISTORY "false"
 }
 
 handle_konflux_images() {

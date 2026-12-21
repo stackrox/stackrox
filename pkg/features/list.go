@@ -160,4 +160,7 @@ var (
 
 	// ScannerV4SuppressGoOSVInRedHatLayers suppresses OSV.dev vulnerabilities for Go packages in Red Hat image layers.
 	ScannerV4SuppressGoOSVInRedHatLayers = registerFeature("Scanner V4 will suppress OSV.dev vulnerabilities for Go packages found in Red Hat image layers", "ROX_SCANNER_V4_SUPPRESS_GO_OSV_IN_RED_HAT_LAYERS", enabled)
+
+	// ImageWorkloadHistory records the last known workload context for images when workloads are updated or removed.
+	ImageWorkloadHistory = registerFeature("Record last known workload history for images", "ROX_IMAGE_WORKLOAD_HISTORY")
 )

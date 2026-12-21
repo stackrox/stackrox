@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package v2;
+
+import "api/v2/search_query.proto";
+import weak "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "./api/v2;v2";
+option java_package = "io.stackrox.proto.api.v2";
+
+// One recorded workload that last ran an image, ordered newest-first.
+message WorkloadHistory {
+  string workload_name = 1;
+  string workload_id = 2;
+  string workload_type = 3;
+  string namespace = 4;
+  string cluster = 5;
+  google.protobuf.Timestamp removed_at = 6;
+}
+
+// An image along with its recorded workload history.
+message ImageWorkloadHistory {
+  string id = 1;
+  string digest = 2;
+  string name = 3; // full image name
+  repeated WorkloadHistory history = 4; // newest first; empty when never observed in a workload
+}
+
+message ListImageWorkloadHistoryRequest {
+  RawQuery query = 1; // filters, pagination, and sort order
+  bool inactive_images_only = 2;
+}
+
+message ListImageWorkloadHistoryResponse {
+  repeated ImageWorkloadHistory images = 1;
+}
+
+message GetImageWorkloadHistoryRequest {
+  string image_id = 1;
+}
+
+service ImageWorkloadHistoryService {
+  rpc ListImageWorkloadHistory(ListImageWorkloadHistoryRequest) returns (ListImageWorkloadHistoryResponse) {
+    option (google.api.http) = {get: "/v2/images/history"};
+  }
+
+  rpc GetImageWorkloadHistory(GetImageWorkloadHistoryRequest) returns (ImageWorkloadHistory) {
+    option (google.api.http) = {get: "/v2/images/{image_id}/history"};
+  }
+}
