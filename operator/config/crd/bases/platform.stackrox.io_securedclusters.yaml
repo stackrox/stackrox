@@ -570,7 +570,8 @@ spec:
                     properties:
                       custom:
                         description: |-
-                          Enables scraping Central custom metrics through this secured cluster's Sensor proxy.
+                          Enables the cluster's OpenShift Prometheus to scrape Central's custom metrics through
+                          this secured cluster's Sensor proxy.
                           Independent of openshift.enabled, including on the cluster hosting Central.
                         properties:
                           enabled:
