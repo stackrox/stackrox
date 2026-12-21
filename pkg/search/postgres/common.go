@@ -741,13 +741,13 @@ func entriesFromQueries(
 }
 
 // compileFieldMatch builds the SQL predicate for one field in a direct or linked match.
-// A field such as Inactive Image is true when no container references the image.
 func compileFieldMatch(
 	match *v1.MatchFieldQuery,
 	queryFields map[string]searchFieldMetadata,
 	nowForQuery time.Time,
 ) (*pgsearch.QueryEntry, error) {
 	field := queryFields[match.GetField()]
+	// Inactive Image, for example, is true when no deployment container references the image.
 	if ref := field.unreferenced; ref != nil {
 		return compileReferenceFilter(ref, match.GetValue())
 	}
