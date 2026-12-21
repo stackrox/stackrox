@@ -1,14 +1,5 @@
 #!/usr/bin/env bats
 
-# Tests for the identity-binding logic of the multi-cluster e2e framework
-# (tests/e2e/kind-multicluster/setup-multicluster-ci.sh), sourced with a
-# stubbed kubectl and Central API: duplicate-context rejection, and verify()
-# failing when one live cluster would count as two.
-#
-# This test suite can be run using:
-#
-#   bats tests/e2e/bats/kind_multicluster_framework.bats
-
 # shellcheck disable=SC1091
 load "../../../scripts/test_helpers.bats"
 
@@ -20,20 +11,15 @@ setup() {
     export WORK
     # shellcheck source=../kind-multicluster/setup-multicluster-ci.sh
     source "${FRAMEWORK}"
-    # Fake staged kubeconfigs for clusters "a" and "b" (contexts kind-a/kind-b).
     touch "$WORK/kc/a" "$WORK/kc/b"
     echo "central.example.com" >"${STATE_DIR}/api-endpoint"
     echo "test-password" >"${STATE_DIR}/admin-password"
 }
 
-# kubectl stub answering kube-system UID queries with a fixed UID per staged
-# kubeconfig ($1 = uid of cluster a, $2 = uid of b); "FAIL" makes that
-# cluster's lookup exit 1, to exercise the cluster_uid retry path. $3
-# controls the scanner-v4-matcher deployment query for the scanning gate:
-# unset/ok answers a current-rollout Available deployment; "fail" exits 1
-# (a failed poll must count as not serving). Deployment branches match
-# only the -o json queries; the -o wide and logs diagnostics fall through
-# to the generic scanner-v4 branch.
+# kubectl stub: $1/$2 answer the kube-system UID query for staged kubeconfig
+# a/b ("FAIL" fails that lookup); $3="fail" fails the scanner-v4-matcher
+# deployment query. Deployment branches match only the -o json queries; the
+# -o wide and logs diagnostics fall through to the generic scanner-v4 branch.
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
@@ -63,12 +49,10 @@ EOF
     export PATH
 }
 
-# roxcurl override for the scan probe. roxcurl is a shell function
-# (scripts/lib.sh) and functions shadow PATH binaries, so a PATH stub
-# would be ignored — the real one must be replaced in kind: $1 = "ok"
-# (default) answers a scan result carrying indexer= and matcher=
-# attribution; "noattr" answers without matcher attribution (the probe
-# must reject it); anything else fails the call outright.
+# roxcurl is a shell function (scripts/lib.sh) and functions shadow PATH
+# binaries, so the stub must replace it in kind: $1 = "ok" (default) answers
+# a scan result carrying indexer= and matcher= attribution; "noattr" answers
+# without matcher attribution; anything else fails the call outright.
 stub_roxcurl() {
     ROXCURL_MODE="${1:-ok}"
     # shellcheck disable=SC2155  # override visible to verify's subshell
@@ -86,8 +70,8 @@ stub_roxcurl() {
     }
 }
 
-# Override central_record_state (the only Central API seam verify touches)
-# with a canned "<id><TAB><systemNamespaceId>" record per cluster
+# central_record_state is the only Central API seam verify touches; override
+# it with a canned "<id><TAB><systemNamespaceId>" record per cluster
 # ($1 = cluster a's record, $2 = cluster b's; empty = no record).
 stub_central() {
     central_state_a="${1}"
@@ -126,8 +110,7 @@ stub_central() {
 }
 
 @test "deploy derives default contexts and refuses without staged kubeconfigs" {
-    # A roxie stub that records its invocation: reaching roxie fails the
-    # test.
+    # A roxie stub that records its invocation: reaching roxie fails the test.
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     printf '#!/usr/bin/env bash\ntouch "%s/roxie-called"\n' "${BATS_TEST_TMPDIR}" >"${stub_dir}/roxie"
@@ -135,8 +118,8 @@ stub_central() {
     PATH="${stub_dir}:${PATH}"
     export PATH ROXIE="${stub_dir}/roxie" MAIN_IMAGE_TAG=stub-tag
 
-    # Default derivation (prefix mc-ci, count 2) + guard: no kubeconfig
-    # staged for mc-ci-1, so deploy must die before the first roxie call.
+    # No kubeconfig staged for mc-ci-1: deploy must die before the first
+    # roxie call.
     run main deploy
 
     assert_failure
@@ -145,10 +128,8 @@ stub_central() {
 }
 
 @test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
-    # Values are stubs: only the scannerV4 block is asserted. Real envsubst,
-    # and yq (the repo's established YAML tool) asserts exact paths — a
-    # moved block, a swapped value, or a wrong replica count anywhere in
-    # the file fails.
+    # Real envsubst, and yq asserts exact paths: a moved block, a swapped
+    # value, or a wrong replica count anywhere in the file fails.
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       write_central_config
     local C="$WORK/roxie-central.yaml"
@@ -208,8 +189,7 @@ stub_central() {
 
 @test "verify fails when the matcher deployment query keeps failing" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
-    # Long enough for a few poll iterations, so the failing matcher query
-    # is retried and the deadline arithmetic is exercised.
+    # Long enough for a few poll iterations before the deadline.
     TIMEOUT_RESULTS="25"
     stub_kubectl "uid-a" "uid-b" "fail"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
@@ -260,7 +240,6 @@ stub_central() {
     stub_central $'cid-a\tuid-a' ""
     run verify
     assert_failure
-    # The failed lookup must not abort verification: both rows are present.
     run jq -c '[.clusters[] | [.name, .ready, .kubeSystemUid]]' "${STATE_DIR}/proof.json"
     assert_output '[["a",true,"uid-a"],["b",false,""]]'
     run jq -r '.clusters[1].error' "${STATE_DIR}/proof.json"
@@ -302,7 +281,6 @@ stub_central() {
             b)
                 local current
                 current="$(cat "${b_state_file}")"
-                # Sensor connects before the next poll.
                 printf '%s' $'cid-b\tuid-b' >"${b_state_file}"
                 printf '%s' "${current}"
                 ;;
@@ -344,7 +322,6 @@ stub_central() {
     TIMEOUT_RESULTS="25"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
-    # Deployments report healthy; every probe call fails outright.
     stub_roxcurl fail
     run verify
     assert_failure
@@ -356,8 +333,6 @@ stub_central() {
     TIMEOUT_RESULTS="20"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
-    # The scan answers without matcher= attribution; the probe must
-    # reject it and retry to the deadline.
     stub_roxcurl noattr
     run verify
     assert_failure

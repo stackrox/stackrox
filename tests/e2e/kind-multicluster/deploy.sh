@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 # @language: bash
-#
-# roxie deployment for the multi-cluster kind-ocp e2e framework: renders the
-# yaml/ templates and drives roxie for Central and every SecuredCluster.
-# Sourced by setup-multicluster-ci.sh (never executed directly); the MC_*,
-# WORK/STATE_DIR and TEMPLATE_DIR variables are set by that entry before
-# this file is sourced.
 # shellcheck disable=SC2154  # set by setup-multicluster-ci.sh, the sourcing entry
 
 # shellcheck disable=SC2016  # envsubst reads these literally, not the shell
 CENTRAL_TEMPLATE_VARS='${MAIN_IMAGE_TAG} ${MC_IMAGE_REGISTRY} ${ROX_NS}'
 SECURED_CLUSTER_TEMPLATE_VARS="$CENTRAL_TEMPLATE_VARS"' ${CLUSTER_NAME} ${CENTRAL_ENDPOINT}'
 
-# Overridable hooks: a suite that needs scanners (or anything else the
-# templates do not set) overrides these after sourcing, or replaces the
-# template files. envsubst is an external binary: it sees only exported
-# variables, so every template variable is passed as a command prefix.
+# envsubst is an external binary: it sees only exported variables, so every
+# template variable is passed as a command prefix.
 write_central_config() {
   MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
     envsubst "$CENTRAL_TEMPLATE_VARS" \
@@ -40,7 +32,6 @@ deploy_central_roxie() {
     "$ROXIE" deploy central --config "$WORK/roxie-central.yaml" \
       --envrc "$STATE_DIR/roxie.envrc"
   )
-  # roxie's envrc carries API_ENDPOINT, ROX_ADMIN_PASSWORD, ROX_CA_CERT_FILE.
   # shellcheck source=/dev/null
   source "$STATE_DIR/roxie.envrc"
   [[ -n "${API_ENDPOINT:-}" ]] || die "roxie envrc did not provide API_ENDPOINT"
@@ -70,8 +61,8 @@ deploy() {
   require_tools
   require_unique_contexts
   require_count_matches_contexts
-  # The entry creates $WORK/kc at source time, so check the staged files,
-  # not the directory: deploy must refuse before the first roxie call.
+  # $WORK/kc exists from source time, so check the staged files, not the
+  # directory: deploy must refuse before the first roxie call.
   local name
   for name in $(cluster_names); do
     [[ -f "$WORK/kc/$name" ]] \

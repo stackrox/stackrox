@@ -1,11 +1,3 @@
-# Entry point for the multi-cluster kind-ocp e2e framework. The sourced
-# script remains the real interface (suites source it to compose stages);
-# these targets are a convenience for local runs. See README.md.
-#
-#   MAIN_IMAGE_TAG=<tag> make up     # stage + deploy + verify
-#   make clean                        # drop the local state/credentials dir
-#   make test                         # the mocked bats unit tests
-
 MC_CLUSTER_PREFIX ?= mc-ci
 # Both guards exist for `clean`: an empty value would target the shared
 # parent (/tmp/kind-mc-ci) and erase every prefix's state.

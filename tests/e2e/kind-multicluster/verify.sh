@@ -1,11 +1,5 @@
 #!/usr/bin/env bash
 # @language: bash
-#
-# Readiness verification for the multi-cluster kind-ocp e2e framework: every
-# staged cluster must be registered in Central AND bound to its live
-# identity, recorded in $STATE_DIR/proof.json. Sourced by
-# setup-multicluster-ci.sh (never executed directly); the MC_*, WORK and
-# STATE_DIR variables are set by that entry before this file is sourced.
 # shellcheck disable=SC2154  # set by setup-multicluster-ci.sh, the sourcing entry
 
 add_cluster_row() {
@@ -15,23 +9,18 @@ add_cluster_row() {
   mv "$STATE_DIR/proof.json.tmp" "$STATE_DIR/proof.json"
 }
 
-# "<id><TAB><systemNamespaceId>" of the Central record named $1, empty when
-# absent. Sensor reports its cluster's kube-system namespace UID on connect
-# and Central stores it as mostRecentSensorId.systemNamespaceId: the only
-# observable join between a Central record and a live cluster identity.
-# roxcurl (scripts/lib.sh) carries the credentials without exposing them in
-# the process arguments; its timeouts bound one poll well below
-# TIMEOUT_RESULTS, so a stalled request returns control to the deadline check.
+# Sensor reports its cluster's kube-system UID on connect; Central stores it
+# as mostRecentSensorId.systemNamespaceId -- the only observable join between
+# a Central record and a live cluster identity. roxcurl hides the credentials
+# from the process arguments, and its timeouts bound one poll well below
+# TIMEOUT_RESULTS so a stalled request returns control to the deadline check.
 central_record_state() {
   roxcurl /v1/clusters --connect-timeout 10 --max-time 30 | jq -r --arg n "$1" \
     '.clusters[] | select(.name==$n) | [(.id // ""), (.mostRecentSensorId.systemNamespaceId // "")] | @tsv' \
     | head -1
 }
 
-# Poll until the record named $1 reports a systemNamespaceId equal to $3 (the
-# staged cluster's live UID; the field appears once the sensor first
-# connects), then echo that record's cluster id. Name and id come from the
-# same read, so no second lookup can race. Returns 1 on deadline expiry.
+# Name and id come from the same read, so no second lookup can race.
 validated_cluster_id() {
   local name="$1" deadline="$2" uid="$3" rec cid nsid
   # To stderr: the caller captures this function's stdout ($(...)).
@@ -52,21 +41,13 @@ validated_cluster_id() {
   done
 }
 
-# Readiness-gate hook, called by verify as `cluster_ready <name> <centralId>`
-# with the Central record id already validated against the cluster's live
-# kube-system UID. Default no-op (registration and identity binding are
-# already proven); a suite overrides it after sourcing to add suite-specific
-# readiness ($2 = the validated Central id, so suites need no name->id
-# lookup of their own).
 cluster_ready() {
   return 0
 }
 
-# True when deployment $2 on cluster $1 is Available at the current
-# generation with updated and available replicas: this closes both the
-# rolling-update hole (old replicas holding Available=True while a new
-# rollout is stuck) and the null-vs-null generation comparison. Fails
-# closed — a failed kubectl call counts as not serving.
+# Closes the rolling-update hole (old replicas holding Available=True while
+# a new rollout is stuck) and the null-vs-null generation comparison; a
+# failed kubectl call counts as not serving.
 component_serving() {
   local name="$1" dep="$2" st
   st="$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
@@ -77,15 +58,11 @@ component_serving() {
       and (.status.conditions // [] | map(select(.type == "Available" and .status == "True")) | length > 0)')" == "true" ]]
 }
 
-# End-to-end scan probe. Scans a fixture image (MC_SCAN_PROBE_IMAGE,
-# default docker.io/library/busybox:latest) that Central has not seen, so
-# the indexer must build a fresh index: force:true only bypasses Central's
-# cached scan, and GetOrCreateIndexReport would return a stored index for
-# any image the Sensors already reported — a stored-report indexer would
-# look healthy. Requires attribution from both scanner components
-# (scannerVersion carries indexer= and matcher=). $1 = epoch deadline for
-# the whole probe; each HTTP call is capped by the remaining budget.
-# Overridable hook — the bats suite stubs roxcurl and runs this verbatim.
+# The probe image is one Central has never seen, so the indexer must build a
+# fresh index: force:true only bypasses Central's cached scan, and
+# GetOrCreateIndexReport would return a stored index for any image the
+# Sensors already reported -- a stored-report indexer would look healthy.
+# Overridable hook: the bats suite stubs roxcurl and runs this verbatim.
 scan_probe() {
   local deadline="${1:-$(( $(date +%s) + TIMEOUT_RESULTS ))}"
   local image="${MC_SCAN_PROBE_IMAGE:-docker.io/library/busybox:latest}"
@@ -108,17 +85,6 @@ scan_probe() {
   done
 }
 
-# Scanning-gate hook, called by verify after every cluster passed
-# cluster_ready. The default deploy ships Scanner V4 on the ci-minimal
-# bundle with SCANNER_V4_MATCHER_READINESS=vulnerability, so Available,
-# current-rollout indexer and matcher deployments mean index and match
-# are serving; the probe scan then proves the whole path with a fresh
-# index. Without this gate a dead feed or a Pending component would
-# leave a green proof (registration is proven, scanning is not). A suite
-# that deploys no scanner overrides this to return 0. Bounded: the
-# deployment wait and the probe share one TIMEOUT_RESULTS budget,
-# checked before every attempt; diagnostics are short-request-bounded.
-# The probe needs indexer egress to the fixture image's registry.
 verify_scanning() {
   local name deadline now remaining dep
   name="$(central_name)"

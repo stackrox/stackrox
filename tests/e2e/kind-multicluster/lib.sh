@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
 # @language: bash
-#
-# Cluster context management for the multi-cluster kind-ocp e2e framework.
-# Sourced by setup-multicluster-ci.sh (never executed directly); the MC_*
-# and WORK defaults are set by that entry after sourcing this file, and are
-# available before any function defined here is called.
 # shellcheck disable=SC2154  # set by setup-multicluster-ci.sh, the sourcing entry
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 
-# scripts/lib.sh provides info/warn/die (with GitHub Actions annotations),
-# github_group, require_executable/require_environment, and roxcurl.
 # shellcheck source=../../../scripts/lib.sh
 source "$REPO_ROOT/scripts/lib.sh"
 
@@ -48,8 +41,6 @@ resolve_kubeconfig() {
   info "derived KUBECONFIG from kind-ocp state: $KUBECONFIG"
 }
 
-# One self-contained kubeconfig per cluster, so per-cluster phases run in a
-# subshell with KUBECONFIG pointing at exactly one cluster.
 stage_kubeconfigs() {
   local ctx name
   for ctx in $MC_CLUSTER_CONTEXTS; do
@@ -63,7 +54,6 @@ stage_kubeconfigs() {
   done
 }
 
-# Contexts are kind-<cluster-name>: strip the prefix to get cluster names.
 cluster_names() { local ctx; for ctx in $MC_CLUSTER_CONTEXTS; do echo "${ctx#kind-}"; done; }
 # shellcheck disable=SC2086  # deliberate word-splitting of the context list
 central_name() { set -- $MC_CLUSTER_CONTEXTS; echo "${1#kind-}"; }
@@ -79,8 +69,8 @@ require_unique_contexts() {
   done
 }
 
-# stage() and verify() both enforce it: a suite must not silently test fewer
-# clusters than it asked for.
+# Without this check a suite could silently test fewer clusters than it
+# asked for.
 require_count_matches_contexts() {
   (( MC_CLUSTER_COUNT >= 1 )) || die "MC_CLUSTER_COUNT must be >= 1"
   local n_ctx; n_ctx=$(wc -w <<<"$MC_CLUSTER_CONTEXTS")
@@ -89,9 +79,8 @@ require_count_matches_contexts() {
 
 # The kube-system namespace UID is the live cluster identity: minted once at
 # bootstrap, never reused, so two contexts answering the same UID are one
-# live cluster counted twice. $1 = name, $2 = epoch deadline; returns 1 with
-# no output on expiry, so the caller records a failed row instead of
-# aborting verification.
+# live cluster counted twice. Returns 1 on expiry so the caller records a
+# failed row instead of aborting verification.
 cluster_uid() {
   local name="$1" deadline="$2" uid=""
   [[ -f "$WORK/kc/$name" ]] \
