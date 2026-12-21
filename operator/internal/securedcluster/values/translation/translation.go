@@ -198,17 +198,10 @@ func (t Translator) translate(ctx context.Context, sc platform.SecuredCluster) (
 
 func getMonitoringValues(m *platform.SecuredClusterMonitoring) *translation.ValuesBuilder {
 	openshift := translation.NewValuesBuilder()
-	enabled := true
-	if m != nil && m.OpenShiftMonitoring != nil {
-		if m.OpenShiftMonitoring.Enabled != nil {
-			enabled = *m.OpenShiftMonitoring.Enabled
-		}
-		custom := m.OpenShiftMonitoring.Custom
-		if custom != nil && custom.Enabled != nil && *custom.Enabled {
-			openshift.SetPathValue("custom.enabled", true)
-		}
-	}
-	openshift.SetBoolValue("enabled", enabled)
+	// The operator owns both defaults, so it always states them explicitly and the
+	// chart never falls back to its own defaults for them.
+	openshift.SetBoolValue("enabled", !m.IsOpenShiftMonitoringDisabled())
+	openshift.SetPathValue("custom.enabled", m.IsCustomMonitoringEnabled())
 	monitoring := translation.NewValuesBuilder()
 	monitoring.AddChild("openshift", &openshift)
 	return &monitoring

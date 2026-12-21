@@ -15,17 +15,23 @@ func TestMonitoringValues(t *testing.T) {
 		want       chartutil.Values
 	}{
 		"unset monitoring": {
-			want: chartutil.Values{"openshift": map[string]interface{}{"enabled": true}},
+			want: chartutil.Values{"openshift": map[string]interface{}{
+				"enabled": true, "custom": map[string]interface{}{"enabled": false},
+			}},
 		},
 		"unset openshift": {
 			monitoring: &platform.SecuredClusterMonitoring{},
-			want:       chartutil.Values{"openshift": map[string]interface{}{"enabled": true}},
+			want: chartutil.Values{"openshift": map[string]interface{}{
+				"enabled": true, "custom": map[string]interface{}{"enabled": false},
+			}},
 		},
 		"unset flags": {
 			monitoring: &platform.SecuredClusterMonitoring{
 				OpenShiftMonitoring: &platform.SecuredClusterOpenShiftMonitoring{},
 			},
-			want: chartutil.Values{"openshift": map[string]interface{}{"enabled": true}},
+			want: chartutil.Values{"openshift": map[string]interface{}{
+				"enabled": true, "custom": map[string]interface{}{"enabled": false},
+			}},
 		},
 		"operational only": {
 			monitoring: &platform.SecuredClusterMonitoring{
@@ -34,7 +40,9 @@ func TestMonitoringValues(t *testing.T) {
 					Custom:  &platform.OpenShiftCustomMonitoring{Enabled: new(false)},
 				},
 			},
-			want: chartutil.Values{"openshift": map[string]interface{}{"enabled": true}},
+			want: chartutil.Values{"openshift": map[string]interface{}{
+				"enabled": true, "custom": map[string]interface{}{"enabled": false},
+			}},
 		},
 		"custom only": {
 			monitoring: &platform.SecuredClusterMonitoring{
@@ -75,7 +83,9 @@ func TestMonitoringValues(t *testing.T) {
 					Custom:  &platform.OpenShiftCustomMonitoring{Enabled: new(false)},
 				},
 			},
-			want: chartutil.Values{"openshift": map[string]interface{}{"enabled": false}},
+			want: chartutil.Values{"openshift": map[string]interface{}{
+				"enabled": false, "custom": map[string]interface{}{"enabled": false},
+			}},
 		},
 	}
 	for name, tt := range tests {

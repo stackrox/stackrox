@@ -162,6 +162,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -206,6 +207,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -239,6 +241,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -261,6 +264,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -287,6 +291,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -315,6 +320,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"scannerV4": map[string]interface{}{
@@ -359,6 +365,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -381,6 +388,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -886,6 +894,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -911,6 +920,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"autoLockProcessBaselines": map[string]interface{}{
@@ -939,6 +949,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"autoLockProcessBaselines": map[string]interface{}{
@@ -967,6 +978,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"processIndicators": map[string]interface{}{
@@ -993,6 +1005,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 			},
@@ -1024,6 +1037,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"virtualMachines": map[string]interface{}{
@@ -1060,6 +1074,7 @@ func (s *TranslationTestSuite) TestTranslate() {
 				"monitoring": map[string]interface{}{
 					"openshift": map[string]interface{}{
 						"enabled": true,
+						"custom":  map[string]interface{}{"enabled": false},
 					},
 				},
 				"virtualMachines": map[string]interface{}{

@@ -176,13 +176,28 @@ type SecuredClusterMonitoring struct {
 	OpenShiftMonitoring *SecuredClusterOpenShiftMonitoring `json:"openshift,omitempty"`
 }
 
+// IsOpenShiftMonitoringDisabled returns true if operational OpenShift monitoring is
+// explicitly disabled. This function is nil safe.
+func (m *SecuredClusterMonitoring) IsOpenShiftMonitoringDisabled() bool {
+	return m != nil && m.OpenShiftMonitoring != nil && m.OpenShiftMonitoring.Enabled != nil &&
+		!*m.OpenShiftMonitoring.Enabled
+}
+
+// IsCustomMonitoringEnabled returns true if scraping Central's custom metrics through the
+// Sensor proxy is enabled. This function is nil safe.
+func (m *SecuredClusterMonitoring) IsCustomMonitoringEnabled() bool {
+	return m != nil && m.OpenShiftMonitoring != nil && m.OpenShiftMonitoring.Custom != nil &&
+		m.OpenShiftMonitoring.Custom.Enabled != nil && *m.OpenShiftMonitoring.Custom.Enabled
+}
+
 // SecuredClusterOpenShiftMonitoring configures OpenShift monitoring integrations.
 type SecuredClusterOpenShiftMonitoring struct {
 	// The default is: true.
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:booleanSwitch"}
 	Enabled *bool `json:"enabled,omitempty"`
 
-	// Enables scraping Central custom metrics through this secured cluster's Sensor proxy.
+	// Enables the cluster's OpenShift Prometheus to scrape Central's custom metrics through
+	// this secured cluster's Sensor proxy.
 	// Independent of openshift.enabled, including on the cluster hosting Central.
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
 	Custom *OpenShiftCustomMonitoring `json:"custom,omitempty"`
