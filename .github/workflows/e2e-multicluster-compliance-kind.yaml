@@ -123,6 +123,10 @@ jobs:
 
 
       - name: Stand up Central + secured clusters with Compliance Operator
+        # A step-level timeout (below the 120m job limit) guarantees the
+        # always() diagnostics and teardown steps still get their turn when
+        # setup runs away -- a job-level timeout would cancel the whole job.
+        timeout-minutes: 60
         env:
           # Public registry: PR main/central-db images are published there,
           # so kind nodes and roxie's image verification need no credentials.
@@ -131,21 +135,10 @@ jobs:
           REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
           # OLM catalog resolution adds real wall time on top of the rollout.
           TIMEOUT_ROLLOUT: "1800"
-        run: |
-          set -euo pipefail
-          # Overlap the Go test compile with the setup: warm GOCACHE in the
-          # background here so the later make step reuses it.
-          go test -c -tags "test,compliance,compliance_multicluster" -o /tmp/mc.test ./tests/ &
-          compile_pid=$!
-          tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
-          wait "$compile_pid"
-
-      - name: Install go-junit-report (for the tests Makefile report target)
-        run: |
-          cd tools/test && go install github.com/jstemmer/go-junit-report/v2
-          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+        run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
       - name: Run multi-cluster compliance Go tests
+        timeout-minutes: 50
         env:
           ROX_USERNAME: admin
           # Framework outputs: the verified cluster inventory (proof.json)
@@ -160,12 +153,19 @@ jobs:
 
       - name: Collect diagnostics
         if: always()
+        # Bounded so a hung cluster cannot spend the job budget that the
+        # teardown steps below still need.
+        timeout-minutes: 10
         env:
           # Empty when create never emitted its inventory (an interrupted
           # create can still leave live clusters, but their contexts are
           # unknown here; the ephemeral runner makes those moot).
           MC_CONTEXTS: ${{ env.MC_CLUSTER_CONTEXTS }}
         run: |
+          set -euo pipefail
+          # Every kubectl call is request-bounded; a stalled API server must
+          # not stop the remaining collections.
+          kctl() { kubectl --request-timeout=30s "$@"; }
           mkdir -p /tmp/diag
           cp -f "$WORK/state/proof.json" /tmp/diag/ 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
@@ -173,14 +173,14 @@ jobs:
           for ctx in $contexts; do
             ns_out="/tmp/diag/${ctx//\//_}"
             mkdir -p "$ns_out"
-            kubectl --context "$ctx" get pods -A -o wide > "$ns_out/pods.txt" 2>&1 || true
-            kubectl --context "$ctx" -n stackrox describe pods > "$ns_out/stackrox-describe.txt" 2>&1 || true
-            kubectl --context "$ctx" -n stackrox get events --sort-by=.lastTimestamp > "$ns_out/stackrox-events.txt" 2>&1 || true
-            kubectl --context "$ctx" -n openshift-compliance describe pods > "$ns_out/co-describe.txt" 2>&1 || true
-            kubectl --context "$ctx" -n openshift-compliance get all,compliancescans,compliancecheckresults,scansettingbindings > "$ns_out/compliance.txt" 2>&1 || true
-            kubectl --context "$ctx" -n openshift-compliance logs deploy/compliance-operator --tail=200 > "$ns_out/co-operator.log" 2>&1 || true
-            kubectl --context "$ctx" -n openshift-compliance get operatorgroup,subscription,csv,installplan > "$ns_out/olm-subscription.txt" 2>&1 || true
-            kubectl --context "$ctx" -n olm get catalogsource,deploy > "$ns_out/olm.txt" 2>&1 || true
+            kctl --context "$ctx" get pods -A -o wide > "$ns_out/pods.txt" 2>&1 || true
+            kctl --context "$ctx" -n stackrox describe pods > "$ns_out/stackrox-describe.txt" 2>&1 || true
+            kctl --context "$ctx" -n stackrox get events --sort-by=.lastTimestamp > "$ns_out/stackrox-events.txt" 2>&1 || true
+            kctl --context "$ctx" -n openshift-compliance describe pods > "$ns_out/co-describe.txt" 2>&1 || true
+            kctl --context "$ctx" -n openshift-compliance get all,compliancescans,compliancecheckresults,scansettingbindings > "$ns_out/compliance.txt" 2>&1 || true
+            kctl --context "$ctx" -n openshift-compliance logs deploy/compliance-operator --tail=200 > "$ns_out/co-operator.log" 2>&1 || true
+            kctl --context "$ctx" -n openshift-compliance get operatorgroup,subscription,csv,installplan > "$ns_out/olm-subscription.txt" 2>&1 || true
+            kctl --context "$ctx" -n olm get catalogsource,deploy > "$ns_out/olm.txt" 2>&1 || true
           done
 
       - name: Upload diagnostics

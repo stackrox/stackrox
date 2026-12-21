@@ -68,7 +68,6 @@ TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 # own namespace.
 install_co_olm() {
   info "installing Compliance Operator via OLM (catalog=$CO_CATALOG_IMAGE)"
-  kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl apply -f -
   kubectl apply -f - <<EOF
 apiVersion: operators.coreos.com/v1alpha1
 kind: CatalogSource
@@ -102,17 +101,19 @@ spec:
   installPlanApproval: Automatic
 EOF
   info "waiting for Subscription/compliance-operator-sub to resolve a CSV"
+  # Every kubectl poll carries --request-timeout so a stalled request
+  # cannot outlive the deadline check below it.
   local deadline="" csv phase
   deadline=$(( $(date +%s) + TIMEOUT_ROLLOUT ))
   csv=""
   while [[ -z "$csv" ]]; do
-    csv="$(kubectl -n "$CO_NS" get subscription compliance-operator-sub -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
+    csv="$(kubectl --request-timeout=30s -n "$CO_NS" get subscription compliance-operator-sub -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
     # Fallback: the catalog's declared channel head name may not match the
     # CSV it actually ships; use whatever compliance-operator CSV OLM
     # installed. The lookup stays retryable so a transient kubectl failure
     # cannot abort setup before the deadline below.
-    if [[ -z "$csv" ]] || ! kubectl -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
-      csv="$(kubectl -n "$CO_NS" get csv -o name 2>/dev/null \
+    if [[ -z "$csv" ]] || ! kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
+      csv="$(kubectl --request-timeout=30s -n "$CO_NS" get csv -o name 2>/dev/null \
         | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1 || true)"
     fi
     [[ -n "$csv" ]] && break
@@ -121,7 +122,7 @@ EOF
   done
   info "waiting for CSV/$csv to reach phase Succeeded"
   while :; do
-    phase="$(kubectl -n "$CO_NS" get csv "$csv" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
+    phase="$(kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" -o jsonpath='{.status.phase}' 2>/dev/null || true)"
     [[ "$phase" == "Succeeded" ]] && break
     (( $(date +%s) >= deadline )) && die "CSV/$csv did not reach Succeeded (last: ${phase:-none})"
     sleep 10
@@ -138,7 +139,7 @@ wait_profilebundles_valid() {
     info "waiting for ProfileBundle/$pb to become VALID"
     deadline=$(( $(date +%s) + TIMEOUT_ROLLOUT ))
     while :; do
-      st="$(kubectl -n "$CO_NS" get profilebundle "$pb" -o jsonpath='{.status.dataStreamStatus}' 2>/dev/null || true)"
+      st="$(kubectl --request-timeout=30s -n "$CO_NS" get profilebundle "$pb" -o jsonpath='{.status.dataStreamStatus}' 2>/dev/null || true)"
       [[ "$st" == "VALID" ]] && { info "  ProfileBundle/$pb VALID"; break; }
       (( $(date +%s) >= deadline )) && die "ProfileBundle/$pb did not become VALID (last: ${st:-none})"
       sleep 10
