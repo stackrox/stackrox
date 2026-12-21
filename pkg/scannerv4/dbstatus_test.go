@@ -5,6 +5,7 @@ import (
 
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -101,7 +102,7 @@ func TestDatabaseStatusToStorage(t *testing.T) {
 			assert.NotNil(t, actual.GetLastUpdated(), "every reported status records when it was read")
 
 			actual.LastUpdated = nil
-			assert.Equal(t, c.expected, actual)
+			protoassert.Equal(t, c.expected, actual)
 		})
 	}
 }
