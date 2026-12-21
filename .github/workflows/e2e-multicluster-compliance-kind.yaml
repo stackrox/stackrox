@@ -137,6 +137,12 @@ jobs:
           TIMEOUT_ROLLOUT: "1800"
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
+      - name: Add Go bin directory to PATH (for the report target)
+        # The tests Makefile's report target installs go-junit-report into
+        # $(go env GOPATH)/bin but invokes it by bare name; the job
+        # preamble's Go setup does not put that directory on PATH.
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Run multi-cluster compliance Go tests
         timeout-minutes: 50
         env:
