@@ -1,8 +1,7 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import { LightspeedStatusContext } from 'hooks/useLightspeedStatus';
-import useFeatureFlags from 'hooks/useFeatureFlags';
 import useRestQuery from 'hooks/useRestQuery';
 import { fetchLightspeedStatus } from 'services/MetadataService';
 
@@ -17,18 +16,7 @@ export type LightspeedStatusContextType = {
 };
 
 export function LightspeedStatusProvider({ children }: LightspeedStatusProviderProps) {
-    const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isRiskSummaryEnabled = isFeatureFlagEnabled('ROX_LIGHTSPEED_RISK_SUMMARY');
-
-    const { data, isLoading, error } = useRestQuery(
-        useCallback(
-            () =>
-                isRiskSummaryEnabled
-                    ? fetchLightspeedStatus()
-                    : Promise.resolve({ available: false, message: 'Feature disabled' }),
-            [isRiskSummaryEnabled]
-        )
-    );
+    const { data, isLoading, error } = useRestQuery(fetchLightspeedStatus);
 
     const value: LightspeedStatusContextType = useMemo(
         () => ({
