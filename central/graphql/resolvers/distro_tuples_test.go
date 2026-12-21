@@ -121,12 +121,16 @@ func TestDistinctDistroTuples(t *testing.T) {
 func TestOccurrenceQueryWithScope(t *testing.T) {
 	cve := "CVE-2023-0001"
 
-	t.Run("nil scope limits occurrences of the requested CVE", func(t *testing.T) {
+	t.Run("nil scope orders and limits occurrences of the requested CVE", func(t *testing.T) {
 		q := occurrenceQueryWithScope(cve, nil)
 		require.NotNil(t, q)
 		require.Empty(t, q.GetSelects())
 		require.EqualValues(t, 10_000_000, q.GetPagination().GetLimit())
 		require.Zero(t, q.GetPagination().GetOffset())
+		order := q.GetPagination().GetSortOptions()
+		require.Len(t, order, 1)
+		require.Equal(t, search.CVEID.String(), order[0].GetField())
+		require.False(t, order[0].GetReversed())
 	})
 
 	t.Run("scope is conjuncted and parent pagination and selects are dropped", func(t *testing.T) {

@@ -19,7 +19,12 @@ func occurrenceQueryWithScope(cve string, scope *v1.Query) *v1.Query {
 		sub.GroupBy = nil
 		query = search.ConjunctionQuery(query, sub)
 	}
-	query.Pagination = search.NewPagination().Limit(maxOccurrencesPerCVE).Proto()
+	// Callers pick the first tuple on ties. Order by occurrence ID before applying the cap
+	// so both the retained occurrences and the tie winner are stable for the same data.
+	query.Pagination = search.NewPagination().
+		AddSortOption(search.NewSortOption(search.CVEID)).
+		Limit(maxOccurrencesPerCVE).
+		Proto()
 	return query
 }
 
