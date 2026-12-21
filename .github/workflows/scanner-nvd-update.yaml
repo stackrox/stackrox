@@ -101,9 +101,7 @@ jobs:
     - fetch-nvd-feeds
     runs-on: ubuntu-24.04
     if: >-
-      github.repository == 'stackrox/stackrox' &&
       github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.id == github.event.repository.id &&
       contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-nvd')
     steps:
     # Checkout master to get the latest local actions
