@@ -40,7 +40,8 @@ compliance-v2-tests:
 # test's >=2-cluster precondition can never hold.
 .PHONY: compliance-v2-multicluster-tests
 compliance-v2-multicluster-tests:
-	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -timeout 45m -cover -v -run "^TestComplianceV2MultiClusterScanFanout$$" . 2>&1 | tee test.log'; rc=$$?; \
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -count=1 -timeout 45m -cover -v -run "^TestComplianceV2MultiClusterScanFanout$$" . 2>&1 | tee test.log'; rc=$$?; \
+	grep -q '^--- PASS: TestComplianceV2MultiClusterScanFanout' test.log || { echo "test.log has no '--- PASS: TestComplianceV2MultiClusterScanFanout' line: the run selected zero tests (build tag or test name drift?)" >&2; rc=1; }; \
 	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results || exit 1; \
 	exit $$rc
 

@@ -89,18 +89,14 @@ func stagedClusters(t *testing.T) []stagedCluster {
 	return clusters
 }
 
-func findScanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient,
-	scanName string) (*v2.ComplianceScanConfigurationStatus, error) {
-	cfgs, err := svc.ListComplianceScanConfigurations(ctx, &v2.RawQuery{Query: ""})
-	if err != nil {
-		return nil, err
-	}
-	for _, cfg := range cfgs.GetConfigurations() {
-		if cfg.GetScanName() == scanName {
-			return cfg, nil
-		}
-	}
-	return nil, nil
+// scanConfigStatus fetches the scan configuration's status by the id
+// CreateComplianceScanConfiguration returned, instead of listing every
+// config. Each call gets its own deadline so a stalled RPC cannot wedge the
+// surrounding poll past its budget.
+func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return svc.GetComplianceScanConfiguration(callCtx, &v2.ResourceByID{Id: id})
 }
 
 func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctrlClient.Client {
@@ -114,7 +110,11 @@ func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctr
 	return newDynamicClientForConfig(t, restCfg)
 }
 
-func requireClusterSuiteDoneCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc stagedCluster) {
+// requireClusterSuiteCheck asserts on the cluster itself that the suite ran
+// to the expected terminal state: phase DONE and -- because this fixture's
+// profile yields real FAIL checks -- result NON-COMPLIANT. A bare phase
+// check would let a DONE/ERROR suite with well-formed rows pass.
+func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc stagedCluster) {
 	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
 	defer cancel()
 	var suite complianceoperatorv1.ComplianceSuite
@@ -122,6 +122,30 @@ func requireClusterSuiteDoneCheck(c *assert.CollectT, client ctrlClient.Client, 
 	require.NoErrorf(c, err, "getting ComplianceSuite %s on cluster %q (%s)", scanName, sc.name, sc.id)
 	require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
 		"ComplianceSuite %s not DONE on cluster %q (%s) (current phase is %q)", scanName, sc.name, sc.id, suite.Status.Phase)
+	require.Equalf(c, complianceoperatorv1.ResultNonCompliant, suite.Status.Result,
+		"ComplianceSuite %s on cluster %q (%s) has terminal result %q, want NON-COMPLIANT (the profile must produce real FAIL checks; error: %q)",
+		scanName, sc.name, sc.id, suite.Status.Result, suite.Status.ErrorMessage)
+}
+
+// requireBindingProfileCheck asserts the live ScanSettingBinding (which
+// Sensor creates from the Central scan config, named after the suite)
+// references the requested profile: without it, any installed profile
+// yielding PASS and FAIL rows under the suite label would satisfy the
+// UID-keyed comparison.
+func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc stagedCluster) {
+	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
+	defer cancel()
+	var binding complianceoperatorv1.ScanSettingBinding
+	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &binding)
+	require.NoErrorf(c, err, "getting ScanSettingBinding %s on cluster %q (%s)", scanName, sc.name, sc.id)
+	var found bool
+	for _, p := range binding.Profiles {
+		if p.Name == profile && p.Kind == "Profile" {
+			found = true
+		}
+	}
+	require.Truef(c, found, "ScanSettingBinding %s on cluster %q (%s) does not reference profile %q (profiles: %v)",
+		scanName, sc.name, sc.id, profile, binding.Profiles)
 }
 
 // checkResultsByUID returns the cluster's own check results keyed by
@@ -192,12 +216,20 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 // one secured cluster -- a scenario no Prow job or single-cluster kind test
 // can cover -- using the multi-cluster kind harness in
 // tests/e2e/kind-compliance: one scan configuration targeting every staged
-// cluster must fan out, every cluster's ComplianceSuite must run to DONE,
-// and real per-cluster PASS/FAIL results must round-trip to Central
+// cluster must fan out, every cluster's ComplianceSuite must run to its
+// terminal state (phase DONE, result NON-COMPLIANT -- the profile yields
+// real FAIL checks), the ScanSettingBinding must reference the requested
+// profile, and real per-cluster PASS/FAIL results must round-trip to Central
 // attributed to the cluster that produced them.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
+
+	// The pre-poll setup RPCs are quick when healthy; a 2-minute budget
+	// makes a stalled call fail fast instead of wedging the test until go
+	// test's own -timeout kills it.
+	setupCtx, cancelSetup := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancelSetup()
 
 	staged := stagedClusters(t)
 
@@ -207,7 +239,7 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	scanCfgSvc := v2.NewComplianceScanConfigurationServiceClient(conn)
 	resultsSvc := v2.NewComplianceResultsServiceClient(conn)
 
-	integrations, err := integrationSvc.ListComplianceIntegrations(ctx, &v2.RawQuery{Query: ""})
+	integrations, err := integrationSvc.ListComplianceIntegrations(setupCtx, &v2.RawQuery{Query: ""})
 	require.NoError(t, err)
 	clusterIDToName := make(map[string]string, len(integrations.GetIntegrations()))
 	for _, in := range integrations.GetIntegrations() {
@@ -230,7 +262,7 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	}
 
 	for _, sc := range staged {
-		profiles, err := profileSvc.ListComplianceProfiles(ctx, &v2.ProfilesForClusterRequest{ClusterId: sc.id})
+		profiles, err := profileSvc.ListComplianceProfiles(setupCtx, &v2.ProfilesForClusterRequest{ClusterId: sc.id})
 		require.NoError(t, err)
 		require.Truef(t, hasProfile(profiles.GetProfiles(), realProfile),
 			"staged cluster %q (%s) does not expose profile %q", sc.name, sc.id, realProfile)
@@ -249,40 +281,34 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 			Description: "multi-cluster ocp4-cis scan fan-out",
 		},
 	}
-	created, err := scanCfgSvc.CreateComplianceScanConfiguration(ctx, req)
+	created, err := scanCfgSvc.CreateComplianceScanConfiguration(setupCtx, req)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = deleteScanConfig(context.Background(), created.GetId(), scanCfgSvc)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		// A leftover config keeps the profile bound and blocks a local rerun.
+		if err := deleteScanConfig(cleanupCtx, created.GetId(), scanCfgSvc); err != nil {
+			t.Logf("cleanup: deleting scan config %s failed: %v", created.GetId(), err)
+		}
 	})
 
+	// One poll, by the created config's id: Central must report exactly the
+	// staged clusters, each with the suite in its terminal state. The exact
+	// count also rejects rows for clusters that were never staged.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		ours, err := findScanConfigStatus(ctx, scanCfgSvc, scanName)
+		ours, err := scanConfigStatus(ctx, scanCfgSvc, created.GetId())
 		require.NoError(c, err)
-		require.NotNil(c, ours, "scan config %s not found", scanName)
-		statusClusters := make(map[string]bool)
+		require.Lenf(c, ours.GetClusterStatus(), len(staged),
+			"scan config status must list exactly the %d staged clusters, got %d", len(staged), len(ours.GetClusterStatus()))
+		terminal := make(map[string]string, len(ours.GetClusterStatus()))
 		for _, cs := range ours.GetClusterStatus() {
-			statusClusters[cs.GetClusterId()] = true
+			terminal[cs.GetClusterId()] = cs.GetSuiteStatus().GetPhase() + "/" + cs.GetSuiteStatus().GetResult()
 		}
 		for _, sc := range staged {
-			assert.Truef(c, statusClusters[sc.id], "scan config status missing cluster %q (%s)", sc.name, sc.id)
-		}
-	}, 2*time.Minute, 10*time.Second)
-
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		ours, err := findScanConfigStatus(ctx, scanCfgSvc, scanName)
-		require.NoError(c, err)
-		require.NotNil(c, ours, "scan config %s not found", scanName)
-		for _, sc := range staged {
-			var found bool
-			for _, cs := range ours.GetClusterStatus() {
-				if cs.GetClusterId() != sc.id {
-					continue
-				}
-				found = true
-				require.Equalf(c, string(complianceoperatorv1.PhaseDone), cs.GetSuiteStatus().GetPhase(),
-					"cluster %q (%s) has not finished running the scan", sc.name, sc.id)
-			}
-			require.Truef(c, found, "scan config status missing cluster %q (%s)", sc.name, sc.id)
+			require.Containsf(c, terminal, sc.id, "scan config status missing cluster %q (%s)", sc.name, sc.id)
+			require.Equalf(c, string(complianceoperatorv1.PhaseDone)+"/"+string(complianceoperatorv1.ResultNonCompliant),
+				terminal[sc.id],
+				"cluster %q (%s) has not finished the scan (Central reports phase/result)", sc.name, sc.id)
 		}
 	}, 5*time.Minute, 30*time.Second)
 
@@ -298,7 +324,8 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		checkUIDToClusterID := make(map[string]string, len(staged))
 		for _, sc := range staged {
 			client := clusterClients[sc.id]
-			requireClusterSuiteDoneCheck(c, client, scanName, sc)
+			requireClusterSuiteCheck(c, client, scanName, sc)
+			requireBindingProfileCheck(c, client, scanName, realProfile, sc)
 			results := checkResultsByUID(c, client, scanName, sc)
 			for uid := range results {
 				other, dup := checkUIDToClusterID[uid]
@@ -309,7 +336,9 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 			}
 			expectedByCluster[sc.id] = results
 		}
-		rows := centralRowsForScanConfig(ctx, c, resultsSvc, scanName)
+		rowsCtx, cancelRows := context.WithTimeout(ctx, 60*time.Second)
+		defer cancelRows()
+		rows := centralRowsForScanConfig(rowsCtx, c, resultsSvc, scanName)
 		byCluster := make(map[string]map[v2.ComplianceCheckStatus]bool)
 		centralRows := make([]compliancemc.CentralRow, 0, len(rows))
 		for _, r := range rows {
