@@ -21,10 +21,6 @@ CO_NS="openshift-compliance"
 REAL_PROFILE_NAME="${REAL_PROFILE_NAME:-ocp4-cis}"
 TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 
-# ---------------------------------------------------------------------------
-# Compliance Operator install
-# ---------------------------------------------------------------------------
-
 # The CatalogSource lives in the `olm` namespace, NOT openshift-marketplace:
 # kind-ocp's OLM resolves Subscriptions only against CatalogSources in its
 # own namespace.
@@ -113,21 +109,17 @@ install_co() {
   wait_profilebundles_valid
 }
 
-# ---------------------------------------------------------------------------
-# Central sizing: overrides the framework's write_central_config
-# ---------------------------------------------------------------------------
+# Overrides the framework's write_central_config.
 write_central_config() {
   MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
     envsubst "$CENTRAL_TEMPLATE_VARS" \
     <"$SUITE_DIR/yaml/roxie-central.yaml" >"$WORK/roxie-central.yaml"
 }
 
-# ---------------------------------------------------------------------------
-# Compliance readiness gate: overrides the framework's cluster_ready
-# ---------------------------------------------------------------------------
-# No scan is created here: Central rejects a second scan configuration
-# reusing a profile already bound on a cluster, so a setup-side scan would
-# collide with the Go test's -- the test creates its own.
+# Overrides the framework's cluster_ready. No scan is created here: Central
+# rejects a second scan configuration reusing a profile already bound on a
+# cluster, so a setup-side scan would collide with the Go test's -- the test
+# creates its own.
 cluster_ready() {
   local name="$1" cid="${2:-}" deadline status profiles
   info "waiting for cluster '$name' to be compliance-ready in Central"
