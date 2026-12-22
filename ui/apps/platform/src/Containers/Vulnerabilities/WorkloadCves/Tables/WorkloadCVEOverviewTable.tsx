@@ -30,7 +30,6 @@ import { ACTION_COLUMN_POPPER_PROPS } from 'constants/tables';
 import { generateVisibilityForColumns, getHiddenColumnCount } from 'hooks/useManagedColumns';
 import type { ManagedColumns } from 'hooks/useManagedColumns';
 import VulnerabilitySeverityIconText from 'Components/PatternFly/IconText/VulnerabilitySeverityIconText';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import { hasKnownExploit, hasKnownRansomwareCampaignUse } from '../../utils/vulnerabilityUtils';
 import {
     aggregateByCVSS,
@@ -99,7 +98,7 @@ export const defaultColumns = {
         isUntoggleAble: true,
     },
     imagesBySeverity: {
-        title: 'Severity',
+        title: 'Top severity',
         isShownByDefault: true,
     },
     topCvss: {
@@ -232,7 +231,6 @@ export type WorkloadCVEOverviewTableProps = {
     isFiltered: boolean;
     // Retained for API compatibility with the overview page; the CVE list now shows a single
     // highest-severity column instead of the per-severity distribution, so it is no longer used here.
-    filteredSeverities?: VulnerabilitySeverityLabel[];
     selectedCves: ReturnType<typeof useMap<string, CveSelectionsProps['cves'][number]>>;
     createTableActions?: (cve: {
         cve: string;
@@ -277,8 +275,7 @@ function WorkloadCVEOverviewTable({
                         sort={getSortParams('Severity')}
                         tooltip="Highest severity of this CVE across affected images"
                     >
-                        Severity
-                        {isFiltered && <DynamicColumnIcon />}
+                        Top severity
                     </TooltipTh>
                     <TooltipTh
                         className={getVisibilityClass('topCvss')}
@@ -442,7 +439,7 @@ function WorkloadCVEOverviewTable({
                                             </Link>
                                         </Td>
                                         <Td
-                                            dataLabel="Severity"
+                                            dataLabel="Top severity"
                                             className={getVisibilityClass('imagesBySeverity')}
                                         >
                                             {highestSeverity ? (

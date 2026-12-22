@@ -18,7 +18,6 @@ import WorkloadCVEOverviewTable, {
     tableId,
     unfilteredImageCountQuery,
 } from '../Tables/WorkloadCVEOverviewTable';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import TableEntityToolbar from '../../components/TableEntityToolbar';
 import type { TableEntityToolbarProps } from '../../components/TableEntityToolbar';
 import ExceptionRequestModal from '../../components/ExceptionRequestModal/ExceptionRequestModal';
@@ -173,7 +172,6 @@ function CVEsTableContainer({
                     unfilteredImageCount={imageCountData?.imageCount || 0}
                     getSortParams={getSortParams}
                     isFiltered={isFiltered}
-                    filteredSeverities={searchFilter.Severity as VulnerabilitySeverityLabel[]}
                     selectedCves={selectedCves}
                     vulnerabilityState={vulnerabilityState}
                     createTableActions={createTableActions}

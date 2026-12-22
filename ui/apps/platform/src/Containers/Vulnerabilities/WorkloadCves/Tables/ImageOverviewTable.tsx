@@ -24,11 +24,7 @@ import GenerateSbomModal from '../../components/GenerateSbomModal';
 import { getSbomGenerationStatusMessage } from '../../utils/getSbomGenerationStatusMessage';
 import ImageNameLink from '../components/ImageNameLink';
 import SeverityCountLabels from '../../components/SeverityCountLabels';
-import type {
-    SignatureVerificationResult,
-    VulnerabilitySeverityLabel,
-    WatchStatus,
-} from '../../types';
+import type { SignatureVerificationResult, WatchStatus } from '../../types';
 import ImageScanningIncompleteLabel from '../components/ImageScanningIncompleteLabel';
 import VerifiedSignatureLabel, {
     getVerifiedSignatureInResults,
@@ -208,7 +204,6 @@ export type ImageOverviewTableProps = {
     tableState: TableUIState<Image>;
     getSortParams: UseURLSortResult['getSortParams'];
     isFiltered: boolean;
-    filteredSeverities?: VulnerabilitySeverityLabel[];
     hasWriteAccessForWatchedImage: boolean;
     onWatchImage: (imageName: string) => void;
     onUnwatchImage: (imageName: string) => void;
@@ -220,7 +215,6 @@ function ImageOverviewTable({
     tableState,
     getSortParams,
     isFiltered,
-    filteredSeverities,
     hasWriteAccessForWatchedImage,
     onWatchImage,
     onUnwatchImage,
@@ -410,7 +404,6 @@ function ImageOverviewTable({
                                             lowCount={lowCount}
                                             unknownCount={unknownCount}
                                             entity="image"
-                                            filteredSeverities={filteredSeverities}
                                         />
                                     </Td>
                                     <Td

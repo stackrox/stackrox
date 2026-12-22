@@ -11,7 +11,6 @@ import ColumnManagementButton from 'Components/ColumnManagementButton';
 import DeploymentsTable, { defaultColumns, tableId } from '../Tables/DeploymentOverviewTable';
 import TableEntityToolbar from '../../components/TableEntityToolbar';
 import type { TableEntityToolbarProps } from '../../components/TableEntityToolbar';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import { useDeployments } from './useDeployments';
 
 type DeploymentsTableContainerProps = {
@@ -90,7 +89,6 @@ function DeploymentsTableContainer({
                     tableState={tableState}
                     getSortParams={getSortParams}
                     isFiltered={isFiltered}
-                    filteredSeverities={searchFilter.Severity as VulnerabilitySeverityLabel[]}
                     onClearFilters={() => {
                         onFilterChange({});
                         pagination.setPage(1);
