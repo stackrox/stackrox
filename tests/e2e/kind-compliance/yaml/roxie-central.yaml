@@ -1,6 +1,3 @@
-# The framework's ../kind-multicluster/yaml/roxie-central.yaml with the
-# Scanner V4 CPU requests cut to 10m (sizing rationale: README.md).
-# Everything else is kept identical to the framework template.
 roxie:
   version: "${MAIN_IMAGE_TAG}"
   imageRegistry: "${MC_IMAGE_REGISTRY}"
@@ -9,10 +6,6 @@ central:
   resourceProfile: ci
   spec:
     customize:
-      # Scanner V4 runs on the frozen ci-minimal vulnerability bundle (see
-      # the framework README). The readiness env var keeps the matcher
-      # NotReady until the store is loaded, so a Ready matcher is a serving
-      # matcher -- the scanning gate relies on it.
       envVars:
       - name: SCANNER_V4_MATCHER_READINESS
         value: vulnerability

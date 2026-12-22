@@ -11,8 +11,6 @@ class Job:
     require_konflux_build: bool = False
     is_ui_test: bool = False
     require_nightly: bool = False
-    # Too costly to run on every push: pr_only jobs never run on branch/tag
-    # pushes, only on PRs, and only when opted into via require_pr_label.
     pr_only: bool = False
 
     def should_run(self, inputs):

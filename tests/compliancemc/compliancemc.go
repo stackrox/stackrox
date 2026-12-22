@@ -1,7 +1,3 @@
-// Package compliancemc compares Central's per-cluster compliance check
-// results with the clusters' own, proving per-cluster attribution. Plain
-// package, no e2e build tag: the repo's standard unit-test invocation runs
-// its tests (same pattern as tests/k8sutil).
 package compliancemc
 
 import (
@@ -18,11 +14,7 @@ type CentralRow struct {
 	Status    v2.ComplianceCheckStatus
 }
 
-// NormalizeCOStatus maps a CO check status to the v2 status Central reports
-// for it. The default must stay in lockstep with the production converters,
-// which disagree on unknown statuses: sensor maps the seven real statuses
-// one-to-one and drops the rest; central's storage-to-v2 converter reports
-// the leftovers as MANUAL.
+// Sensor drops unknown statuses, but Central's storage-to-v2 converter reports them as MANUAL.
 func NormalizeCOStatus(status complianceoperatorv1.ComplianceCheckStatus) v2.ComplianceCheckStatus {
 	switch status {
 	case complianceoperatorv1.CheckResultPass:
@@ -44,10 +36,6 @@ func NormalizeCOStatus(status complianceoperatorv1.ComplianceCheckStatus) v2.Com
 	}
 }
 
-// CompareCheckResults returns one human-readable line per attribution
-// mismatch; nil when Central's rows match each cluster's own results exactly
-// (same check UIDs and statuses per cluster ID, no duplicate rows, no rows
-// for cluster IDs outside expected).
 func CompareCheckResults(expected map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, central []CentralRow) []string {
 	centralByCluster := make(map[string]map[string]v2.ComplianceCheckStatus, len(expected))
 	var mismatches []string

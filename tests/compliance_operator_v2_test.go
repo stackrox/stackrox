@@ -114,9 +114,6 @@ func createDynamicClient(t testutils.T) ctrlClient.Client {
 	return newDynamicClientForConfig(t, getConfig(t))
 }
 
-// newDynamicClientForConfig builds a controller-runtime client for one
-// specific cluster's REST config: the default kubeconfig, or in the
-// multi-cluster suite one staged kubeconfig per cluster.
 func newDynamicClientForConfig(t testutils.T, restCfg *rest.Config) ctrlClient.Client {
 	restCfg.WarningHandler = rest.NoWarnings{}
 	k8sClient := createK8sClientWithConfig(t, restCfg)

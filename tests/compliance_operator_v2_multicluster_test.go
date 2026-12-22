@@ -39,8 +39,6 @@ type stagedCluster struct {
 	id   string
 }
 
-// proofRow is one cluster row of the framework's readiness artifact,
-// proof.json (tests/e2e/kind-multicluster).
 type proofRow struct {
 	Name      string `json:"name"`
 	Ready     bool   `json:"ready"`
@@ -88,8 +86,6 @@ func stagedClusters(t *testing.T) []stagedCluster {
 	return clusters
 }
 
-// Each call gets its own deadline so a stalled RPC cannot wedge the
-// surrounding poll past its budget.
 func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -167,10 +163,7 @@ func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName st
 	return results
 }
 
-// Pages past the endpoint's 1000-row cap, sorted by _id because the SQL
-// pagination builder maps DocID to the primary key (the result UID), making
-// offsets deterministic; fails on truncation rather than compare a partial
-// set.
+// SQL maps DocID to the unique result UID, so page offsets are deterministic.
 func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
 	const pageLimit = 1000
@@ -206,17 +199,10 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 	return rows
 }
 
-// TestComplianceV2MultiClusterScanFanout fans one scan configuration out to
-// every staged cluster and verifies per-cluster attribution end to end --
-// a scenario no single-cluster test can cover. See
-// tests/e2e/kind-compliance/README.md for the harness and the full contract.
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
 	ctx := context.Background()
 
-	// The pre-poll setup RPCs are quick when healthy; a 2-minute budget
-	// makes a stalled call fail fast instead of wedging the test until go
-	// test's own -timeout kills it.
 	setupCtx, cancelSetup := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancelSetup()
 

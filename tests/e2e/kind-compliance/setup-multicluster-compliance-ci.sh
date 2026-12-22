@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 # @language: bash
-#
-# Compliance suite on the multi-cluster kind-ocp framework. Env reference
-# and local-run recipe: README.md. The test assertions live in
-# tests/compliance_operator_v2_multicluster_test.go.
 set -euo pipefail
 
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -66,10 +62,7 @@ EOF
   csv=""
   while [[ -z "$csv" ]]; do
     csv="$(kubectl --request-timeout=30s -n "$CO_NS" get subscription compliance-operator-sub -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
-    # The catalog's declared channel head name may not match the CSV it
-    # actually ships; fall back to whatever compliance-operator CSV OLM
-    # installed. The lookup stays retryable so a transient kubectl failure
-    # cannot abort setup before the deadline below.
+    # The catalog's declared channel head may not match the CSV it ships.
     if [[ -z "$csv" ]] || ! kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" >/dev/null 2>&1; then
       csv="$(kubectl --request-timeout=30s -n "$CO_NS" get csv -o name 2>/dev/null \
         | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1 || true)"
@@ -109,17 +102,14 @@ install_co() {
   wait_profilebundles_valid
 }
 
-# Overrides the framework's write_central_config.
 write_central_config() {
   MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
     envsubst "$CENTRAL_TEMPLATE_VARS" \
     <"$SUITE_DIR/yaml/roxie-central.yaml" >"$WORK/roxie-central.yaml"
 }
 
-# Overrides the framework's cluster_ready. No scan is created here: Central
-# rejects a second scan configuration reusing a profile already bound on a
-# cluster, so a setup-side scan would collide with the Go test's -- the test
-# creates its own.
+# A setup scan would block the Go test because Central rejects a second
+# scan configuration for the same profile on a cluster.
 cluster_ready() {
   local name="$1" cid="${2:-}" deadline status profiles
   info "waiting for cluster '$name' to be compliance-ready in Central"

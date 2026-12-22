@@ -1,7 +1,3 @@
-# The compliance suite's driver on the multi-cluster kind-ocp framework
-# (tests/e2e/kind-multicluster/). Dispatched by
-# .github/workflows/e2e-dispatch.yaml; the trigger recipe lives in
-# tests/e2e/kind-compliance/README.md (## CI).
 name: e2e-multicluster-compliance-kind
 
 on:
@@ -80,8 +76,6 @@ jobs:
           # The input, not the action ref, decides the kind-ocp binary;
           # the v0.5.0 actions still default to v0.4.4.
           kind_ocp_version: v0.5.0
-          # Release asset instead of go install: skips the Go toolchain
-          # download and compile.
           use_release_binary: 'true'
 
       - name: Start the load balancer provider
@@ -123,8 +117,6 @@ jobs:
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
 
       - name: Add Go bin directory to PATH (for the report target)
-        # The tests Makefile's report target invokes go-junit-report by bare
-        # name; nothing else puts $(go env GOPATH)/bin on PATH.
         run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Run multi-cluster compliance Go tests
@@ -145,9 +137,6 @@ jobs:
         # teardown steps below still need.
         timeout-minutes: 10
         env:
-          # Empty when create never emitted its inventory (an interrupted
-          # create can still leave live clusters, but their contexts are
-          # unknown here; the ephemeral runner makes those moot).
           MC_CONTEXTS: ${{ env.MC_CLUSTER_CONTEXTS }}
         run: |
           set -euo pipefail
