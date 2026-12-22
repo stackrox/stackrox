@@ -1236,7 +1236,7 @@ func cveEPSS(ctx context.Context, enrichments map[string][]json.RawMessage) (map
 //
 // TODO(ROX-26672): Remove vulnName and advisory parameters.
 // They are part of a temporary patch until we stop making RHSAs the top-level vulnerability.
-func cvssMetrics(_ context.Context, vuln *claircore.Vulnerability, vulnName string, nvdVuln nvdschema.CVEAPIJSON20CVEItem, advisory csaf.Advisory) ([]*v4.VulnerabilityReport_Vulnerability_CVSS, error) {
+func cvssMetrics(ctx context.Context, vuln *claircore.Vulnerability, vulnName string, nvdVuln nvdschema.CVEAPIJSON20CVEItem, advisory csaf.Advisory) ([]*v4.VulnerabilityReport_Vulnerability_CVSS, error) {
 	var metrics []*v4.VulnerabilityReport_Vulnerability_CVSS
 	var preferredCVSS *v4.VulnerabilityReport_Vulnerability_CVSS
 	var preferredErr error
@@ -1266,16 +1266,20 @@ func cvssMetrics(_ context.Context, vuln *claircore.Vulnerability, vulnName stri
 		preferredCVSS, preferredErr = vulnCVSS(vuln, v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_OSV)
 	case strings.EqualFold(vuln.Updater, manual.UpdaterName):
 		src := sourceFromLinks(vuln.Links)
-		// When both NVD and manual data have available NVD CVSS scores, use the NVD score.
-		// And only the NVD score is included in the metrics, as the manual data originates from the same
-		if src == v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_NVD {
-			preferredCVSS, preferredErr = nvdCVSS(nvdVuln)
-			if preferredCVSS != nil {
-				metrics = append(metrics, preferredCVSS)
-			}
-			return metrics, preferredErr
-		}
 		preferredCVSS, preferredErr = vulnCVSS(vuln, src)
+		// When both NVD and manual data have available NVD CVSS scores, use
+		// the NVD score unless the manual entry has a newer CVSS version than
+		// NVD.
+		if src == v4.VulnerabilityReport_Vulnerability_CVSS_SOURCE_NVD {
+			cvss, err := nvdCVSS(nvdVuln)
+			if err != nil {
+				slog.DebugContext(ctx, "no NVD CVSS score for manual vulnerability",
+					"vuln_name", vuln.Name,
+					"reason", err)
+			} else if cvss.GetV3() != nil || (cvss.GetV2() != nil && preferredCVSS.GetV3() == nil) {
+				preferredCVSS = cvss
+			}
+		}
 	}
 
 	if preferredCVSS != nil {
