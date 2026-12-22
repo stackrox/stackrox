@@ -849,11 +849,8 @@ func (l *loopImpl) reprocessWatchedImage(name string) bool {
 		FetchOpt: imageEnricher.IgnoreExistingImages,
 	}
 
-	ctx := emptyCtx
-	if features.DelegateWatchedImageReprocessing.Enabled() {
-		ctx = delegateScanCtx
-		enrichmentCtx.Delegable = true
-	}
+	ctx := delegateScanCtx
+	enrichmentCtx.Delegable = true
 
 	img, err := imageEnricher.EnrichImageByName(ctx, l.imageEnricher, enrichmentCtx, name)
 	if err != nil {
@@ -877,11 +874,8 @@ func (l *loopImpl) reprocessWatchedImageV2(name string) bool {
 		FetchOpt: imageEnricher.IgnoreExistingImages,
 	}
 
-	ctx := emptyCtx
-	if features.DelegateWatchedImageReprocessing.Enabled() {
-		ctx = delegateScanCtx
-		enrichmentCtx.Delegable = true
-	}
+	ctx := delegateScanCtx
+	enrichmentCtx.Delegable = true
 
 	img, err := imageEnricher.EnrichImageV2ByName(ctx, l.imageEnricherV2, enrichmentCtx, name)
 	if err != nil {

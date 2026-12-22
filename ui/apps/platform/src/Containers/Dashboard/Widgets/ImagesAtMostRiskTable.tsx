@@ -1,5 +1,5 @@
 import { HashLink as Link } from 'react-router-hash-link';
-import { Tooltip, Truncate } from '@patternfly/react-core';
+import { Flex, FlexItem, Tooltip, Truncate } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import { CriticalSeverityIcon, ImportantSeverityIcon } from 'Components/PatternFly/SeverityIcons';
@@ -97,32 +97,48 @@ function ImagesAtMostRiskTable({
                             {priority}
                         </Td>
                         <Td dataLabel="Critical CVEs">
-                            <CriticalSeverityIcon
-                                className="pf-v6-u-display-inline pf-v6-u-mr-xs"
-                                color={
-                                    countCritical(imageVulnerabilityCounter, cveStatusOption) === 0
-                                        ? noViolationsColor
-                                        : undefined
-                                }
-                            />
-                            <span>
-                                {cveStatusOption === 'Fixable'
-                                    ? `${imageVulnerabilityCounter.critical.fixable} fixable`
-                                    : `${imageVulnerabilityCounter.critical.total} CVEs`}
-                            </span>
+                            <Flex
+                                direction={{ default: 'row' }}
+                                spaceItems={{ default: 'spaceItemsXs' }}
+                            >
+                                <CriticalSeverityIcon
+                                    color={
+                                        countCritical(
+                                            imageVulnerabilityCounter,
+                                            cveStatusOption
+                                        ) === 0
+                                            ? noViolationsColor
+                                            : undefined
+                                    }
+                                />
+                                <FlexItem>
+                                    {cveStatusOption === 'Fixable'
+                                        ? `${imageVulnerabilityCounter.critical.fixable} fixable`
+                                        : `${imageVulnerabilityCounter.critical.total} CVEs`}
+                                </FlexItem>
+                            </Flex>
                         </Td>
                         <Td className="pf-v6-u-pr-0" dataLabel="Important CVEs">
-                            <ImportantSeverityIcon
-                                className="pf-v6-u-display-inline pf-v6-u-mr-xs"
-                                color={
-                                    countImportant(imageVulnerabilityCounter, cveStatusOption) === 0
-                                        ? noViolationsColor
-                                        : undefined
-                                }
-                            />
-                            {cveStatusOption === 'Fixable'
-                                ? `${imageVulnerabilityCounter.important.fixable} fixable`
-                                : `${imageVulnerabilityCounter.important.total} CVEs`}
+                            <Flex
+                                direction={{ default: 'row' }}
+                                spaceItems={{ default: 'spaceItemsXs' }}
+                            >
+                                <ImportantSeverityIcon
+                                    color={
+                                        countImportant(
+                                            imageVulnerabilityCounter,
+                                            cveStatusOption
+                                        ) === 0
+                                            ? noViolationsColor
+                                            : undefined
+                                    }
+                                />
+                                <FlexItem>
+                                    {cveStatusOption === 'Fixable'
+                                        ? `${imageVulnerabilityCounter.important.fixable} fixable`
+                                        : `${imageVulnerabilityCounter.important.total} CVEs`}
+                                </FlexItem>
+                            </Flex>
                         </Td>
                     </Tr>
                 ))}

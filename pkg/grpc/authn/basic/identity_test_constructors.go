@@ -18,9 +18,10 @@ func contextWithBasicIdentityForTest(
 	roles []permissions.ResolvedRole,
 	authProvider authproviders.Provider,
 ) context.Context {
+	// Match the store-based role mapper, which excludes None from resolved roles.
 	contextIdentity := &identity{
 		username:      name,
-		resolvedRoles: roles,
+		resolvedRoles: authn.FilterOutNoneRole(roles),
 		authProvider:  authProvider,
 	}
 	return authn.ContextWithIdentity(context.Background(), contextIdentity, t)

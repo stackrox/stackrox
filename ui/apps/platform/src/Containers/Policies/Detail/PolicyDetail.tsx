@@ -276,8 +276,8 @@ function PolicyDetail({
                 </AlertGroup>
             </PageSection>
             <ConfirmationModal
-                title={'Delete policy?'}
-                ariaLabel="Confirm delete"
+                title="Delete policy?"
+                ariaLabelledBy="confirm-delete-title"
                 confirmText="Delete"
                 isLoading={isRequesting}
                 isOpen={isDeleteOpen}
@@ -288,8 +288,8 @@ function PolicyDetail({
                 violations.
             </ConfirmationModal>
             <ConfirmationModal
-                title={`Save policy as Custom Resource?`}
-                ariaLabel="Save as Custom Resource"
+                title="Save policy as Custom Resource?"
+                ariaLabelledBy="confirm-save-title"
                 confirmText="Yes"
                 isLoading={isRequesting}
                 isOpen={isSaveAsCustomResourceOpen}

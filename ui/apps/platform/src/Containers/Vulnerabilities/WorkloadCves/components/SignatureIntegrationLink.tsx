@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router-dom-v5-compat';
 import {
     getIntegrationsListPath,
     signatureIntegrationDescriptor as descriptor,
@@ -17,7 +17,10 @@ function SignatureIntegrationLink({ result }: SignatureIntegrationLinkProps) {
     const { hasReadAccess } = usePermissions();
     const displayName = result.verifierName || result.verifierId;
     const { type } = descriptor;
-    const detailsUrl = `${getIntegrationsListPath(source, type)}/view/${result.verifierId}`;
+    // ROX-40093: verifierId is server-provided, so encode it to keep it a single path segment.
+    const detailsUrl = `${getIntegrationsListPath(source, type)}/view/${encodeURIComponent(
+        result.verifierId
+    )}`;
 
     if (hasReadAccess('Integration')) {
         return <Link to={detailsUrl}>{displayName}</Link>;

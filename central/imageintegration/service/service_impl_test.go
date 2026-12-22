@@ -17,6 +17,7 @@ import (
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/grpc/testutils"
 	nodeMocks "github.com/stackrox/rox/pkg/nodes/enricher/mocks"
 	"github.com/stackrox/rox/pkg/protoassert"
 	registryTypes "github.com/stackrox/rox/pkg/registries/types"
@@ -31,6 +32,10 @@ import (
 )
 
 var _ types.Scanner = (*fakeScanner)(nil)
+
+func TestImageIntegrationServiceAuthorization(t *testing.T) {
+	testutils.AssertRPCsDenySensors(t, &serviceImpl{})
+}
 
 type fakeScanner struct{}
 

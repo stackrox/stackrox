@@ -72,7 +72,6 @@ var (
 )
 
 func TestReconcileAdmissionControllerDef(t *testing.T) {
-	t.Setenv("ROX_ADMISSION_CONTROLLER_CONFIG", "true")
 	cases := map[string]admissionControllerDefaultingTestCase{
 		"install: empty spec": {
 			Spec:   platform.SecuredClusterSpec{},

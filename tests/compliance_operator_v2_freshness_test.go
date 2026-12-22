@@ -9,11 +9,9 @@ import (
 	"time"
 
 	complianceoperatorv1 "github.com/ComplianceAsCode/compliance-operator/pkg/apis/compliance/v1alpha1"
-	v1 "github.com/stackrox/rox/generated/api/v1"
 	v2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/pkg/testutils/centralgrpc"
@@ -25,27 +23,6 @@ import (
 	"k8s.io/client-go/kubernetes"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-func skipUnlessComplianceFreshnessEnabled(t *testing.T) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	conn := centralgrpc.GRPCConnectionToCentral(t)
-	resp, err := v1.NewFeatureFlagServiceClient(conn).GetFeatureFlags(ctx, &v1.Empty{})
-	require.NoError(t, err, "failed to retrieve feature flags")
-
-	envVar := features.ComplianceSurfaceStaleData.EnvVar()
-	for _, flag := range resp.GetFeatureFlags() {
-		if flag.GetEnvVar() == envVar {
-			if !flag.GetEnabled() {
-				t.Skipf("%s is disabled on Central", envVar)
-			}
-			return
-		}
-	}
-	t.Skipf("feature flag %s not reported by Central", envVar)
-}
 
 // scheduleAt returns a daily schedule at t's UTC hour:minute. Central evaluates schedules
 // against UTC regardless of its clock's timezone, so no UTC assumption about Central itself
@@ -240,7 +217,6 @@ func createFreshnessProfile(ctx context.Context, t *testing.T, dynClient ctrlCli
 // never STALE. Must run non-parallel: other tests in this suite scale Sensor to 0, which would
 // starve this test's scan of sensor updates.
 func TestComplianceV2FreshnessCurrent(t *testing.T) {
-	skipUnlessComplianceFreshnessEnabled(t)
 	ctx := context.Background()
 	dynClient := createDynamicClient(t)
 	conn := centralgrpc.GRPCConnectionToCentral(t)
@@ -297,7 +273,6 @@ func TestComplianceV2FreshnessCurrent(t *testing.T) {
 // TestComplianceV2FreshnessStaleViaSweeper proves the freshness sweeper flips CURRENT results to
 // STALE once a schedule tick passes with no refresh. Must run non-parallel: it scales Sensor to 0.
 func TestComplianceV2FreshnessStaleViaSweeper(t *testing.T) {
-	skipUnlessComplianceFreshnessEnabled(t)
 	ctx := context.Background()
 	k8sClient := createK8sClient(t)
 	dynClient := createDynamicClient(t)
@@ -410,7 +385,6 @@ func TestComplianceV2FreshnessStaleViaSweeper(t *testing.T) {
 // with no near-term tick so the sweeper can't also produce STALE here. Must run non-parallel:
 // other tests in this suite scale Sensor to 0, which would starve this test's relays.
 func TestComplianceV2FreshnessStaleViaScanWatcherTimeout(t *testing.T) {
-	skipUnlessComplianceFreshnessEnabled(t)
 	ctx := context.Background()
 	k8sClient := createK8sClient(t)
 	dynClient := createDynamicClient(t)

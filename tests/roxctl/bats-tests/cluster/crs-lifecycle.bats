@@ -12,7 +12,6 @@ setup_file() {
 
     export crs_name="crs-${RANDOM}-${RANDOM}"
     out_dir="$(mktemp -d)"; export out_dir
-    export ROX_CLUSTER_REGISTRATION_SECRETS=true
 }
 
 teardown_file() {

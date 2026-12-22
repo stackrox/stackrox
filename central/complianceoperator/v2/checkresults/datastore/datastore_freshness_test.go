@@ -8,7 +8,6 @@ import (
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac/testconsts"
 	"github.com/stackrox/rox/pkg/sync"
@@ -18,7 +17,6 @@ import (
 // result's LastStartedTime relative to the stored row, under the KeyFence shared with
 // MarkScanChecksStale.
 func (s *complianceCheckResultDataStoreTestSuite) TestUpsertResultDerivesFreshness() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	older := now.Add(-10 * time.Hour)
 	newer := now.Add(-5 * time.Minute)
@@ -146,7 +144,9 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 		s.Require().Equal(int64(1), updated)
 		s.assertFreshness(priorRec.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
 		s.assertFreshness(refreshedRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
-		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan is untouched by the stale marking; it is CURRENT because UpsertResult
+		// derives freshness on first sighting, not because the marking touched it.
+		s.assertFreshness(otherRec.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 	})
 
 	s.Run("second call is idempotent", func() {
@@ -197,7 +197,6 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStale() {
 // other's result with a stale snapshot. The fence makes each side re-read under the lock, so the
 // outcome below is deterministic regardless of which goroutine's critical section runs first.
 func (s *complianceCheckResultDataStoreTestSuite) TestConcurrentUpsertVsStaleMarking() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	pivot := now.Add(-5 * time.Minute)
 	oldTime := now.Add(-10 * time.Hour)
@@ -331,11 +330,13 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfi
 		s.Require().Equal(int64(2), updated)
 		s.assertFreshness(oldA1.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
 		s.assertFreshness(oldA2.GetId(), storage.ComplianceOperatorCheckResultV2_STALE)
-		// Recent row (newer than cutoff) and nil-timestamp row keep their initial UNKNOWN.
-		s.assertFreshness(recentA.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The recent row is CURRENT because UpsertResult derives freshness on first sighting;
+		// the nil-timestamp row keeps UNKNOWN since freshness cannot be evaluated.
+		s.assertFreshness(recentA.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 		s.assertFreshness(nilA.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
-		// The other scan configuration is untouched even though its row predates the cutoff.
-		s.assertFreshness(oldB.GetId(), storage.ComplianceOperatorCheckResultV2_UNKNOWN)
+		// The other scan configuration is untouched by the stale marking even though its row
+		// predates the cutoff; it is CURRENT because UpsertResult derived freshness on insert.
+		s.assertFreshness(oldB.GetId(), storage.ComplianceOperatorCheckResultV2_CURRENT)
 	})
 
 	s.Run("second call is idempotent", func() {
@@ -383,7 +384,6 @@ func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfi
 // reverted, and a row the timeout hook already made STALE stays STALE. The net effect is zero
 // changes, and re-running is a no-op.
 func (s *complianceCheckResultDataStoreTestSuite) TestMarkScanChecksStaleByConfigAgreesWithWriteHooks() {
-	s.T().Setenv(features.ComplianceSurfaceStaleData.EnvVar(), "true")
 	now := time.Now()
 	// grace mirrors the freshness sweeper's: the sum of the two scan-watcher timeouts.
 	grace := env.ComplianceScanScheduleWatcherTimeout.DurationSetting() + env.ComplianceScanWatcherTimeout.DurationSetting()

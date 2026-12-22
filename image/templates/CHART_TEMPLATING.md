@@ -58,10 +58,9 @@ During meta-templating, variables are accessed via the top-level context (`.`). 
 Feature flags provide a way to customize chart behavior during feature development. They can be accessed in templates like this:
 
 ```yaml
-[<- if .FeatureFlags.ROX_ADMISSION_CONTROLLER_CONFIG >]
-  listenOnCreates: true
-[<- else >]
-  listenOnCreates: false
+[<- if .FeatureFlags.ROX_SENSITIVE_FILE_ACTIVITY >]
+fact:
+  exposeMonitoring: {{ ._rox.exposeMonitoring }}
 [<- end >]
 ```
 
@@ -97,8 +96,6 @@ The chart instantiation process is implemented in several key files:
 
 4. **Instantiation in the Operator**: https://github.com/stackrox/stackrox/blob/master/image/embed_charts.go, function `LoadChart`.
 
-5. **Instantiation in Central handler**: https://github.com/stackrox/stackrox/blob/master/central/helmcharts/service_impl.go, function `servceChart`.
-
 
 ### Chart Instantiation
 
@@ -112,7 +109,3 @@ To verify chart changes, use the chart tests under
 
 Chart instantiation uses the default feature flag configuration from
 https://github.com/stackrox/stackrox/blob/master/pkg/features/list.go.
-
-### Legacy Deployment Integration
-
-For the legacy deployment method using "manifest bundles", the Helm charts are instantiated in a particular style that differs from the standard roxctl output. This process also uses the same meta-templating system but may apply different MetaValues depending on the deployment context.

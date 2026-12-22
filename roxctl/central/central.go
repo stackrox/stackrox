@@ -2,7 +2,6 @@ package central
 
 import (
 	"github.com/spf13/cobra"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/roxctl/central/backup"
 	"github.com/stackrox/rox/roxctl/central/cert"
 	"github.com/stackrox/rox/roxctl/central/crs"
@@ -14,6 +13,7 @@ import (
 	"github.com/stackrox/rox/roxctl/central/m2m"
 	"github.com/stackrox/rox/roxctl/central/migratetooperator"
 	"github.com/stackrox/rox/roxctl/central/userpki"
+	centralversion "github.com/stackrox/rox/roxctl/central/version"
 	"github.com/stackrox/rox/roxctl/central/whoami"
 	"github.com/stackrox/rox/roxctl/common/environment"
 )
@@ -30,15 +30,14 @@ func Command(cliEnvironment environment.Environment) *cobra.Command {
 		backup.Command(cliEnvironment, new(true)),
 		debug.Command(cliEnvironment),
 		userpki.Command(cliEnvironment),
+		centralversion.Command(cliEnvironment),
 		whoami.Command(cliEnvironment),
 		initbundles.Command(cliEnvironment),
 		login.Command(cliEnvironment),
 		export.Command(cliEnvironment),
 		m2m.Command(cliEnvironment),
 		migratetooperator.Command(cliEnvironment),
+		crs.Command(cliEnvironment),
 	)
-	if features.ClusterRegistrationSecrets.Enabled() {
-		c.AddCommand(crs.Command(cliEnvironment))
-	}
 	return c
 }

@@ -3,8 +3,6 @@ package vmhelpers
 import (
 	"context"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	v2 "github.com/stackrox/rox/generated/api/v2"
@@ -113,7 +111,9 @@ func WaitForV2VMLatestScan(ctx context.Context, client v2.VirtualMachineV2Servic
 	})
 }
 
-// WaitForV2ScanReady polls until the VM has scanned components and none are NOT_SCANNED.
+// WaitForV2ScanReady waits for a timestamped scan with a complete, nonempty component list
+// and no NOT_SCANNED rows.
+// A rescan can mark the persisted rows SCAN_PENDING while they are still available to query.
 func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceClient, opts WaitOptions, id string) (*v2.VMDetail, error) {
 	var detail *v2.VMDetail
 	err := pollUntil(ctx, opts, fmt.Sprintf("V2 scan ready (id=%q)", id), func(ctx context.Context) (bool, string, error) {
@@ -121,9 +121,8 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 		if err != nil {
 			return false, "", fmt.Errorf("get vm %s: %w", id, err)
 		}
-		scan := vm.GetLatestScan()
-		if scan == nil {
-			return false, "latest_scan is nil", nil
+		if vm.GetLatestScan().GetScanTime() == nil {
+			return false, "waiting for scan timestamp", nil
 		}
 
 		comps, total, err := ListAllVMComponents(ctx, client, id)
@@ -131,36 +130,16 @@ func WaitForV2ScanReady(ctx context.Context, client v2.VirtualMachineV2ServiceCl
 			return false, "", err
 		}
 
-		var ready, pending []string
-		if total > 0 {
-			ready = append(ready, fmt.Sprintf("components=%d", total))
-		} else {
-			pending = append(pending, "components")
+		if len(comps) == 0 || len(comps) != int(total) {
+			return false, fmt.Sprintf("components=%d/%d", len(comps), total), nil
 		}
-
-		if total > 0 && !slices.ContainsFunc(comps, func(c *v2.VMComponentRow) bool {
-			return c.GetScanStatus() == v2.ScanStatus_NOT_SCANNED || c.GetScanStatus() == v2.ScanStatus_SCAN_PENDING
-		}) {
-			ready = append(ready, "all-scanned")
-		} else {
-			pending = append(pending, "all-scanned")
+		for _, c := range comps {
+			if c.GetScanStatus() == v2.ScanStatus_NOT_SCANNED {
+				return false, fmt.Sprintf("component %q is NOT_SCANNED", c.GetName()), nil
+			}
 		}
-
-		if os := scan.GetScanOs(); os != "" {
-			ready = append(ready, fmt.Sprintf("os=%q", os))
-		} else if guestOS := vm.GetGuestOs(); guestOS != "" {
-			ready = append(ready, fmt.Sprintf("guest_os=%q", guestOS))
-		} else if len(pending) == 0 {
-			ready = append(ready, "os=<not reported>")
-		} else {
-			pending = append(pending, "os")
-		}
-
-		pollDetail := fmt.Sprintf("ready:[%s] waiting:[%s]", strings.Join(ready, ","), strings.Join(pending, ","))
-		if len(pending) == 0 {
-			detail = vm
-		}
-		return len(pending) == 0, pollDetail, nil
+		detail = vm
+		return true, fmt.Sprintf("components=%d", total), nil
 	})
 	if err != nil {
 		return nil, err
@@ -281,24 +260,18 @@ func severityBucket(c *v2.VulnCountBySeverity, sev v2.VulnerabilitySeverity) *v2
 }
 
 // WaitForV2ScanMissingComponent polls until packageName is absent from a scan
-// whose latest_scan.scan_time has advanced at least minScanAdvances times past after.
+// whose latest_scan.scan_time is later than after.
 func WaitForV2ScanMissingComponent(
 	ctx context.Context,
 	client v2.VirtualMachineV2ServiceClient,
 	opts WaitOptions,
 	id, packageName string,
 	after time.Time,
-	minScanAdvances int,
 ) ([]*v2.VMComponentRow, error) {
-	if minScanAdvances < 1 {
-		minScanAdvances = 1
-	}
-	advances := 0
-	lastSeen := after
 	var components []*v2.VMComponentRow
 	err := pollUntil(ctx, opts,
-		fmt.Sprintf("V2 scan missing package %q after %d scan_time advance(s) past %s (id=%q)",
-			packageName, minScanAdvances, after.UTC().Format(time.RFC3339), id),
+		fmt.Sprintf("V2 scan missing package %q with scan_time after %s (id=%q)",
+			packageName, after.UTC().Format(time.RFC3339), id),
 		func(ctx context.Context) (bool, string, error) {
 			vm, err := client.GetVM(ctx, &v2.GetVMRequest{Id: id})
 			if err != nil {
@@ -313,13 +286,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "latest_scan.scan_time is nil", nil
 			}
 			scanTime := st.AsTime()
-			if scanTime.After(lastSeen) {
-				advances++
-				lastSeen = scanTime
-			}
-			if advances < minScanAdvances {
-				return false, fmt.Sprintf("scan_time advances=%d/%d last=%s",
-					advances, minScanAdvances, scanTime.UTC().Format(time.RFC3339)), nil
+			if !scanTime.After(after) {
+				return false, fmt.Sprintf("scan_time=%s", scanTime.UTC().Format(time.RFC3339)), nil
 			}
 
 			filtered, err := client.ListVMComponents(ctx, &v2.ListVMComponentsRequest{
@@ -332,8 +300,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "", err
 			}
 			if n := max(int(filtered.GetTotalCount()), len(filtered.GetComponents())); n > 0 {
-				return false, fmt.Sprintf("scan_time advances=%d but package %q still present (matches=%d)",
-					advances, packageName, n), nil
+				return false, fmt.Sprintf("package %q still present (matches=%d)",
+					packageName, n), nil
 			}
 
 			comps, total, err := ListAllVMComponents(ctx, client, id)
@@ -341,8 +309,8 @@ func WaitForV2ScanMissingComponent(
 				return false, "", err
 			}
 			components = comps
-			return true, fmt.Sprintf("scan_time advances=%d package %q gone (components=%d)",
-				advances, packageName, total), nil
+			return true, fmt.Sprintf("package %q gone (components=%d)",
+				packageName, total), nil
 		})
 	if err != nil {
 		return nil, err

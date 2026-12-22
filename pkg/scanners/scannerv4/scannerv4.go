@@ -14,7 +14,6 @@ import (
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/registries"
@@ -118,7 +117,7 @@ func newScanner(integration *storage.ImageIntegration, activeRegistries registri
 }
 
 // GetSBOM returns sbom of an image as a byte array. It also returns a boolean indicating if the index report for the image was found.
-func (s *scannerv4) GetSBOM(image *storage.Image) ([]byte, bool, error) {
+func (s *scannerv4) GetSBOM(ctx context.Context, image *storage.Image) ([]byte, bool, error) {
 	digest, err := pkgscanner.DigestFromImage(image)
 	if err != nil {
 		return nil, false, err
@@ -128,7 +127,7 @@ func (s *scannerv4) GetSBOM(image *storage.Image) ([]byte, bool, error) {
 	// Desired URI for images: https://<registry>/<repo>-<uuid>
 	uri := "https://" + imgName.GetRegistry() + "/" + imgName.GetRemote() + "-" + uuid.NewV4().String()
 
-	ctx, cancel := context.WithTimeout(context.Background(), scanTimeout)
+	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
 	sbom, found, err := s.scannerClient.GetSBOM(ctx, image.GetName().GetFullName(), digest, uri, client.IncludeExternalIndexReports())
 	return sbom, found, err
@@ -293,13 +292,11 @@ func (s *scannerv4) GetVulnerabilities(image *storage.Image, components *types.S
 		imageScanScannerVersion = ""
 	}
 
-	if features.ScannerV4StoreExternalIndexReports.Enabled() {
-		// Store the index report from external scanners. Note that this will use
-		// some time from the scan timeout.
-		err := s.scannerClient.StoreImageIndex(ctx, digest, imageScanScannerVersion, v4Contents)
-		if err != nil {
-			log.Warnf("Failed to store external index report: %v", err)
-		}
+	// Store the index report from external scanners. Note that this will use
+	// some time from the scan timeout.
+	err = s.scannerClient.StoreImageIndex(ctx, digest, imageScanScannerVersion, v4Contents)
+	if err != nil {
+		log.Warnf("Failed to store external index report: %v", err)
 	}
 
 	var scannerVersion pkgscanner.Version

@@ -18,7 +18,6 @@ import (
 	"github.com/stackrox/rox/operator/internal/securedcluster/scanner"
 	"github.com/stackrox/rox/operator/internal/values/translation"
 	"github.com/stackrox/rox/pkg/crs"
-	"github.com/stackrox/rox/pkg/features"
 	helmUtil "github.com/stackrox/rox/pkg/helm/util"
 	pkgKubernetes "github.com/stackrox/rox/pkg/kubernetes"
 	"github.com/stackrox/rox/pkg/utils"
@@ -557,10 +556,6 @@ func createConfigFingerprint(sc platform.SecuredCluster) (string, error) {
 
 func (t Translator) getConsolePluginValues(ctx context.Context) *translation.ValuesBuilder {
 	v := translation.NewValuesBuilder()
-
-	if !features.OCPConsoleIntegration.Enabled() {
-		return &v
-	}
 
 	available, err := t.isConsolePluginAPIAvailable(ctx)
 	if err != nil {

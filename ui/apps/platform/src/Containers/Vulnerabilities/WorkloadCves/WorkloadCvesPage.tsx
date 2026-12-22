@@ -125,7 +125,6 @@ function getWorkloadCveContextFromView(
             pageTitle = 'All vulnerable images';
             pageTitleDescription =
                 'Findings for user, platform, and inactive images simultaneously';
-            baseSearchFilter = { 'Platform Component': ['true', 'false', '-'] };
             viewContext = 'All vulnerable images';
             break;
         case inactiveImagesViewId:

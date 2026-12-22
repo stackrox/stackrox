@@ -38,7 +38,7 @@ function SimulationFrame({ isSimulating, children }: SimulationFrameProps): Reac
                     spaceItems={{ default: 'spaceItemsSm' }}
                 >
                     <FlexItem>
-                        <ScreenIcon className="pf-v6-u-info-color-100" />
+                        <ScreenIcon />
                     </FlexItem>
                     <FlexItem>Simulated view</FlexItem>
                 </Flex>

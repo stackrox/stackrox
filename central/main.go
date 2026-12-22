@@ -100,6 +100,7 @@ import (
 	iiService "github.com/stackrox/rox/central/imageintegration/service"
 	iiStore "github.com/stackrox/rox/central/imageintegration/store"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
+	imageMapperDatastore "github.com/stackrox/rox/central/imagev2/datastore/mapper/datastore"
 	installationStore "github.com/stackrox/rox/central/installation/store"
 	integrationHealthService "github.com/stackrox/rox/central/integrationhealth/service"
 	"github.com/stackrox/rox/central/internal"
@@ -372,7 +373,7 @@ func startServices() {
 
 	reprocessor.Singleton().Start()
 	suppress.Singleton().Start()
-	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		complianceFreshness.Singleton().Start()
 	}
 	pruning.Singleton().Start()
@@ -434,6 +435,7 @@ func servicesToRegister() []pkgGRPC.APIService {
 		iiService.Singleton(),
 		imageService.Singleton(),
 		integrationHealthService.Singleton(),
+		internalTokenAuthService.Singleton(),
 		metadataService.New(),
 		mitreService.Singleton(),
 		namespaceService.Singleton(),
@@ -498,10 +500,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 
 	if features.BaseImageDetection.Enabled() {
 		servicesToRegister = append(servicesToRegister, baseImageService.Singleton())
-	}
-
-	if features.OCPConsoleIntegration.Enabled() {
-		servicesToRegister = append(servicesToRegister, internalTokenAuthService.Singleton())
 	}
 
 	if err := connection.ManagerSingleton().Start(
@@ -813,7 +811,7 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		{
 			Route:         "/api/v1/images/sbom",
 			Authorizer:    user.With(permissions.Modify(resources.Image)),
-			ServerHandler: imageService.SBOMGenHandler(imageintegration.Set(), enrichment.ImageEnricherSingleton(), enrichment.ImageEnricherV2Singleton(), sachelper.NewClusterSacHelper(clusterDataStore.Singleton()), riskManager.Singleton()),
+			ServerHandler: imageService.SBOMGenHandler(imageintegration.Set(), enrichment.ImageEnricherSingleton(), enrichment.ImageEnricherV2Singleton(), sachelper.NewClusterSacHelper(clusterDataStore.Singleton()), riskManager.Singleton(), imageMapperDatastore.Singleton()),
 			Compression:   true,
 		},
 		{
@@ -968,7 +966,7 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		})
 	}
 
-	if features.ComplianceEnhancements.Enabled() && features.ComplianceReporting.Enabled() && features.ScanScheduleReportJobs.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		customRoutes = append(customRoutes, routes.CustomRoute{
 			Route:         "/v2/compliance/scan/configurations/reports/download",
 			Authorizer:    user.With(permissions.Modify(resources.Compliance)),
@@ -1040,12 +1038,12 @@ func waitForTerminationSignal() {
 			stoppableWithName{vulnReportV2Scheduler.Singleton(), "vuln reports v2 scheduler"})
 	}
 
-	if features.ComplianceReporting.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceReportManager.Singleton(), "compliance reports manager"})
 	}
 
-	if features.ComplianceSurfaceStaleData.Enabled() && features.ComplianceEnhancements.Enabled() {
+	if features.ComplianceEnhancements.Enabled() {
 		stoppables = append(stoppables,
 			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
 	}

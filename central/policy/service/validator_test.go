@@ -1177,12 +1177,7 @@ func (s *PolicyValidatorTestSuite) TestValidateDeploymentFileActivityEventSource
 		},
 	}
 
-	// reset once for these tests, and then reset on return after the feature flag has been disabled
-	// again to ensure consistent state in other tests
-	testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, true)
 	booleanpolicy.ResetFieldMetadataSingleton(s.T())
-
-	defer testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, false)
 	defer booleanpolicy.ResetFieldMetadataSingleton(s.T())
 
 	for _, c := range testCases {
@@ -1327,12 +1322,7 @@ func (s *PolicyValidatorTestSuite) TestValidateNodeEventSource() {
 		},
 	}
 
-	// reset once for these tests, and then reset on return after the feature flag has been disabled
-	// again to ensure consistent state in other tests
-	testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, true)
 	booleanpolicy.ResetFieldMetadataSingleton(s.T())
-
-	defer testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, false)
 	defer booleanpolicy.ResetFieldMetadataSingleton(s.T())
 
 	for _, c := range testCases {
@@ -1350,9 +1340,6 @@ func (s *PolicyValidatorTestSuite) TestValidateNodeEventSource() {
 }
 
 func (s *PolicyValidatorTestSuite) TestValidateScope() {
-	testutils.MustUpdateFeature(s.T(), features.LabelBasedPolicyScoping, true)
-	defer testutils.MustUpdateFeature(s.T(), features.LabelBasedPolicyScoping, false)
-
 	testCases := []struct {
 		description string
 		scope       *storage.Scope

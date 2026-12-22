@@ -103,7 +103,6 @@ var (
 		},
 		{
 			name: "kev",
-			flag: features.KnownExploitedVulnerabilities,
 			init: func() driver.Enricher {
 				return &kev.Enricher{}
 			},

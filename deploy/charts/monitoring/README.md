@@ -20,6 +20,7 @@ helm upgrade --install monitoring deploy/charts/monitoring \
 On OpenShift, Helm may fail an upgrade with a ServiceAccount `imagePullSecrets` conflict (OpenShift's image-registry controller vs Helm server-side apply). With Helm 4, retry with `--force-conflicts`. With Helm 3, uninstall and reinstall the release instead (or delete the conflicting ServiceAccount and retry the upgrade).
 
 Roxie can install the same chart as add-on release `roxie-addon-monitoring` via `central.availableAddOns.monitoring`.
+[`deploy/roxie-config-monitoring.yaml`](../../roxie-config-monitoring.yaml) is a ready-made config that installs this add-on and exposes the Central, Scanner V4, Sensor, and Compliance metrics endpoints for scraping; see its header for usage and required environment variables.
 
 For a custom Scanner V4 DB PVC, set `scannerV4DbPvcClaimName` to the same name as Central's `scannerV4.db.persistence.persistentVolumeClaim.claimName` when installing monitoring. Classic deploy can set `SCANNER_V4_DB_CLAIM_NAME` to pass the same name to both charts; a custom claim specified only in `ROX_CENTRAL_EXTRA_HELM_VALUES_FILE` will not change the monitoring chart.
 

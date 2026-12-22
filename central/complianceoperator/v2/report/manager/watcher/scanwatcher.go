@@ -19,7 +19,6 @@ import (
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/sync"
-	"github.com/stackrox/rox/pkg/timestamp"
 	"golang.org/x/mod/semver"
 )
 
@@ -145,16 +144,12 @@ func GetWatcherIDFromScan(ctx context.Context, scan *storage.ComplianceOperatorS
 	if len(scanConfigs) == 0 {
 		return "", errors.New("this scan is not handled by any known scan configuration")
 	}
-	// If there is a snapshot with the same timestamp or newer we shouldn't handle this scan since we already handle a newer one
-	query := search.NewQueryBuilder().
-		AddExactMatches(search.ComplianceOperatorScanRef, scan.GetScanRefId()).
-		AddTimeRangeField(search.ComplianceOperatorScanLastStartedTime, startTime.AsTime(), timestamp.InfiniteFuture.GoTime()).
-		ProtoQuery()
-	snapshots, err := snapshotDataStore.SearchSnapshots(ctx, query)
+	// If a snapshot with the same timestamp or newer exists we shouldn't handle this scan since we already handled a newer one
+	handled, err := ScanRunAlreadyReported(ctx, snapshotDataStore, scanConfigs[0].GetId(), scan.GetScanRefId(), startTime)
 	if err != nil {
 		return "", errors.Wrap(err, "unable to retrieve snapshots from the store")
 	}
-	if len(snapshots) > 0 {
+	if handled {
 		// If we have reports with the same start time or newer, then we do not handle this scan
 		// as it is an old scan, because the check results in the db will not be the results of this scan.
 		// We can land in this situation if CO sends a scan update after the watcher is done, which

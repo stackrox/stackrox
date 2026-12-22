@@ -7,14 +7,19 @@ import {
     DescriptionListGroup,
     DescriptionListTerm,
     Flex,
+    Modal,
+    ModalBody,
+    ModalFooter,
+    ModalHeader,
 } from '@patternfly/react-core';
-import { Modal } from '@patternfly/react-core/deprecated';
 
 import useAnalytics, { REVOKE_CLUSTER_REGISTRATION_SECRET } from 'hooks/useAnalytics';
 import useRestMutation from 'hooks/useRestMutation';
 import { revokeClusterRegistrationSecrets } from 'services/ClustersService';
 import type { ClusterRegistrationSecret } from 'services/ClustersService';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
+
+const ariaLabelledBy = 'revoke-crs-title';
 
 export type RevokeClusterRegistrationSecretModalProps = {
     clusterRegistrationSecret: ClusterRegistrationSecret;
@@ -46,47 +51,44 @@ function RevokeClusterRegistrationSecretModal({
         onCloseModal(false);
     }
 
-    // showClose={false} to prevent clicking close while isRevokingClusterRegistrationSecret.
+    // Absence of onClose prop to prevent clicking close while isRevokingClusterRegistrationSecret.
     return (
-        <Modal
-            title="Revoke cluster registration secret"
-            variant="small"
-            isOpen
-            showClose={false}
-            actions={[
+        <Modal variant="small" isOpen aria-labelledby={ariaLabelledBy}>
+            <ModalHeader title="Revoke cluster registration secret" labelId={ariaLabelledBy} />
+            <ModalBody>
+                <Flex direction={{ default: 'column' }}>
+                    <DescriptionList isHorizontal>
+                        <DescriptionListGroup>
+                            <DescriptionListTerm>Name</DescriptionListTerm>
+                            <DescriptionListDescription>
+                                {clusterRegistrationSecret.name}
+                            </DescriptionListDescription>
+                        </DescriptionListGroup>
+                    </DescriptionList>
+                    {error !== undefined && (
+                        <Alert
+                            title="Revoke cluster registration secret failed"
+                            variant="danger"
+                            isInline
+                            component="p"
+                        >
+                            {getAxiosErrorMessage(error)}
+                        </Alert>
+                    )}
+                </Flex>
+            </ModalBody>
+            <ModalFooter>
                 <Button
-                    key="Revoke cluster registration secret"
-                    variant="primary"
+                    variant="danger"
                     onClick={onRevokeClusterRegistrationSecret}
                     isDisabled={isLoading}
                 >
-                    Revoke cluster registration secret
-                </Button>,
-                <Button key="Cancel" variant="secondary" onClick={onCancel} isDisabled={isLoading}>
+                    Revoke
+                </Button>
+                <Button variant="link" onClick={onCancel} isDisabled={isLoading}>
                     Cancel
-                </Button>,
-            ]}
-        >
-            <Flex direction={{ default: 'column' }}>
-                <DescriptionList isHorizontal>
-                    <DescriptionListGroup>
-                        <DescriptionListTerm>Name</DescriptionListTerm>
-                        <DescriptionListDescription>
-                            {clusterRegistrationSecret.name}
-                        </DescriptionListDescription>
-                    </DescriptionListGroup>
-                </DescriptionList>
-                {error !== undefined && (
-                    <Alert
-                        title="Revoke cluster registration secret failed"
-                        variant="danger"
-                        isInline
-                        component="p"
-                    >
-                        {getAxiosErrorMessage(error)}
-                    </Alert>
-                )}
-            </Flex>
+                </Button>
+            </ModalFooter>
         </Modal>
     );
 }
