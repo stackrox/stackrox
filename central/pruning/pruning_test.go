@@ -1540,7 +1540,10 @@ func (s *PruningTestSuite) TestRemoveOrphanedProcesses() {
 			actualProcessDatastore := processIndicatorDatastore.GetTestPostgresDataStore(t, db.DB)
 			s.NoError(actualProcessDatastore.AddProcessIndicators(s.ctx, c.initialProcesses...))
 
-			processes.EXPECT().PruneProcessIndicators(gomock.Any(), c.expectedDeletions, gomock.Any()).AnyTimes()
+			expectedDeletions := set.NewStringSet(c.expectedDeletions...)
+			processes.EXPECT().PruneProcessIndicators(gomock.Any(), gomock.Cond(func(ids []string) bool {
+				return set.NewStringSet(ids...).Equal(expectedDeletions)
+			}), gomock.Any()).AnyTimes()
 			gci.removeOrphanedProcesses()
 		})
 	}
