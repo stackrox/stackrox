@@ -14,7 +14,7 @@ source "$SUITE_DIR/../kind-multicluster/setup-multicluster-ci.sh"
 
 CO_CATALOG_IMAGE="${CO_CATALOG_IMAGE:-ghcr.io/complianceascode/compliance-operator-catalog@sha256:b5ad7b09f3fa12d99821b7768d6af54eba02e9328feb71c5aee7624401d5a3e8}"
 CO_NS="openshift-compliance"
-REAL_PROFILE_NAME="${REAL_PROFILE_NAME:-ocp4-cis}"
+export REAL_PROFILE_NAME="${REAL_PROFILE_NAME:-ocp4-cis}"
 TIMEOUT_ROLLOUT="${TIMEOUT_ROLLOUT:-900}"
 
 # The CatalogSource lives in the `olm` namespace, NOT openshift-marketplace:

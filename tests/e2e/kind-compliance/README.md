@@ -71,7 +71,10 @@ the PR head branch. The label alone does not trigger a run.
 never on branch or tag push events.
 
 `.github/workflows/e2e-multicluster-compliance-kind.yaml` uses the PR's
-`main` and `central-db` images and uploads diagnostics. Manual
+`main` and `central-db` images and uploads diagnostics, including the
+verification JUnit report. junit2jira runs in dry-run mode for verification
+failures unless the PR has the `ci-test-junit-processing` label. Labeled PRs
+report verification failures to the `ROX` Jira project. Manual
 `workflow_dispatch` requires an explicit `tag` and the workflow file on
 the default branch.
 
