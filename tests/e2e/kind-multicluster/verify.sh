@@ -122,7 +122,7 @@ verify_scanning() {
   return 1
 }
 
-verify() {
+verify_clusters() {
   [[ -s "$STATE_DIR/api-endpoint" ]] || die "no api-endpoint state; run 'up' first"
   require_unique_contexts
   require_count_matches_contexts
@@ -190,9 +190,18 @@ verify() {
     warn "readiness FAILED for one or more clusters"
     return 1
   fi
-  if ! verify_scanning; then
-    warn "scanning gate (verify_scanning) failed: Scanner V4 is not serving scans on the Central cluster"
-    return 1
-  fi
-  info "ALL secured clusters ready in Central"
 }
+
+verify() (
+  local report_dir="${MC_VERIFY_REPORT_DIR:-$STATE_DIR}"
+  mkdir -p -- "$report_dir" || return 1
+  # Carry the caller's hook overrides into Bats without exporting credentials.
+  export WORK STATE_DIR SCRIPT_DIR REPO_ROOT TEMPLATE_DIR ROX_NS ROXIE MAIN_IMAGE_TAG \
+    MC_CLUSTER_PREFIX MC_CLUSTER_COUNT MC_CLUSTER_CONTEXTS MC_IMAGE_REGISTRY MC_SCAN_PROBE_IMAGE TIMEOUT_RESULTS
+  export -f verify_clusters add_cluster_row \
+    require_unique_contexts require_count_matches_contexts cluster_names cluster_uid \
+    validated_cluster_id central_record_state cluster_ready roxcurl curl_cfg \
+    verify_scanning central_name component_serving scan_probe
+  bats --print-output-on-failure --show-output-of-passing-tests \
+    --report-formatter junit --output "$report_dir" "$SCRIPT_DIR/verify.bats"
+)

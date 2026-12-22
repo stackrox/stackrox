@@ -11,7 +11,7 @@ The runner and Sensors in every cluster must be able to reach that IP.
 
 ## Run it locally
 
-Install Docker, kubectl, jq, envsubst, git, curl, kind-ocp >= v0.3.0 and
+Install Docker, kubectl, jq, envsubst, git, curl, Bats, kind-ocp >= v0.3.0 and
 cloud-provider-kind on `PATH`. The repository's `scripts/roxie.sh` downloads
 the pinned roxie version with curl.
 
@@ -45,7 +45,7 @@ endpoints prevent it from serving LoadBalancers for the new clusters.
   roxie generates a password.
 - `WORK` defaults to `${TMPDIR:-/tmp}/kind-mc-ci/<prefix>`. Protect
   `$WORK/state`: it contains `api-endpoint`, `admin-password`, `ca.crt`,
-  `roxie.envrc` and `proof.json`. `make clean` removes only framework files
+   `roxie.envrc`, `proof.json` and `report.xml`. `make clean` removes only framework files
   for the configured prefix and contexts from default workspaces created
   by the framework. It leaves directories intact. Existing unclaimed
   workspaces and custom `WORK` still work for normal stages. Inspect and
@@ -53,6 +53,8 @@ endpoints prevent it from serving LoadBalancers for the new clusters.
   `TMPDIR` path.
 - `TIMEOUT_RESULTS` defaults to 600 seconds for each cluster's verification
   and separately for the scanning gate.
+- `MC_VERIFY_REPORT_DIR` sets the directory for the JUnit report. It defaults
+  to `$WORK/state`.
 
 ## Adding a suite on top
 
@@ -69,12 +71,14 @@ hook overrides afterward. The CLI's `up` command runs these stages in order:
    for readiness and configures endpoints, credentials and init bundles.
    Override `write_central_config` or `write_secured_cluster_config` to
    customize the rendered `yaml/` templates.
-3. `verify` (`verify.sh`) matches each Central record's `systemNamespaceId`
+3. `verify` (`verify.bats`) matches each Central record's `systemNamespaceId`
    to the live `kube-system` UID before calling `cluster_ready <name> <centralId>`.
    Override this no-op hook for suite-specific checks. Duplicate UIDs or
    Central IDs fail verification. `$WORK/state/proof.json` records each
-   cluster's name, UID, Central ID, readiness and error. Only after all
-   clusters pass does `verify` call `verify_scanning`.
+   cluster's name, UID, Central ID, readiness and error. Bats writes `report.xml`
+   in the report directory. It runs `verify_scanning` only if all clusters
+   pass readiness. Export any suite-specific variables or helper functions used
+   by verification hooks so Bats can access them.
 
 Run `make test` in this directory for the mocked tests in
 `../bats/kind_multicluster_framework.bats`.

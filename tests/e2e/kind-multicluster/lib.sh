@@ -9,6 +9,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 source "$REPO_ROOT/scripts/lib.sh"
 
 require_tools() {
+  require_executable bats
   require_executable kubectl
   require_executable jq
   require_executable envsubst

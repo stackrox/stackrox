@@ -38,7 +38,7 @@ clean() (
   # Leave directories intact because they may contain files from other runs.
   local -a contexts files=(
     roxie-central.yaml
-    state/{api-endpoint,admin-password,ca.crt,roxie.envrc,proof.json,proof.json.tmp}
+    state/{api-endpoint,admin-password,ca.crt,roxie.envrc,proof.json,proof.json.tmp,report.xml}
   )
   local ctx name
   read -r -a contexts <<< "${MC_CLUSTER_CONTEXTS//$'\n'/ }"

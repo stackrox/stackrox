@@ -35,7 +35,7 @@ stage_cleanup_workspace() {
     stage_cleanup_workspace selected
     [[ -s "$selected/kc/a" ]]
     mkdir -p "$selected/previous/state" "$root/previous/state"
-    touch "$selected"/{state/admin-password,roxie-central.yaml,roxie-secured-cluster-a.yaml}
+    touch "$selected"/{state/admin-password,state/report.xml,roxie-central.yaml,roxie-secured-cluster-a.yaml}
     touch "$selected"/{notes,kc/previous,state/notes,previous/state/admin-password} \
         "$root/previous/state/admin-password"
 
@@ -46,6 +46,7 @@ stage_cleanup_workspace() {
         assert_success
     done
     [[ ! -e "$selected/kc/a" && ! -e "$selected/state/admin-password" ]]
+    [[ ! -e "$selected/state/report.xml" ]]
     [[ ! -e "$selected/roxie-central.yaml" && ! -e "$selected/roxie-secured-cluster-a.yaml" ]]
     [[ -f "$selected/notes" && -f "$selected/kc/previous" && -f "$selected/state/notes" ]]
     [[ -f "$root/previous/state/admin-password" && -f "$selected/previous/state/admin-password" ]]
@@ -148,7 +149,7 @@ stub_kubectl() {
 
 # The roxcurl function in scripts/lib.sh shadows executables on PATH.
 stub_roxcurl() {
-    ROXCURL_MODE="${1:-ok}"
+    export ROXCURL_MODE="${1:-ok}"
     # shellcheck disable=SC2155  # override visible to verify's subshell
     roxcurl() {
         case "$ROXCURL_MODE" in
@@ -165,8 +166,7 @@ stub_roxcurl() {
 }
 
 stub_central() {
-    central_state_a="${1}"
-    central_state_b="${2}"
+    export central_state_a="${1}" central_state_b="${2}"
     # shellcheck disable=SC2317  # invoked indirectly by verify()
     central_record_state() {
         case "$1" in
@@ -280,6 +280,7 @@ stub_central() {
     run verify
     assert_failure
     assert_output --partial "scanning gate (verify_scanning) failed"
+    grep -q '<failure' "$STATE_DIR/report.xml"
 }
 
 @test "Scanner V4 serving gate rejects a stalled rollout with an available old replica" {
@@ -304,8 +305,11 @@ stub_central() {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-same" "uid-same"
     stub_central $'cid-a\tuid-same' $'cid-b\tuid-same'
+    # shellcheck disable=SC2317  # invoked indirectly by verify()
+    verify_scanning() { echo "scanner hook ran"; }
     run verify
     assert_failure
+    refute_output --partial "scanner hook ran"
     run jq -c '[.clusters[] | [.name, .ready]]' "${STATE_DIR}/proof.json"
     assert_output '[["a",true],["b",false]]'
     run jq -r '.clusters[1].error' "${STATE_DIR}/proof.json"
@@ -371,7 +375,7 @@ stub_central() {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
     # Each poll runs in a fresh subshell, so shell variables cannot retain state.
-    b_state_file="${BATS_TEST_TMPDIR}/b_record_state"
+    export b_state_file="${BATS_TEST_TMPDIR}/b_record_state"
     printf '%s' $'cid-b\t' >"${b_state_file}"
     # shellcheck disable=SC2317  # invoked indirectly by verify()
     central_record_state() {
@@ -406,14 +410,30 @@ stub_central() {
 }
 
 @test "verify passes and records live and Central identities per cluster" {
+    MC_VERIFY_REPORT_DIR="$BATS_TEST_TMPDIR/junit"
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
     stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
     stub_roxcurl ok
     run verify
     assert_success
+    grep -q 'tests="1" failures="0"' "$MC_VERIFY_REPORT_DIR/report.xml"
     run jq -c '[.clusters[] | [.name, .kubeSystemUid, .centralId]]' "${STATE_DIR}/proof.json"
     assert_output '[["a","uid-a","cid-a"],["b","uid-b","cid-b"]]'
+}
+
+@test "verify runs overridden hooks with shared framework state" {
+    MC_CLUSTER_CONTEXTS="kind-a kind-b"
+    stub_kubectl "uid-a" "uid-b"
+    stub_central $'cid-a\tuid-a' $'cid-b\tuid-b'
+    cluster_ready() {
+        [[ -d "$TEMPLATE_DIR" ]] || return 1
+        VERIFIED_CLUSTER="$1"
+    }
+    verify_scanning() { [[ "$VERIFIED_CLUSTER" == b ]]; }
+
+    run verify
+    assert_success
 }
 
 @test "verify fails when the probe scan keeps failing" {
