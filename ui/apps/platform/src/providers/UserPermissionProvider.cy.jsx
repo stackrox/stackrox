@@ -47,4 +47,36 @@ describe('UserPermissionProvider', () => {
         cy.contains('deployment=yes').should('be.visible');
         cy.get('@permissionsAllowed.all').should('have.length', 1);
     });
+
+    it('exposes an empty map after a denied refresh in another namespace', () => {
+        cy.intercept('GET', '**/v1/mypermissions', {
+            body: { resourceToAccess: { Deployment: 'READ_ACCESS' } },
+        }).as('permissionsAllowed');
+        setActiveNamespaceForCypress('payments');
+
+        cy.mount(
+            <ScopeProvider>
+                <UserPermissionProvider>
+                    <PermissionsProbe />
+                </UserPermissionProvider>
+            </ScopeProvider>
+        );
+
+        cy.contains('deployment=yes').should('be.visible');
+        cy.wait('@permissionsAllowed');
+
+        // Switching to All Projects without cluster-wide access rejects the
+        // request; the payments map must not survive the denial.
+        cy.intercept('GET', '**/v1/mypermissions', {
+            statusCode: 403,
+            body: 'Forbidden',
+        }).as('permissionsDenied');
+        cy.then(() => {
+            setActiveNamespaceForCypress('#ALL_NS#');
+        });
+
+        cy.wait('@permissionsDenied');
+        cy.contains('deployment=no').should('be.visible');
+        cy.get('@permissionsDenied.all').should('have.length', 1);
+    });
 });

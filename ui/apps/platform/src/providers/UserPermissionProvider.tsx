@@ -11,13 +11,18 @@ export function UserPermissionProvider({ children }: { children: ReactNode }) {
     // so refetch whenever the console's active namespace changes: a user who
     // lacks cluster-wide access gets an empty map on all namespaces but must
     // recover the permissions of a namespace they can read once selected.
-    // The namespace is not read by the request itself, whose scope header the
-    // axios adapter injects at request time; it keys the fetch deliberately.
+    // The scope header is injected by the axios adapter at request time; the
+    // namespace tags the response so a stale one is never republished.
     const { namespace } = useScopeValue();
-    // eslint-disable-next-line @eslint-react/exhaustive-deps -- namespace is an intentional refetch trigger.
-    const requestFn = useCallback(() => fetchUserRolePermissions(), [namespace]);
+    const requestFn = useCallback(
+        () => fetchUserRolePermissions().then(({ response }) => ({ namespace, response })),
+        [namespace]
+    );
     const { data, isLoading } = useRestQuery(requestFn);
-    const userRolePermissions = data?.response ?? { resourceToAccess: {} };
+    // A response fetched for another namespace — in flight or rejected after
+    // a switch — must not leak permissions into the active scope.
+    const userRolePermissions =
+        data && data.namespace === namespace ? data.response : { resourceToAccess: {} };
     const isLoadingPermissions = isLoading;
 
     return (
