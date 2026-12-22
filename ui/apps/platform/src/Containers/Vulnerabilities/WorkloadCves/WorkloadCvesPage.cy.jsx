@@ -5,6 +5,7 @@ import { MetadataContext } from 'hooks/useMetadata';
 import { UserPermissionContext } from 'hooks/usePermissions';
 import { PublicConfigContext } from 'hooks/usePublicConfig';
 import ComponentTestProvider from 'test-utils/ComponentTestProvider';
+import { graphqlUrl } from 'test-utils/apiEndpoints';
 
 import WorkloadCvesPage from './WorkloadCvesPage';
 
@@ -43,22 +44,18 @@ function mountView(view, suffix = '', namespaceAccess = 'READ_ACCESS') {
 describe('Workload vulnerability navigation', () => {
     beforeEach(() => {
         cy.intercept('GET', '**/v1/watchedimages', { watchedImages: [] });
-        cy.intercept('POST', '**/graphql?opname=autocomplete', {
+        cy.intercept('POST', graphqlUrl('autocomplete'), {
             data: { searchAutocomplete: [] },
         }).as('autocomplete');
-        cy.intercept('POST', '**/graphql?opname=getImageCVEList', { data: { imageCVEs: [] } }).as(
-            'cves'
-        );
-        cy.intercept('POST', '**/graphql?opname=getImageList', { data: { images: [] } }).as(
-            'images'
-        );
-        cy.intercept('POST', '**/graphql?opname=getUnfilteredImageCount', {
+        cy.intercept('POST', graphqlUrl('getImageCVEList'), { data: { imageCVEs: [] } }).as('cves');
+        cy.intercept('POST', graphqlUrl('getImageList'), { data: { images: [] } }).as('images');
+        cy.intercept('POST', graphqlUrl('getUnfilteredImageCount'), {
             data: { imageCount: 0 },
         });
-        cy.intercept('POST', '**/graphql?opname=getEntityTypeCounts', {
+        cy.intercept('POST', graphqlUrl('getEntityTypeCounts'), {
             data: { imageCount: 0, deploymentCount: 0, imageCVECount: 0 },
         }).as('counts');
-        cy.intercept('POST', '**/graphql?opname=getNamespaceViewNamespaces', {
+        cy.intercept('POST', graphqlUrl('getNamespaceViewNamespaces'), {
             data: { namespaces: [] },
         }).as('namespaces');
     });
@@ -83,7 +80,7 @@ describe('Workload vulnerability navigation', () => {
     });
 
     it('opens an inactive CVE on affected images when a bookmark requests deployments', () => {
-        cy.intercept('POST', '**/graphql?opname=getImageCveMetadata', {
+        cy.intercept('POST', graphqlUrl('getImageCveMetadata'), {
             data: {
                 imageCVE: {
                     cve: 'CVE-2026-1234',
@@ -93,10 +90,10 @@ describe('Workload vulnerability navigation', () => {
                 },
             },
         });
-        cy.intercept('POST', '**/graphql?opname=getImageCveSummaryData', {
+        cy.intercept('POST', graphqlUrl('getImageCveSummaryData'), {
             data: { totalImageCount: 0, imageCount: 0, imageCVE: null },
         }).as('summary');
-        cy.intercept('POST', '**/graphql?opname=getImagesForCVE', { data: { images: [] } }).as(
+        cy.intercept('POST', graphqlUrl('getImagesForCVE'), { data: { images: [] } }).as(
             'affectedImages'
         );
         mountView('inactive-images', '/cves/CVE-2026-1234?entityTab=Deployment');
@@ -109,9 +106,9 @@ describe('Workload vulnerability navigation', () => {
     });
 
     it('opens inactive image vulnerabilities when a bookmark requests deployment resources', () => {
-        cy.intercept('POST', '**/graphql?opname=getImageDetails', { data: { image: null } });
+        cy.intercept('POST', graphqlUrl('getImageDetails'), { data: { image: null } });
         const zero = { total: 0, fixable: 0 };
-        cy.intercept('POST', '**/graphql?opname=getCVEsForImage', {
+        cy.intercept('POST', graphqlUrl('getCVEsForImage'), {
             data: {
                 imageV2: {
                     __typename: 'ImageV2',
