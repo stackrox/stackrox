@@ -27,13 +27,13 @@ author, and - for CI-failure backports only - sets the Fix Version on the origin
 ROX issue (or comments there when the cherry-pick conflicts). Backport PRs of
 CI-failure fixes carry the `ci-failure-backport` label for filtering.
 
-* **Opt out**: remove the `backport release-X.Y` labels from the original PR
-  before the backport run starts, or close the bot-created backport PR.
+* **Opt out**: close the bot-created backport PR(s).
 * **Re-run / retro-apply**: use `workflow_dispatch` on `ci-failure-backport.yml`
   (`pr_number` + `dry_run` inputs; `dry_run: true` only prints what would happen).
-* **Re-runs do not duplicate Jira work**: every handled ROX issue is labeled
-  `CI_Backport_Commented_<branch>` (fork PRs: `CI_Backport_Manual_Requested`);
-  remove that label to re-trigger the Jira handling.
+* **Re-runs do not duplicate Jira work**: every Jira comment the workflow
+  posts starts with the stable marker `[ci-failure-backport] <branch>` (fork
+  PRs: `[ci-failure-backport] manual-request`); a branch whose marker comment
+  exists is skipped. Deleting the marker comment re-triggers the handling.
 * **Fork PRs** cannot be backported automatically; the workflow comments on the
   ROX issue asking for a manual backport instead.
 

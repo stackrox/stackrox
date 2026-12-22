@@ -11,8 +11,11 @@ regular (manual) backports are skipped. On cherry-pick conflicts,
 tibdex/backport comments the manual steps on the GitHub PR; this module
 mirrors that on the original Jira issue.
 
-Each handled issue is labeled ``CI_Backport_Commented_<branch>`` so that
-re-runs do not repeat the Jira work; remove that label to re-trigger it.
+Idempotency is comment-based: every comment starts with the stable marker
+``[ci-failure-backport] <branch>``. A branch whose marker comment already
+exists on an issue is considered handled and is skipped entirely (including
+its Fix Version, so a deliberately removed version is not re-added).
+Deleting the marker comment re-triggers the handling.
 """
 
 import json
@@ -37,11 +40,22 @@ from scripts.ci.ci_failure_backport.summary import Summary
 
 JIRA_PROJECT_ENV = "JIRA_PROJECT"
 DEFAULT_JIRA_PROJECT = "ROX"
+COMMENT_MARKER_PREFIX = "[ci-failure-backport]"
+# Marker for the manual-backport request posted on fork-merged fixes
+# (see scripts.ci.ci_failure_backport.labeler).
+FORK_MARKER = f"{COMMENT_MARKER_PREFIX} manual-request"
+
+COMMENT_PAGE_SIZE = 100
 
 
-def jira_marker_label(base: str) -> str:
-    """Jira label marking that the backport to ``base`` was handled."""
-    return f"CI_Backport_Commented_{base}"
+def comment_marker(base: str) -> str:
+    """Stable machine-readable marker for the backport to ``base``.
+
+    The marker is the idempotency API: comments are matched by this exact
+    string, so the human-readable text below it can change freely. Never
+    change this format.
+    """
+    return f"{COMMENT_MARKER_PREFIX} {base}"
 
 
 class JiraBackportClient(JiraClient):
@@ -79,14 +93,33 @@ class JiraBackportClient(JiraClient):
         body = {"update": {"fixVersions": [{"add": {"name": fix_version}}]}}
         self._request("PUT", f"issue/{issue_key}", body=body)
 
-    def add_label(self, issue_key: str, label: str) -> None:
-        """Append a label to an issue (same server-side-add semantics)."""
-        body = {"update": {"labels": [{"add": label}]}}
-        self._request("PUT", f"issue/{issue_key}", body=body)
-
     def add_comment(self, issue_key: str, body: str) -> None:
         """Add a comment to an issue (plain text is wrapped into ADF)."""
         self._request("POST", f"issue/{issue_key}/comment", body={"body": to_adf(body)})
+
+    def get_comments(self, issue_key: str) -> list[dict[str, Any]]:
+        """List ALL comments of an issue (paginated; empty list on errors)."""
+        comments: list[dict[str, Any]] = []
+        start_at = 0
+        try:
+            while True:
+                data = self._request(
+                    "GET",
+                    f"issue/{issue_key}/comment?startAt={start_at}&maxResults={COMMENT_PAGE_SIZE}",
+                )
+                if not isinstance(data, dict):
+                    break
+                page = data.get("comments") or []
+                if not page:
+                    break
+                comments.extend(page)
+                start_at += int(data.get("maxResults") or COMMENT_PAGE_SIZE)
+                if start_at >= int(data.get("total") or 0):
+                    break
+        except JiraError as e:
+            github_warning(f"Failed to fetch comments of {issue_key}: {e}")
+            return []
+        return comments
 
     def _request(
         self,
@@ -116,13 +149,45 @@ def to_adf(text: str) -> dict[str, Any]:
     """Wrap a plain-text string in a minimal Atlassian Document Format doc.
 
     Jira Cloud REST API v3 only accepts ADF bodies; API v2 accepted plain
-    strings.
+    strings. Each line becomes its own paragraph so the text survives the
+    round trip through Jira unchanged.
     """
-    return {
-        "type": "doc",
-        "version": 1,
-        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
-    }
+    paragraphs = [
+        {"type": "paragraph", "content": [{"type": "text", "text": line}]}
+        for line in text.split("\n")
+    ]
+    return {"type": "doc", "version": 1, "content": paragraphs}
+
+
+def adf_to_text(body: Any) -> str:
+    """Extract the plain text of an ADF document.
+
+    Plain strings are passed through (comments created via API v2 come back
+    as strings); anything unparsable degrades to an empty string.
+    """
+    if body is None:
+        return ""
+    if isinstance(body, str):
+        return body
+    paragraphs = []
+    for node in body.get("content") or []:
+        if not isinstance(node, dict):
+            continue
+        texts = [
+            child.get("text", "")
+            for child in node.get("content") or []
+            if isinstance(child, dict) and child.get("type") == "text"
+        ]
+        paragraphs.append("".join(texts))
+    return "\n".join(paragraphs)
+
+
+def has_marker(jira: JiraBackportClient, issue_key: str, marker: str) -> bool:
+    """Check whether an issue has a comment containing the exact marker."""
+    for comment in jira.get_comments(issue_key):
+        if marker in adf_to_text(comment.get("body")):
+            return True
+    return False
 
 
 def fetch_issues(jira: JiraBackportClient, keys: list[str]) -> dict[str, JiraIssue]:
@@ -191,7 +256,6 @@ def run_jira_backport(
 
     Returns:
         Process exit code
-
     """
     github = github or GitHubRestClient(config.github_token, config.repo)
     jira = jira or JiraBackportClient(config.jira_user, config.jira_token)
@@ -203,6 +267,7 @@ def run_jira_backport(
         msg = f"LABEL does not match a backport label: {config.label!r}"
         raise ConfigError(msg)
     base = match.group(1)
+    marker = comment_marker(base)
 
     pr = github.get_pr(config.original_pr)
     if pr is None:
@@ -226,7 +291,6 @@ def run_jira_backport(
         return 0
 
     backport_number = config.created_prs.get(base)
-    marker = jira_marker_label(base)
 
     if backport_number is None:
         # Conflict: tibdex/backport posted the manual cherry-pick steps on the
@@ -234,19 +298,18 @@ def run_jira_backport(
         if config.dry_run:
             summary.add(
                 f"DRY_RUN: would comment on {', '.join(issues)} about the {base} "
-                f"cherry-pick conflict and label them {marker}."
+                f"cherry-pick conflict (marker {marker!r})."
             )
             return 0
-        for key, issue in issues.items():
-            if marker in (issue.labels or []):
+        for key in issues:
+            if has_marker(jira, key, marker):
                 summary.add(f"{key} already handled for {base}; skipping.")
                 continue
             jira.add_comment(
                 key,
-                f"Automated cherry-pick to {base} failed due to conflicts. "
+                f"{marker}\nAutomated cherry-pick to {base} failed due to conflicts. "
                 f"See {pr.get('html_url')} for the manual steps.",
             )
-            jira.add_label(key, marker)
         summary.add(
             f"Cherry-pick to {base} conflicted; commented on {', '.join(issues)}."
         )
@@ -261,21 +324,22 @@ def run_jira_backport(
     if config.dry_run:
         summary.add(
             f"DRY_RUN: would label backport PR #{backport_number} {MARKER_LABEL!r}, "
-            f"set Fix Version {fix_version or 'none'} and comment on {', '.join(issues)}."
+            f"set Fix Version {fix_version or 'none'} and comment on {', '.join(issues)} "
+            f"(marker {marker!r})."
         )
         return 0
 
     backport_url = f"https://github.com/{config.repo}/pull/{backport_number}"
     github.add_labels(backport_number, [MARKER_LABEL])
 
-    for key, issue in issues.items():
-        if marker in (issue.labels or []):
+    for key in issues:
+        if has_marker(jira, key, marker):
             summary.add(f"{key} already handled for {base}; skipping.")
             continue
+        issue = issues[key]
         if fix_version and fix_version not in issue.fix_versions:
             jira.add_fix_version(key, fix_version)
-        jira.add_comment(key, f"Backport to {base}: {backport_url}.")
-        jira.add_label(key, marker)
+        jira.add_comment(key, f"{marker}\nBackport to {base}: {backport_url}.")
 
     summary.add(
         f"Backport PR {backport_url} (Fix Version: {fix_version or 'not set'}) "

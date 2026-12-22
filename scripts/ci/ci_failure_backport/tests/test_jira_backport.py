@@ -9,7 +9,10 @@ from scripts.ci.backport_audit.models import JiraIssue
 from scripts.ci.ci_failure_backport.config import JiraBackportConfig, parse_created_prs
 from scripts.ci.ci_failure_backport.jira_backport import (
     JiraBackportClient,
+    adf_to_text,
+    comment_marker,
     fetch_issues,
+    has_marker,
     run_jira_backport,
     select_fix_version,
     to_adf,
@@ -17,7 +20,8 @@ from scripts.ci.ci_failure_backport.jira_backport import (
 
 REPO = "stackrox/stackrox"
 
-JIRA_MARKER = "CI_Backport_Commented_release-4.11"
+MARKER_411 = "[ci-failure-backport] release-4.11"
+MARKER_410 = "[ci-failure-backport] release-4.10"
 
 
 def make_issue(key="ROX-40244", fix_versions=None, labels=None):
@@ -34,12 +38,12 @@ def make_issue(key="ROX-40244", fix_versions=None, labels=None):
 
 
 class FakeJira:
-    def __init__(self, issues=None, project_versions=None):
+    def __init__(self, issues=None, project_versions=None, existing_comments=None):
         self.issues = issues or {}
         self.project_versions = project_versions or []
-        self.comments = {}
+        self.comments = {k: list(v) for k, v in (existing_comments or {}).items()}
+        self.comment_log = []
         self.updates = []
-        self.label_adds = []
 
     def get_issue(self, key):
         return self.issues.get(key)
@@ -47,14 +51,15 @@ class FakeJira:
     def get_project_versions(self, project):
         return self.project_versions
 
+    def get_comments(self, key):
+        return [{"body": c} for c in self.comments.get(key, [])]
+
     def add_comment(self, key, body):
         self.comments.setdefault(key, []).append(body)
+        self.comment_log.append((key, body))
 
     def add_fix_version(self, key, fix_version):
         self.updates.append((key, fix_version))
-
-    def add_label(self, key, label):
-        self.label_adds.append((key, label))
 
 
 class FakeGitHub:
@@ -110,6 +115,87 @@ def versions(*names_and_flags):
         {"name": name, "released": released, "archived": archived}
         for name, released, archived in names_and_flags
     ]
+
+
+class TestCommentMarker:
+    def test_marker_includes_branch(self):
+        assert comment_marker("release-4.11") == MARKER_411
+
+    def test_markers_of_different_branches_differ(self):
+        assert comment_marker("release-4.11") != comment_marker("release-4.10")
+
+
+class TestHasMarker:
+    def test_finds_marker_in_plain_string_comment(self):
+        jira = FakeJira(
+            existing_comments={
+                "ROX-40244": [f"{MARKER_411}\nBackport to release-4.11: url."]
+            }
+        )
+        assert has_marker(jira, "ROX-40244", MARKER_411) is True
+
+    def test_finds_marker_in_adf_comment(self):
+        # Jira REST v3 returns comment bodies as ADF documents.
+        jira = FakeJira(
+            existing_comments={
+                "ROX-40244": [to_adf(f"{MARKER_411}\nBackport to release-4.11: url.")]
+            }
+        )
+        assert has_marker(jira, "ROX-40244", MARKER_411) is True
+
+    def test_other_branch_marker_does_not_match(self):
+        jira = FakeJira(existing_comments={"ROX-40244": [MARKER_411]})
+        assert has_marker(jira, "ROX-40244", MARKER_410) is False
+
+    def test_no_comments(self):
+        assert has_marker(FakeJira(), "ROX-40244", MARKER_411) is False
+
+
+class TestToAdf:
+    """Jira Cloud REST API v3 comment bodies must be Atlassian Document Format."""
+
+    def test_single_line(self):
+        assert to_adf("hello") == {
+            "type": "doc",
+            "version": 1,
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "hello"}]}
+            ],
+        }
+
+    def test_multi_line_becomes_paragraphs(self):
+        doc = to_adf("first\nsecond")
+        assert doc["content"] == [
+            {"type": "paragraph", "content": [{"type": "text", "text": "first"}]},
+            {"type": "paragraph", "content": [{"type": "text", "text": "second"}]},
+        ]
+
+
+class TestAdfToText:
+    def test_round_trips_to_adf(self):
+        assert adf_to_text(to_adf(f"{MARKER_411}\nBackport to release-4.11: url.")) == (
+            f"{MARKER_411}\nBackport to release-4.11: url."
+        )
+
+    def test_joins_paragraphs(self):
+        doc = {
+            "type": "doc",
+            "version": 1,
+            "content": [
+                {"type": "paragraph", "content": [{"type": "text", "text": "a"}]},
+                {"type": "paragraph", "content": [{"type": "text", "text": "b"}]},
+            ],
+        }
+        assert adf_to_text(doc) == "a\nb"
+
+    def test_passes_plain_strings_through(self):
+        # Legacy comments created via API v2 come back as plain strings.
+        assert adf_to_text("hello") == "hello"
+
+    def test_handles_empty_bodies(self):
+        assert adf_to_text(None) == ""
+        assert adf_to_text({}) == ""
+        assert adf_to_text({"content": []}) == ""
 
 
 class TestFetchIssues:
@@ -178,19 +264,6 @@ class TestParseCreatedPrs:
             parse_created_prs("not json")
 
 
-class TestToAdf:
-    """Jira Cloud REST API v3 comment bodies must be Atlassian Document Format."""
-
-    def test_wraps_text_in_document(self):
-        assert to_adf("hello") == {
-            "type": "doc",
-            "version": 1,
-            "content": [
-                {"type": "paragraph", "content": [{"type": "text", "text": "hello"}]}
-            ],
-        }
-
-
 class TestRunJiraBackport:
     def test_exits_when_no_issue_has_ci_failure_label(self, tmp_path):
         # Regular (manual) backports are skipped; only CI failures are handled.
@@ -203,8 +276,7 @@ class TestRunJiraBackport:
         assert exit_code == 0
         assert github.label_calls == []
         assert jira.updates == []
-        assert jira.comments == {}
-        assert jira.label_adds == []
+        assert jira.comment_log == []
 
     def test_exits_when_pr_has_no_jira_keys(self, tmp_path):
         github = FakeGitHub(pr=make_pr(title="fix(ci): stabilize test"))
@@ -215,7 +287,7 @@ class TestRunJiraBackport:
 
         assert exit_code == 0
         assert jira.updates == []
-        assert jira.comments == {}
+        assert jira.comment_log == []
 
     def test_body_keys_are_not_used(self, tmp_path):
         # Only the PR title is scanned for Jira keys.
@@ -231,7 +303,7 @@ class TestRunJiraBackport:
 
         assert exit_code == 0
         assert jira.updates == []
-        assert jira.comments == {}
+        assert jira.comment_log == []
 
     def test_conflict_path_comments_on_original_issue(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
@@ -243,12 +315,26 @@ class TestRunJiraBackport:
         assert exit_code == 0
         assert github.label_calls == []
         assert jira.updates == []
-        body = jira.comments["ROX-40244"][0]
+        key, body = jira.comment_log[0]
+        assert key == "ROX-40244"
+        assert body.startswith(MARKER_411)
         assert "conflict" in body.lower()
         assert "https://github.com/stackrox/stackrox/pull/24588" in body
-        assert jira.label_adds == [("ROX-40244", JIRA_MARKER)]
 
-    def test_success_path_sets_fix_version_labels_and_comments(self, tmp_path):
+    def test_conflict_comment_not_repeated_on_rerun(self, tmp_path):
+        github = FakeGitHub(pr=make_pr())
+        jira = FakeJira(
+            issues={"ROX-40244": make_issue(labels=["CI_Failure"])},
+            existing_comments={"ROX-40244": [MARKER_411]},
+        )
+        config = make_config(tmp_path, created_prs={})
+
+        exit_code = run_jira_backport(config, github=github, jira=jira)
+
+        assert exit_code == 0
+        assert jira.comment_log == []
+
+    def test_success_path_sets_fix_version_and_comments(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
         jira = FakeJira(
             issues={"ROX-40244": make_issue(labels=["CI_Failure"])},
@@ -265,21 +351,24 @@ class TestRunJiraBackport:
         assert github.label_calls == [(24600, ["ci-failure-backport"])]
         # Fix Version 4.11.8 (lowest unreleased) added to the original issue.
         assert jira.updates == [("ROX-40244", "4.11.8")]
-        body = jira.comments["ROX-40244"][0]
+        key, body = jira.comment_log[0]
+        assert key == "ROX-40244"
+        assert body.startswith(MARKER_411)
         assert "Backport to release-4.11" in body
         assert "24600" in body
-        # The Jira marker label makes re-runs a no-op.
-        assert jira.label_adds == [("ROX-40244", JIRA_MARKER)]
 
-    def test_rerun_is_skipped_via_jira_marker_label(self, tmp_path):
+    def test_rerun_is_skipped_via_comment_marker(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
         jira = FakeJira(
             issues={
-                "ROX-40244": make_issue(
-                    fix_versions=["4.11.8"], labels=["CI_Failure", JIRA_MARKER]
-                )
+                "ROX-40244": make_issue(fix_versions=["4.11.8"], labels=["CI_Failure"])
             },
             project_versions=versions(("4.11.8", False, False)),
+            existing_comments={
+                "ROX-40244": [
+                    f"{MARKER_411}\nBackport to release-4.11: https://github.com/stackrox/stackrox/pull/24600."
+                ]
+            },
         )
         config = make_config(tmp_path)
 
@@ -287,8 +376,52 @@ class TestRunJiraBackport:
 
         assert exit_code == 0
         assert jira.updates == []
-        assert jira.comments == {}
-        assert jira.label_adds == []
+        assert jira.comment_log == []
+
+    def test_removed_fix_version_is_not_re_added_when_marker_exists(self, tmp_path):
+        # A human deliberately removed the fix version; the marker comment
+        # says the branch was handled, so the run must not fight the human.
+        github = FakeGitHub(pr=make_pr())
+        jira = FakeJira(
+            issues={"ROX-40244": make_issue(labels=["CI_Failure"])},
+            project_versions=versions(("4.11.8", False, False)),
+            existing_comments={"ROX-40244": [MARKER_411]},
+        )
+        config = make_config(tmp_path)
+
+        exit_code = run_jira_backport(config, github=github, jira=jira)
+
+        assert exit_code == 0
+        assert jira.updates == []
+        assert jira.comment_log == []
+
+    def test_other_branch_run_still_gets_its_fix_version(self, tmp_path):
+        # release-4.11 was already handled (marker + fix version); this run
+        # is for release-4.10 and must not be suppressed by it.
+        github = FakeGitHub(pr=make_pr())
+        jira = FakeJira(
+            issues={
+                "ROX-40244": make_issue(fix_versions=["4.11.8"], labels=["CI_Failure"])
+            },
+            project_versions=versions(
+                ("4.10.5", False, False), ("4.11.8", False, False)
+            ),
+            existing_comments={"ROX-40244": [MARKER_411]},
+        )
+        config = make_config(
+            tmp_path,
+            label="backport release-4.10",
+            created_prs={"release-4.10": 24601},
+        )
+
+        exit_code = run_jira_backport(config, github=github, jira=jira)
+
+        assert exit_code == 0
+        assert jira.updates == [("ROX-40244", "4.10.5")]
+        key, body = jira.comment_log[0]
+        assert key == "ROX-40244"
+        assert body.startswith(MARKER_410)
+        assert "24601" in body
 
     def test_released_version_is_never_stamped(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
@@ -304,7 +437,7 @@ class TestRunJiraBackport:
         assert jira.updates == []
         # The backport PR is still labeled and the comment still posted.
         assert github.label_calls == [(24600, ["ci-failure-backport"])]
-        assert len(jira.comments.get("ROX-40244", [])) == 1
+        assert len(jira.comment_log) == 1
 
     def test_missing_issue_is_skipped(self, tmp_path):
         github = FakeGitHub(pr=make_pr(title="ROX-40244, ROX-40245: Fix flaky test"))
@@ -317,8 +450,7 @@ class TestRunJiraBackport:
 
         assert exit_code == 0
         assert jira.updates == []
-        assert list(jira.comments) == ["ROX-40245"]
-        assert jira.label_adds == [("ROX-40245", JIRA_MARKER)]
+        assert [key for key, _ in jira.comment_log] == ["ROX-40245"]
 
     def test_all_title_keys_get_fix_versions(self, tmp_path):
         # Multi-key titles ("ROX-40244, ROX-40245: ...") are allowed by the
@@ -338,7 +470,7 @@ class TestRunJiraBackport:
 
         assert exit_code == 0
         assert jira.updates == [("ROX-40244", "4.11.8"), ("ROX-40245", "4.11.8")]
-        assert sorted(jira.comments) == ["ROX-40244", "ROX-40245"]
+        assert [key for key, _ in jira.comment_log] == ["ROX-40244", "ROX-40245"]
 
     def test_dry_run_success_path_writes_nothing(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
@@ -353,8 +485,7 @@ class TestRunJiraBackport:
         assert exit_code == 0
         assert github.label_calls == []
         assert jira.updates == []
-        assert jira.comments == {}
-        assert jira.label_adds == []
+        assert jira.comment_log == []
         summary = (tmp_path / "summary.md").read_text()
         assert "dry_run" in summary.lower()
 
@@ -366,8 +497,7 @@ class TestRunJiraBackport:
         exit_code = run_jira_backport(config, github=github, jira=jira)
 
         assert exit_code == 0
-        assert jira.comments == {}
-        assert jira.label_adds == []
+        assert jira.comment_log == []
         summary = (tmp_path / "summary.md").read_text()
         assert "dry_run" in summary.lower()
 
@@ -403,31 +533,53 @@ class TestJiraBackportClient:
         body = json.loads(request.data.decode())
         assert body == {"update": {"fixVersions": [{"add": {"name": "4.11.8"}}]}}
 
-    def test_add_label_uses_update_verb(self):
-        opener = FakeOpener(responses=[{}])
-        client = self._client(opener)
-
-        client.add_label("ROX-40244", "CI_Backport_Commented_release-4.11")
-
-        request = opener.last_request
-        assert request.get_method() == "PUT"
-        assert "rest/api/3/issue/ROX-40244" in request.full_url
-        body = json.loads(request.data.decode())
-        assert body == {
-            "update": {"labels": [{"add": "CI_Backport_Commented_release-4.11"}]}
-        }
-
     def test_add_comment_posts_adf_body(self):
         opener = FakeOpener(responses=[{}])
         client = self._client(opener)
 
-        client.add_comment("ROX-40244", "hello")
+        client.add_comment("ROX-40244", f"{MARKER_411}\nBackport to release-4.11: url.")
 
         request = opener.last_request
         assert request.get_method() == "POST"
         assert "rest/api/3/issue/ROX-40244/comment" in request.full_url
         body = json.loads(request.data.decode())
-        assert body == {"body": to_adf("hello")}
+        assert body == {"body": to_adf(f"{MARKER_411}\nBackport to release-4.11: url.")}
+
+    def test_get_comments_single_page(self):
+        opener = FakeOpener(
+            responses=[
+                {
+                    "comments": [{"body": "hi"}],
+                    "startAt": 0,
+                    "maxResults": 100,
+                    "total": 1,
+                }
+            ]
+        )
+        client = self._client(opener)
+
+        comments = client.get_comments("ROX-40244")
+
+        assert comments == [{"body": "hi"}]
+        assert len(opener.requests) == 1
+
+    def test_get_comments_paginates(self):
+        page1 = {"comments": [{"body": "a"}], "startAt": 0, "maxResults": 1, "total": 2}
+        page2 = {"comments": [{"body": "b"}], "startAt": 1, "maxResults": 1, "total": 2}
+        opener = FakeOpener(responses=[page1, page2])
+        client = self._client(opener)
+
+        comments = client.get_comments("ROX-40244")
+
+        assert comments == [{"body": "a"}, {"body": "b"}]
+        assert len(opener.requests) == 2
+        assert "startAt=1" in opener.requests[1].full_url
+
+    def test_get_comments_returns_empty_on_error(self):
+        opener = FakeOpener(error=Exception("boom"))
+        client = self._client(opener)
+
+        assert client.get_comments("ROX-40244") == []
 
 
 class FakeOpener:

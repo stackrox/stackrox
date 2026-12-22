@@ -51,19 +51,20 @@ class FakeGitHub:
 
 
 class FakeJira:
-    def __init__(self, issues=None):
+    def __init__(self, issues=None, existing_comments=None):
         self.issues = issues or {}
-        self.comments = []
-        self.label_adds = []
+        self.comments = {k: list(v) for k, v in (existing_comments or {}).items()}
+        self.comment_log = []
 
     def get_issue(self, key):
         return self.issues.get(key)
 
-    def add_comment(self, key, body):
-        self.comments.append((key, body))
+    def get_comments(self, key):
+        return [{"body": c} for c in self.comments.get(key, [])]
 
-    def add_label(self, key, label):
-        self.label_adds.append((key, label))
+    def add_comment(self, key, body):
+        self.comments.setdefault(key, []).append(body)
+        self.comment_log.append((key, body))
 
 
 def make_config(tmp_path, **overrides):
@@ -227,8 +228,7 @@ class TestRunLabeler:
 
         assert exit_code == 0
         assert github.label_calls == []
-        assert jira.comments == []
-        assert jira.label_adds == []
+        assert jira.comments == {}
 
     def test_body_keys_are_not_used(self, tmp_path):
         # Only the PR title is scanned for Jira keys.
@@ -248,7 +248,7 @@ class TestRunLabeler:
 
         assert exit_code == 0
         assert github.label_calls == []
-        assert jira.comments == []
+        assert jira.comments == {}
 
     def test_jira_key_without_ci_failure_label_exits_cleanly(self, tmp_path):
         github = FakeGitHub(pr=make_pr())
@@ -402,21 +402,18 @@ class TestRunLabeler:
 
         assert exit_code == 0
         assert github.label_calls == []
-        assert len(jira.comments) == 1
-        key, body = jira.comments[0]
+        assert len(jira.comment_log) == 1
+        key, body = jira.comment_log[0]
         assert key == "ROX-40244"
+        assert body.startswith("[ci-failure-backport] manual-request")
         assert "manual" in body.lower()
-        assert jira.label_adds == [("ROX-40244", "CI_Backport_Manual_Requested")]
 
     def test_fork_comment_not_repeated_on_rerun(self, tmp_path):
         pr = make_pr(head={"ref": "fix-flaky", "repo": {"full_name": "someone/fork"}})
         github = FakeGitHub(pr=pr)
         jira = FakeJira(
-            issues={
-                "ROX-40244": make_issue(
-                    labels=["CI_Failure", "CI_Backport_Manual_Requested"]
-                )
-            }
+            issues={"ROX-40244": make_issue(labels=["CI_Failure"])},
+            existing_comments={"ROX-40244": ["[ci-failure-backport] manual-request"]},
         )
         config = make_config(tmp_path)
 
@@ -429,8 +426,7 @@ class TestRunLabeler:
         )
 
         assert exit_code == 0
-        assert jira.comments == []
-        assert jira.label_adds == []
+        assert jira.comment_log == []
 
     def test_fork_pr_without_ci_failure_posts_nothing(self, tmp_path):
         # The CI_Failure check runs before the fork check.
@@ -448,8 +444,7 @@ class TestRunLabeler:
         )
 
         assert exit_code == 0
-        assert jira.comments == []
-        assert jira.label_adds == []
+        assert jira.comment_log == []
 
     def test_dry_run_fork_pr_posts_no_jira_comment(self, tmp_path):
         pr = make_pr(head={"ref": "fix-flaky", "repo": {"full_name": "someone/fork"}})
@@ -466,8 +461,7 @@ class TestRunLabeler:
         )
 
         assert exit_code == 0
-        assert jira.comments == []
-        assert jira.label_adds == []
+        assert jira.comment_log == []
         summary = (tmp_path / "summary.md").read_text()
         assert "dry_run" in summary.lower()
 

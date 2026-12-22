@@ -30,10 +30,13 @@ Re-runs never duplicate Jira work:
 * GitHub label adds are idempotent (adding an existing label fires no event).
 * A branch whose `backport-<PR>-to-<branch>` bot branch already exists is
   skipped by `label`.
-* Every ROX issue handled by `jira` gets the label
-  `CI_Backport_Commented_<branch>` (`CI_Backport_Manual_Requested` for the
-  fork-PR comment); if that label is present, the issue is skipped. Remove the
-  label to re-trigger the Jira handling.
+* Every Jira comment the workflow posts starts with the stable marker
+  `[ci-failure-backport] <branch>` (`[ci-failure-backport] manual-request` for
+  the fork-PR comment). The marker is the idempotency API: comments are
+  matched by this exact string — the human-readable text below it can change
+  freely — and a branch whose marker exists on an issue is skipped entirely,
+  including its Fix Version (so a deliberately removed version is not
+  re-added). Deleting the marker comment re-triggers the handling.
 
 ## Running the tests
 

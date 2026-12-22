@@ -15,12 +15,14 @@ from typing import Any
 
 from scripts.ci.backport_audit.models import JiraIssue
 from scripts.ci.backport_audit.utils import extract_jira_keys, github_warning
-from scripts.ci.ci_failure_backport import CI_FAILURE_LABEL, FORK_COMMENTED_LABEL
+from scripts.ci.ci_failure_backport import CI_FAILURE_LABEL
 from scripts.ci.ci_failure_backport.config import LabelerConfig
 from scripts.ci.ci_failure_backport.github_api import GitHubRestClient
 from scripts.ci.ci_failure_backport.jira_backport import (
+    FORK_MARKER,
     JiraBackportClient,
     fetch_issues,
+    has_marker,
 )
 from scripts.ci.ci_failure_backport.lifecycle import (
     _version_key,
@@ -243,16 +245,17 @@ def _request_manual_backport(
 ) -> None:
     """Comment on the CI-failure issues of a fork PR asking for a manual backport.
 
-    The ``CI_Backport_Manual_Requested`` label makes re-runs a no-op.
+    The ``[ci-failure-backport] manual-request`` comment marker makes re-runs
+    a no-op.
     """
-    for key, issue in ci_failure_issues.items():
-        if FORK_COMMENTED_LABEL in (issue.labels or []):
+    for key in ci_failure_issues:
+        if has_marker(jira, key, FORK_MARKER):
             continue
         jira.add_comment(
             key,
-            FORK_COMMENT.format(url=pr.get("html_url") or f"PR #{pr['number']}"),
+            f"{FORK_MARKER}\n"
+            + FORK_COMMENT.format(url=pr.get("html_url") or f"PR #{pr['number']}"),
         )
-        jira.add_label(key, FORK_COMMENTED_LABEL)
 
 
 def _pr_label_names(pr: dict[str, Any]) -> list[str]:
