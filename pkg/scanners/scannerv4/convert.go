@@ -327,8 +327,8 @@ func buildEmbeddedVulnerability(ccVuln *v4.VulnerabilityReport_Vulnerability, en
 		VulnerabilityType:     storage.EmbeddedVulnerability_IMAGE_VULNERABILITY,
 		Severity:              normalizedSeverity(ccVuln.GetNormalizedSeverity()),
 		Epss:                  epss(ccVuln.GetEpssMetrics()),
-		Exploit:               cisaKevExploit(ccVuln),
-		CisaKev:               cisaKevEnabled(ccVuln),
+		Exploit:               exploit(ccVuln.GetExploit()),
+		CisaKev:               ccVuln.GetExploit() != nil,
 		FixAvailableTimestamp: ccVuln.GetFixedDate(),
 		Datasource:            vulnDataSource(ccVuln, envOS),
 		Origin:                vulnOrigin(ccVuln.GetUpdater()),
@@ -411,14 +411,6 @@ func exploit(e *v4.VulnerabilityReport_Vulnerability_CISAExploit) *storage.Explo
 		DueDate:                    e.GetDueDate(),
 		KnownRansomwareCampaignUse: e.GetKnownRansomwareCampaignUse(),
 	}
-}
-
-func cisaKevExploit(ccVuln *v4.VulnerabilityReport_Vulnerability) *storage.Exploit {
-	return exploit(ccVuln.GetExploit())
-}
-
-func cisaKevEnabled(ccVuln *v4.VulnerabilityReport_Vulnerability) bool {
-	return ccVuln.GetExploit() != nil
 }
 
 func setScoresAndScoreVersions(vuln *storage.EmbeddedVulnerability, CVSSMetrics []*v4.VulnerabilityReport_Vulnerability_CVSS) error {
