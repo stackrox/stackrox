@@ -25,7 +25,6 @@ import {
     riskPlatformViewPath,
     riskUserWorkloadsViewPath,
 } from 'routePaths';
-import useFeatureFlags from 'hooks/useFeatureFlags';
 import useIsRouteEnabled from 'hooks/useIsRouteEnabled';
 import useLightspeedStatus from 'hooks/useLightspeedStatus';
 import AiExperienceIcon from 'images/aiExperience.svg?react';
@@ -57,10 +56,7 @@ function RiskDetailsPage(): ReactElement {
 
     const { filteredWorkflowView } = useFilteredWorkflowViewURLState();
 
-    const { isFeatureFlagEnabled } = useFeatureFlags();
-    const isRiskSummaryEnabled = isFeatureFlagEnabled('ROX_LIGHTSPEED_RISK_SUMMARY');
-    const { isAvailable } = useLightspeedStatus();
-    const isAiSummaryAvailable = isRiskSummaryEnabled && isAvailable;
+    const { isAvailable: isAiSummaryAvailable } = useLightspeedStatus();
     const aiRiskSummary = useAiRiskSummary(deploymentId);
     const shouldShowAiRiskSummaryCard =
         aiRiskSummary.isLoading || Boolean(aiRiskSummary.error) || Boolean(aiRiskSummary.summary);
