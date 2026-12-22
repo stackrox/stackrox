@@ -1379,24 +1379,6 @@ image:
       - timeout
       - token-file
       - use-current-k8s-context
-log-convert:
-  LOCAL_FLAGS:
-    - level
-    - module
-  INHERITED_FLAGS:
-    - ca
-    - direct-grpc
-    - endpoint
-    - force-http1
-    - help
-    - insecure
-    - insecure-skip-tls-verify
-    - no-color
-    - password
-    - plaintext
-    - server-name
-    - token-file
-    - use-current-k8s-context
 netpol:
   INHERITED_FLAGS:
     - ca
