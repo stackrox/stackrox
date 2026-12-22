@@ -116,11 +116,19 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
+    const clampPageToResolvedCount = (count: number) => {
+        const lastValidPage = Math.max(1, Math.ceil(count / pagination.perPage));
+        if (pagination.page > lastValidPage) {
+            pagination.setPage(lastValidPage);
+        }
+    };
+
     const { data: cveCountData, loading: cveCountLoading } = useQuery<{ imageCVECount: number }>(
         imageCVECountQuery,
         {
             variables: { query: workloadCvesScopedQueryString },
             skip: activeEntityTabKey !== 'CVE',
+            onCompleted: ({ imageCVECount }) => clampPageToResolvedCount(imageCVECount),
         }
     );
     const { data: imageCountData, loading: imageCountLoading } = useQuery<{ imageCount: number }>(
@@ -128,6 +136,7 @@ function VulnerabilitiesOverview({
         {
             variables: { query: workloadCvesScopedQueryString },
             skip: activeEntityTabKey !== 'Image',
+            onCompleted: ({ imageCount }) => clampPageToResolvedCount(imageCount),
         }
     );
     const { data: deploymentCountData, loading: deploymentCountLoading } = useQuery<{
@@ -135,6 +144,7 @@ function VulnerabilitiesOverview({
     }>(deploymentCountQuery, {
         variables: { query: workloadCvesScopedQueryString },
         skip: activeEntityTabKey !== 'Deployment',
+        onCompleted: ({ deploymentCount }) => clampPageToResolvedCount(deploymentCount),
     });
 
     // Row count for the active entity tab only; drives pagination.

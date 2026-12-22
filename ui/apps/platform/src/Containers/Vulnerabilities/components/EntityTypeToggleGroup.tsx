@@ -27,9 +27,6 @@ export function EntityTypeToggleGroup<EntityTabType extends EntityTab>({
             {entityTabs.map((tab) => (
                 <ToggleGroupItem
                     key={tab}
-                    // Entity tabs are singular nouns (CVE, Image, Deployment, Node); show the
-                    // plural form without a count. Counts are intentionally omitted to avoid
-                    // firing expensive count aggregations just to label these buttons.
                     text={`${tab}s`}
                     buttonId={tab}
                     isSelected={activeEntityTabKey === tab}

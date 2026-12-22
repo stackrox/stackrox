@@ -23,9 +23,8 @@ export type TableEntityToolbarProps = {
     /**
      * When true, the total row count is not yet known (e.g. its count query is still
      * resolving). The pagination renders in an indeterminate "of many" mode: the total
-     * is shown as "many" (same full layout, so no jump when it resolves) and Next/Last
-     * advance only while the current page is full. The list itself is unaffected and
-     * remains viewable.
+     * is shown as "many" and Next/Last advance only while the current page is full. The list
+     * itself is unaffected and remains viewable.
      */
     isRowCountPending?: boolean;
     /**
