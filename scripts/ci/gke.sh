@@ -193,11 +193,11 @@ create_cluster() {
             break
         elif [[ "${status}" == 124 ]]; then
             info "gcloud command timed out. Checking to see if cluster is still creating"
-            if ! gcloud container clusters describe "${CLUSTER_NAME}" >/dev/null; then
+            if ! gcloud container clusters describe "${CLUSTER_NAME}" --zone "${zone}" >/dev/null; then
                 info "Create cluster did not create the cluster in Google. Trying a different zone..."
             else
                 for i in {1..60}; do
-                    if [[ "$(gcloud container clusters describe "${CLUSTER_NAME}" --format json | jq -r .status)" == "RUNNING" ]]; then
+                    if [[ "$(gcloud container clusters describe "${CLUSTER_NAME}" --zone "${zone}" --format json | jq -r .status)" == "RUNNING" ]]; then
                         success=1
                         break
                     fi
@@ -215,12 +215,11 @@ create_cluster() {
                 break
             fi
             info "Timed out"
-            info "Attempting to delete the cluster before trying another zone"
-            gcloud container clusters delete "${CLUSTER_NAME}" || {
-                info "An error occurred deleting the cluster: $?"
-                true
-            }
         fi
+
+        info "Cluster creation failed with status ${status}; cleaning up ${CLUSTER_NAME} in ${zone}"
+        delete_ci_cluster_in_location "${zone}" ||
+            info "Could not clean up ${CLUSTER_NAME} in ${zone}; final teardown will retry"
     done
 
     if [[ "${success}" == "0" ]]; then
@@ -229,6 +228,68 @@ create_cluster() {
     fi
 
     add_a_maintenance_exclusion
+}
+
+ci_build_id() {
+    if [[ -n "${BUILD_ID:-}" ]]; then
+        echo "${BUILD_ID}"
+    elif [[ -n "${GITHUB_RUN_ID:-}" ]]; then
+        echo "${GITHUB_RUN_ID}"
+    else
+        info "Cannot identify the CI build that owns ${CLUSTER_NAME}" >&2
+        return 1
+    fi
+}
+
+list_ci_cluster_locations() {
+    local build_id
+    build_id="$(ci_build_id)" || return 1
+
+    gcloud container clusters list \
+        --filter="name=${CLUSTER_NAME}" \
+        --format=json |
+        jq -r --arg name "${CLUSTER_NAME}" --arg build_id "${build_id}" '
+            .[] |
+            select(.name == $name) |
+            select(.resourceLabels["stackrox-ci"] == "true") |
+            select(.resourceLabels["stackrox-ci-build-id"] == $build_id) |
+            .location
+        '
+}
+
+ci_cluster_exists_in_location() {
+    local location="$1"
+    local locations
+    locations="$(list_ci_cluster_locations)" || return 2
+    grep -Fxq "${location}" <<< "${locations}"
+}
+
+delete_ci_cluster_in_location() {
+    local location="$1"
+    local async="${2:-false}"
+
+    local exists_status=0
+    ci_cluster_exists_in_location "${location}" || exists_status="$?"
+    case "${exists_status}" in
+        0)
+            ;;
+        1)
+            info "No cluster owned by this build found for ${CLUSTER_NAME} in ${location}"
+            return 0
+            ;;
+        *)
+            info "Could not list clusters while looking for ${CLUSTER_NAME} in ${location}"
+            return 1
+            ;;
+    esac
+
+    local args=(container clusters delete "${CLUSTER_NAME}" --location "${location}")
+    if [[ "${async}" == "true" ]]; then
+        args+=(--async)
+    fi
+
+    info "Deleting cluster ${CLUSTER_NAME} in ${location}"
+    gcloud "${args[@]}"
 }
 
 add_a_maintenance_exclusion() {
@@ -322,7 +383,6 @@ refresh_gke_token() {
 
 teardown_gke_cluster() {
     local canceled="${1:-false}"
-    local byodb="${BYODB_TEST:-false}"
 
     info "Tearing down the GKE cluster: ${CLUSTER_NAME:-}, canceled: ${canceled}"
 
@@ -331,25 +391,47 @@ teardown_gke_cluster() {
     require_environment "CLUSTER_NAME"
     require_executable "gcloud"
 
-    if [[ "${canceled}" == "false" ]] &&
-       [[ "${byodb}" == "false" ]]
-    then
-        # (prefix output to avoid triggering prow log focus)
-        "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 | sed -e 's/^/out: /' || true
+    if [[ "${canceled}" == "false" ]]; then
+        local cleanup_status=0
+        if [[ "${BYODB_TEST:-false}" == "true" ]]; then
+            # BYODB cleanup used to be skipped because it could exceed the teardown timeout.
+            # Keep cleanup bounded so cluster deletion still has time to run. See ROX-29816 and
+            # https://github.com/stackrox/stackrox/pull/15824.
+            local cleanup_timeout="${GKE_DEPLOYMENT_CLEANUP_TIMEOUT_SECONDS:-120}"
+            timeout "${cleanup_timeout}" "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 |
+                sed -e 's/^/out: /' || cleanup_status="${PIPESTATUS[0]}"
+        else
+            "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 |
+                sed -e 's/^/out: /' || cleanup_status="${PIPESTATUS[0]}"
+        fi
+        if [[ "${cleanup_status}" != 0 ]]; then
+            info "Deployment cleanup failed with status ${cleanup_status}; continuing with cluster deletion"
+        fi
+    else
+        # OpenShift CI allows only a few seconds for the SIGINT handler. Cleanup here can
+        # prevent the asynchronous cluster deletion request from being submitted. See ROX-16325
+        # and https://github.com/stackrox/stackrox/pull/5569.
+        info "Skipping deployment cleanup for canceled job"
     fi
 
-    for i in {1..10}; do
-        gcloud container clusters describe "${CLUSTER_NAME}" --format "flattened(status)"
-        if [[ ! "$(gcloud container clusters describe "${CLUSTER_NAME}" --format 'get(status)')" =~ PROVISIONING|RECONCILING ]]; then
-            break
+    local locations
+    locations="$(list_ci_cluster_locations)"
+    if [[ -z "${locations}" ]]; then
+        info "No clusters owned by this build found for ${CLUSTER_NAME}"
+    else
+        local location
+        local delete_status=0
+        while read -r location; do
+            if ! delete_ci_cluster_in_location "${location}" true; then
+                info "Could not delete ${CLUSTER_NAME} in ${location}"
+                delete_status=1
+            fi
+        done <<< "${locations}"
+        info "Clusters deleting asynchronously"
+        if [[ "${delete_status}" != 0 ]]; then
+            return "${delete_status}"
         fi
-        info "Before deleting, waiting for cluster ${CLUSTER_NAME} to leave provisioning state (wait $i of 10)"
-        sleep 60
-    done
-
-    gcloud container clusters delete "$CLUSTER_NAME" --async
-
-    info "Cluster deleting asynchronously"
+    fi
 
     create_log_explorer_links
 }
