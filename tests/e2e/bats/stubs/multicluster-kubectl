@@ -1,32 +1,40 @@
 #!/usr/bin/env bash
-# Lets verify exercise cluster identity and Scanner V4 readiness without Kubernetes.
-# STUB_KUBECTL_UID_A and STUB_KUBECTL_UID_B may be FAIL to simulate a failed lookup.
-# STUB_KUBECTL_MATCHER_STATE controls the matcher deployment response.
+set -euo pipefail
 
-case "$*" in
-    *"get deployment scanner-v4-indexer -o json"*)
-        echo '{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
-        exit 0 ;;
-    *"get deployment scanner-v4-matcher -o json"*)
-        case "$STUB_KUBECTL_MATCHER_STATE" in
-            fail) exit 1 ;;
-            stalled)
-                echo '{"metadata":{"generation":2},"spec":{"replicas":1},"status":{"observedGeneration":2,"replicas":2,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}' ;;
-            scaling-to-zero|scaling-to-one)
-                desired=0
-                [[ "$STUB_KUBECTL_MATCHER_STATE" == "scaling-to-one" ]] && desired=1
-                printf '{"metadata":{"generation":2},"spec":{"replicas":%s},"status":{"observedGeneration":2,"replicas":2,"updatedReplicas":2,"availableReplicas":2,"conditions":[{"type":"Available","status":"True"}]}}\n' "$desired" ;;
-            *)
-                echo '{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}' ;;
-        esac
-        exit 0 ;;
-    *scanner-v4*)
-        exit 0 ;;
-    */kc/a*) uid="${STUB_KUBECTL_UID_A}" ;;
-    */kc/b*) uid="${STUB_KUBECTL_UID_B}" ;;
-    *) uid="uid-other" ;;
+[[ "$1" == --kubeconfig && "$3" == --context && "$5" =~ ^--request-timeout=[1-9][0-9]*s$ ]]
+case "$2:$4" in
+    "$WORK/kube config a:context-z") cluster=a; uid="${STUB_UID_A:-uid-a}" ;;
+    "$WORK/kube config b:context-a") cluster=b; uid="${STUB_UID_B:-uid-b}" ;;
+    *) echo "unexpected kubeconfig and context: $*" >&2; exit 1 ;;
 esac
-if [[ "$uid" == "FAIL" ]]; then
-    exit 1
+shift 5
+if [[ "$*" == "get namespace kube-system -o jsonpath={.metadata.uid}" ]]; then
+    [[ "$uid" != FAIL ]]
+    printf '%s' "$uid"
+    exit 0
 fi
-echo "$uid"
+
+# alpha-east (a) is Central's inventory key, even though its context sorts last.
+[[ "$cluster" == a && "$1" == -n && "$2" == stackrox ]]
+shift 2
+case "$*" in
+    'get deployment scanner-v4-indexer -o json'|'get deployment scanner-v4-matcher -o json')
+        generation=2 observed=2 desired=1 replicas=1 updated=1 available=1
+        conditions='[]'
+        if [[ "$3" == scanner-v4-matcher ]]; then
+            case "${STUB_MATCHER:-ok}" in
+                unreachable) echo "deployment query failed" >&2; exit 1 ;;
+                stale) observed=1 ;;
+                stalled) replicas=2 ;;
+                failed) conditions='[{"type":"Progressing","reason":"ProgressDeadlineExceeded"}]' ;;
+                zero) desired=0; replicas=0; updated=0; available=0 ;;
+                downscaling) replicas=2; updated=2; available=2 ;;
+            esac
+        fi
+        printf '{"metadata":{"generation":%s},"spec":{"replicas":%s},"status":{"observedGeneration":%s,"replicas":%s,"updatedReplicas":%s,"availableReplicas":%s,"conditions":%s}}\n' \
+            "$generation" "$desired" "$observed" "$replicas" "$updated" "$available" "$conditions"
+        ;;
+    'get deployment scanner-v4-'*' -o wide'|'get pods -l app=scanner-v4-'*|'logs deployment/scanner-v4-'*)
+        echo "scanner diagnostics: $*" ;;
+    *) echo "unexpected kubectl arguments: $*" >&2; exit 1 ;;
+esac

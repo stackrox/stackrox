@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Lets tests use STUB_ROXIE_MARKER to detect calls without running roxie.
-touch "${STUB_ROXIE_MARKER}"
