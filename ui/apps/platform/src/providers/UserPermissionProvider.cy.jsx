@@ -5,9 +5,10 @@ import { UserPermissionProvider } from 'providers/UserPermissionProvider';
 import { setActiveNamespaceForCypress } from '../../cypress/mocks/openshift-console-sdk';
 
 function PermissionsProbe() {
-    const { hasReadAccess } = usePermissions();
+    const { hasReadAccess, isLoadingPermissions } = usePermissions();
     return (
         <div>
+            <span>loading={isLoadingPermissions ? 'yes' : 'no'}</span>
             <span>deployment={hasReadAccess('Deployment') ? 'yes' : 'no'}</span>
             <span>image={hasReadAccess('Image') ? 'yes' : 'no'}</span>
         </div>
@@ -51,7 +52,7 @@ describe('UserPermissionProvider', () => {
     it('exposes an empty map after a denied refresh in another namespace', () => {
         cy.intercept('GET', '**/v1/mypermissions', {
             body: { resourceToAccess: { Deployment: 'READ_ACCESS' } },
-        }).as('permissionsAllowed');
+        }).as('paymentsAllowed');
         setActiveNamespaceForCypress('payments');
 
         cy.mount(
@@ -62,21 +63,41 @@ describe('UserPermissionProvider', () => {
             </ScopeProvider>
         );
 
+        cy.wait('@paymentsAllowed');
         cy.contains('deployment=yes').should('be.visible');
-        cy.wait('@permissionsAllowed');
+        cy.contains('loading=no').should('be.visible');
 
-        // Switching to All Projects without cluster-wide access rejects the
-        // request; the payments map must not survive the denial.
+        // Switching to All Projects keeps the new scope pending until its
+        // request settles; the payments map must not leak into it.
         cy.intercept('GET', '**/v1/mypermissions', {
             statusCode: 403,
             body: 'Forbidden',
-        }).as('permissionsDenied');
+            delay: 300,
+        }).as('allNamespacesDenied');
         cy.then(() => {
             setActiveNamespaceForCypress('#ALL_NS#');
         });
 
-        cy.wait('@permissionsDenied');
+        cy.contains('loading=yes').should('be.visible');
+        cy.wait('@allNamespacesDenied');
         cy.contains('deployment=no').should('be.visible');
-        cy.get('@permissionsDenied.all').should('have.length', 1);
+        cy.contains('loading=no').should('be.visible');
+
+        // Switching back must not resurrect the allowed payments map: the
+        // fresh request is pending and then denied, so the map stays empty.
+        cy.intercept('GET', '**/v1/mypermissions', {
+            statusCode: 403,
+            body: 'Forbidden',
+            delay: 300,
+        }).as('paymentsDenied');
+        cy.then(() => {
+            setActiveNamespaceForCypress('payments');
+        });
+
+        cy.contains('loading=yes').should('be.visible');
+        cy.contains('deployment=no').should('be.visible');
+        cy.wait('@paymentsDenied');
+        cy.contains('deployment=no').should('be.visible');
+        cy.contains('loading=no').should('be.visible');
     });
 });
