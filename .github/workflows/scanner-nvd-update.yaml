@@ -148,7 +148,7 @@ jobs:
           echo "Error: branch $dir is protected. Choose a different branch name."
           exit 1
         esac
-        gcloud storage cp nvd-feeds.zip "gs://scanner-v4-test/nvd/$dir/nvd-feeds.zip"
+        gcloud storage cp nvd-feeds.zip "gs://scanner-v4-test/xxx/$dir/nvd-feeds.zip"
 
     # Checkout again to get the latest local actions for cleanup phase
     - name: Checkout repository
@@ -213,7 +213,7 @@ jobs:
 
     - name: Upload NVD API to Google Cloud Storage
       run:
-        gsutil cp nvd-api.zip "gs://definitions.stackrox.io/v4/nvd/nvd-api.zip"
+        gsutil cp nvd-api.zip "gs://definitions.stackrox.io/v4/xxx/nvd-api.zip"
 
   send-notification:
     needs:
