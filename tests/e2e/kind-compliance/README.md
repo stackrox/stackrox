@@ -1,85 +1,51 @@
-# Multi-cluster compliance e2e on the kind-ocp framework
+# Two-cluster compliance test on kind-ocp
 
-The suite installs the upstream Compliance Operator (CO) via OLM on each
-cluster. The `ocp4` and `rhcos4` ProfileBundles let `ocp4-cis` checks
-return PASS or FAIL instead of NOT-APPLICABLE.
+This opt-in test deploys Central on the first cluster and a Sensor and Compliance Operator on both clusters.
+Bats matches each live `kube-system` UID to its Central registration and separately checks that Scanner V4 serves an image scan.
+The Go test waits until both integrations are healthy and offer `ocp4-cis`. It then creates **one** scan configuration for both clusters.
+It checks that each cluster used the requested profile, finished the scan, and reported its own result UIDs and statuses to Central.
 
-## What the test proves
-`TestComplianceV2MultiClusterScanFanout` in
-`tests/compliance_operator_v2_multicluster_test.go` (build tag
-`compliance_multicluster`) creates one `ComplianceScanConfiguration` for
-all staged clusters. For each cluster, it verifies that:
+The Central configuration sets the Scanner V4 CPU requests to 10m each. The default requests left Sensor pending on the four-vCPU runner.
+The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Compliance Operator catalog still references mutable operator and content images.
 
-- The `ComplianceSuite` reaches `DONE` with result `NON-COMPLIANT`.
-- The live `ScanSettingBinding` references the requested profile.
-- Central's results match the cluster's live `ComplianceCheckResult`
-  objects by check UID and status, catching swaps or copies across clusters.
+## Run locally
 
-## Layout
-- `setup-multicluster-compliance-ci.sh` — idempotent, non-interactive
-  entrypoint (`up` | `verify`). Sources the framework script and composes
-  its `stage` → `deploy` → `verify` stages around the CO install. Assumes
-  the kind-ocp clusters already exist (CI creates them with the composite
-  action; locally, you create them — see below).
-- `yaml/roxie-central.yaml` — Scanner V4's default CPU requests (400m indexer,
-  400m matcher, 250m database) left Sensor pending on the shared 4-vCPU runner.
-  Each now requests 10m. The CI limits and scanning gate stay in place.
-- `kind-ocp-config.yaml` — this suite's kind-ocp cluster config: adds
-  `openshift-compliance` to the SCC-admission watched namespaces (see the
-  file for why; kind-ocp appends `openshift-service-ca` itself).
-
-Env, set before sourcing (defaults in parentheses): `MC_CLUSTER_PREFIX`
-(`co-ci`, this suite's own default, so its clusters and `$WORK` never
-collide with the framework's `mc-ci` ones), `WORK`
-(`${TMPDIR:-/tmp}/kind-co-ci/<prefix>`), `CO_CATALOG_IMAGE` (pinned catalog
-digest; the operator and ProfileBundle images come from its CSV — see known
-limitations), `REAL_PROFILE_NAME` (`ocp4-cis`, the profile the readiness
-gate waits for), `TIMEOUT_ROLLOUT` (`900`s, CO install + rollout waits).
-See the [framework configuration](../kind-multicluster/README.md#configuration)
-for shared variables.
-
-## Run it locally
-Install the [framework prerequisites](../kind-multicluster/README.md#run-it-locally)
-(`kind-ocp` >= v0.3.0). Use a release or PR image tag from `quay.io/stackrox-io`.
+Use an exclusive Linux Docker daemon: `cloud-provider-kind` watches all kind clusters on the daemon.
+Install kind, [kind-ocp v0.5.0](https://github.com/stackrox/kind-ocp/releases/tag/v0.5.0), cloud-provider-kind v0.12.0, kubectl, jq, Bats, and the repository's Go test tools. Run from the repository root.
 
 ```bash
-WORK="${TMPDIR:-/tmp}/kind-co-ci/co-ci"
+export MAIN_IMAGE_TAG="..."  # Published StackRox image tag from quay.io/stackrox-io
+WORK="$(mktemp -d)"
+export WORK CLUSTERS_FILE="$WORK/clusters.json"
+echo "Suite workspace: $WORK"
+suite=tests/e2e/kind-compliance
 
-kind-ocp create --config tests/e2e/kind-compliance/kind-ocp-config.yaml \
-  --prefix co-ci --count 2
-setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
+kind-ocp create --config "$suite/kind-ocp-config.yaml" --prefix co-ci --count 2
+kind-ocp verify --config "$suite/kind-ocp-config.yaml" --prefix co-ci
+kind-ocp list --config '' --prefix co-ci -o json |
+  jq 'map({key: .name, value: {kubeconfig, context}}) | from_entries' > "$CLUSTERS_FILE"
+cloud-provider-kind --gateway-channel disabled > "$WORK/load-balancer.log" 2>&1 &
+provider_pid=$!
 
-export MAIN_IMAGE_TAG=<tag>
-tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh up
+"$suite/setup-multicluster-compliance-ci.sh"
+bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite/verify.bats"
+(
+  source "$WORK/roxie.envrc"
+  export ROX_USERNAME=admin
+  make -C tests compliance-v2-multicluster-tests
+)
+```
 
-export API_ENDPOINT="$(cat "$WORK/state/api-endpoint")"
-export ROX_USERNAME=admin
-export ROX_ADMIN_PASSWORD="$(cat "$WORK/state/admin-password")"
-export MC_PROOF_FILE="$WORK/state/proof.json"
-export MC_KUBECONFIG_DIR="$WORK/kc"
-make -C tests compliance-v2-multicluster-tests
+Keep the private workspace if you want to rerun verification. It contains Central credentials.
+When finished, stop the provider before deleting the clusters, then discard the workspace:
 
-# Stop the provider first so it cannot reconcile clusters during deletion.
-pkill -f cloud-provider-kind
+```bash
+kill "$provider_pid"
+wait "$provider_pid" || true
 kind-ocp delete --config '' --prefix co-ci
 ```
 
 ## CI
-Add the `e2e-multicluster-compliance-kind` label to the PR, then push to
-the PR head branch. The label alone does not trigger a run.
-`.github/workflows/e2e-dispatch.yaml` selects this suite only on PR events,
-never on branch or tag push events.
 
-`.github/workflows/e2e-multicluster-compliance-kind.yaml` uses the PR's
-`main` and `central-db` images and uploads diagnostics, including the
-verification JUnit report. junit2jira runs in dry-run mode for verification
-failures unless the PR has the `ci-test-junit-processing` label. Labeled PRs
-report verification failures to the `ROX` Jira project. Manual
-`workflow_dispatch` requires an explicit `tag` and the workflow file on
-the default branch.
-
-## Known limitations
-- The CO catalog digest pins only the catalog. Its CSV references mutable
-  operator and content image tags, so those images can change independently.
-- Identical result payloads copied onto the correct destination UIDs are
-  undetectable by any comparison against the source clusters.
+Add the `e2e-multicluster-compliance-kind` label and push to the PR branch. Adding the label alone does not start the workflow.
+The job publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Verification failures go to Jira only with the `ci-test-junit-processing` label.
