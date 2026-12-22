@@ -43,7 +43,7 @@ export const fetchVulnerabilityDefinitionsInfo = (component: ScannerComponent) =
 
 /**
  * Fetch the status of the PostgreSQL server backing Scanner V4 in the Central cluster.
- * Resolves to null when Scanner V4 is not deployed there.
+ * Resolves to null when Scanner V4 Database is not deployed.
  */
 export const fetchScannerV4DatabaseStatus = () =>
     axios

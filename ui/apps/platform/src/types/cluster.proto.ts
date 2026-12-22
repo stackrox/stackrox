@@ -263,7 +263,7 @@ export type ScannerHealthInfo = {
     // Collection of errors that occurred while trying to obtain scanner health info.
     statusErrors: string[];
 
-    // null when the scanner did not report it, including when it predates the field.
+    // null when the scanner did not report it
     databaseStatus: ScannerV4DatabaseStatus | null;
 };
 
@@ -273,7 +273,7 @@ export type ScannerV4DatabaseStatusMode =
     | 'MODE_FALLBACK'; // running a different major version than expected
 
 // ScannerV4DatabaseStatus reports the state of the PostgreSQL server backing a Scanner V4
-// deployment. The running version is what the server reports, for example "15.17", and
+// deployment. The running version is in major.minor, for example "15.17", and
 // the expected one is a bare major. Both are empty when unknown.
 export type ScannerV4DatabaseStatus = {
     mode: ScannerV4DatabaseStatusMode;

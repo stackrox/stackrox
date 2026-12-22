@@ -47,8 +47,7 @@ function getDatabaseHealthInfo(
     }
 
     // Everything else is unknown: no status because Scanner V4 is not deployed in the
-    // Central cluster, MODE_INVALID because it is but could not say, or a mode added
-    // after this code was written. None is a problem to report, none is an all-clear.
+    // Central cluster, MODE_INVALID because it is but could not say.
     return {
         variant: 'unknown',
         label: status?.runningPostgresVersion ? 'unsupported version' : 'version unknown',
