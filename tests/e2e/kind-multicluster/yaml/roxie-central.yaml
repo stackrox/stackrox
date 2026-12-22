@@ -6,10 +6,6 @@ central:
   resourceProfile: ci
   spec:
     customize:
-      # Scanner V4 runs on the frozen ci-minimal vulnerability bundle (see
-      # README.md, "Adding a suite on top", for the trade-offs). The
-      # readiness env var keeps the matcher NotReady until the store is
-      # loaded, so a Ready matcher is a serving matcher.
       envVars:
       - name: SCANNER_V4_MATCHER_READINESS
         value: vulnerability
@@ -17,9 +13,6 @@ central:
         value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce
     scannerV4:
       scannerComponent: Enabled
-      # Scaling and memory restated (roxie's ci profile sets no memory
-      # requests and the chart defaults are production-sized); see README.md
-      # for the sizing rationale.
       db:
         persistence:
           persistentVolumeClaim:
@@ -45,9 +38,7 @@ central:
             cpu: 400m
             memory: 300Mi
     central:
-      # ci-profile requests starve central-db into Pending next to the
-      # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
-      # only; the profile's limits stay.
+      # With the ci profile and kind-ocp, central-db stays Pending on a 4-vCPU GHA runner.
       resources:
         requests:
           cpu: 500m

@@ -69,18 +69,13 @@ require_unique_contexts() {
   done
 }
 
-# Without this check a suite could silently test fewer clusters than it
-# asked for.
 require_count_matches_contexts() {
   (( MC_CLUSTER_COUNT >= 1 )) || die "MC_CLUSTER_COUNT must be >= 1"
   local n_ctx; n_ctx=$(wc -w <<<"$MC_CLUSTER_CONTEXTS")
   (( n_ctx == MC_CLUSTER_COUNT )) || die "MC_CLUSTER_CONTEXTS has $n_ctx contexts, MC_CLUSTER_COUNT=$MC_CLUSTER_COUNT"
 }
 
-# The kube-system namespace UID is the live cluster identity: minted once at
-# bootstrap, never reused, so two contexts answering the same UID are one
-# live cluster counted twice. Returns 1 on expiry so the caller records a
-# failed row instead of aborting verification.
+# The kube-system UID is unique to a cluster, even when several contexts point to it.
 cluster_uid() {
   local name="$1" deadline="$2" uid=""
   [[ -f "$WORK/kc/$name" ]] \

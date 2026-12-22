@@ -1,39 +1,21 @@
 # Multi-cluster e2e framework on kind-ocp
 
-Prow provisions only a single OpenShift cluster per job, so multi-cluster
-scenarios — cross-cluster fan-out, N independent integrations, per-cluster
-attribution — have nowhere to run as automated tests. This framework stands up
-StackRox Central plus N secured clusters on OCP-like kind clusters, and
-verifies that every secured cluster is registered in Central and bound to its
-live identity. It is suite-agnostic: suites source
-`setup-multicluster-ci.sh` and compose their own setup and assertions around
-its stages (see [Adding a suite on top](#adding-a-suite-on-top)).
+Prow provides one OpenShift cluster per job. For tests that need several
+clusters, [kind-ocp](https://github.com/stackrox/kind-ocp) provisions kind
+clusters with OpenShift components. In CI, its pinned `create` and `delete`
+actions manage the cluster lifecycle.
 
-## Division of labor
-
-[kind-ocp](https://github.com/stackrox/kind-ocp) (pinned) creates the
-N kind clusters and applies the OpenShift layers each needs (config
-CRDs + singletons, the `master` node label, upstream OLM, the real
-`openshift/api` CRDs, platform objects/SCCs, the SCC-UID admission webhook,
-the service-ca operator that mints the serving-cert secrets) — nothing
-OpenShift-related is emulated here. In CI its own composite actions
-(`stackrox/kind-ocp/.github/actions/create` and `delete`) create, verify, and
-tear down the clusters.
 [cloud-provider-kind](https://github.com/kubernetes-sigs/cloud-provider-kind)
-gives `Service type=LoadBalancer` a real IP on the shared kind Docker
-network, reachable from the runner and from every other cluster's pods (the
-cross-cluster path Sensors use — hence no NodePort or port-forward tricks).
-roxie (repo-pinned via `scripts/roxie.sh`) deploys Central on cluster 1 and a
-SecuredCluster on every cluster, waits for readiness, and wires
-endpoints/credentials/init-bundles. This directory
-(`setup-multicluster-ci.sh`, `up` | `stage` | `verify`) drives roxie and gates
-on every cluster being registered.
+assigns Central's LoadBalancer an IP on the shared kind Docker network.
+The runner and Sensors in every cluster must be able to reach that IP.
 
 ## Run it locally
 
+Install Docker, kubectl, jq, envsubst, git, curl, kind-ocp >= v0.3.0 and
+cloud-provider-kind on `PATH`. The repository's `scripts/roxie.sh` downloads
+the pinned roxie version with curl.
+
 ```bash
-# Needs docker, kubectl, jq, envsubst, git, curl (roxie is curl-downloaded),
-# and kind-ocp >= v0.3.0 + cloud-provider-kind on PATH.
 kind-ocp create --config '' --prefix mc-ci --count 2 --profile full
 setsid nohup cloud-provider-kind > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
 
@@ -42,96 +24,84 @@ tests/e2e/kind-multicluster/setup-multicluster-ci.sh up
 # or: make -C tests/e2e/kind-multicluster up
 
 kind-ocp delete --config '' --prefix mc-ci
-# or: make -C tests/e2e/kind-multicluster clean   # drops the state dir only
+make -C tests/e2e/kind-multicluster clean  # removes local state only
 ```
 
-State (api-endpoint, admin-password, ca.crt, proof.json) lives under
-`$WORK/state`, default `/tmp/kind-mc-ci/<prefix>/state`.
+Restart cloud-provider-kind after recreating clusters. Its cached API server
+endpoints prevent it from serving LoadBalancers for the new clusters.
 
-- Restart cloud-provider-kind after deleting/recreating the clusters: it
-  caches apiserver endpoints and will not serve LoadBalancers for the new
-  generation.
-- With `KUBECONFIG` unset and kind-ocp on PATH, the script derives the
-  kubeconfig concat itself — but its fallback passes `--config ''` and no
-  `--state-root`, so it resolves only kind-ocp's default state root: it
-  matches the plain `kind-ocp create --config ''` above. With any other
-  state root, a config file, or no kind-ocp on PATH, set `KUBECONFIG`
-  (colon-joined per-cluster kubeconfigs) and `MC_CLUSTER_CONTEXTS` — this
-  is what CI does.
+## Configuration
+
+- `MC_CLUSTER_PREFIX` defaults to `mc-ci` and `MC_CLUSTER_COUNT` to `2`.
+  `MC_CLUSTER_CONTEXTS` defaults to `kind-<prefix>-1` through
+  `kind-<prefix>-<count>`. Supply one space-separated context per distinct cluster.
+- If `KUBECONFIG` is unset, the framework runs `kind-ocp kubeconfig` with
+  `--config ''` and the default state root. For CI, a custom config or state
+  root, or no kind-ocp on `PATH`, set both `KUBECONFIG` (colon-separated
+  kubeconfig paths) and `MC_CLUSTER_CONTEXTS` explicitly.
+- `MAIN_IMAGE_TAG` is required for all roxie images. `MC_IMAGE_REGISTRY`
+  defaults to `quay.io/stackrox-io`, which permits anonymous pulls and verification.
+- `ROXIE` defaults to `scripts/roxie.sh`. If `ROX_ADMIN_PASSWORD` is unset,
+  roxie generates a password.
+- `WORK` defaults to `${TMPDIR:-/tmp}/kind-mc-ci/<prefix>`. Protect
+  `$WORK/state`: it contains `api-endpoint`, `admin-password`, `ca.crt`,
+  `roxie.envrc` and `proof.json`.
+- `TIMEOUT_RESULTS` defaults to 600 seconds for each cluster's verification
+  and separately for the scanning gate.
 
 ## Adding a suite on top
 
-`setup-multicluster-ci.sh` is both a CLI and a sourceable library (`main`
-runs only when executed). It stays the sourcing entry for suites; the
-implementation lives beside it — `lib.sh` (contexts, kubeconfig staging,
-live-cluster identity), `deploy.sh` (the roxie deploys, rendering the
-`yaml/` envsubst templates), `verify.sh` (the readiness gate and
-proof.json), a `Makefile` wrapping the CLI for local runs, and the mocked
-bats suite `../bats/kind_multicluster_framework.bats` (`make test`).
+Set the environment before you `source tests/e2e/kind-multicluster/setup-multicluster-ci.sh`.
+Sourcing applies defaults, `set -euo pipefail` and `umask 077`. Define any
+hook overrides afterward. The CLI's `up` command runs these stages in order:
 
-Env, set before sourcing (defaults in parentheses): `MC_CLUSTER_CONTEXTS`
-(derived `kind-<prefix>-<1..N>`; first = Central cluster; each entry must be
-a distinct live cluster), `MC_CLUSTER_PREFIX` (`mc-ci`), `MC_CLUSTER_COUNT`
-(`2`), `KUBECONFIG` (unset + kind-ocp on PATH ⇒ built from kind-ocp's
-default state root), `MAIN_IMAGE_TAG` (required: roxie derives every image
-from it; must exist on quay.io/stackrox-io), `MC_IMAGE_REGISTRY`
-(`quay.io/stackrox-io`, public: no credentials needed to pull or verify),
-`ROXIE` (`scripts/roxie.sh`), `ROX_ADMIN_PASSWORD` (roxie generates one if
-unset), `WORK` (`${TMPDIR:-/tmp}/kind-mc-ci/<prefix>`), `TIMEOUT_RESULTS`
-(`600`s per-cluster verify budget). Tools: kubectl, jq, envsubst, roxie;
-kind-ocp and cloud-provider-kind are needed only outside, to create the
-clusters.
+1. `stage` (`lib.sh`) checks prerequisites and writes a minified kubeconfig
+   for each reachable cluster to `$WORK/kc/<name>` (context without `kind-`).
+   Insert suite setup here, in a subshell per cluster with
+   `export KUBECONFIG="$WORK/kc/$name"`.
+2. `deploy` (`deploy.sh`) uses roxie to deploy Central on the first cluster
+   and a SecuredCluster on every cluster, including the first. Roxie waits
+   for readiness and configures endpoints, credentials and init bundles.
+   Override `write_central_config` or `write_secured_cluster_config` to
+   customize the rendered `yaml/` templates.
+3. `verify` (`verify.sh`) matches each Central record's `systemNamespaceId`
+   to the live `kube-system` UID before calling `cluster_ready <name> <centralId>`.
+   Override this no-op hook for suite-specific checks. Duplicate UIDs or
+   Central IDs fail verification. `$WORK/state/proof.json` records each
+   cluster's name, UID, Central ID, readiness and error. Only after all
+   clusters pass does `verify` call `verify_scanning`.
 
-Contract:
+Run `make test` in this directory for the mocked tests in
+`../bats/kind_multicluster_framework.bats`.
 
-1. Set the suite's env — at least `MC_CLUSTER_PREFIX`,
-   `MC_CLUSTER_CONTEXTS`, `MAIN_IMAGE_TAG` — **before** sourcing: sourcing
-   applies `set -euo pipefail` and the `MC_*` defaults.
-2. `source tests/e2e/kind-multicluster/setup-multicluster-ci.sh`, then run
-   `stage` (prechecks; one minified kubeconfig per cluster under
-   `$WORK/kc/<name>`).
-3. Insert the suite's own setup between `stage` and `deploy`, each phase in
-   a subshell with `KUBECONFIG="$WORK/kc/$name"` pointing at exactly one
-   cluster.
-4. `deploy` — Central on the first cluster, SecuredCluster on every cluster.
-   Central deploys with Scanner V4 enabled, fed by the frozen ci-minimal
-   vulnerability bundle (stackrox PR #23544): Central fetches it from
-   definitions.stackrox.io — only Central needs that egress, since it serves
-   the matcher over its own scannerdefinitions endpoint, which release
-   builds' HTTP allowlist cannot block — and imports it in ~1s instead of
-   the ~29-minute full feed. A Ready matcher means a serving store. The
-   bundle is fixture-grade data pinned by content hash: most images report
-   near-zero CVEs, and images whose detected OS distribution the bundle
-   lacks carry `OS_CVES_UNAVAILABLE`; suites needing realistic CVE data
-   override `write_central_config` and drop the version pin. If the bundle
-   disappears upstream, `verify`'s scanning gate fails the run loudly
-   (the matcher never goes Ready) instead of leaving a scanless deploy. The
-   template also restates scanner scaling and memory: roxie's ci profile
-   pins one replica per component, autoscaling off, and CPU requests, but
-   no memory requests, and the chart defaults (indexer 3x1500m/0.5Gi,
-   matcher 2x500m/1.5Gi) are production-sized; at roxie's tiny numbers
-   (indexer/matcher 300Mi, db 400Mi) Scanner V4 co-schedules beside Central
-   on one kind node.
-5. Optionally override `cluster_ready <name> <centralId>` after sourcing:
-   verify calls it once per cluster with the Central record id already
-   validated against the cluster's live kube-system UID, and the default is
-   a no-op. `write_central_config` and `write_secured_cluster_config` are
-   overridable the same way (the default already carries a serving Scanner
-   V4; a suite that needs the full vulnerability feed or no scanner
-   overrides `write_central_config`). `verify_scanning` is the last gate:
-   verify calls it after every cluster passed `cluster_ready`. The default
-   waits (bounded by `TIMEOUT_RESULTS`) for the Central cluster's
-   scanner-v4 indexer and matcher deployments to be Available at the
-   current rollout — with `SCANNER_V4_MATCHER_READINESS=vulnerability`
-   that means the store is loaded — then runs one uncached probe scan
-   through Central and requires Scanner V4 attribution, failing with
-   diagnostics otherwise. The probe scans an image Central has never seen
-   (`MC_SCAN_PROBE_IMAGE`, default docker.io/library/busybox:latest), so it
-   needs indexer egress to that image's registry. A suite that deploys no
-   scanner overrides `verify_scanning` (or just the `scan_probe` hook inside
-   it) to return 0.
-6. `verify` — waits on `cluster_ready` for every cluster and writes
-   `$STATE_DIR/proof.json` (per cluster: context name, live kube-system UID,
-   Central id). Fails if a record's reported systemNamespaceId differs from
-   the staged cluster's live UID, or if two clusters share a live identity
-   or a Central id — one real cluster can never count as two.
+## Scanner V4
+
+Central scans images reported by Sensors. Only Central needs egress to
+`definitions.stackrox.io`. It serves the matcher through its own
+`scannerdefinitions` endpoint, outside the release build's HTTP allowlist
+restrictions.
+
+The content-pinned `ci-minimal` bundle (stackrox PR #23544) imports in about
+one second instead of 29 minutes for the full feed. Most images report few
+or no CVEs. Missing OS distributions produce `OS_CVES_UNAVAILABLE`.
+For realistic CVE data, remove the version pin in `write_central_config`.
+
+`verify_scanning` waits for the current indexer and matcher rollouts to be
+Available. `SCANNER_V4_MATCHER_READINESS=vulnerability` requires a loaded
+store, so a missing bundle fails the gate. `scan_probe` then requires a scan
+through Central with both indexer and matcher attribution. Failures trigger
+diagnostics. Choose an `MC_SCAN_PROBE_IMAGE` (default
+`docker.io/library/busybox:latest`) that Central has never seen to avoid a
+cached index. The indexer needs egress to its registry.
+
+A suite that deploys no scanner overrides `verify_scanning` (or just the
+`scan_probe` hook inside it) to return 0.
+
+### Sizing
+
+The chart defaults target production: three indexers at 1500m/0.5Gi each
+and two matchers at 500m/1.5Gi each. Roxie's `ci` profile sets one replica
+per component, disables autoscaling and sets CPU but not memory requests.
+The Central template pins that scaling and requests 300Mi each for the
+indexer and matcher and 400Mi for the database. This lets Scanner V4 share
+one kind node with Central.

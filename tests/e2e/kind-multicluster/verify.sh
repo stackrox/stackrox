@@ -9,11 +9,7 @@ add_cluster_row() {
   mv "$STATE_DIR/proof.json.tmp" "$STATE_DIR/proof.json"
 }
 
-# Sensor reports its cluster's kube-system UID on connect; Central stores it
-# as mostRecentSensorId.systemNamespaceId -- the only observable join between
-# a Central record and a live cluster identity. roxcurl hides the credentials
-# from the process arguments, and its timeouts bound one poll well below
-# TIMEOUT_RESULTS so a stalled request returns control to the deadline check.
+# Only the kube-system UID reported by Sensor ties a Central record to a live cluster.
 central_record_state() {
   roxcurl /v1/clusters --connect-timeout 10 --max-time 30 | jq -r --arg n "$1" \
     '.clusters[] | select(.name==$n) | [(.id // ""), (.mostRecentSensorId.systemNamespaceId // "")] | @tsv' \
@@ -45,9 +41,7 @@ cluster_ready() {
   return 0
 }
 
-# Closes the rolling-update hole (old replicas holding Available=True while
-# a new rollout is stuck) and the null-vs-null generation comparison; a
-# failed kubectl call counts as not serving.
+# Old replicas can keep Available=True during a stalled rollout.
 component_serving() {
   local name="$1" dep="$2" st
   st="$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
@@ -62,7 +56,6 @@ component_serving() {
 # fresh index: force:true only bypasses Central's cached scan, and
 # GetOrCreateIndexReport would return a stored index for any image the
 # Sensors already reported -- a stored-report indexer would look healthy.
-# Overridable hook: the bats suite stubs roxcurl and runs this verbatim.
 scan_probe() {
   local deadline="${1:-$(( $(date +%s) + TIMEOUT_RESULTS ))}"
   local image="${MC_SCAN_PROBE_IMAGE:-docker.io/library/busybox:latest}"

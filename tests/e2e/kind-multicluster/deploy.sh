@@ -6,8 +6,7 @@
 CENTRAL_TEMPLATE_VARS='${MAIN_IMAGE_TAG} ${MC_IMAGE_REGISTRY} ${ROX_NS}'
 SECURED_CLUSTER_TEMPLATE_VARS="$CENTRAL_TEMPLATE_VARS"' ${CLUSTER_NAME} ${CENTRAL_ENDPOINT}'
 
-# envsubst is an external binary: it sees only exported variables, so every
-# template variable is passed as a command prefix.
+# envsubst sees only exported variables.
 write_central_config() {
   MAIN_IMAGE_TAG="$MAIN_IMAGE_TAG" MC_IMAGE_REGISTRY="$MC_IMAGE_REGISTRY" ROX_NS="$ROX_NS" \
     envsubst "$CENTRAL_TEMPLATE_VARS" \
@@ -71,8 +70,6 @@ deploy() {
   github_group "deploy Central on $(central_name)"
   deploy_central_roxie
   github_endgroup
-  # Every cluster, including the Central one: the SecuredCluster is
-  # co-located there.
   local name
   for name in $(cluster_names); do
     github_group "deploy SecuredCluster on $name"

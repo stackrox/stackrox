@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 # @language: bash
-#
-# Multi-cluster e2e framework on the kind-ocp clusters
-# (github.com/stackrox/kind-ocp), created outside this script. Env reference
-# and sourcing contract: README.md.
 set -euo pipefail
 
 # shellcheck source=lib.sh

@@ -16,11 +16,8 @@ setup() {
     echo "test-password" >"${STATE_DIR}/admin-password"
 }
 
-# kubectl stub: $1/$2 answer the kube-system UID query for staged kubeconfig
-# a/b ("FAIL" fails that lookup); $3="fail" fails the scanner-v4-matcher
-# deployment query. Deployment branches match only the -o json queries; the
-# -o wide and logs diagnostics fall through to the generic scanner-v4 branch.
 stub_kubectl() {
+    local uid_a="$1" uid_b="$2" matcher_status="${3:-ok}"
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     cat >"${stub_dir}/kubectl" <<EOF
@@ -30,13 +27,13 @@ case "\$*" in
         echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
         exit 0 ;;
     *"get deployment scanner-v4-matcher -o json"*)
-        [[ "${3:-ok}" == "fail" ]] && exit 1
+        [[ "$matcher_status" == "fail" ]] && exit 1
         echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
         exit 0 ;;
     *scanner-v4*)
         exit 0 ;;
-    */kc/a*) uid="${1}" ;;
-    */kc/b*) uid="${2}" ;;
+    */kc/a*) uid="$uid_a" ;;
+    */kc/b*) uid="$uid_b" ;;
     *) uid="uid-other" ;;
 esac
 if [[ "\$uid" == "FAIL" ]]; then
@@ -49,10 +46,7 @@ EOF
     export PATH
 }
 
-# roxcurl is a shell function (scripts/lib.sh) and functions shadow PATH
-# binaries, so the stub must replace it in kind: $1 = "ok" (default) answers
-# a scan result carrying indexer= and matcher= attribution; "noattr" answers
-# without matcher attribution; anything else fails the call outright.
+# The roxcurl function in scripts/lib.sh shadows executables on PATH.
 stub_roxcurl() {
     ROXCURL_MODE="${1:-ok}"
     # shellcheck disable=SC2155  # override visible to verify's subshell
@@ -70,9 +64,6 @@ stub_roxcurl() {
     }
 }
 
-# central_record_state is the only Central API seam verify touches; override
-# it with a canned "<id><TAB><systemNamespaceId>" record per cluster
-# ($1 = cluster a's record, $2 = cluster b's; empty = no record).
 stub_central() {
     central_state_a="${1}"
     central_state_b="${2}"
@@ -110,7 +101,6 @@ stub_central() {
 }
 
 @test "deploy derives default contexts and refuses without staged kubeconfigs" {
-    # A roxie stub that records its invocation: reaching roxie fails the test.
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
     printf '#!/usr/bin/env bash\ntouch "%s/roxie-called"\n' "${BATS_TEST_TMPDIR}" >"${stub_dir}/roxie"
@@ -118,8 +108,6 @@ stub_central() {
     PATH="${stub_dir}:${PATH}"
     export PATH ROXIE="${stub_dir}/roxie" MAIN_IMAGE_TAG=stub-tag
 
-    # No kubeconfig staged for mc-ci-1: deploy must die before the first
-    # roxie call.
     run main deploy
 
     assert_failure
@@ -128,16 +116,12 @@ stub_central() {
 }
 
 @test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
-    # Real envsubst, and yq asserts exact paths: a moved block, a swapped
-    # value, or a wrong replica count anywhere in the file fails.
     MAIN_IMAGE_TAG=stub-tag MC_IMAGE_REGISTRY=stub-registry ROX_NS=stackrox \
       write_central_config
     local C="$WORK/roxie-central.yaml"
     [[ -s "$C" ]]
     run yq '.central.spec.scannerV4.scannerComponent' "$C"
     assert_output "Enabled"
-    # Exactly one entry per name, with the exact value: a duplicate or a
-    # moved entry fails the count or the splat.
     run yq '.central.spec.customize.envVars | map(select(.name == "SCANNER_V4_MATCHER_READINESS")) | length' "$C"
     assert_output "1"
     run yq '.central.spec.customize.envVars[] | select(.name == "SCANNER_V4_MATCHER_READINESS") | .value' "$C"
@@ -166,7 +150,6 @@ stub_central() {
     assert_output "400Mi"
     run yq '.central.spec.scannerV4.db.persistence.persistentVolumeClaim.size' "$C"
     assert_output "10Gi"
-    # The pre-existing central overrides must survive the new block.
     run yq '.central.spec.central.resources.requests.cpu' "$C"
     assert_output "500m"
     run yq '.central.spec.central.resources.requests.memory' "$C"
@@ -268,10 +251,7 @@ stub_central() {
 @test "verify tolerates the record's UID appearing only after sensor connect" {
     MC_CLUSTER_CONTEXTS="kind-a kind-b"
     stub_kubectl "uid-a" "uid-b"
-    # Cluster b's record exists at once but its systemNamespaceId appears
-    # only after Sensor's first connect. The state lives in a file because
-    # the stub runs in a command substitution: each poll is a fresh subshell,
-    # so variables set in one poll do not survive to the next.
+    # Each poll runs in a fresh subshell, so shell variables cannot retain state.
     b_state_file="${BATS_TEST_TMPDIR}/b_record_state"
     printf '%s' $'cid-b\t' >"${b_state_file}"
     # shellcheck disable=SC2317  # invoked indirectly by verify()
