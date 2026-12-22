@@ -35,7 +35,10 @@ func TestInactiveImagesSQL(t *testing.T) {
 			sql := strings.ToLower(compiled.AsSQL())
 			t.Log(sql, compiled.Data)
 			require.Contains(t, sql, "not exists (select 1 from deployments_containers as ref where ref.image_idv2 = images_v2.id)")
-			require.NotContains(t, sql, "left join")
+			for _, join := range compiled.Joins {
+				require.NotEqual(t, schema.DeploymentsTableName, join.rightTable)
+				require.NotEqual(t, schema.DeploymentsContainersTableName, join.rightTable)
+			}
 		})
 	}
 }
