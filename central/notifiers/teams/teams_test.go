@@ -58,6 +58,7 @@ func TestTeamsWorkflowsPayload(t *testing.T) {
 			want: []string{
 				"Deployment example-deployment (in cluster example-cluster) violates 'Example policy' Policy",
 				"Alert Details", "Policy Details", "Violation Details", "Deployment Details",
+				`"color":"Warning"`,
 				`"type":"FactSet"`, `"title":"Severity","value":"High"`,
 				"https://central.example/main/violations/alert-id", "Policy description", "Example violation",
 			},
@@ -128,6 +129,25 @@ func TestTeamsWorkflowsPayload(t *testing.T) {
 			for _, want := range test.want {
 				assert.Contains(t, string(attachment.Content.Body), want)
 			}
+		})
+	}
+}
+
+func TestAdaptiveCardColorForSeverity(t *testing.T) {
+	tests := map[string]struct {
+		severity storage.Severity
+		color    string
+	}{
+		"unset":    {severity: storage.Severity_UNSET_SEVERITY, color: adaptiveCardColorDefault},
+		"low":      {severity: storage.Severity_LOW_SEVERITY, color: adaptiveCardColorDefault},
+		"medium":   {severity: storage.Severity_MEDIUM_SEVERITY, color: adaptiveCardColorAccent},
+		"high":     {severity: storage.Severity_HIGH_SEVERITY, color: adaptiveCardColorWarning},
+		"critical": {severity: storage.Severity_CRITICAL_SEVERITY, color: adaptiveCardColorAttention},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, test.color, adaptiveCardColorForSeverity(test.severity))
 		})
 	}
 }

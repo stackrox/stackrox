@@ -24,6 +24,7 @@ type cardElement struct {
 	Type    string    `json:"type"`
 	Text    string    `json:"text,omitempty"`
 	Weight  string    `json:"weight,omitempty"`
+	Color   string    `json:"color,omitempty"`
 	Wrap    bool      `json:"wrap,omitempty"`
 	Facts   []fact    `json:"facts,omitempty"`
 	Inlines []textRun `json:"inlines,omitempty"`

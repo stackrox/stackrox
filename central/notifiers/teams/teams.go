@@ -28,6 +28,13 @@ const (
 	or  = "OR"
 )
 
+const (
+	adaptiveCardColorDefault   = "Default"
+	adaptiveCardColorAccent    = "Accent"
+	adaptiveCardColorWarning   = "Warning"
+	adaptiveCardColorAttention = "Attention"
+)
+
 var (
 	log     = logging.LoggerForModule(option.EnableAdministrationEvents())
 	timeout = env.TeamsTimeout.DurationSetting()
@@ -82,6 +89,19 @@ func (t *teams) getAlertSection(alert *storage.Alert) section {
 
 	section.Facts = append(facts, fact{Name: "Severity", Value: severityVal})
 	return section
+}
+
+func adaptiveCardColorForSeverity(severity storage.Severity) string {
+	switch severity {
+	case storage.Severity_CRITICAL_SEVERITY:
+		return adaptiveCardColorAttention
+	case storage.Severity_HIGH_SEVERITY:
+		return adaptiveCardColorWarning
+	case storage.Severity_MEDIUM_SEVERITY:
+		return adaptiveCardColorAccent
+	default:
+		return adaptiveCardColorDefault
+	}
 }
 
 func (t *teams) getPolicySection(alert *storage.Alert) (section, error) {
@@ -273,7 +293,9 @@ func (t *teams) AlertNotify(ctx context.Context, alert *storage.Alert) error {
 	}
 
 	body := make([]cardElement, 0, 1+2*len(sections))
-	body = append(body, cardHeading(title))
+	alertHeading := cardHeading(title)
+	alertHeading.Color = adaptiveCardColorForSeverity(alert.GetPolicy().GetSeverity())
+	body = append(body, alertHeading)
 	for _, section := range sections {
 		body = append(body, cardHeading(section.Title), cardElement{Type: "FactSet", Facts: section.Facts})
 	}
