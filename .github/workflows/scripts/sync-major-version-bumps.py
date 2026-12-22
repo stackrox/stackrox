@@ -36,8 +36,8 @@ LIFECYCLE_API_TIMEOUT = 30  # seconds
 RUN_TIMEOUT = 120  # seconds
 
 REPO_URL = (
-    os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + "/" +
-    os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')
+        os.environ.get('GITHUB_SERVER_URL', 'https://github.com') + "/" +
+        os.environ.get('GITHUB_REPOSITORY', 'stackrox/stackrox')
 )
 BUMP_FILE_URL = f"{REPO_URL}/blob/master/{BUMP_FILE}"
 
@@ -113,87 +113,64 @@ def get_supported_versions(override):
     )
 
 
-def process_branch(branch, master_content, dry_run):
-    ref = f"origin/{branch}"
+def process_branch(base_branch, master_content, dry_run):
+    ref = f"origin/{base_branch}"
 
     if not local_branch_exists(ref):
         return ":grey_question: Branch does not exist"
 
     branch_content = git_show_safe(ref, BUMP_FILE)
     if branch_content is None:
-        return ":fast_forward: Branch exists but bump file not present"
+        return f":fast_forward: Branch exists but {BUMP_FILE} file not present"
 
-    sync_branch = f"{SYNC_BRANCH_PREFIX}{branch}"
-    run(["git", "fetch", "origin", branch])
+    sync_branch = f"{SYNC_BRANCH_PREFIX}{base_branch}"
+
+    run(["git", "fetch", "origin", base_branch])
     remote_sync_branch_exists = remote_branch_exists(sync_branch)
     if remote_sync_branch_exists:
         run(["git", "fetch", "origin", sync_branch])
-    existing_pr = find_open_pr(sync_branch, branch)
+
+    existing_pr = find_open_pr(sync_branch, base_branch)
+
+    statuses = []
+
+    def append_status(message, dry_run=None):
+        dry_run_message = " (actually not, because of dry run)" if dry_run else ""
+        statuses.append(message + dry_run_message)
 
     if master_content.rstrip() == branch_content.rstrip():
-        return cleanup_stale_sync(branch, sync_branch, existing_pr, remote_sync_branch_exists, dry_run)
-    if dry_run:
-        return ":fast_forward: File differs (dry-run, no PR created)"
+        append_status(":white_check_mark: File matches master")
+        if existing_pr:
+            if not dry_run:
+                close_pr(str(existing_pr["number"]), base_branch)
+            append_status(f":recycle: Closed stale PR <{existing_pr['url']}>", dry_run=dry_run)
+        if remote_sync_branch_exists:
+            if not dry_run:
+                delete_remote_branch(sync_branch)
+            append_status(f":recycle: Delete stale branch {base_branch}", dry_run=dry_run)
+    else:
+        rebuild_sync_branch(sync_branch, base_branch, master_content, dry_run)
+        append_status(f"Branch {sync_branch} pushed", dry_run=dry_run)
+        if existing_pr:
+            append_status(f":arrows_counterclockwise: PR <{existing_pr['url']}> updated")
+        else:
+            if not dry_run:
+                pr = open_pr(sync_branch, base_branch)
+                append_status(f":arrow_right: PR <{pr['url']}> created")
+            else:
+                append_status(":arrow_right: Would have opened a new PR but did not due to dry run")
 
-    return create_or_update_pr(branch, sync_branch, existing_pr, master_content)
-
-
-def cleanup_stale_sync(base_branch, sync_branch, existing_pr, sync_branch_exists, dry_run):
-    # The release branch is already up to date, so any leftover sync PR or
-    # branch is stale (e.g. the same change landed on it by other means).
-
-    if existing_pr is None and not sync_branch_exists:
-        return ":white_check_mark: File matches master"
-
-    stale = []
-    if existing_pr:
-        stale.append(f"[PR #{existing_pr['number']}]({existing_pr['url']})")
-    if sync_branch_exists:
-        stale.append(f"`{sync_branch}`")
-
-    if dry_run:
-        return (
-            ":fast_forward: File matches master; would clean up stale "
-            f"{', '.join(stale)} (dry-run)"
-        )
-
-    # Close the PR before deleting its head branch: closing with a comment
-    # leaves a human-readable reason; deleting the branch would close the PR
-    # too, but without any explanation.
-    if existing_pr:
-        run([
-            "gh", "pr", "close", str(existing_pr["number"]),
-            "--comment", (
-                f"`{BUMP_FILE}` on `{base_branch}` already matches `master`; "
-                "closing this stale sync PR."
-            ),
-        ])
-    if sync_branch_exists:
-        run(["git", "push", "origin", "--delete", sync_branch])
-    return f":recycle: Cleaned up stale {', '.join(stale)}"
+    return ', '.join(statuses)
 
 
-def create_or_update_pr(base_branch, sync_branch, existing_pr, master_content):
-    # Rewriting the sync branch from scratch on every run drops any stale
-    # history; re-pushing identical content just moves the PR head to a
-    # new SHA.
-    rebuild_sync_branch(sync_branch, base_branch, master_content)
-
-    if existing_pr:
-        return f":arrows_counterclockwise: [PR #{existing_pr['number']}]({existing_pr['url']}) updated"
-
-    pr = open_pr(sync_branch, base_branch)
-    return f":arrow_right: [PR #{pr['number']}]({pr['url']}) created"
-
-
-def rebuild_sync_branch(sync_branch, base_branch, master_content):
+def rebuild_sync_branch(sync_branch, base_branch, master_content, dry_run):
     # Recreate the sync branch from scratch (current base branch plus one
     # commit) and force-push it, all inside a disposable worktree so the
     # main checkout is never touched.
     # Relies on process_branch having fetched both branches: --force-with-lease
     # only means something against fresh remote-tracking refs.
     with tempfile.TemporaryDirectory(
-        prefix="sync-version-bumps-", ignore_cleanup_errors=True
+            prefix="sync-version-bumps-", ignore_cleanup_errors=True
     ) as worktree:
         try:
             run(["git", "worktree", "add", "-B", sync_branch, worktree, f"origin/{base_branch}"])
@@ -203,7 +180,8 @@ def rebuild_sync_branch(sync_branch, base_branch, master_content):
                 f.write(master_content)
             run(["git", "-C", worktree, "add", BUMP_FILE])
             run(["git", "-C", worktree, "commit", "-m", f"chore: sync {os.path.basename(BUMP_FILE)} from master"])
-            run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
+            if not dry_run:
+                run(["git", "-C", worktree, "push", "--force-with-lease", "-u", "origin", sync_branch])
         finally:
             run(["git", "worktree", "remove", "--force", worktree], check=False)
 
@@ -247,6 +225,14 @@ def open_pr(sync_branch, base_branch):
     return {"number": pr_number, "url": pr_url}
 
 
+def close_pr(pr_number, base_branch):
+    run([
+        "gh", "pr", "close", pr_number,
+        "--comment",
+        f"`{BUMP_FILE}` on `{base_branch}` already matches `master`; closing this stale sync PR.",
+    ])
+
+
 def local_branch_exists(ref):
     # -q suppresses the resolved hash on stdout and errors on stderr.
     ok, _ = run(["git", "rev-parse", "--verify", "-q", ref], check=False)
@@ -258,6 +244,10 @@ def remote_branch_exists(branch):
     # ls-remote --exit-code exits 2 when no refs match, hence check=False.
     ok, _ = run(["git", "ls-remote", "--exit-code", "--heads", "origin", branch], check=False)
     return ok
+
+
+def delete_remote_branch(branch):
+    run(["git", "push", "origin", "--delete", branch])
 
 
 def git_show_safe(ref, path):
