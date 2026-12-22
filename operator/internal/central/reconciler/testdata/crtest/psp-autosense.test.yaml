@@ -1,0 +1,9 @@
+tests:
+  - name: "Detect support for PodSecurityPolicies"
+    expect: |
+      .podsecuritypolicys["stackrox-central"] | assertThat(. != null)
+  - name: "Detect absent support for PodSecurityPolicies"
+    cluster:
+      apiVersions: []
+    expect: |
+      .podsecuritypolicys["stackrox-central"] | assertThat(. == null)

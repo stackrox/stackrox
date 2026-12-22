@@ -1,0 +1,29 @@
+cr:
+  apiVersion: platform.stackrox.io/v1alpha1
+  kind: SecuredCluster
+  metadata:
+    name: stackrox-secured-cluster-services
+  spec:
+    clusterName: test-cluster
+cluster:
+  visibleSchemas:
+  - kubernetes-1.20.2
+  objects:
+  # Init bundle secrets, which must exist for a SecuredCluster to be reconciled.
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: sensor-tls
+      namespace: stackrox
+    data:
+      ca.pem: dGVzdCBDQQ== # "test CA"
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: admission-control-tls
+      namespace: stackrox
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: collector-tls
+      namespace: stackrox
