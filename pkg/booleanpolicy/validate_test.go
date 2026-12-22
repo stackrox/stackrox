@@ -8,8 +8,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/booleanpolicy/fieldnames"
 	"github.com/stackrox/rox/pkg/booleanpolicy/policyversion"
-	"github.com/stackrox/rox/pkg/features"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
 )
@@ -630,9 +628,6 @@ func (s *PolicyValueValidator) TestValidatePolicyHasCorrectVersion() {
 }
 
 func (s *PolicyValueValidator) TestValidateFileOperationRequiresFilePath() {
-	testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, true)
-	defer testutils.MustUpdateFeature(s.T(), features.SensitiveFileActivity, false)
-
 	ResetFieldMetadataSingleton(s.T())
 	defer ResetFieldMetadataSingleton(s.T())
 

@@ -1,4 +1,4 @@
-[<- if and .FeatureFlags.ROX_OCP_CONSOLE_INTEGRATION (not .KubectlOutput) >]
+[<- if not .KubectlOutput >]
 {{- include "srox.init" . -}}
 
 {{- /*

@@ -1,5 +1,15 @@
 # StackRox Kubernetes Security Platform - Secured Cluster Services Helm Chart
 
+> **DEPRECATION WARNING**
+>
+> This Helm chart is deprecated. Do not use it for new installations. The
+> supported way to install Red Hat Advanced Cluster Security is the
+> [ACS Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/install-install_central_operator_other_platforms_concept#install-operator-other-platforms_procedure).
+> This chart will not be published for ACS versions 5.1 and newer.
+> Existing Helm-based installations continue to work, but should be migrated
+> to the operator: see
+> [Migrating from Helm to the Operator](https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes/5.0/install-migrate_to_operator_overview).
+
 This Helm chart allows you to deploy the necessary services on a StackRox
 secured cluster: StackRox Sensor, StackRox Collector, and StackRox Admission
 Control. It also deploys StackRox Scanner V4 by default.
@@ -50,7 +60,6 @@ clusters by providing it as an input to the `helm install` command.
 
 ### Generate cluster init bundle
 
-[<- if .FeatureFlags.ROX_CLUSTER_REGISTRATION_SECRETS >]
 > **NOTE**: Beginning with StackRox/ACS 4.6 there exists a modern alternative to init bundles which goes
 > by the name of cluster registration secrets (or 'CRS' for short) and will at some point replace
 > init bundles entirely. Cluster registration secrets and init bundles differ in their specific usage
@@ -61,7 +70,6 @@ clusters by providing it as an input to the `helm install` command.
 > cluster.
 >
 > In any case, you only need an init bundle *or* a CRS, not both.
-[<- end >]
 
 Run the following command to generate a **cluster init bundle**:
 ```sh
@@ -73,7 +81,6 @@ roxctl central init-bundles generate <cluster init bundle name> --output cluster
 - Make sure that you store this bundle securely as it contains secrets. You can
   use the same bundle to set up multiple StackRox secured clusters.
 
-[<- if .FeatureFlags.ROX_CLUSTER_REGISTRATION_SECRETS >]
 ### Generate cluster registration secret (CRS)
 
 > **NOTE**: Skip this section if you have already created an init bundle.
@@ -88,7 +95,6 @@ roxctl central crs generate <CRS name> --output crs.yaml
   `crs.yaml`.
 - Make sure that you store this file securely as it contains secrets. You can
   use the same CRS to set up multiple StackRox secured clusters.
-[<- end >]
 
 ### Deploy Secured Cluster Services
 
@@ -97,11 +103,7 @@ this Helm chart:
 ```sh
 helm install -n stackrox --create-namespace \
     stackrox-secured-cluster-services stackrox/stackrox-secured-cluster-services \
-[<- if .FeatureFlags.ROX_CLUSTER_REGISTRATION_SECRETS >]
     [ -f <path to cluster-init-bundle.yaml> | --set-file crs.file=<path to crs.yaml> ] \
-[<- else >]
-    -f <path to cluster-init-bundle.yaml> \
-[<- end >]
     --set clusterName=<name of the secured cluster> \
     --set centralEndpoint=<endpoint of Central service>
 ```

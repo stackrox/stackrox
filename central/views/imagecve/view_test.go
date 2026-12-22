@@ -38,6 +38,7 @@ import (
 	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/utils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 )
 
@@ -252,32 +253,36 @@ func incrAffectedImageCount(val *imageCVECoreResponse) {
 func (s *ImageCVEViewTestSuite) TestGetImageCVECore() {
 	for _, tc := range s.testCases() {
 		s.T().Run(tc.desc, func(t *testing.T) {
-			actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
-			if tc.expectedErr != "" {
-				s.ErrorContains(err, tc.expectedErr)
-				return
-			}
-			assert.NoError(t, err)
-
-			expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
-			assertResponsesAreEqual(t, expected, actual, tc.testOrder)
-
-			if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
-				return
-			}
-
-			for _, record := range actual {
-				// The total count should be equal to aggregation of the all severity counts.
-				assert.Equal(t,
-					record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
-						record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
-					record.GetAffectedImageCount(),
-				)
-
-			}
+			s.checkImageCVECore(t, tc)
 		})
+	}
+}
+
+func (s *ImageCVEViewTestSuite) checkImageCVECore(t *testing.T, tc testCase) {
+	t.Helper()
+	actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
+	if tc.expectedErr != "" {
+		assert.ErrorContains(t, err, tc.expectedErr)
+		return
+	}
+	assert.NoError(t, err)
+
+	expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
+	assertResponsesAreEqual(t, expected, actual, tc.testOrder)
+
+	if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
+		return
+	}
+
+	for _, record := range actual {
+		// The total count should be equal to aggregation of the all severity counts.
+		assert.Equal(t,
+			record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
+				record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
+			record.GetAffectedImageCount(),
+		)
 	}
 }
 
@@ -327,6 +332,55 @@ func (s *ImageCVEViewTestSuite) TestGetImageCVECoreSAC() {
 		assert.NoError(t, err)
 		assert.Equal(t, []CveCore{}, actual)
 	})
+}
+
+func (s *ImageCVEViewTestSuite) TestDistroOccurrences() {
+	const cve = "CVE-2005-2541"
+	contexts := testutils.GetNamespaceScopedTestContexts(s.T().Context(), s.T(), resources.Image)
+	for name, tc := range map[string]struct {
+		access, namespace string
+		images            []testImage
+	}{
+		"unrestricted":        {testutils.UnrestrictedReadCtx, "", s.testImages},
+		"namespace predicate": {testutils.UnrestrictedReadCtx, testconsts.NamespaceA, s.testImages[1:2]},
+		"restricted access":   {testutils.Cluster1NamespaceAReadWriteCtx, "", s.testImages[1:2]},
+		"excluded namespace":  {testutils.Cluster1NamespaceAReadWriteCtx, testconsts.NamespaceB, nil},
+		"empty access scope":  {testutils.Cluster1NamespaceBReadWriteCtx, "", nil},
+	} {
+		s.T().Run(name, func(t *testing.T) {
+			q := search.NewQueryBuilder().AddExactMatches(search.CVE, cve)
+			if tc.namespace != "" {
+				q.AddExactMatches(search.Namespace, tc.namespace)
+			}
+			rows, err := s.cveView.GetDistroOccurrences(contexts[tc.access], q.ProtoQuery())
+			require.NoError(t, err)
+			var expected, actual []string
+			for _, img := range tc.images {
+				for _, comp := range img.GetScan().GetComponents() {
+					for _, v := range comp.GetVulns() {
+						if v.GetCve() == cve {
+							expected = append(expected, img.GetId()+" "+img.GetScan().GetOperatingSystem())
+						}
+					}
+				}
+			}
+			if len(tc.images) > 0 {
+				require.NotEmpty(t, expected)
+			}
+			seen := make(map[string]bool)
+			for _, row := range rows {
+				require.Equal(t, cve, row.Vuln.GetCveBaseInfo().GetCve())
+				require.False(t, seen[row.Vuln.GetId()])
+				seen[row.Vuln.GetId()] = true
+				id := row.Vuln.GetImageId()
+				if features.FlattenImageData.Enabled() {
+					id = row.Vuln.GetImageIdV2()
+				}
+				actual = append(actual, id+" "+row.OperatingSystem)
+			}
+			require.ElementsMatch(t, expected, actual)
+		})
+	}
 }
 
 func (s *ImageCVEViewTestSuite) TestGetImageIDs() {
@@ -410,29 +464,7 @@ func (s *ImageCVEViewTestSuite) TestGetImageCVECoreWithPagination() {
 			applyPaginationProps(tc, paginationTestCase)
 
 			s.T().Run(tc.desc, func(t *testing.T) {
-				actual, err := s.cveView.Get(sac.WithAllAccess(tc.ctx), tc.q, tc.readOptions)
-				if tc.expectedErr != "" {
-					s.ErrorContains(err, tc.expectedErr)
-					return
-				}
-				assert.NoError(t, err)
-
-				expected := s.compileExpected(s.testImages, tc.matchFilter, tc.readOptions, tc.less)
-				assertResponsesAreEqual(t, expected, actual, tc.testOrder)
-
-				if tc.readOptions.SkipGetAffectedImages || tc.readOptions.SkipGetImagesBySeverity {
-					return
-				}
-
-				for _, record := range actual {
-					assert.Equal(t,
-						record.GetImagesBySeverity().GetLowSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetModerateSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetImportantSeverityCount().GetTotal()+
-							record.GetImagesBySeverity().GetCriticalSeverityCount().GetTotal(),
-						record.GetAffectedImageCount(),
-					)
-				}
+				s.checkImageCVECore(t, *tc)
 			})
 		}
 	}
@@ -1059,13 +1091,6 @@ func (s *ImageCVEViewTestSuite) compileExpected(images []testImage, filter *filt
 					cveMap[val.CVE] = val
 				}
 
-				// Add CVE ID (V2 format) from database object
-				id := vuln.GetId()
-
-				if !slices.Contains(val.GetCVEIDs(), id) {
-					val.CVEIDs = append(val.CVEIDs, id)
-				}
-
 				val.TopCVSS = new(max(val.GetTopCVSS(), vuln.GetCvss()))
 
 				if val.GetFirstDiscoveredInSystem().After(vulnTime) {
@@ -1108,11 +1133,6 @@ func (s *ImageCVEViewTestSuite) compileExpected(images []testImage, filter *filt
 
 	expected := make([]*imageCVECoreResponse, 0, len(cveMap))
 	for _, entry := range cveMap {
-		// Deduplicate and sort CVE IDs
-		entry.CVEIDs = set.NewStringSet(entry.CVEIDs...).AsSlice()
-		sort.SliceStable(entry.CVEIDs, func(i, j int) bool {
-			return entry.CVEIDs[i] < entry.CVEIDs[j]
-		})
 		expected = append(expected, entry)
 	}
 	if options.SkipGetImagesBySeverity {
@@ -1516,7 +1536,6 @@ func assertResponsesAreEqual(t *testing.T, expected []CveCore, actual []CveCore,
 		})
 	}
 	for i, flatCVE := range actual {
-		assert.Equal(t, expected[i].GetCVEIDs(), flatCVE.GetCVEIDs())
 		assert.Equal(t, expected[i].GetCVE(), flatCVE.GetCVE())
 		assert.Equal(t, expected[i].GetTopCVSS(), flatCVE.GetTopCVSS())
 		assert.Equal(t, expected[i].GetTopNVDCVSS(), flatCVE.GetTopNVDCVSS())

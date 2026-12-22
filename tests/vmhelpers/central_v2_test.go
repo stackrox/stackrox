@@ -377,7 +377,10 @@ func TestWaitForV2ScanMissingComponent(t *testing.T) {
 	client := &stubV2Client{
 		getVMFn: func(_ context.Context, req *v2.GetVMRequest) (*v2.VMDetail, error) {
 			calls++
-			scanTime := baseline.Add(time.Duration(calls) * time.Second)
+			scanTime := baseline
+			if calls > 1 {
+				scanTime = baseline.Add(time.Second)
+			}
 			return &v2.VMDetail{
 				Id: req.GetId(),
 				LatestScan: &v2.VMScanInfo{
@@ -387,6 +390,7 @@ func TestWaitForV2ScanMissingComponent(t *testing.T) {
 		},
 		listVMComponentsFn: func(_ context.Context, req *v2.ListVMComponentsRequest) (*v2.ListVMComponentsResponse, error) {
 			if req.GetQuery().GetQuery() != "" {
+				require.Greater(t, calls, 1, "wait for a scan newer than the baseline")
 				if calls < 3 {
 					return &v2.ListVMComponentsResponse{
 						TotalCount: 1,
@@ -401,7 +405,7 @@ func TestWaitForV2ScanMissingComponent(t *testing.T) {
 			}, nil
 		},
 	}
-	comps, err := WaitForV2ScanMissingComponent(ctx, client, opts, "vid", "bc", baseline, 2)
+	comps, err := WaitForV2ScanMissingComponent(ctx, client, opts, "vid", "bc", baseline)
 	require.NoError(t, err)
 	require.Len(t, comps, 2)
 }

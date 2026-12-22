@@ -1,11 +1,13 @@
 package mappers
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -191,6 +193,8 @@ func toProtoV4Contents(
 	envs map[string][]*claircore.Environment,
 	pkgFixedBy map[string]string,
 ) (*v4.Contents, error) {
+	// Roxagent hashes the serialized report. Build the legacy repeated fields in key
+	// order so the same inventory produces the same token on the next scan.
 	packages, deprecatedPackages, err := v4Packages(pkgs, pkgFixedBy)
 	if err != nil {
 		return nil, err
@@ -222,8 +226,8 @@ func v4Packages(ccPkgs map[string]*claircore.Package, pkgFixedBy map[string]stri
 	}
 	packages := make(map[string]*v4.Package, len(ccPkgs))
 	deprecatedPackages := make([]*v4.Package, 0, len(ccPkgs))
-	for id, ccPkg := range ccPkgs {
-		v4Pkg, err := v4Package(ccPkg)
+	for _, id := range slices.Sorted(maps.Keys(ccPkgs)) {
+		v4Pkg, err := v4Package(ccPkgs[id])
 		if err != nil {
 			return nil, nil, err
 		}
@@ -301,14 +305,14 @@ func VersionID(d *claircore.Distribution) string {
 	return vID
 }
 
-func claircoreToV4[K comparable, V1, V2 any](cc map[K]V1, f func(V1) (V2, error)) (map[K]V2, []V2, error) {
+func claircoreToV4[K cmp.Ordered, V1, V2 any](cc map[K]V1, f func(V1) (V2, error)) (map[K]V2, []V2, error) {
 	if len(cc) == 0 {
 		return nil, nil, nil
 	}
 	v4Map := make(map[K]V2, len(cc))
 	v4Slice := make([]V2, 0, len(cc))
-	for k, v := range cc {
-		v4Resource, err := f(v)
+	for _, k := range slices.Sorted(maps.Keys(cc)) {
+		v4Resource, err := f(cc[k])
 		if err != nil {
 			return nil, nil, err
 		}

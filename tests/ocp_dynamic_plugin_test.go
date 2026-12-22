@@ -36,6 +36,10 @@ const (
 	// retryInterval is the polling interval between successive retry attempts.
 	retryInterval = 5 * time.Second
 
+	// deploymentsConvergenceTimeout covers convergence against late platform
+	// deployments, e.g. OCP 5.0's default netobserv install outpacing Central's ingest cache.
+	deploymentsConvergenceTimeout = 10 * time.Minute
+
 	// deploymentsGraphQLQuery requests deployment name and namespace filtered to apps/v1
 	// Deployments so the results can be compared against the Kubernetes API listing.
 	deploymentsGraphQLQuery = `{"query":"{deployments(query:\"Deployment Type:Deployment\"){name namespace}}"}`
@@ -114,14 +118,15 @@ func waitForRouteHost(t *testing.T, ctx context.Context, rc routeclient.Interfac
 	return host
 }
 
-// requestToken creates and returns a short-lived token for the named ServiceAccount.
+// requestToken returns a token that outlives the convergence windows; the proxy re-validates via TokenReview.
+// The 1h expiry is only a final backstop: the ServiceAccounts are deleted at suite cleanup, invalidating the tokens.
 func requestToken(t *testing.T, ctx context.Context, k8sClient kubernetes.Interface, namespace, saName string) string {
 	t.Helper()
 	var token string
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		resp, err := k8sClient.CoreV1().ServiceAccounts(namespace).CreateToken(
 			ctx, saName,
-			&authv1.TokenRequest{Spec: authv1.TokenRequestSpec{ExpirationSeconds: new(int64(600))}},
+			&authv1.TokenRequest{Spec: authv1.TokenRequestSpec{ExpirationSeconds: new(int64(3600))}},
 			metaV1.CreateOptions{},
 		)
 		require.NoError(c, err, "creating token for ServiceAccount %s/%s", namespace, saName)
@@ -387,6 +392,6 @@ func (s *OCPPluginSuite) TestProxyNamespaceScoping() {
 			}
 			assert.ElementsMatch(c, k8sPairs, graphQLPairs,
 				"proxy should return the same deployments as Kubernetes cluster-wide")
-		}, retryTimeout, retryInterval)
+		}, deploymentsConvergenceTimeout, retryInterval)
 	})
 }

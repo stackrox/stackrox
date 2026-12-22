@@ -173,7 +173,7 @@ runs:
         echo "container_runtime=$([[ -f /.dockerenv ]] && echo container || echo None)" >> "$GITHUB_OUTPUT"
 
     - name: Record job info
-      uses: gacts/run-and-post-run@0af4f1e29c809efef1cc51a443b4fbaa7c260414 # v1.4.0
+      uses: gacts/run-and-post-run@0c4e346fbf5a0441c28435d804613aa2b3e8ba3d # v1.4.0
       id: record_job_info
       env:
         GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ inputs.gcp-account }}

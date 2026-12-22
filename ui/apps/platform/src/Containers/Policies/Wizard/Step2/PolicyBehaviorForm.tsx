@@ -18,7 +18,6 @@ import omit from 'lodash/omit';
 import ConfirmationModal from 'Components/PatternFly/ConfirmationModal';
 import FormLabelGroup from 'Components/PatternFly/FormLabelGroup';
 import ExternalLink from 'Components/PatternFly/IconText/ExternalLink';
-import useFeatureFlags from 'hooks/useFeatureFlags';
 import useMetadata from 'hooks/useMetadata';
 import type { ClientPolicy, PolicyEventSource } from 'types/policy.proto';
 import { getVersionedDocs } from 'utils/versioning';
@@ -54,7 +53,6 @@ function getEventSourceHelperText(eventSource: PolicyEventSource) {
 }
 
 function PolicyBehaviorForm({ hasActiveViolations }: PolicyBehaviorFormProps) {
-    const { isFeatureFlagEnabled } = useFeatureFlags();
     const { errors, setFieldTouched, setFieldValue, setValues, touched, values } =
         useFormikContext<ClientPolicy>();
     const [lifeCycleChanges, setLifeCycleChanges] = useState<ValidPolicyLifeCycle | null>(null);
@@ -325,16 +323,14 @@ function PolicyBehaviorForm({ hasActiveViolations }: PolicyBehaviorFormProps) {
                                 onChange={onChangeAuditLogEventSource}
                                 isDisabled={!isRuntime || hasActiveViolations}
                             />
-                            {isFeatureFlagEnabled('ROX_SENSITIVE_FILE_ACTIVITY') && (
-                                <Radio
-                                    label="Node"
-                                    isChecked={values.eventSource === 'NODE_EVENT'}
-                                    id="policy-event-source-node"
-                                    name="eventSource"
-                                    onChange={onChangeNodeEventSource}
-                                    isDisabled={!isRuntime || hasActiveViolations}
-                                />
-                            )}
+                            <Radio
+                                label="Node"
+                                isChecked={values.eventSource === 'NODE_EVENT'}
+                                id="policy-event-source-node"
+                                name="eventSource"
+                                onChange={onChangeNodeEventSource}
+                                isDisabled={!isRuntime || hasActiveViolations}
+                            />
                         </Flex>
                         <FormHelperText>
                             <HelperText>

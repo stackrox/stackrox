@@ -5,13 +5,11 @@ import (
 	"bytes"
 	"encoding/csv"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -40,31 +38,25 @@ func TestGenerateCSV_VulnerabilityStates(t *testing.T) {
 	}
 	expectedStates := []string{"Observed", "Deferred", "False Positive", "Not Available"}
 
-	for name, enabled := range map[string]bool{"KEV disabled": false, "KEV enabled": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), strconv.FormatBool(enabled))
+	buf, err := GenerateCSV(responses, "test")
+	require.NoError(t, err)
 
-			buf, err := GenerateCSV(responses, "test")
-			require.NoError(t, err)
+	reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, reader.File, 1)
+	file, err := reader.File[0].Open()
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, file.Close()) }()
 
-			reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-			require.NoError(t, err)
-			require.Len(t, reader.File, 1)
-			file, err := reader.File[0].Open()
-			require.NoError(t, err)
-			defer func() { assert.NoError(t, file.Close()) }()
-
-			rows, err := csv.NewReader(file).ReadAll()
-			require.NoError(t, err)
-			require.Len(t, rows, len(expectedStates)+1)
-			assert.Equal(t, formatCol(), rows[0])
-			stateColumn := slices.Index(rows[0], "Vulnerability State")
-			require.NotEqual(t, -1, stateColumn)
-			for i, state := range expectedStates {
-				require.Len(t, rows[i+1], len(rows[0]))
-				assert.Equal(t, state, rows[i+1][stateColumn])
-			}
-		})
+	rows, err := csv.NewReader(file).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, len(expectedStates)+1)
+	assert.Equal(t, formatCol(), rows[0])
+	stateColumn := slices.Index(rows[0], "Vulnerability State")
+	require.NotEqual(t, -1, stateColumn)
+	for i, state := range expectedStates {
+		require.Len(t, rows[i+1], len(rows[0]))
+		assert.Equal(t, state, rows[i+1][stateColumn])
 	}
 }
 
@@ -78,31 +70,25 @@ func TestGenerateCSV_FixDates(t *testing.T) {
 	}
 	expectedDates := []string{"July 01, 2024", "August 02, 2024", "Not Available"}
 
-	for name, enabled := range map[string]bool{"KEV disabled": false, "KEV enabled": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), strconv.FormatBool(enabled))
+	buf, err := GenerateCSV(responses, "test")
+	require.NoError(t, err)
+	reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, reader.File, 1)
+	file, err := reader.File[0].Open()
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, file.Close()) }()
 
-			buf, err := GenerateCSV(responses, "test")
-			require.NoError(t, err)
-			reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-			require.NoError(t, err)
-			require.Len(t, reader.File, 1)
-			file, err := reader.File[0].Open()
-			require.NoError(t, err)
-			defer func() { assert.NoError(t, file.Close()) }()
-
-			rows, err := csv.NewReader(file).ReadAll()
-			require.NoError(t, err)
-			require.Len(t, rows, len(expectedDates)+1)
-			assert.Equal(t, formatCol(), rows[0])
-			dateColumn := slices.Index(rows[0], "Fix Date")
-			require.NotEqual(t, -1, dateColumn)
-			assert.Equal(t, slices.Index(rows[0], "CVE Fixed In")+1, dateColumn)
-			for i, expected := range expectedDates {
-				require.Len(t, rows[i+1], len(rows[0]))
-				assert.Equal(t, expected, rows[i+1][dateColumn])
-			}
-		})
+	rows, err := csv.NewReader(file).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, len(expectedDates)+1)
+	assert.Equal(t, formatCol(), rows[0])
+	dateColumn := slices.Index(rows[0], "Fix Date")
+	require.NotEqual(t, -1, dateColumn)
+	assert.Equal(t, slices.Index(rows[0], "CVE Fixed In")+1, dateColumn)
+	for i, expected := range expectedDates {
+		require.Len(t, rows[i+1], len(rows[0]))
+		assert.Equal(t, expected, rows[i+1][dateColumn])
 	}
 }
 
@@ -119,33 +105,27 @@ func TestGenerateCSV_ContainerNames(t *testing.T) {
 	}
 	expectedNames := []string{"app", "sidecar", ""}
 
-	for name, enabled := range map[string]bool{"KEV disabled": false, "KEV enabled": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), strconv.FormatBool(enabled))
+	buf, err := GenerateCSV(responses, "test")
+	require.NoError(t, err)
+	reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	require.NoError(t, err)
+	require.Len(t, reader.File, 1)
+	file, err := reader.File[0].Open()
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, file.Close()) }()
 
-			buf, err := GenerateCSV(responses, "test")
-			require.NoError(t, err)
-			reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-			require.NoError(t, err)
-			require.Len(t, reader.File, 1)
-			file, err := reader.File[0].Open()
-			require.NoError(t, err)
-			defer func() { assert.NoError(t, file.Close()) }()
-
-			rows, err := csv.NewReader(file).ReadAll()
-			require.NoError(t, err)
-			require.Len(t, rows, len(expectedNames)+1)
-			assert.Equal(t, formatCol(), rows[0])
-			cveColumn := slices.Index(rows[0], "CVE")
-			require.NotEqual(t, -1, cveColumn)
-			containerNameColumn := slices.Index(rows[0], "Container Name")
-			require.NotEqual(t, -1, containerNameColumn)
-			for i, expected := range expectedNames {
-				require.Len(t, rows[i+1], len(rows[0]))
-				assert.Equal(t, cve, rows[i+1][cveColumn])
-				assert.Equal(t, expected, rows[i+1][containerNameColumn])
-			}
-		})
+	rows, err := csv.NewReader(file).ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, len(expectedNames)+1)
+	assert.Equal(t, formatCol(), rows[0])
+	cveColumn := slices.Index(rows[0], "CVE")
+	require.NotEqual(t, -1, cveColumn)
+	containerNameColumn := slices.Index(rows[0], "Container Name")
+	require.NotEqual(t, -1, containerNameColumn)
+	for i, expected := range expectedNames {
+		require.Len(t, rows[i+1], len(rows[0]))
+		assert.Equal(t, cve, rows[i+1][cveColumn])
+		assert.Equal(t, expected, rows[i+1][containerNameColumn])
 	}
 }
 
@@ -193,76 +173,34 @@ func TestFormatCSVRow(t *testing.T) {
 		Link:                     "https://nvd.nist.gov/vuln/detail/CVE-2024-1234",
 	}
 
-	t.Run("KEV disabled", func(t *testing.T) {
-		t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), "false")
-
-		row := formatCSVRow(r)
-		assert.Equal(t, len(formatCol()), len(row), "row should have same number of columns as header")
-		assert.Equal(t, "test-cluster", row[0])
-		assert.Equal(t, "test-ns", row[1])
-		assert.Equal(t, "test-deploy", row[2])
-		assert.Equal(t, "CVE-2024-1234", row[6])
-		assert.Equal(t, "true", row[7])
-		assert.Equal(t, "CRITICAL", row[10])
-		assert.Equal(t, "95.000", row[13])
-		assert.Equal(t, "July 01, 2024", row[slices.Index(formatCol(), "Fix Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
-		assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2024-1234", row[slices.Index(formatCol(), "Reference")])
-		assert.Equal(t, "Observed", row[slices.Index(formatCol(), "Vulnerability State")])
-		assert.Equal(t, "app", row[slices.Index(formatCol(), "Container Name")])
-	})
-
-	t.Run("KEV enabled", func(t *testing.T) {
-		t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), "true")
-
-		// The two KEV columns are inserted after EPSS (index 13), shifting all
-		// trailing columns right by two.
-		row := formatCSVRow(r)
-		assert.Equal(t, len(formatCol()), len(row), "row should have same number of columns as header")
-		assert.Equal(t, "test-cluster", row[0])
-		assert.Equal(t, "95.000", row[13])
-		assert.Equal(t, "Not Available", row[14]) // CISA KEV (nil → "Not Available")
-		assert.Equal(t, "Not Available", row[15]) // Known Ransomware Campaign (nil → "Not Available")
-		assert.Equal(t, "July 01, 2024", row[slices.Index(formatCol(), "Fix Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
-		assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2024-1234", row[slices.Index(formatCol(), "Reference")])
-		assert.Equal(t, "Observed", row[slices.Index(formatCol(), "Vulnerability State")])
-		assert.Equal(t, "app", row[slices.Index(formatCol(), "Container Name")])
-	})
+	// The two KEV columns follow EPSS (index 13).
+	row := formatCSVRow(r)
+	assert.Equal(t, len(formatCol()), len(row), "row should have same number of columns as header")
+	assert.Equal(t, "test-cluster", row[0])
+	assert.Equal(t, "95.000", row[13])
+	assert.Equal(t, "Not Available", row[14]) // CISA KEV (nil → "Not Available")
+	assert.Equal(t, "Not Available", row[15]) // Known Ransomware Campaign (nil → "Not Available")
+	assert.Equal(t, "July 01, 2024", row[slices.Index(formatCol(), "Fix Date")])
+	assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
+	assert.Equal(t, "https://nvd.nist.gov/vuln/detail/CVE-2024-1234", row[slices.Index(formatCol(), "Reference")])
+	assert.Equal(t, "Observed", row[slices.Index(formatCol(), "Vulnerability State")])
+	assert.Equal(t, "app", row[slices.Index(formatCol(), "Container Name")])
 }
 
 func TestFormatCSVRow_NilFields(t *testing.T) {
 	r := &ImageCVEQueryResponse{}
 
-	t.Run("KEV disabled", func(t *testing.T) {
-		t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), "false")
-
-		row := formatCSVRow(r)
-		assert.Equal(t, len(formatCol()), len(row))
-		assert.Equal(t, "", row[0])
-		assert.Equal(t, "Not Available", row[13]) // EPSS Probability Percentage
-		assert.Equal(t, "Not Available", row[14]) // Discovered At
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Fix Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Vulnerability State")])
-		assert.Empty(t, row[slices.Index(formatCol(), "Container Name")])
-	})
-
-	t.Run("KEV enabled", func(t *testing.T) {
-		t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), "true")
-
-		row := formatCSVRow(r)
-		assert.Equal(t, len(formatCol()), len(row))
-		assert.Equal(t, "", row[0])
-		assert.Equal(t, "Not Available", row[13]) // EPSS Probability Percentage
-		assert.Equal(t, "Not Available", row[14]) // CISA KEV
-		assert.Equal(t, "Not Available", row[15]) // Known Ransomware Campaign
-		assert.Equal(t, "Not Available", row[16]) // Discovered At
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Fix Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
-		assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Vulnerability State")])
-		assert.Empty(t, row[slices.Index(formatCol(), "Container Name")])
-	})
+	row := formatCSVRow(r)
+	assert.Equal(t, len(formatCol()), len(row))
+	assert.Equal(t, "", row[0])
+	assert.Equal(t, "Not Available", row[13]) // EPSS Probability Percentage
+	assert.Equal(t, "Not Available", row[14]) // CISA KEV
+	assert.Equal(t, "Not Available", row[15]) // Known Ransomware Campaign
+	assert.Equal(t, "Not Available", row[16]) // Discovered At
+	assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Fix Date")])
+	assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Image Created Date")])
+	assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "Vulnerability State")])
+	assert.Empty(t, row[slices.Index(formatCol(), "Container Name")])
 }
 
 func TestCsvReportName(t *testing.T) {
@@ -290,31 +228,26 @@ func TestCVSSScoresInCSV(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			for _, kev := range []string{"false", "true"} {
-				t.Run("KEV="+kev, func(t *testing.T) {
-					t.Setenv(features.KnownExploitedVulnerabilities.EnvVar(), kev)
-					r := &ImageCVEQueryResponse{CVSS: tc.cvss, NVDCVSS: tc.nvdCVSS}
-					row := formatCSVRow(r)
-					require.Len(t, row, len(formatCol()))
-					assert.Equal(t, tc.wantCVSS, row[slices.Index(formatCol(), "CVSS")])
-					assert.Equal(t, tc.wantNVDCVSS, row[slices.Index(formatCol(), "NVDCVSS")])
-					assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "EPSS Probability Percentage")])
+			r := &ImageCVEQueryResponse{CVSS: tc.cvss, NVDCVSS: tc.nvdCVSS}
+			row := formatCSVRow(r)
+			require.Len(t, row, len(formatCol()))
+			assert.Equal(t, tc.wantCVSS, row[slices.Index(formatCol(), "CVSS")])
+			assert.Equal(t, tc.wantNVDCVSS, row[slices.Index(formatCol(), "NVDCVSS")])
+			assert.Equal(t, "Not Available", row[slices.Index(formatCol(), "EPSS Probability Percentage")])
 
-					buf, err := GenerateCSV([]*ImageCVEQueryResponse{r}, "test")
-					require.NoError(t, err)
-					reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
-					require.NoError(t, err)
-					require.Len(t, reader.File, 1)
-					file, err := reader.File[0].Open()
-					require.NoError(t, err)
-					defer func() { assert.NoError(t, file.Close()) }()
-					records, err := csv.NewReader(file).ReadAll()
-					require.NoError(t, err)
-					require.Len(t, records, 2)
-					assert.Equal(t, formatCol(), records[0])
-					assert.Equal(t, row, records[1], "streamed and buffered reports must agree")
-				})
-			}
+			buf, err := GenerateCSV([]*ImageCVEQueryResponse{r}, "test")
+			require.NoError(t, err)
+			reader, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+			require.NoError(t, err)
+			require.Len(t, reader.File, 1)
+			file, err := reader.File[0].Open()
+			require.NoError(t, err)
+			defer func() { assert.NoError(t, file.Close()) }()
+			records, err := csv.NewReader(file).ReadAll()
+			require.NoError(t, err)
+			require.Len(t, records, 2)
+			assert.Equal(t, formatCol(), records[0])
+			assert.Equal(t, row, records[1], "streamed and buffered reports must agree")
 		})
 	}
 }

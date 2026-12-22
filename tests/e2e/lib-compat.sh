@@ -242,14 +242,12 @@ EOF
 # environment variables.
 collect_feature_flags() {
     # Disabled by default in StackRox, but enabled by default for test deployments.
-    env_with_default ROX_CISA_KEV "true"
     env_with_default ROX_VULNERABILITY_REPORTS_ENHANCED_FILTERING "true"
     env_with_default ROX_NODE_VULNERABILITY_REPORTS "true"
     env_with_default ROX_TAILORED_PROFILES "true"
     env_with_default ROX_IMAGE_LAYER_FILTER "true"
     env_with_default ROX_POLICY_WORKLOAD_KIND_EXCLUSION "true"
     env_with_default ROX_VIRTUAL_MACHINES_ENHANCED_DATA_MODEL "true"
-    env_with_default ROX_LABEL_BASED_POLICY_SCOPING "true"
     env_with_default ROX_VULN_MGMT_LEGACY_SNOOZE "true"
     env_with_default ROX_NETWORK_GRAPH_AGGREGATE_EXT_IPS "true"
     env_with_default ROX_UI_SECRETS_PAGE_MIGRATION "true"
@@ -257,7 +255,6 @@ collect_feature_flags() {
     env_with_default ROX_LIGHTSPEED_RISK_SUMMARY "true"
 
     # Defaults unchanged, but can be modified by test suites.
-    env_with_default ROX_SENSITIVE_FILE_ACTIVITY
     env_with_default ROX_BASE_IMAGE_DETECTION
 }
 

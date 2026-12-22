@@ -361,15 +361,6 @@ func (s *policyValidator) validateScope(scope *storage.Scope) error {
 	if scope.GetCluster() == "" && scope.GetNamespace() == "" && scope.GetLabel() == nil && scope.GetClusterLabel() == nil && scope.GetNamespaceLabel() == nil {
 		return errors.New("scope must have at least one field populated")
 	}
-	// Reject cluster_label and namespace_label if feature flag is disabled
-	if !features.LabelBasedPolicyScoping.Enabled() {
-		if scope.GetClusterLabel() != nil {
-			return errors.New("cluster_label field requires feature flag ROX_LABEL_BASED_POLICY_SCOPING to be enabled")
-		}
-		if scope.GetNamespaceLabel() != nil {
-			return errors.New("namespace_label field requires feature flag ROX_LABEL_BASED_POLICY_SCOPING to be enabled")
-		}
-	}
 	// Cluster and cluster_label are mutually exclusive
 	if scope.GetCluster() != "" && scope.GetClusterLabel() != nil {
 		return errors.New("scope cannot have both 'cluster' and 'cluster_label' fields populated")
@@ -500,13 +491,6 @@ func (s *policyValidator) validateNodeEventPolicy(policy *storage.Policy) error 
 		return nil
 	}
 
-	if !features.SensitiveFileActivity.Enabled() {
-		// There's a possibility that a node event policy is provided via the
-		// API without the feature flag enabled (via JSON import or CR) so prevent
-		// further validation
-		return fmt.Errorf("%s is disabled, Node event policies are unavailable.", features.SensitiveFileActivity.EnvVar())
-	}
-
 	if !booleanpolicy.HasDiscreteEventSource(policy, storage.EventSource_NODE_EVENT) {
 		return errors.New("Node event policies must contain only node fields")
 	}
@@ -523,11 +507,7 @@ func (s *policyValidator) validateNodeEventPolicy(policy *storage.Policy) error 
 
 func (s *policyValidator) eventSourceError() error {
 	eventSources := []string{
-		"deployment", "audit event",
-	}
-
-	if features.SensitiveFileActivity.Enabled() {
-		eventSources = append(eventSources, "node")
+		"deployment", "audit event", "node",
 	}
 
 	return fmt.Errorf("event source must be %s for runtime policies", strings.Join(eventSources, " or "))

@@ -414,14 +414,11 @@ func exploit(e *v4.VulnerabilityReport_Vulnerability_CISAExploit) *storage.Explo
 }
 
 func cisaKevExploit(ccVuln *v4.VulnerabilityReport_Vulnerability) *storage.Exploit {
-	if !features.KnownExploitedVulnerabilities.Enabled() {
-		return nil
-	}
 	return exploit(ccVuln.GetExploit())
 }
 
 func cisaKevEnabled(ccVuln *v4.VulnerabilityReport_Vulnerability) bool {
-	return features.KnownExploitedVulnerabilities.Enabled() && ccVuln.GetExploit() != nil
+	return ccVuln.GetExploit() != nil
 }
 
 func setScoresAndScoreVersions(vuln *storage.EmbeddedVulnerability, CVSSMetrics []*v4.VulnerabilityReport_Vulnerability_CVSS) error {
