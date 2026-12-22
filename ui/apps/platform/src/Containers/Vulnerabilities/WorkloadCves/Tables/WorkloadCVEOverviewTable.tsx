@@ -52,7 +52,7 @@ import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { infoForEpssProbability } from './infoForTh';
 import { formatEpssProbabilityAsPercent, getCveBaseInfoFromDistroTuples } from './table.utils';
 
-function getHighestSeverityWithCount(counts: {
+export function getHighestSeverityWithCount(counts: {
     criticalCount: number;
     importantCount: number;
     moderateCount: number;

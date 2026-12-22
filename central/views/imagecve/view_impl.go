@@ -236,14 +236,10 @@ func (v *imageCVECoreViewImpl) GetImageIDs(ctx context.Context, q *v1.Query) ([]
 	return ret, nil
 }
 
-// withSelectCVEStringsQuery builds the lightweight phase-1 paging query that
-// selects the CVE string (the generator adds the max() aggregates used by the
-// sort), grouped by CVE. It deliberately does NOT aggregate the per-CVE instance
-// IDs via jsonb_agg(DISTINCT id): a DISTINCT aggregate forces a sorted
-// GroupAggregate over the entire image_cves_v2 fan-out, which spills to disk at
-// scale (observed ~94s / 649MB at 100k images / 5M CVE rows). Selecting only the
-// CVE string keeps this a max()-only HashAggregate. The selected CVE strings
-// then scope the phase-2 detail query (withSelectCVECoreResponseQuery).
+// withSelectCVEStringsQuery builds the phase-1 paging query that selects the CVE
+// string grouped by CVE (the generator adds the max() aggregates used by the
+// sort). The selected CVE strings scope the phase-2 detail query
+// (withSelectCVECoreResponseQuery).
 func withSelectCVEStringsQuery(q *v1.Query) *v1.Query {
 	searchField := search.ImageSHA
 	if features.FlattenImageData.Enabled() {
