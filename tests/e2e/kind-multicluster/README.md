@@ -86,16 +86,17 @@ one second instead of 29 minutes for the full feed. Most images report few
 or no CVEs. Missing OS distributions produce `OS_CVES_UNAVAILABLE`.
 For realistic CVE data, remove the version pin in `write_central_config`.
 
-`verify_scanning` waits for the current indexer and matcher rollouts to be
-Available. `SCANNER_V4_MATCHER_READINESS=vulnerability` requires a loaded
+`verify_scanning` waits for both the indexer and matcher rollouts to finish
+with all desired replicas available before running the scan probe.
+`SCANNER_V4_MATCHER_READINESS=vulnerability` requires a loaded
 store, so a missing bundle fails the gate. `scan_probe` then requires a scan
 through Central with both indexer and matcher attribution. Failures trigger
 diagnostics. Choose an `MC_SCAN_PROBE_IMAGE` (default
 `docker.io/library/busybox:latest`) that Central has never seen to avoid a
 cached index. The indexer needs egress to its registry.
 
-A suite that deploys no scanner overrides `verify_scanning` (or just the
-`scan_probe` hook inside it) to return 0.
+A suite that deploys no scanner overrides `verify_scanning` to return 0.
+Overriding `scan_probe` alone does not skip the rollout checks.
 
 ### Sizing
 
