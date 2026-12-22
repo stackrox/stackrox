@@ -1,9 +1,8 @@
-roxie:
-  version: "${MAIN_IMAGE_TAG}"
-  imageRegistry: "${MC_IMAGE_REGISTRY}"
 central:
-  namespace: ${ROX_NS}
+  namespace: stackrox
   resourceProfile: ci
+  exposure: loadbalancer
+  portForwarding: false
   spec:
     customize:
       envVars:
@@ -50,6 +49,3 @@ central:
           requests:
             cpu: 250m
             memory: 1Gi
-      exposure:
-        loadBalancer:
-          enabled: true

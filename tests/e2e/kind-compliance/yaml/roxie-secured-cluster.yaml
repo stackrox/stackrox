@@ -1,21 +1,13 @@
-roxie:
-  version: "${MAIN_IMAGE_TAG}"
-  imageRegistry: "${MC_IMAGE_REGISTRY}"
 securedCluster:
-  namespace: ${ROX_NS}
+  namespace: stackrox
   resourceProfile: ci
   spec:
-    clusterName: ${CLUSTER_NAME}
-    centralEndpoint: ${CENTRAL_ENDPOINT}
-    # No suite needs runtime collection, and collector would not schedule on
-    # a kind node anyway.
     perNode:
       collector:
         collection: NoCollection
     # Delegated scanning would cost an unused PVC per cluster.
     scannerV4:
       scannerComponent: Disabled
-    # Same runner-capacity reason as the Central side.
     admissionControl:
       replicas: 1
     sensor:
