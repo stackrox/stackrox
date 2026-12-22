@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 # Lets verify exercise cluster identity and Scanner V4 readiness without Kubernetes.
 # STUB_KUBECTL_UID_A and STUB_KUBECTL_UID_B may be FAIL to simulate a failed lookup.
-# A non-empty STUB_KUBECTL_MATCHER_FAIL simulates a failed matcher deployment query.
+# STUB_KUBECTL_MATCHER_STATE controls the matcher deployment response.
 
 case "$*" in
     *"get deployment scanner-v4-indexer -o json"*)
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        echo '{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
         exit 0 ;;
     *"get deployment scanner-v4-matcher -o json"*)
-        [[ -n "${STUB_KUBECTL_MATCHER_FAIL}" ]] && exit 1
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        case "$STUB_KUBECTL_MATCHER_STATE" in
+            fail) exit 1 ;;
+            stalled)
+                echo '{"metadata":{"generation":2},"spec":{"replicas":1},"status":{"observedGeneration":2,"replicas":2,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}' ;;
+            scaling-to-zero|scaling-to-one)
+                desired=0
+                [[ "$STUB_KUBECTL_MATCHER_STATE" == "scaling-to-one" ]] && desired=1
+                printf '{"metadata":{"generation":2},"spec":{"replicas":%s},"status":{"observedGeneration":2,"replicas":2,"updatedReplicas":2,"availableReplicas":2,"conditions":[{"type":"Available","status":"True"}]}}\n' "$desired" ;;
+            *)
+                echo '{"metadata":{"generation":1},"spec":{"replicas":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}' ;;
+        esac
         exit 0 ;;
     *scanner-v4*)
         exit 0 ;;

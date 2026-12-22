@@ -41,15 +41,24 @@ cluster_ready() {
   return 0
 }
 
-# Old replicas can keep Available=True during a stalled rollout.
+# Check DeploymentComplete and nonzero serving capacity on the same snapshot.
 component_serving() {
-  local name="$1" dep="$2" st
-  st="$(kubectl --request-timeout=30s --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
+  local name="$1" dep="$2" deadline="$3" remaining st
+  remaining=$(( deadline - $(date +%s) ))
+  (( remaining > 0 )) || return 1
+  (( remaining > 30 )) && remaining=30
+  st="$(kubectl --request-timeout="${remaining}s" --kubeconfig "$WORK/kc/$name" -n "$ROX_NS" \
     get deployment "$dep" -o json 2>/dev/null)" || return 1
-  [[ "$(printf '%s' "$st" | jq -r \
-    '(.status.observedGeneration != null) and (.status.observedGeneration == .metadata.generation)
-      and ((.status.updatedReplicas // 0) >= 1) and ((.status.availableReplicas // 0) >= 1)
-      and (.status.conditions // [] | map(select(.type == "Available" and .status == "True")) | length > 0)')" == "true" ]]
+  jq -e '
+    .metadata.generation as $generation | .spec.replicas as $desired
+    | .status
+    | $desired > 0
+      and .observedGeneration >= $generation
+      and .replicas == $desired
+      and .updatedReplicas == $desired
+      and .availableReplicas == $desired
+      and all(.conditions[]?; .type != "Progressing" or .reason != "ProgressDeadlineExceeded")
+  ' <<<"$st" >/dev/null
 }
 
 # The probe image is one Central has never seen, so the indexer must build a
@@ -79,21 +88,22 @@ scan_probe() {
 }
 
 verify_scanning() {
-  local name deadline now remaining dep
+  local name deadline remaining dep
   name="$(central_name)"
   deadline=$(( $(date +%s) + TIMEOUT_RESULTS ))
   info "waiting for scanner-v4 indexer and matcher (current rollout) on ${name}"
-  while :; do
-    now="$(date +%s)"
-    (( now >= deadline )) && break
-    if component_serving "$name" scanner-v4-indexer && component_serving "$name" scanner-v4-matcher; then
+  while (( $(date +%s) < deadline )); do
+    if component_serving "$name" scanner-v4-indexer "$deadline" &&
+       component_serving "$name" scanner-v4-matcher "$deadline"; then
       if scan_probe "$deadline"; then
         info "Scanner V4 serves scans on ${name}"
         return 0
       fi
       break
     fi
-    remaining=$(( deadline - now )); (( remaining > 10 )) && remaining=10
+    remaining=$(( deadline - $(date +%s) ))
+    (( remaining > 0 )) || break
+    (( remaining > 10 )) && remaining=10
     sleep "$remaining"
   done
   warn "Scanner V4 is not serving scans on ${name}; scanner diagnostics follow"

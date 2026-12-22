@@ -18,7 +18,7 @@ setup() {
 
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
-    export STUB_KUBECTL_UID_A="$1" STUB_KUBECTL_UID_B="$2" STUB_KUBECTL_MATCHER_FAIL="${3:-}"
+    export STUB_KUBECTL_UID_A="$1" STUB_KUBECTL_UID_B="$2" STUB_KUBECTL_MATCHER_STATE="${3:-}"
     mkdir -p "${stub_dir}"
     cp "${BATS_TEST_DIRNAME}/stubs/multicluster-kubectl" "${stub_dir}/kubectl"
     chmod +x "${stub_dir}/kubectl"
@@ -160,6 +160,24 @@ stub_central() {
     run verify
     assert_failure
     assert_output --partial "scanning gate (verify_scanning) failed"
+}
+
+@test "Scanner V4 serving gate rejects a stalled rollout with an available old replica" {
+    stub_kubectl "uid-a" "uid-b" "stalled"
+    run component_serving a scanner-v4-matcher "$(( $(date +%s) + 10 ))"
+    assert_failure
+}
+
+@test "Scanner V4 serving gate rejects scale-to-zero while replicas remain available" {
+    stub_kubectl "uid-a" "uid-b" "scaling-to-zero"
+    run component_serving a scanner-v4-matcher "$(( $(date +%s) + 10 ))"
+    assert_failure
+}
+
+@test "Scanner V4 serving gate waits for excess replicas during scale-down" {
+    stub_kubectl "uid-a" "uid-b" "scaling-to-one"
+    run component_serving a scanner-v4-matcher "$(( $(date +%s) + 10 ))"
+    assert_failure
 }
 
 @test "verify fails when two contexts alias one live cluster" {
