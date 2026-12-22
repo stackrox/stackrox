@@ -12,9 +12,7 @@ import (
 	"github.com/stackrox/rox/pkg/detection"
 	"github.com/stackrox/rox/pkg/detection/mocks"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protoassert"
-	"github.com/stackrox/rox/pkg/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
@@ -94,8 +92,6 @@ func TestPolicySet_RemoveNotifier(t *testing.T) {
 }
 
 func TestPolicySet_WithLabelProviders(t *testing.T) {
-	testutils.MustUpdateFeature(t, features.LabelBasedPolicyScoping, true)
-
 	mockCtrl := gomock.NewController(t)
 	defer mockCtrl.Finish()
 

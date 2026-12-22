@@ -1,3 +1,9 @@
+values:
+  imagePullSecrets:
+    allowNone: true
+  monitoring:
+    openshift:
+      enabled: false
 tests:
 - name: "Defaults for OpenShift4"
   values:

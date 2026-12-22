@@ -97,7 +97,7 @@ roxie deploy --features ROX_IMAGE_LAYER_FILTER
 The `--features` flag accepts a comma-separated list. Prefix with `-` to disable:
 
 ```bash
-roxie deploy --features ROX_IMAGE_LAYER_FILTER,-ROX_CISA_KEV
+roxie deploy --features ROX_IMAGE_LAYER_FILTER,-ROX_EXTERNAL_IPS
 ```
 
 **Via deploy.sh with roxie under the hood:**

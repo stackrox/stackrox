@@ -2,7 +2,6 @@ package central
 
 import (
 	"github.com/spf13/cobra"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/roxctl/central/backup"
 	"github.com/stackrox/rox/roxctl/central/cert"
 	"github.com/stackrox/rox/roxctl/central/crs"
@@ -38,9 +37,7 @@ func Command(cliEnvironment environment.Environment) *cobra.Command {
 		export.Command(cliEnvironment),
 		m2m.Command(cliEnvironment),
 		migratetooperator.Command(cliEnvironment),
+		crs.Command(cliEnvironment),
 	)
-	if features.ClusterRegistrationSecrets.Enabled() {
-		c.AddCommand(crs.Command(cliEnvironment))
-	}
 	return c
 }

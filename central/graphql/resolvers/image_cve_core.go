@@ -7,7 +7,6 @@ import (
 	"github.com/graph-gophers/graphql-go"
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/central/graphql/resolvers/inputtypes"
-	"github.com/stackrox/rox/central/graphql/resolvers/loaders"
 	"github.com/stackrox/rox/central/metrics"
 	"github.com/stackrox/rox/central/views"
 	"github.com/stackrox/rox/central/views/imagecve"
@@ -173,28 +172,21 @@ func (resolver *imageCVECoreResolver) Deployments(ctx context.Context, args stru
 
 func (resolver *imageCVECoreResolver) DistroTuples(ctx context.Context) ([]ImageVulnerabilityResolver, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.ImageCVECore, "DistroTuples")
-	query := search.NewQueryBuilder().AddExactMatches(search.CVEID, resolver.data.GetCVEIDs()...).ProtoQuery()
 
-	// get loader
-	loader, err := loaders.GetImageCVEV2Loader(ctx)
+	// A parent inventory filter also limits which advisories this CVE can display.
+	query := occurrenceQueryWithScope(resolver.data.GetCVE(), resolver.subFieldQuery)
+	occurrences, err := resolver.root.ImageCVEView.GetDistroOccurrences(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 
-	vulns, err := loader.FromQuery(ctx, query)
-	if err != nil {
-		return nil, err
-	}
-
-	cveResolvers := make([]*imageCVEV2Resolver, len(vulns))
-	for i, v := range vulns {
-		cveResolvers[i] = &imageCVEV2Resolver{ctx: ctx, root: resolver.root, data: v, flatData: nil}
-	}
-
-	// cast cves to the resolver
-	ret := make([]ImageVulnerabilityResolver, 0, len(cveResolvers))
-	for _, res := range cveResolvers {
-		ret = append(ret, res)
+	// Keep one resolver per distinct advisory and reuse the component OS already fetched.
+	reps := distinctDistroTuples(occurrences)
+	ret := make([]ImageVulnerabilityResolver, 0, len(reps))
+	for _, rep := range reps {
+		ret = append(ret, &imageCVEV2Resolver{
+			ctx: ctx, root: resolver.root, data: rep.Vuln, operatingSystem: new(rep.OperatingSystem),
+		})
 	}
 	return ret, nil
 }

@@ -47,7 +47,6 @@ import (
 	"github.com/stackrox/rox/sensor/common/scannerdefinitions"
 	"github.com/stackrox/rox/sensor/common/sensor"
 	signalService "github.com/stackrox/rox/sensor/common/signal"
-	"github.com/stackrox/rox/sensor/common/store"
 	"github.com/stackrox/rox/sensor/common/virtualmachine/vmscraper"
 	"github.com/stackrox/rox/sensor/common/virtualmachine/vsockclient"
 	"github.com/stackrox/rox/sensor/kubernetes/certrefresh"
@@ -82,15 +81,9 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	hm := heritage.NewHeritageManager(pods.GetPodNamespace(), cfg.k8sClient.Kubernetes().CoreV1(), time.Now())
 	storeProvider := resources.InitializeStore(hm)
 
-	var namespaces store.NamespaceStore
-	if features.LabelBasedPolicyScoping.Enabled() {
-		namespaces = storeProvider.Namespaces()
-	}
+	namespaces := storeProvider.Namespaces()
 	admCtrlSettingsMgr := admissioncontroller.NewSettingsManager(clusterID, storeProvider.ClusterLabels(), storeProvider.Deployments(), storeProvider.Pods(), namespaces)
-	var factSettingsMgr *filesystem.FactSettingsManager
-	if features.SensitiveFileActivity.Enabled() {
-		factSettingsMgr = filesystem.NewFactSettingsManager()
-	}
+	factSettingsMgr := filesystem.NewFactSettingsManager()
 
 	helmManagedConfig, err := helm.GetHelmManagedConfig(storage.ServiceType_SENSOR_SERVICE)
 	if err != nil {
@@ -100,7 +93,7 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	log.Infof("Install method: %q", helmManagedConfig.GetManagedBy())
 	installmethod.Set(helmManagedConfig.GetManagedBy())
 
-	if features.LabelBasedPolicyScoping.Enabled() && helmManagedConfig != nil {
+	if helmManagedConfig != nil {
 		storeProvider.ClusterLabels().Set(helmManagedConfig.GetClusterConfig().GetClusterLabels())
 	}
 
@@ -259,16 +252,14 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 		)
 	}
 
-	if features.SensitiveFileActivity.Enabled() && factSettingsMgr != nil {
-		components = append(components,
-			configmap.NewConfigMapPersister(
-				"fact",
-				sensorNamespace,
-				cfg.k8sClient.Kubernetes(),
-				factSettingsMgr.ConfigMapStream().Iterator(false),
-			),
-		)
-	}
+	components = append(components,
+		configmap.NewConfigMapPersister(
+			"fact",
+			sensorNamespace,
+			cfg.k8sClient.Kubernetes(),
+			factSettingsMgr.ConfigMapStream().Iterator(false),
+		),
+	)
 
 	if centralsensor.SecuredClusterIsNotManagedManually(helmManagedConfig) {
 		podName := os.Getenv("POD_NAME")
@@ -312,12 +303,10 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 		deployment.NewService(storeProvider.Deployments(), storeProvider.Pods()),
 	}
 
-	if features.SensitiveFileActivity.Enabled() {
-		activityChan := make(chan *sensorInternal.FileActivity)
-		fileSystemPipeline := filesystemPipeline.NewFileSystemPipeline(policyDetector, storeProvider.Entities(), activityChan, internalMessageDispatcher)
-		fileSystemService := filesystemService.NewService(fileSystemPipeline, activityChan)
-		apiServices = append(apiServices, fileSystemService)
-	}
+	activityChan := make(chan *sensorInternal.FileActivity)
+	fileSystemPipeline := filesystemPipeline.NewFileSystemPipeline(policyDetector, storeProvider.Entities(), activityChan, internalMessageDispatcher)
+	fileSystemService := filesystemService.NewService(fileSystemPipeline, activityChan)
+	apiServices = append(apiServices, fileSystemService)
 
 	if admCtrlSettingsMgr != nil {
 		apiServices = append(apiServices, admissioncontroller.NewManagementService(admCtrlSettingsMgr, admissioncontroller.AlertHandlerSingleton()))

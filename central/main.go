@@ -100,6 +100,7 @@ import (
 	iiService "github.com/stackrox/rox/central/imageintegration/service"
 	iiStore "github.com/stackrox/rox/central/imageintegration/store"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
+	imageMapperDatastore "github.com/stackrox/rox/central/imagev2/datastore/mapper/datastore"
 	installationStore "github.com/stackrox/rox/central/installation/store"
 	integrationHealthService "github.com/stackrox/rox/central/integrationhealth/service"
 	"github.com/stackrox/rox/central/internal"
@@ -434,6 +435,7 @@ func servicesToRegister() []pkgGRPC.APIService {
 		iiService.Singleton(),
 		imageService.Singleton(),
 		integrationHealthService.Singleton(),
+		internalTokenAuthService.Singleton(),
 		metadataService.New(),
 		mitreService.Singleton(),
 		namespaceService.Singleton(),
@@ -498,10 +500,6 @@ func servicesToRegister() []pkgGRPC.APIService {
 
 	if features.BaseImageDetection.Enabled() {
 		servicesToRegister = append(servicesToRegister, baseImageService.Singleton())
-	}
-
-	if features.OCPConsoleIntegration.Enabled() {
-		servicesToRegister = append(servicesToRegister, internalTokenAuthService.Singleton())
 	}
 
 	if err := connection.ManagerSingleton().Start(
@@ -813,7 +811,7 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		{
 			Route:         "/api/v1/images/sbom",
 			Authorizer:    user.With(permissions.Modify(resources.Image)),
-			ServerHandler: imageService.SBOMGenHandler(imageintegration.Set(), enrichment.ImageEnricherSingleton(), enrichment.ImageEnricherV2Singleton(), sachelper.NewClusterSacHelper(clusterDataStore.Singleton()), riskManager.Singleton()),
+			ServerHandler: imageService.SBOMGenHandler(imageintegration.Set(), enrichment.ImageEnricherSingleton(), enrichment.ImageEnricherV2Singleton(), sachelper.NewClusterSacHelper(clusterDataStore.Singleton()), riskManager.Singleton(), imageMapperDatastore.Singleton()),
 			Compression:   true,
 		},
 		{

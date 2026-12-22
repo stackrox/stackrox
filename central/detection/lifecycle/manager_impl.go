@@ -26,7 +26,6 @@ import (
 	clusterPkg "github.com/stackrox/rox/pkg/cluster"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/policies"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
 	"github.com/stackrox/rox/pkg/process/filter"
@@ -212,10 +211,6 @@ func (m *managerImpl) autoLockProcessBaselines(baselines []*storage.ProcessBasel
 // Lifecycle manager uses cachedStorage for cluster datastore,
 // thus repeated calls are memoized
 func (m *managerImpl) isAutoLockEnabledForCluster(clusterId string) bool {
-	if !features.AutoLockProcessBaselines.Enabled() {
-		return false
-	}
-
 	cluster, found, err := m.clusterDataStore.GetCluster(lifecycleMgrCtx, clusterId)
 
 	if err != nil {

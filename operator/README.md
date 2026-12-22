@@ -337,7 +337,7 @@ ROX_PRODUCT_BRANDING=RHACS_BRANDING make upgrade-via-olmv1 TEST_NAMESPACE=test-o
 ```
 
 **Known Limitations:**
-- Test environment variables (`NO_PROXY`, `ROX_ADMISSION_CONTROLLER_CONFIG`) are injected via post-install deployment patch as a workaround until OLMv1 supports `ClusterExtension.spec.config.deploymentConfig.env` (tracked in OCPSTRAT-2311).
+- The `NO_PROXY` test environment variable is injected via post-install deployment patch as a workaround until OLMv1 supports `ClusterExtension.spec.config.deploymentConfig.env` (tracked in OCPSTRAT-2311).
 
 ### Deploy
 
