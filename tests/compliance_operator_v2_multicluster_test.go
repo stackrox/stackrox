@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -25,65 +27,103 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-func hasProfile(profiles []*v2.ComplianceProfile, name string) bool {
-	for _, p := range profiles {
-		if p.GetName() == name {
-			return true
-		}
-	}
-	return false
+type clusterAccess struct {
+	Kubeconfig string `json:"kubeconfig"`
+	Context    string `json:"context"`
 }
 
-type stagedCluster struct {
+type multiClusterTarget struct {
 	name string
 	id   string
+	clusterAccess
 }
 
-type proofRow struct {
-	Name      string `json:"name"`
-	Ready     bool   `json:"ready"`
-	CentralID string `json:"centralId"`
-	Error     string `json:"error"`
-}
+func loadMultiClusterTargets(inventoryPath, idsPath string) ([]multiClusterTarget, error) {
+	inventoryJSON, err := os.ReadFile(inventoryPath)
+	if err != nil {
+		return nil, err
+	}
+	var inventory map[string]clusterAccess
+	if err := json.Unmarshal(inventoryJSON, &inventory); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", inventoryPath, err)
+	}
+	if len(inventory) != 2 {
+		return nil, fmt.Errorf("expected exactly two clusters in %s, got %d", inventoryPath, len(inventory))
+	}
 
-type proofFile struct {
-	Clusters []proofRow `json:"clusters"`
-}
+	idsJSON, err := os.ReadFile(idsPath)
+	if err != nil {
+		return nil, err
+	}
+	var ids map[string]string
+	if err := json.Unmarshal(idsJSON, &ids); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", idsPath, err)
+	}
+	if len(ids) != len(inventory) {
+		return nil, fmt.Errorf("expected %d verified cluster IDs in %s, got %d", len(inventory), idsPath, len(ids))
+	}
 
-func stagedClusters(t *testing.T) []stagedCluster {
-	t.Helper()
-	path := os.Getenv("MC_PROOF_FILE")
-	require.NotEmpty(t, path,
-		"MC_PROOF_FILE must point at the proof.json written by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh 'up'")
-	content, err := os.ReadFile(path)
-	require.NoErrorf(t, err, "reading %s (did the harness 'up' step run?)", path)
-	var proof proofFile
-	require.NoErrorf(t, json.Unmarshal(content, &proof), "parsing %s", path)
-	require.NotEmptyf(t, proof.Clusters, "%s has no cluster rows", path)
-	for _, row := range proof.Clusters {
-		reason := row.Error
-		if reason == "" {
-			reason = "no reason recorded"
+	targets := make([]multiClusterTarget, 0, len(inventory))
+	seenIDs := make(map[string]bool, len(inventory))
+	for _, name := range slices.Sorted(maps.Keys(inventory)) {
+		access := inventory[name]
+		if name == "" || access.Kubeconfig == "" || access.Context == "" {
+			return nil, fmt.Errorf("cluster %q in %s must have a name, kubeconfig, and context", name, inventoryPath)
 		}
-		require.Truef(t, row.Ready,
-			"cluster %q was not verified ready by the harness: %s -- refusing to test a partial cluster set",
-			row.Name, reason)
+		id := ids[name]
+		if id == "" {
+			return nil, fmt.Errorf("cluster %q has no verified Central ID in %s", name, idsPath)
+		}
+		if seenIDs[id] {
+			return nil, fmt.Errorf("multiple clusters share Central ID %q in %s", id, idsPath)
+		}
+		seenIDs[id] = true
+		targets = append(targets, multiClusterTarget{name: name, id: id, clusterAccess: access})
 	}
-	require.GreaterOrEqualf(t, len(proof.Clusters), 2,
-		"multi-cluster scan fan-out needs >=2 clusters in %s, found %d", path, len(proof.Clusters))
-	clusters := make([]stagedCluster, 0, len(proof.Clusters))
-	seenIDs := make(map[string]bool, len(proof.Clusters))
-	seenNames := make(map[string]bool, len(proof.Clusters))
-	for _, row := range proof.Clusters {
-		require.NotEmptyf(t, row.Name, "proof row without a cluster name in %s", path)
-		require.NotEmptyf(t, row.CentralID, "proof row for cluster %q without a Central id in %s", row.Name, path)
-		require.Falsef(t, seenIDs[row.CentralID], "two proof rows share Central cluster id %s in %s", row.CentralID, path)
-		require.Falsef(t, seenNames[row.Name], "two proof rows share cluster name %q in %s", row.Name, path)
-		seenIDs[row.CentralID] = true
-		seenNames[row.Name] = true
-		clusters = append(clusters, stagedCluster{name: row.Name, id: row.CentralID})
+	return targets, nil
+}
+
+func TestLoadMultiClusterTargets(t *testing.T) {
+	const inventory = `{"east":{"kubeconfig":"/cluster/config","context":"east-context"},` +
+		`"west":{"kubeconfig":"/cluster/config","context":"west-context"}}`
+	const ids = `{"west":"west-id","east":"east-id"}`
+	cases := map[string]struct {
+		inventory string
+		ids       string
+		wantError string
+	}{
+		"exact match":      {inventory, ids, ""},
+		"one cluster":      {`{"east":{"kubeconfig":"/cluster/config","context":"east-context"}}`, ids, "exactly two clusters"},
+		"missing context":  {`{"east":{"kubeconfig":"/cluster/config"},"west":{}}`, ids, "must have a name, kubeconfig, and context"},
+		"partial IDs":      {inventory, `{"east":"east-id"}`, "expected 2 verified cluster IDs"},
+		"extra ID":         {inventory, `{"east":"east-id","west":"west-id","other":"other-id"}`, "expected 2 verified cluster IDs"},
+		"different name":   {inventory, `{"east":"east-id","West":"west-id"}`, `cluster "west" has no verified Central ID`},
+		"blank ID":         {inventory, `{"east":"east-id","west":""}`, `cluster "west" has no verified Central ID`},
+		"duplicate ID":     {inventory, `{"east":"east-id","west":"east-id"}`, "multiple clusters share Central ID"},
+		"missing IDs file": {inventory, "", "no such file"},
 	}
-	return clusters
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			inventoryPath := filepath.Join(dir, "clusters.json")
+			idsPath := filepath.Join(dir, "cluster-ids.json")
+			require.NoError(t, os.WriteFile(inventoryPath, []byte(tc.inventory), 0600))
+			if tc.ids != "" {
+				require.NoError(t, os.WriteFile(idsPath, []byte(tc.ids), 0600))
+			}
+			targets, err := loadMultiClusterTargets(inventoryPath, idsPath)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				require.Nil(t, targets)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, []multiClusterTarget{
+				{name: "east", id: "east-id", clusterAccess: clusterAccess{Kubeconfig: "/cluster/config", Context: "east-context"}},
+				{name: "west", id: "west-id", clusterAccess: clusterAccess{Kubeconfig: "/cluster/config", Context: "west-context"}},
+			}, targets)
+		})
+	}
 }
 
 func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
@@ -92,13 +132,13 @@ func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationSer
 	return svc.GetComplianceScanConfiguration(callCtx, &v2.ResourceByID{Id: id})
 }
 
-func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctrlClient.Client {
-	path := filepath.Join(kubeconfigDir, name)
+func dynamicClientForCluster(t *testing.T, target multiClusterTarget) ctrlClient.Client {
+	t.Helper()
 	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: path},
-		&clientcmd.ConfigOverrides{},
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: target.Kubeconfig},
+		&clientcmd.ConfigOverrides{CurrentContext: target.Context},
 	).ClientConfig()
-	require.NoErrorf(t, err, "loading kubeconfig for staged cluster %q from %s", name, path)
+	require.NoErrorf(t, err, "loading context %q for cluster %q from %s", target.Context, target.name, target.Kubeconfig)
 	k8sutil.ConfigureRetryableTransport(t, restCfg)
 	return newDynamicClientForConfig(t, restCfg)
 }
@@ -107,7 +147,7 @@ func dynamicClientForStagedCluster(t *testing.T, kubeconfigDir, name string) ctr
 // NON-COMPLIANT, because this fixture's profile yields real FAIL checks;
 // a bare phase check would let a DONE/ERROR suite with well-formed rows
 // pass.
-func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc stagedCluster) {
+func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc multiClusterTarget) {
 	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
 	defer cancel()
 	var suite complianceoperatorv1.ComplianceSuite
@@ -124,7 +164,7 @@ func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scan
 // named after the suite. It must reference the requested profile: without
 // this check, any installed profile yielding PASS and FAIL rows under the
 // suite label would satisfy the UID-keyed comparison.
-func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc stagedCluster) {
+func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc multiClusterTarget) {
 	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
 	defer cancel()
 	var binding complianceoperatorv1.ScanSettingBinding
@@ -144,7 +184,7 @@ func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, sc
 // and Central exposes it as check_uid, so keying this map by UID and
 // comparing Central's rows against it proves per-cluster attribution.
 func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName string,
-	sc stagedCluster) map[string]complianceoperatorv1.ComplianceCheckStatus {
+	sc multiClusterTarget) map[string]complianceoperatorv1.ComplianceCheckStatus {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var list complianceoperatorv1.ComplianceCheckResultList
@@ -201,12 +241,14 @@ func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
 
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	const realProfile = "ocp4-cis" // shipped by the real ocp4 ProfileBundle
-	ctx := context.Background()
+	ctx := t.Context()
 
-	setupCtx, cancelSetup := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancelSetup()
-
-	staged := stagedClusters(t)
+	inventoryPath := os.Getenv("CLUSTERS_FILE")
+	workDir := os.Getenv("WORK")
+	require.NotEmpty(t, inventoryPath, "CLUSTERS_FILE must point to the cluster inventory")
+	require.NotEmpty(t, workDir, "WORK must point to the shared run directory")
+	targets, err := loadMultiClusterTargets(inventoryPath, filepath.Join(workDir, "cluster-ids.json"))
+	require.NoError(t, err)
 
 	conn := centralgrpc.GRPCConnectionToCentral(t)
 	integrationSvc := v2.NewComplianceIntegrationServiceClient(conn)
@@ -214,35 +256,38 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 	scanCfgSvc := v2.NewComplianceScanConfigurationServiceClient(conn)
 	resultsSvc := v2.NewComplianceResultsServiceClient(conn)
 
-	integrations, err := integrationSvc.ListComplianceIntegrations(setupCtx, &v2.RawQuery{Query: ""})
-	require.NoError(t, err)
-	clusterIDToName := make(map[string]string, len(integrations.GetIntegrations()))
-	for _, in := range integrations.GetIntegrations() {
-		assert.NotEmpty(t, in.GetClusterId(), "integration missing cluster id")
-		assert.NotEmpty(t, in.GetClusterName(), "integration missing cluster name")
-		assert.Equalf(t, v2.COStatus_HEALTHY, in.GetStatus(),
-			"CO integration for cluster %q is not healthy: %v", in.GetClusterName(), in.GetStatusErrors())
-		_, dup := clusterIDToName[in.GetClusterId()]
-		assert.Falsef(t, dup, "duplicate cluster id %s across integrations", in.GetClusterId())
-		clusterIDToName[in.GetClusterId()] = in.GetClusterName()
-	}
-	require.Lenf(t, clusterIDToName, len(staged),
-		"expected exactly the %d staged clusters to have compliance integrations, found %d: %v",
-		len(staged), len(clusterIDToName), clusterIDToName)
-	clusterIDs := make([]string, 0, len(staged))
-	for _, sc := range staged {
-		require.Containsf(t, clusterIDToName, sc.id,
-			"staged cluster %q (%s) has no compliance integration; integrations: %v", sc.name, sc.id, clusterIDToName)
-		clusterIDs = append(clusterIDs, sc.id)
-	}
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		resp, err := integrationSvc.ListComplianceIntegrations(callCtx, &v2.RawQuery{})
+		require.NoError(c, err)
+		require.Len(c, resp.GetIntegrations(), len(targets), "expected one Compliance Operator integration per target cluster")
+		integrations := make(map[string]*v2.ComplianceIntegration, len(targets))
+		for _, in := range resp.GetIntegrations() {
+			integrations[in.GetClusterId()] = in
+		}
+		for _, sc := range targets {
+			in := integrations[sc.id]
+			require.NotNilf(c, in, "no Compliance Operator integration for cluster %q (%s)", sc.name, sc.id)
+			assert.Equalf(c, sc.name, in.GetClusterName(), "integration name for cluster ID %s", sc.id)
+			assert.Equalf(c, v2.COStatus_HEALTHY, in.GetStatus(),
+				"CO integration for cluster %q is not healthy: %v", sc.name, in.GetStatusErrors())
+			profiles, err := profileSvc.ListComplianceProfiles(callCtx, &v2.ProfilesForClusterRequest{ClusterId: sc.id})
+			if assert.NoErrorf(c, err, "listing profiles for cluster %q (%s)", sc.name, sc.id) {
+				assert.Truef(c, slices.ContainsFunc(profiles.GetProfiles(), func(p *v2.ComplianceProfile) bool {
+					return p.GetName() == realProfile && p.GetOperatorKind() == v2.ComplianceProfile_PROFILE
+				}), "cluster %q (%s) does not expose Profile %q", sc.name, sc.id, realProfile)
+			}
+		}
+	}, 10*time.Minute, 10*time.Second, "waiting for both Compliance Operator integrations and their profiles")
 
-	for _, sc := range staged {
-		profiles, err := profileSvc.ListComplianceProfiles(setupCtx, &v2.ProfilesForClusterRequest{ClusterId: sc.id})
-		require.NoError(t, err)
-		require.Truef(t, hasProfile(profiles.GetProfiles(), realProfile),
-			"staged cluster %q (%s) does not expose profile %q", sc.name, sc.id, realProfile)
+	clusterIDs := make([]string, 0, len(targets))
+	clusterClients := make(map[string]ctrlClient.Client, len(targets))
+	for _, sc := range targets {
+		clusterIDs = append(clusterIDs, sc.id)
+		clusterClients[sc.id] = dynamicClientForCluster(t, sc)
 	}
-	t.Logf("targeting %d staged clusters with profile %q: %v", len(staged), realProfile, staged)
+	t.Logf("targeting cluster IDs %v with profile %q", clusterIDs, realProfile)
 
 	// No schedule: with an empty suite schedule CO creates no rerunner, so
 	// no scheduled rescan can replace the cluster-side results mid-poll.
@@ -256,7 +301,9 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 			Description: "multi-cluster ocp4-cis scan fan-out",
 		},
 	}
+	setupCtx, cancelSetup := context.WithTimeout(ctx, 2*time.Minute)
 	created, err := scanCfgSvc.CreateComplianceScanConfiguration(setupCtx, req)
+	cancelSetup()
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -267,17 +314,16 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 	})
 
-	// The exact count also rejects rows for clusters that were never staged.
+	// The exact count also rejects rows for clusters outside the inventory.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
 		ours, err := scanConfigStatus(ctx, scanCfgSvc, created.GetId())
 		require.NoError(c, err)
-		require.Lenf(c, ours.GetClusterStatus(), len(staged),
-			"scan config status must list exactly the %d staged clusters, got %d", len(staged), len(ours.GetClusterStatus()))
+		require.Len(c, ours.GetClusterStatus(), len(targets), "scan config status must list exactly the target clusters")
 		terminal := make(map[string]string, len(ours.GetClusterStatus()))
 		for _, cs := range ours.GetClusterStatus() {
 			terminal[cs.GetClusterId()] = cs.GetSuiteStatus().GetPhase() + "/" + cs.GetSuiteStatus().GetResult()
 		}
-		for _, sc := range staged {
+		for _, sc := range targets {
 			require.Containsf(c, terminal, sc.id, "scan config status missing cluster %q (%s)", sc.name, sc.id)
 			require.Equalf(c, string(complianceoperatorv1.PhaseDone)+"/"+string(complianceoperatorv1.ResultNonCompliant),
 				terminal[sc.id],
@@ -285,17 +331,10 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		}
 	}, 5*time.Minute, 30*time.Second)
 
-	kubeconfigDir := os.Getenv("MC_KUBECONFIG_DIR")
-	require.NotEmpty(t, kubeconfigDir,
-		"MC_KUBECONFIG_DIR must point at the per-cluster kubeconfig dir staged by tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh")
-	clusterClients := make(map[string]ctrlClient.Client, len(staged))
-	for _, sc := range staged {
-		clusterClients[sc.id] = dynamicClientForStagedCluster(t, kubeconfigDir, sc.name)
-	}
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		expectedByCluster := make(map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, len(staged))
-		checkUIDToClusterID := make(map[string]string, len(staged))
-		for _, sc := range staged {
+		expectedByCluster := make(map[string]map[string]complianceoperatorv1.ComplianceCheckStatus, len(targets))
+		checkUIDToClusterID := make(map[string]string, len(targets))
+		for _, sc := range targets {
 			client := clusterClients[sc.id]
 			requireClusterSuiteCheck(c, client, scanName, sc)
 			requireBindingProfileCheck(c, client, scanName, realProfile, sc)
@@ -303,7 +342,7 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 			for uid := range results {
 				other, dup := checkUIDToClusterID[uid]
 				require.Falsef(c, dup,
-					"check result uid %s exists on staged clusters %s and %s; attribution cannot be verified when clusters share check UIDs",
+					"check result uid %s exists on clusters %s and %s; attribution cannot be verified when clusters share check UIDs",
 					uid, other, sc.id)
 				checkUIDToClusterID[uid] = sc.id
 			}
@@ -325,13 +364,13 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 			}
 			byCluster[r.GetClusterId()][r.GetResult().GetStatus()] = true
 		}
-		for _, sc := range staged {
+		for _, sc := range targets {
 			require.Containsf(c, byCluster, sc.id, "no results yet for cluster %q (%s)", sc.name, sc.id)
 			assert.Truef(c, byCluster[sc.id][v2.ComplianceCheckStatus_PASS], "cluster %q missing a real PASS result", sc.name)
 			assert.Truef(c, byCluster[sc.id][v2.ComplianceCheckStatus_FAIL], "cluster %q missing a real FAIL result", sc.name)
 		}
 		mismatches := compliancemc.CompareCheckResults(expectedByCluster, centralRows)
 		assert.Emptyf(c, mismatches,
-			"Central's per-cluster results do not match the clusters' own Compliance Operator results (staged clusters: %s)", staged)
+			"Central's per-cluster results do not match the clusters' own Compliance Operator results")
 	}, 15*time.Minute, 30*time.Second)
 }
