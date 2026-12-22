@@ -43,12 +43,8 @@ function ScannerPanel({ healthStatus }: ScannerPanelProps) {
     const { scannerHealthInfo, scannerHealthStatus, sensorHealthStatus, lastContact } =
         healthStatus;
 
-    // Only worth a row when the database is not on the major it should be.
     const databaseStatus = scannerHealthInfo?.databaseStatus;
-    const databaseVersion =
-        databaseStatus && databaseStatus.mode !== 'MODE_NORMAL'
-            ? databaseStatus.runningPostgresVersion
-            : '';
+    const databaseVersion = databaseStatus?.runningPostgresVersion ?? '';
 
     const statusMessage = useMemo(
         () => buildStatusMessage(scannerHealthStatus, lastContact, sensorHealthStatus),
