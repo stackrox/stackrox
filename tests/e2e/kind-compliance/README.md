@@ -20,16 +20,18 @@ export WORK CLUSTERS_FILE="$WORK/clusters.json"
 echo "Suite workspace: $WORK"
 suite=tests/e2e/kind-compliance
 
-kind-ocp create --config "$suite/kind-ocp-config.yaml" --prefix co-ci --count 2
-kind-ocp verify --config "$suite/kind-ocp-config.yaml" --prefix co-ci
-kind-ocp list --config '' --prefix co-ci -o json |
-  jq 'map({key: .name, value: {kubeconfig, context}}) | from_entries' > "$CLUSTERS_FILE"
-cloud-provider-kind --gateway-channel disabled > "$WORK/load-balancer.log" 2>&1 &
-provider_pid=$!
-
-"$suite/setup-multicluster-compliance-ci.sh"
-bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite/verify.bats"
 (
+  set -euo pipefail
+  kind-ocp create --config "$suite/kind-ocp-config.yaml" --prefix co-ci --count 2
+  kind-ocp verify --config "$suite/kind-ocp-config.yaml" --prefix co-ci
+  kind-ocp list --config '' --prefix co-ci -o json |
+    jq -e 'select(length == 2) | map({key: .name, value: {kubeconfig, context}}) | from_entries' > "$CLUSTERS_FILE"
+  cloud-provider-kind --gateway-channel disabled > "$WORK/load-balancer.log" 2>&1 &
+  provider_pid=$!
+  trap 'kill "$provider_pid" 2>/dev/null || true; wait "$provider_pid" || true' EXIT
+
+  "$suite/setup-multicluster-compliance-ci.sh"
+  bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite/verify.bats"
   source "$WORK/roxie.envrc"
   export ROX_USERNAME=admin
   export PATH="$(go env GOPATH)/bin:$PATH"
@@ -37,12 +39,10 @@ bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite
 )
 ```
 
-Keep the private workspace if you want to rerun verification. It contains Central credentials.
-When finished, stop the provider before deleting the clusters, then discard the workspace:
+The block stops its provider on exit. Keep the clusters and private workspace if you want to inspect them or repeat the run.
+When finished, delete the clusters and discard the workspace, which contains Central credentials:
 
 ```bash
-kill "$provider_pid"
-wait "$provider_pid" || true
 kind-ocp delete --config '' --prefix co-ci
 ```
 

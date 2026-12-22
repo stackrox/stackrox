@@ -26,7 +26,8 @@ jobs:
   multicluster-compliance-kind:
     if: github.event_name == 'workflow_dispatch' || inputs.should-run
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # Leave time for diagnostics and teardown after a slow or timed-out test step.
+    timeout-minutes: 180
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
     steps:
@@ -57,6 +58,7 @@ jobs:
 
       - name: Create kind-ocp clusters
         id: kindocp
+        timeout-minutes: 20
         uses: stackrox/kind-ocp/.github/actions/create@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/create@v0.5.0
         with:
           count: 2
@@ -69,6 +71,7 @@ jobs:
 
       - name: Start the load balancer provider
         if: steps.kindocp.outputs.clusters_file != ''
+        timeout-minutes: 5
         uses: stackrox/kind-ocp/.github/actions/start-load-balancer@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/start-load-balancer@v0.5.0
         with:
           clusters_file: ${{ steps.kindocp.outputs.clusters_file }}
@@ -115,6 +118,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/diag
           cp -f multicluster-verify-reports/report.xml /tmp/diag/verify-report.xml 2>/dev/null || true
+          cp -f tests/report.xml /tmp/diag/compliance-report.xml 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
           [[ -s "${CLUSTERS_FILE:-}" ]] || exit 0
           [[ ! -f "$WORK/cluster-ids.json" ]] || cp "$WORK/cluster-ids.json" /tmp/diag/

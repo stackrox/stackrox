@@ -38,7 +38,7 @@ compliance-v2-tests:
 .PHONY: compliance-v2-multicluster-tests
 compliance-v2-multicluster-tests:
 	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -count=1 -timeout 45m -cover -v -run "^(TestLoadMultiClusterTargets|TestComplianceV2MultiClusterScanFanout)$$" . 2>&1 | tee test.log'; rc=$$?; \
-	grep -q '^--- PASS: TestComplianceV2MultiClusterScanFanout' test.log || { echo "test.log has no '--- PASS: TestComplianceV2MultiClusterScanFanout' line: the run selected zero tests (build tag or test name drift?)" >&2; rc=1; }; \
+	if [ $$rc -eq 0 ] && ! grep -q '^--- PASS: TestComplianceV2MultiClusterScanFanout' test.log; then echo 'Go exited successfully without passing the fan-out test' >&2; rc=1; fi; \
 	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results || exit 1; \
 	exit $$rc
 
