@@ -1,0 +1,24 @@
+tests:
+- name: "Central proxy defaults are rendered on OpenShift with the proxy and the console plugin enabled"
+  set:
+    env.openshift: 4
+  expect: |
+    .configmaps["sensor-central-proxy-defaults"].metadata.namespace | assertThat(. == "stackrox")
+    .configmaps["sensor-central-proxy-defaults"].data["clients.json"] | assertThat(. != null)
+- name: "Central proxy defaults are not rendered when the console plugin is disabled"
+  set:
+    env.openshift: 4
+    consolePlugin.enabled: false
+  expect: |
+    .configmaps["sensor-central-proxy-defaults"] | assertThat(. == null)
+- name: "Central proxy defaults are not rendered when the proxy is disabled"
+  set:
+    env.openshift: 4
+    sensor.centralProxy.enabled: false
+  expect: |
+    .configmaps["sensor-central-proxy-defaults"] | assertThat(. == null)
+- name: "Central proxy defaults are not rendered outside OpenShift"
+  set:
+    env.openshift: false
+  expect: |
+    .configmaps["sensor-central-proxy-defaults"] | assertThat(. == null)

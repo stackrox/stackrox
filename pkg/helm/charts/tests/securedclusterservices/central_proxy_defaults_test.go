@@ -17,6 +17,11 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// TestCentralProxyDefaults guards the clients.json the chart renders against
+// the permission-set and route constants the Sensor proxy itself uses, so that
+// the two cannot drift apart. The chart is rendered as the operator embeds it,
+// the only supported installation method; the gating matrix (when the
+// ConfigMap is and is not deployed) lives in testdata/helmtest-operator.
 func TestCentralProxyDefaults(t *testing.T) {
 	expected, err := json.Marshal(map[string]any{
 		"version": 1,
@@ -41,50 +46,12 @@ func TestCentralProxyDefaults(t *testing.T) {
 	tpl, err := image.GetDefaultImage().GetSecuredClusterServicesChartTemplate()
 	require.NoError(t, err)
 
-	// This test complements the helmtest suites: it compares the rendered
-	// clients.json against the permission-set and route constants the Sensor
-	// proxy itself uses, to catch drift between the rendered defaults and the
-	// in-code policy.
-	installMethods := []struct {
-		name     string
-		operator bool
-	}{
-		{name: "helm", operator: false},
-		{name: "operator", operator: true},
-	}
-	for _, method := range installMethods {
-		t.Run(method.name, func(t *testing.T) {
-			for name, tc := range map[string]struct {
-				values       string
-				wantDefaults bool
-			}{
-				// The operator translation owns the enablement default since the
-				// chart carries none; an unset chart value renders no defaults.
-				"OpenShift 4 with unset proxy": {},
-				"OpenShift 4 with explicit proxy": {
-					values:       "sensor:\n  centralProxy:\n    enabled: true",
-					wantDefaults: true,
-				},
-				"console disabled": {
-					values: "consolePlugin:\n  enabled: false",
-				},
-				"console unspecified": {
-					values: "consolePlugin:\n  enabled: null",
-				},
-				"proxy disabled": {
-					values: "sensor:\n  centralProxy:\n    enabled: false",
-				},
-				"Kubernetes with explicit proxy": {
-					values: "env:\n  openshift: 0\nsensor:\n  centralProxy:\n    enabled: true",
-				},
-			} {
-				t.Run(name, func(t *testing.T) {
-					meta := metaUtil.MakeMetaValuesForTest(t)
-					meta.Operator = method.operator
-					ch, err := tpl.InstantiateAndLoad(meta)
-					require.NoError(t, err)
+	meta := metaUtil.MakeMetaValuesForTest(t)
+	meta.Operator = true
+	ch, err := tpl.InstantiateAndLoad(meta)
+	require.NoError(t, err)
 
-					values, err := chartutil.ReadValues([]byte(`
+	values, err := chartutil.ReadValues([]byte(`
 clusterName: testcluster
 imagePullSecrets:
   allowNone: true
@@ -95,33 +62,22 @@ env:
   openshift: 4
 consolePlugin:
   enabled: true
+sensor:
+  centralProxy:
+    enabled: true
 monitoring:
   openshift:
     enabled: false
 `))
-					require.NoError(t, err)
-					overrides, err := chartutil.ReadValues([]byte(tc.values))
-					require.NoError(t, err)
-					values = chartutil.CoalesceTables(overrides, values)
-					rendered, err := helmUtil.Render(ch, values, installOpts)
-					require.NoError(t, err)
+	require.NoError(t, err)
 
-					manifest := strings.TrimSpace(rendered["stackrox-secured-cluster-services/templates/sensor-central-proxy-defaults.yaml"])
-					if !tc.wantDefaults {
-						assert.Empty(t, manifest)
-						return
-					}
-					require.NotEmpty(t, manifest)
-					var configMap corev1.ConfigMap
-					require.NoError(t, yaml.Unmarshal([]byte(manifest), &configMap))
-					assert.Equal(t, "v1", configMap.APIVersion)
-					assert.Equal(t, "ConfigMap", configMap.Kind)
-					assert.Equal(t, "sensor-central-proxy-defaults", configMap.Name)
-					assert.Equal(t, installOpts.ReleaseOptions.Namespace, configMap.Namespace)
-					require.Len(t, configMap.Data, 1)
-					assert.JSONEq(t, string(expected), configMap.Data["clients.json"])
-				})
-			}
-		})
-	}
+	rendered, err := helmUtil.Render(ch, values, installOpts)
+	require.NoError(t, err)
+
+	manifest := strings.TrimSpace(rendered["stackrox-secured-cluster-services/templates/sensor-central-proxy-defaults.yaml"])
+	require.NotEmpty(t, manifest)
+	var configMap corev1.ConfigMap
+	require.NoError(t, yaml.Unmarshal([]byte(manifest), &configMap))
+	require.Len(t, configMap.Data, 1)
+	assert.JSONEq(t, string(expected), configMap.Data["clients.json"])
 }
