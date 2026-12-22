@@ -20,9 +20,10 @@ jobs:
       contents: read
       actions: read
     if: >-
-      github.repository_owner == 'stackrox' && (
+      github.repository == 'stackrox/stackrox' && (
         github.event_name != 'pull_request' ||
-        contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns')
+        (github.event.pull_request.head.repo.id == github.event.repository.id &&
+         contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns'))
       )
     runs-on: ubuntu-24.04
     outputs:
@@ -139,6 +140,7 @@ jobs:
       contents: read
       checks: read
       actions: read
+      id-token: write
     uses: ./.github/workflows/scanner-updater-export.yaml
     with:
       source: ${{ matrix.source }}
@@ -149,7 +151,6 @@ jobs:
       skip_freshness_check: ${{ github.event_name == 'pull_request' }}
     secrets:
       GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
-      GOOGLE_SA_CIRCLECI_SCANNER: ${{ secrets.GOOGLE_SA_CIRCLECI_SCANNER }}
       GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
       SLACK_ONCALL_SCANNER_WEBHOOK: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
 
