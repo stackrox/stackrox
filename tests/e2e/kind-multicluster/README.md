@@ -45,7 +45,12 @@ endpoints prevent it from serving LoadBalancers for the new clusters.
   roxie generates a password.
 - `WORK` defaults to `${TMPDIR:-/tmp}/kind-mc-ci/<prefix>`. Protect
   `$WORK/state`: it contains `api-endpoint`, `admin-password`, `ca.crt`,
-  `roxie.envrc` and `proof.json`.
+  `roxie.envrc` and `proof.json`. `make clean` removes only framework files
+  for the configured prefix and contexts from default workspaces created
+  by the framework. It leaves directories intact. Existing unclaimed
+  workspaces and custom `WORK` still work for normal stages. Inspect and
+  clean those directories manually. For automatic cleanup, use a physical
+  `TMPDIR` path.
 - `TIMEOUT_RESULTS` defaults to 600 seconds for each cluster's verification
   and separately for the scanning gate.
 

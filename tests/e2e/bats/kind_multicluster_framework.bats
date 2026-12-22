@@ -16,6 +16,126 @@ setup() {
     echo "test-password" >"${STATE_DIR}/admin-password"
 }
 
+stage_cleanup_workspace() {
+    stub_kubectl "uid-a" "uid-b"
+    run env -u WORK TMPDIR="${2:-$BATS_TEST_TMPDIR}" MC_CLUSTER_PREFIX="$1" \
+        MC_CLUSTER_COUNT=1 MC_CLUSTER_CONTEXTS=kind-a KUBECONFIG="$WORK/kc/a" \
+        MAIN_IMAGE_TAG=stub-tag ROXIE="$BASH" make -C "$(dirname "$FRAMEWORK")" stage
+    assert_success
+}
+
+@test "make clean removes only generated files for the selected prefix and contexts" {
+    local root="$BATS_TEST_TMPDIR/kind-mc-ci"
+    local selected="$root/selected"
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" MC_CLUSTER_PREFIX=selected \
+        make -C "$(dirname "$FRAMEWORK")" clean
+    assert_success
+    [[ ! -e "$selected" ]]
+
+    stage_cleanup_workspace selected
+    [[ -s "$selected/kc/a" ]]
+    mkdir -p "$selected/previous/state" "$root/previous/state"
+    touch "$selected"/{state/admin-password,roxie-central.yaml,roxie-secured-cluster-a.yaml}
+    touch "$selected"/{notes,kc/previous,state/notes,previous/state/admin-password} \
+        "$root/previous/state/admin-password"
+
+    local _attempt
+    for _attempt in 1 2; do
+        run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" MC_CLUSTER_PREFIX=selected MC_CLUSTER_CONTEXTS=kind-a \
+            make -C "$(dirname "$FRAMEWORK")" clean
+        assert_success
+    done
+    [[ ! -e "$selected/kc/a" && ! -e "$selected/state/admin-password" ]]
+    [[ ! -e "$selected/roxie-central.yaml" && ! -e "$selected/roxie-secured-cluster-a.yaml" ]]
+    [[ -f "$selected/notes" && -f "$selected/kc/previous" && -f "$selected/state/notes" ]]
+    [[ -f "$root/previous/state/admin-password" && -f "$selected/previous/state/admin-password" ]]
+}
+
+@test "make clean refuses an existing workspace even after staging" {
+    local selected="$BATS_TEST_TMPDIR/kind-mc-ci/selected"
+    mkdir -p "$selected/state"
+    touch "$selected/state/admin-password" "$selected/roxie-central.yaml"
+    stage_cleanup_workspace selected
+    [[ -s "$selected/kc/a" ]]
+
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" MC_CLUSTER_PREFIX=selected MC_CLUSTER_CONTEXTS=kind-a \
+        make -C "$(dirname "$FRAMEWORK")" clean
+
+    assert_failure
+    assert_output --partial "refusing to clean an unclaimed workspace"
+    [[ -s "$selected/kc/a" && -f "$selected/state/admin-password" && -f "$selected/roxie-central.yaml" ]]
+}
+
+@test "make clean refuses a symlink above TMPDIR" {
+    local tmp="$BATS_TEST_TMPDIR/real/tmp"
+    mkdir -p "$tmp"
+    stage_cleanup_workspace selected "$tmp"
+    ln -s "$BATS_TEST_TMPDIR/real" "$BATS_TEST_TMPDIR/redirect"
+
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR/redirect/tmp" MC_CLUSTER_PREFIX=selected \
+        MC_CLUSTER_CONTEXTS=kind-a make -C "$(dirname "$FRAMEWORK")" clean
+
+    assert_failure
+    assert_output --partial "refusing to clean through a symlink"
+    [[ -s "$tmp/kind-mc-ci/selected/kc/a" ]]
+}
+
+@test "make clean rejects blank prefixes and defaults only when omitted" {
+    local state="$BATS_TEST_TMPDIR/kind-mc-ci/mc-ci/state"
+    local prefix
+    stage_cleanup_workspace mc-ci
+    touch "$state/admin-password"
+
+    for prefix in "" $' \t '; do
+        run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" make -C "$(dirname "$FRAMEWORK")" clean \
+            MC_CLUSTER_PREFIX="$prefix"
+        assert_failure
+        assert_output --partial "MC_CLUSTER_PREFIX must be non-empty"
+        [[ -f "$state/admin-password" ]]
+    done
+
+    run env -u WORK -u MC_CLUSTER_PREFIX TMPDIR="$BATS_TEST_TMPDIR" \
+        make -C "$(dirname "$FRAMEWORK")" clean
+    assert_success
+    [[ ! -e "$state/admin-password" ]]
+}
+
+@test "make clean refuses inherited and command-line WORK directories" {
+    local fixture="$BATS_TEST_TMPDIR/unrelated"
+    mkdir -p "$fixture"
+    touch "$fixture/keep"
+
+    run env WORK="$fixture" TMPDIR="$BATS_TEST_TMPDIR" make -C "$(dirname "$FRAMEWORK")" clean
+    assert_failure
+    assert_output --partial "refusing to clean a custom WORK directory"
+    [[ -f "$fixture/keep" ]]
+
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" make -C "$(dirname "$FRAMEWORK")" clean WORK="$fixture"
+    assert_failure
+    assert_output --partial "refusing to clean a custom WORK directory"
+    [[ -f "$fixture/keep" ]]
+}
+
+@test "make clean refuses paths outside the selected prefix" {
+    local root="$BATS_TEST_TMPDIR/kind-mc-ci"
+    local fixture="$BATS_TEST_TMPDIR/unrelated"
+    mkdir -p "$root/selected" "$fixture/state"
+    touch "$fixture/state/admin-password"
+    ln -s "$fixture/state" "$root/selected/state"
+
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" MC_CLUSTER_PREFIX=selected \
+        make -C "$(dirname "$FRAMEWORK")" clean
+    assert_failure
+    assert_output --partial "refusing to clean through a symlink"
+    [[ -f "$fixture/state/admin-password" ]]
+
+    run env -u WORK TMPDIR="$BATS_TEST_TMPDIR" MC_CLUSTER_PREFIX=../unrelated \
+        make -C "$(dirname "$FRAMEWORK")" clean
+    assert_failure
+    assert_output --partial "MC_CLUSTER_PREFIX must be one directory name"
+    [[ -f "$fixture/state/admin-password" ]]
+}
+
 stub_kubectl() {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     export STUB_KUBECTL_UID_A="$1" STUB_KUBECTL_UID_B="$2" STUB_KUBECTL_MATCHER_STATE="${3:-}"
