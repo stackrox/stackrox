@@ -1,4 +1,4 @@
-package workloadhistory
+package datastore
 
 import (
 	"github.com/stackrox/rox/central/globaldb"

@@ -1,4 +1,4 @@
-package workloadhistory
+package datastore
 
 import (
 	"context"
@@ -12,7 +12,7 @@ type datastoreImpl struct {
 	storage postgresStore.Store
 }
 
-func (ds *datastoreImpl) Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
+func (ds *datastoreImpl) Upsert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
 	if len(entries) == 0 {
 		return nil
 	}

@@ -1,4 +1,4 @@
-package workloadhistory
+package datastore
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 //
 //go:generate mockgen-wrapper
 type DataStore interface {
-	Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error
+	Upsert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error
 
 	// GetByImageIDs returns the recorded history for the given image IDs, grouped by image ID. Entries for each returned image ID are reverse sorted by RemovedAt timestamp
 	GetByImageIDs(ctx context.Context, imageIDs []string) (map[string][]*storage.ImageWorkloadHistory, error)

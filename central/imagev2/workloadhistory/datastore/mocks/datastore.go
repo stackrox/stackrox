@@ -71,21 +71,21 @@ func (mr *MockDataStoreMockRecorder) GetByImageIDs(ctx, imageIDs any) *gomock.Ca
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByImageIDs", reflect.TypeOf((*MockDataStore)(nil).GetByImageIDs), ctx, imageIDs)
 }
 
-// Insert mocks base method.
-func (m *MockDataStore) Insert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
+// Upsert mocks base method.
+func (m *MockDataStore) Upsert(ctx context.Context, entries ...*storage.ImageWorkloadHistory) error {
 	m.ctrl.T.Helper()
 	varargs := []any{ctx}
 	for _, a := range entries {
 		varargs = append(varargs, a)
 	}
-	ret := m.ctrl.Call(m, "Insert", varargs...)
+	ret := m.ctrl.Call(m, "Upsert", varargs...)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
-// Insert indicates an expected call of Insert.
-func (mr *MockDataStoreMockRecorder) Insert(ctx any, entries ...any) *gomock.Call {
+// Upsert indicates an expected call of Upsert.
+func (mr *MockDataStoreMockRecorder) Upsert(ctx any, entries ...any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	varargs := append([]any{ctx}, entries...)
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Insert", reflect.TypeOf((*MockDataStore)(nil).Insert), varargs...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Upsert", reflect.TypeOf((*MockDataStore)(nil).Upsert), varargs...)
 }
