@@ -13,10 +13,12 @@ jobs:
   offline-bundle-matrix:
     runs-on: ubuntu-24.04
     if: >
-      github.repository_owner == 'stackrox' &&
-      github.event_name == 'schedule' ||
-      (github.event_name == 'pull_request' &&
-       contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns'))
+      github.repository == 'stackrox/stackrox' && (
+        github.event_name == 'schedule' ||
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.id == github.event.repository.id &&
+         contains(github.event.pull_request.labels.*.name, 'pr-update-scanner-vulns'))
+      )
     outputs:
       matrix: ${{ steps.output-matrix.outputs.matrix }}
     steps:
@@ -70,6 +72,8 @@ jobs:
         retention-days: '1'
 
   offline-bundle-upload:
+    permissions:
+      id-token: write
     runs-on: ubuntu-24.04
     needs:
     - offline-bundle-generate
@@ -90,7 +94,7 @@ jobs:
       if: github.event_name == 'pull_request'
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_CIRCLECI_SCANNER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 
     - name: Set up Cloud SDK
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
@@ -119,7 +123,11 @@ jobs:
         cd bundles
         echo "uploading files to $BUCKET"
         ls -lh .
-        gsutil cp -r . "$BUCKET"
+        if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+          gcloud storage rsync --recursive . "$BUCKET"
+        else
+          gsutil cp -r . "$BUCKET"
+        fi
 
   offline-bundle-notification:
     needs:
