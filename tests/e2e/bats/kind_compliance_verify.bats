@@ -25,8 +25,8 @@ export ROX_ADMIN_PASSWORD=test-password
 EOF
     # shellcheck source=../../../scripts/lib.sh
     source "$BATS_TEST_DIRNAME/../../../scripts/lib.sh"
-    # shellcheck source=../kind-multicluster/verify.sh
-    source "$BATS_TEST_DIRNAME/../kind-multicluster/verify.sh"
+    # shellcheck source=../kind-compliance/verify-helpers.bash
+    source "$BATS_TEST_DIRNAME/../kind-compliance/verify-helpers.bash"
     # shellcheck source=/dev/null
     source "$WORK/roxie.envrc"
 
@@ -79,7 +79,7 @@ run_suite() {
     [[ ! -e "$WORK/cluster-ids.json" && -f "$WORK/scanner-called" ]]
 }
 
-@test "a failed scanner does not publish the registration handoff" {
+@test "scanner failure retains the verified identities for diagnostics" {
     echo '{"old":"cid"}' >"$WORK/cluster-ids.json"
     export STUB_SCAN=missing-matcher
     run_suite
@@ -87,7 +87,8 @@ run_suite() {
     assert_output --partial "ok 1 Live clusters are registered in Central"
     assert_output --partial "expected a completed scan with indexer and matcher versions"
     grep -q 'tests="2" failures="1"' "$WORK/report.xml"
-    [[ ! -e "$WORK/cluster-ids.json" ]]
+    run jq -cS . "$WORK/cluster-ids.json"
+    assert_output '{"alpha-east":"cid-a","zulu-west":"cid-b"}'
 }
 
 @test "registration rejects live UID lookup failures and contexts aliasing a cluster" {
