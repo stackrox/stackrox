@@ -1,0 +1,85 @@
+#!/usr/bin/env bats
+# shellcheck disable=SC1091
+
+load "../../../scripts/test_helpers.bats"
+
+export BATS_TEST_TIMEOUT=10
+
+setup() {
+    local repo="$BATS_TEST_TMPDIR/repo"
+    local suite="$repo/tests/e2e/kind-compliance"
+    mkdir -p "$suite" "$repo/scripts" "$repo/bin"
+    export WORK="$BATS_TEST_TMPDIR/work"
+    mkdir -m 700 "$WORK"
+    setup_script="$suite/setup-multicluster-compliance-ci.sh"
+    ln -s "$BATS_TEST_DIRNAME/../kind-compliance/${setup_script##*/}" "$setup_script"
+
+    export CLUSTERS_FILE="$BATS_TEST_TMPDIR/inventory.json"
+    local first="$BATS_TEST_TMPDIR/first cluster" second="$BATS_TEST_TMPDIR/second cluster"
+    printf 'kind-poc-1\n' >"$first"
+    printf 'kind-poc-2\n' >"$second"
+    jq -n --arg first "$first" --arg second "$second" '{
+        "poc-2": {kubeconfig: $second, context: "kind-poc-2"},
+        "poc-1": {kubeconfig: $first, context: "kind-poc-1"}
+    }' >"$CLUSTERS_FILE"
+
+    export ROXIE_CALLS="$BATS_TEST_TMPDIR/roxie-calls"
+    cat >"$repo/scripts/roxie.sh" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+[[ $1 == deploy ]]
+component=$2
+tag= registry= endpoint=-
+shift 2
+while (($#)); do
+    case "$1" in
+        --tag) tag=$2; shift ;;
+        --set)
+            case "$2" in
+                roxie.imageRegistry=*) registry=${2#*=} ;;
+                securedCluster.spec.centralEndpoint=*) endpoint=${2#*=} ;;
+            esac
+            shift ;;
+        --envrc)
+            printf '%s\n' 'export API_ENDPOINT=central.example.test:443' \
+                'export ROX_ADMIN_PASSWORD=test-password' >"$2"
+            shift ;;
+    esac
+    shift
+done
+printf '%s | %s | %s | %s | %s\n' "$component" "${KUBECONFIG##*/}" \
+    "$tag" "$registry" "$endpoint" >>"$ROXIE_CALLS"
+EOF
+    cat >"$repo/bin/kubectl" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+    *' config current-context '*) for arg; do
+        [[ $arg == --kubeconfig=* ]] && exec cat -- "${arg#*=}"
+    done ;;
+    *' get subscription '*) echo compliance-operator.v1 ;;
+    *' get csv '*'status.phase'*) echo Succeeded ;;
+    *' get profilebundle '*) echo VALID ;;
+    *' apply '*' -f - '*) cat >/dev/null ;;
+esac
+EOF
+    chmod +x "$repo/scripts/roxie.sh" "$repo/bin/kubectl"
+    export PATH="$repo/bin:$PATH"
+}
+
+@test "setup rejects a missing image tag before calling roxie" {
+    run env -u MAIN_IMAGE_TAG "$setup_script"
+    assert_failure
+    assert_output --partial "set MAIN_IMAGE_TAG"
+    [[ ! -e "$ROXIE_CALLS" ]]
+}
+
+@test "setup passes the requested tag and registry to Central and both secured clusters" {
+    run env MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script"
+    assert_success
+    run cat "$ROXIE_CALLS"
+    assert_output - <<'EOF'
+central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | -
+secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
+secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
+EOF
+}
