@@ -52,16 +52,13 @@ import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { infoForEpssProbability } from './infoForTh';
 import { formatEpssProbabilityAsPercent, getCveBaseInfoFromDistroTuples } from './table.utils';
 
-// The CVE list now surfaces a single "highest severity" per CVE (matching the server-side
-// max(severity) sort) instead of the per-severity affected-image distribution. The highest severity
-// is the most severe bucket that has at least one affected image.
 function getHighestSeverityWithCount(counts: {
     criticalCount: number;
     importantCount: number;
     moderateCount: number;
     lowCount: number;
     unknownCount: number;
-}): VulnerabilitySeverity | null {
+}): VulnerabilitySeverity {
     if (counts.criticalCount > 0) {
         return 'CRITICAL_VULNERABILITY_SEVERITY';
     }
@@ -77,7 +74,8 @@ function getHighestSeverityWithCount(counts: {
     if (counts.unknownCount > 0) {
         return 'UNKNOWN_VULNERABILITY_SEVERITY';
     }
-    return null;
+    // Logically should not happen, but if it does, display "UNKNOWN"
+    return 'UNKNOWN_VULNERABILITY_SEVERITY';
 }
 
 export const tableId = 'WorkloadCveOverviewTable';
@@ -229,8 +227,6 @@ export type WorkloadCVEOverviewTableProps = {
     unfilteredImageCount: number;
     getSortParams: UseURLSortResult['getSortParams'];
     isFiltered: boolean;
-    // Retained for API compatibility with the overview page; the CVE list now shows a single
-    // highest-severity column instead of the per-severity distribution, so it is no longer used here.
     selectedCves: ReturnType<typeof useMap<string, CveSelectionsProps['cves'][number]>>;
     createTableActions?: (cve: {
         cve: string;
@@ -442,13 +438,9 @@ function WorkloadCVEOverviewTable({
                                             dataLabel="Top severity"
                                             className={getVisibilityClass('imagesBySeverity')}
                                         >
-                                            {highestSeverity ? (
-                                                <VulnerabilitySeverityIconText
-                                                    severity={highestSeverity}
-                                                />
-                                            ) : (
-                                                'N/A'
-                                            )}
+                                            <VulnerabilitySeverityIconText
+                                                severity={highestSeverity}
+                                            />
                                         </Td>
                                         <Td
                                             dataLabel="Top CVSS"

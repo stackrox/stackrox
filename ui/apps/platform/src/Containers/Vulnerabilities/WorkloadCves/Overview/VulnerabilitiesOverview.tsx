@@ -38,9 +38,6 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
     }
 }
 
-// The entity toggle buttons no longer display counts, so only the count for the
-// active entity tab is fetched (it is still needed to drive pagination). This
-// avoids firing three expensive count aggregations on every page load.
 export const imageCountQuery = gql`
     query getImageCount($query: String) {
         imageCount(query: $query)
@@ -156,7 +153,7 @@ function VulnerabilitiesOverview({
               : (deploymentCountData?.deploymentCount ?? 0);
 
     // Whether the active tab's count is still resolving; drives indeterminate pagination
-    // so a slow (or stalled) count does not block paging through the already-loaded list.
+    // so a slow count does not block paging through the already-loaded list.
     const activeRowCountPending =
         activeEntityTabKey === 'CVE'
             ? cveCountLoading

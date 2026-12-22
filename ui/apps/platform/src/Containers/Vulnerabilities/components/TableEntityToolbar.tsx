@@ -55,14 +55,11 @@ function TableEntityToolbar({
     children,
 }: TableEntityToolbarProps): ReactElement {
     const { page, perPage, setPage, setPerPage } = pagination;
-    // While the real count is pending, enable Next only when the current page is full
-    // (so there is likely another page), otherwise cap at the last loaded row. The lower
-    // bound keeps the current page from ever appearing beyond the last page (e.g. "2 of 1")
-    // during the transition while the next page's rows are still loading.
-    const provisionalItemCount = Math.max(
-        (page - 1) * perPage + currentPageItemCount + (currentPageItemCount === perPage ? 1 : 0),
-        (page - 1) * perPage + 1
-    );
+    // Total unknown: count rows loaded so far, plus one on a full page so Next stays enabled.
+    let provisionalItemCount = (page - 1) * perPage + Math.max(currentPageItemCount, 1);
+    if (currentPageItemCount === perPage) {
+        provisionalItemCount += 1;
+    }
     const itemCount = isRowCountPending ? provisionalItemCount : tableRowCount;
     return (
         <>

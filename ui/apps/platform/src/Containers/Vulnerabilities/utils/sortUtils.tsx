@@ -39,12 +39,9 @@ export function getWorkloadCveOverviewSortFields(
 ): (string | string[])[] {
     switch (entityTab) {
         case 'CVE':
-            // Severity resolves to max(severity) server-side; the UI sends a single 'Severity' sort
-            // and the backend appends CVSS/CVE tiebreakers for deterministic pagination.
             return ['CVE', 'Severity', 'CVSS', 'Image Sha', 'CVE Created Time'];
         case 'Image':
-            // 'Severity Rank' is a virtual sort the backend expands into the stored per-severity CVE
-            // count columns (critical first), avoiding the expensive count(distinct) aggregate.
+            // 'Severity Rank' is a virtual sort the backend expands into the stored per-severity CVE counts
             return ['Image', 'Severity Rank', 'Image OS', 'Image Created Time', 'Image Scan Time'];
         case 'Deployment':
             return [
