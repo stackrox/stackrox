@@ -14,7 +14,6 @@ WORK="$(CDPATH='' cd -- "$WORK" && pwd -P)"
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROXIE="$SUITE_DIR/../../../scripts/roxie.sh"
 CO_NS=openshift-compliance
-CO_TIMEOUT=1800
 
 # KUBECONFIG is a single file, not a colon-separated list.
 inventory="$(jq -ces '
@@ -40,9 +39,9 @@ for name in "${names[@]}"; do
 done
 
 install_co() {
-  local deadline=$((SECONDS + CO_TIMEOUT)) csv phase pb status
-  kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl apply -f -
-  kubectl apply -f "$SUITE_DIR/yaml/compliance-operator.yaml"
+  local csv phase pb status remaining
+  kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl --request-timeout=30s apply -f -
+  kubectl --request-timeout=30s apply -f "$SUITE_DIR/yaml/compliance-operator.yaml"
 
   echo "waiting for the Compliance Operator CSV"
   while :; do
@@ -54,7 +53,7 @@ install_co() {
         | sed -n 's#.*/\(compliance-operator\..*\)#\1#p' | head -1 || true)"
     fi
     [[ -n "$csv" ]] && break
-    (( SECONDS < deadline )) || die "Subscription/compliance-operator-sub did not resolve an installable CSV"
+    (( SECONDS < co_deadline )) || die "Subscription/compliance-operator-sub did not resolve an installable CSV"
     sleep 5
   done
 
@@ -63,24 +62,27 @@ install_co() {
     phase="$(kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" \
       -o jsonpath='{.status.phase}' 2>/dev/null || true)"
     [[ "$phase" == Succeeded ]] && break
-    (( SECONDS < deadline )) || die "CSV/$csv did not reach Succeeded (last: ${phase:-none})"
+    (( SECONDS < co_deadline )) || die "CSV/$csv did not reach Succeeded (last: ${phase:-none})"
     sleep 10
   done
-  kubectl -n "$CO_NS" rollout status deploy/compliance-operator --timeout="${CO_TIMEOUT}s"
+  remaining=$((co_deadline - SECONDS))
+  (( remaining > 0 )) || die "timed out waiting for deployment/compliance-operator"
+  kubectl -n "$CO_NS" rollout status deploy/compliance-operator --timeout="${remaining}s"
 
   for pb in ocp4 rhcos4; do
     echo "waiting for ProfileBundle/$pb to become VALID"
-    deadline=$((SECONDS + CO_TIMEOUT))
     while :; do
       status="$(kubectl --request-timeout=30s -n "$CO_NS" get profilebundle "$pb" \
         -o jsonpath='{.status.dataStreamStatus}' 2>/dev/null || true)"
       [[ "$status" == VALID ]] && break
-      (( SECONDS < deadline )) || die "ProfileBundle/$pb did not become VALID (last: ${status:-none})"
+      (( SECONDS < co_deadline )) || die "ProfileBundle/$pb did not become VALID (last: ${status:-none})"
       sleep 10
     done
   done
 }
 
+# Share the budget across both installs so the setup step still has time for roxie.
+co_deadline=$((SECONDS + 25 * 60))
 for i in "${!names[@]}"; do
   echo "installing Compliance Operator on ${names[i]}"
   KUBECONFIG="${kubeconfigs[i]}" install_co
