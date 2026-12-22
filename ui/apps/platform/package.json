@@ -24,7 +24,7 @@
         "@patternfly/react-styles": "^6.4.0",
         "@patternfly/react-table": "^6.4.1",
         "@patternfly/react-topology": "^6.4.0",
-        "@segment/analytics-next": "^1.81.1",
+        "@segment/analytics-next": "^1.84.1",
         "axios": "^1.22.0",
         "connected-react-router": "^6.9.3",
         "date-fns": "1.30.1",
