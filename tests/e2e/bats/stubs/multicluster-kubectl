@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Lets verify exercise cluster identity and Scanner V4 readiness without Kubernetes.
+# STUB_KUBECTL_UID_A and STUB_KUBECTL_UID_B may be FAIL to simulate a failed lookup.
+# A non-empty STUB_KUBECTL_MATCHER_FAIL simulates a failed matcher deployment query.
+
+case "$*" in
+    *"get deployment scanner-v4-indexer -o json"*)
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        exit 0 ;;
+    *"get deployment scanner-v4-matcher -o json"*)
+        [[ -n "${STUB_KUBECTL_MATCHER_FAIL}" ]] && exit 1
+        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
+        exit 0 ;;
+    *scanner-v4*)
+        exit 0 ;;
+    */kc/a*) uid="${STUB_KUBECTL_UID_A}" ;;
+    */kc/b*) uid="${STUB_KUBECTL_UID_B}" ;;
+    *) uid="uid-other" ;;
+esac
+if [[ "$uid" == "FAIL" ]]; then
+    exit 1
+fi
+echo "$uid"

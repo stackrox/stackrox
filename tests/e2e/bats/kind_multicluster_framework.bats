@@ -17,30 +17,10 @@ setup() {
 }
 
 stub_kubectl() {
-    local uid_a="$1" uid_b="$2" matcher_status="${3:-ok}"
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
+    export STUB_KUBECTL_UID_A="$1" STUB_KUBECTL_UID_B="$2" STUB_KUBECTL_MATCHER_FAIL="${3:-}"
     mkdir -p "${stub_dir}"
-    cat >"${stub_dir}/kubectl" <<EOF
-#!/usr/bin/env bash
-case "\$*" in
-    *"get deployment scanner-v4-indexer -o json"*)
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
-        exit 0 ;;
-    *"get deployment scanner-v4-matcher -o json"*)
-        [[ "$matcher_status" == "fail" ]] && exit 1
-        echo '{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1,"conditions":[{"type":"Available","status":"True"}]}}'
-        exit 0 ;;
-    *scanner-v4*)
-        exit 0 ;;
-    */kc/a*) uid="$uid_a" ;;
-    */kc/b*) uid="$uid_b" ;;
-    *) uid="uid-other" ;;
-esac
-if [[ "\$uid" == "FAIL" ]]; then
-    exit 1
-fi
-echo "\$uid"
-EOF
+    cp "${BATS_TEST_DIRNAME}/stubs/multicluster-kubectl" "${stub_dir}/kubectl"
     chmod +x "${stub_dir}/kubectl"
     PATH="${stub_dir}:${PATH}"
     export PATH
@@ -103,16 +83,17 @@ stub_central() {
 @test "deploy derives default contexts and refuses without staged kubeconfigs" {
     local stub_dir="${BATS_TEST_TMPDIR}/stub-bin"
     mkdir -p "${stub_dir}"
-    printf '#!/usr/bin/env bash\ntouch "%s/roxie-called"\n' "${BATS_TEST_TMPDIR}" >"${stub_dir}/roxie"
+    cp "${BATS_TEST_DIRNAME}/stubs/roxie-recording-stub" "${stub_dir}/roxie"
     chmod +x "${stub_dir}/roxie"
     PATH="${stub_dir}:${PATH}"
     export PATH ROXIE="${stub_dir}/roxie" MAIN_IMAGE_TAG=stub-tag
+    export STUB_ROXIE_MARKER="${BATS_TEST_TMPDIR}/roxie-called"
 
     run main deploy
 
     assert_failure
     assert_output --partial "no staged kubeconfig for 'mc-ci-1'"
-    [[ ! -e "${BATS_TEST_TMPDIR}/roxie-called" ]]
+    [[ ! -e "${STUB_ROXIE_MARKER}" ]]
 }
 
 @test "write_central_config renders Scanner V4 enabled on the minimal bundle" {
