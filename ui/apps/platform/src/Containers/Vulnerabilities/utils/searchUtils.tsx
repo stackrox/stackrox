@@ -152,7 +152,10 @@ export function normalizeSearchFilterKeys(searchFilter: SearchFilter): SearchFil
     return normalized ?? searchFilter;
 }
 
-// Inactive Image is set by the view. A bookmarked filter must not replace its value.
+/**
+ * Removes user-supplied `Inactive Image` keys when the view sets that filter.
+ * Matching ignores case and surrounding whitespace. Returns the original filter if no key is removed.
+ */
 export function getWorkloadUserSearchFilter(
     searchFilter: SearchFilter,
     baseSearchFilter: QuerySearchFilter
