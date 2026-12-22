@@ -237,8 +237,8 @@ var (
 	ProcessUID                = newFieldLabel("Process UID")
 	ProcessCreationTime       = newFieldLabel("Process Creation Time")
 	ProcessContainerStartTime = newFieldLabel("Process Container Start Time")
-	ProcessUsername           = newFieldLabel("Username")
-	ProcessKubernetesUid      = newFieldLabel("Kubernetes UID")
+	ProcessUsername           = newFieldLabel("Process Username")
+	ProcessKubernetesUid      = newFieldLabel("Process Kubernetes UID")
 
 	// FileActivity Search fields
 	EffectivePath = newFieldLabel("Effective Path")
