@@ -88,7 +88,6 @@ jobs:
         env:
           REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
           REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
-          TIMEOUT_ROLLOUT: "1800"
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
 
       - name: Verify cluster registration and Scanner V4

@@ -32,6 +32,7 @@ bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite
 (
   source "$WORK/roxie.envrc"
   export ROX_USERNAME=admin
+  export PATH="$(go env GOPATH)/bin:$PATH"
   make -C tests compliance-v2-multicluster-tests
 )
 ```

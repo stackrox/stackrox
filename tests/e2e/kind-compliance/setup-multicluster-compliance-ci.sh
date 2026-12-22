@@ -14,7 +14,7 @@ WORK="$(CDPATH='' cd -- "$WORK" && pwd -P)"
 SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROXIE="$SUITE_DIR/../../../scripts/roxie.sh"
 CO_NS=openshift-compliance
-CO_TIMEOUT=900
+CO_TIMEOUT=1800
 
 # KUBECONFIG is a single file, not a colon-separated list.
 inventory="$(jq -ces '
