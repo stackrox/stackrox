@@ -866,14 +866,6 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 			Compression: true,
 		},
 		{
-			Route:      "/api/extensions/backup",
-			Authorizer: user.WithRole(accesscontrol.Admin),
-			ServerHandler: routes.NotImplementedWithExternalDatabase(
-				globaldbHandlers.BackupDB(globaldb.GetPostgres(), listener.Singleton(), true),
-			),
-			Compression: true,
-		},
-		{
 			Route:         "/api/export/csv/node/cve",
 			Authorizer:    user.With(permissions.View(resources.Node)),
 			ServerHandler: nodeCveCsv.NodeCVECSVHandler(),
@@ -904,12 +896,6 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 			Compression:   true,
 		},
 		{
-			Route:         "/api/extensions/certs/backup",
-			Authorizer:    user.With(permissions.View(resources.Administration)),
-			ServerHandler: certHandler.BackupCerts(listener.Singleton()),
-			Compression:   true,
-		},
-		{
 			// Authenticate scrapes; the metrics collectors apply resource permissions
 			// and access scopes to the data they expose.
 			Route:         "GET /metrics",
@@ -918,6 +904,13 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 			Compression:   true,
 		},
 	}
+	customRoutes = append(customRoutes, certHandler.KeyBackupRoutes(
+		routes.NotImplementedWithExternalDatabase(
+			globaldbHandlers.BackupDB(globaldb.GetPostgres(), listener.Singleton(), true),
+		),
+		certHandler.BackupCerts(listener.Singleton()),
+	)...)
+
 	scannerDefinitionsRoute := "/api/extensions/scannerdefinitions"
 	// Only grant compression to well-known content types. It should capture files
 	// worthy of compression in definition's bundle. Ignore all other types (e.g.,

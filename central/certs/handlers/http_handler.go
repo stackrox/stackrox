@@ -7,6 +7,9 @@ import (
 
 	"github.com/stackrox/rox/central/certs/export"
 	"github.com/stackrox/rox/central/systeminfo/listener"
+	"github.com/stackrox/rox/pkg/defaults/accesscontrol"
+	"github.com/stackrox/rox/pkg/grpc/authz/user"
+	"github.com/stackrox/rox/pkg/grpc/routes"
 	"github.com/stackrox/rox/pkg/httputil"
 	"github.com/stackrox/rox/pkg/logging"
 )
@@ -18,6 +21,25 @@ const (
 var (
 	log = logging.LoggerForModule()
 )
+
+// KeyBackupRoutes registers the Admin-only backup routes that export signing keys.
+func KeyBackupRoutes(fullBackup, certsOnlyBackup http.Handler) []routes.CustomRoute {
+	adminOnly := user.WithRole(accesscontrol.Admin)
+	return []routes.CustomRoute{
+		{
+			Route:         "/api/extensions/backup",
+			Authorizer:    adminOnly,
+			ServerHandler: fullBackup,
+			Compression:   true,
+		},
+		{
+			Route:         "/api/extensions/certs/backup",
+			Authorizer:    adminOnly,
+			ServerHandler: certsOnlyBackup,
+			Compression:   true,
+		},
+	}
+}
 
 // BackupCerts is a handler that writes a consistent view of the certs to the HTTP response.
 func BackupCerts(backupListener listener.BackupListener) http.Handler {
