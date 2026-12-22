@@ -577,7 +577,7 @@ func (w *WorkloadManager) manageProcessesForPod(ctx context.Context, podSig *con
 			} else {
 				// If less than the rate, then it's a bad process
 				if rand.Float32() < processWorkload.AlertRate {
-					w.processes.Process(getBadProcess(containerID, processWorkload.ResolvedExecPathRate))
+					w.processes.Process(getBadProcess(containerID, processWorkload.ResolvedExecPathRate, processWorkload.MasqueradeRate))
 				} else {
 					goodProcess := getGoodProcess(containerID, processWorkload.ResolvedExecPathRate)
 					w.processes.Process(goodProcess)

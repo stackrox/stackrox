@@ -453,19 +453,14 @@ var (
 	}
 )
 
-func getBadProcess(containerID string, resolvedExecPathRate float64) *storage.ProcessSignal {
-	// Fraction of bad processes with a populated resolved path whose unresolved
-	// path is a benign executable. This simulates a symlink that hides a
-	// malicious binary behind a trusted name.
-	const masqueradeProbability = 0.5
-
+func getBadProcess(containerID string, resolvedExecPathRate, masqueradeRate float64) *storage.ProcessSignal {
 	unresolvedName := badProcessNames[rand.Intn(len(badProcessNames))]
 	if rand.Float64() >= resolvedExecPathRate {
 		return getProcess("/bin", unresolvedName, containerID, "")
 	}
 	// The resolved path is bad in every populated case. The invoked path is
 	// either bad as well, or benign when simulating a masquerading symlink.
-	if rand.Float64() < masqueradeProbability {
+	if rand.Float64() < masqueradeRate {
 		unresolvedName = goodProcessNames[rand.Intn(len(goodProcessNames))]
 	}
 	resolvedName := randomNameDifferentFrom(badProcessNames, unresolvedName)

@@ -282,6 +282,13 @@ func validateWorkload(workload *Workload) error {
 			errs = append(errs, fmt.Errorf("incorrect probability value %.2f for 'resolvedExecPathRate', "+
 				"rounding to %.2f", original, *rate))
 		}
+		masqueradeRate := &workload.DeploymentWorkload[i].PodWorkload.ProcessWorkload.MasqueradeRate
+		if *masqueradeRate < 0.0 || *masqueradeRate > 1.0 {
+			original := *masqueradeRate
+			*masqueradeRate = math.Min(1.0, math.Max(0.0, original))
+			errs = append(errs, fmt.Errorf("incorrect probability value %.2f for 'masqueradeRate', "+
+				"rounding to %.2f", original, *masqueradeRate))
+		}
 	}
 	return errors.Join(errs...)
 }
