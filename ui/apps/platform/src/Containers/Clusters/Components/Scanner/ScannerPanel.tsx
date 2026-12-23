@@ -19,7 +19,7 @@ export type ScannerPanelProps = {
     healthStatus: ClusterHealthStatus;
 };
 
-function resolveDbHealthStatus(
+export function resolveDbHealthStatus(
     desiredPods?: number,
     readyPods?: number,
     databaseStatus?: ScannerV4DatabaseStatus | null
