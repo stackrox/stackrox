@@ -153,6 +153,20 @@ func (ds *DeploymentStore) GetAll() []*storage.Deployment {
 	return ret
 }
 
+// GetAllIDs returns the IDs of all deployments without cloning the deployments.
+func (ds *DeploymentStore) GetAllIDs() []string {
+	ds.lock.RLock()
+	defer ds.lock.RUnlock()
+
+	ret := make([]string, 0, len(ds.deployments))
+	for id, wrap := range ds.deployments {
+		if wrap != nil {
+			ret = append(ret, id)
+		}
+	}
+	return ret
+}
+
 // FindDeploymentIDsWithServiceAccount returns all deployment IDs in `namespace` that have ServiceAccountName matching `sa`.
 func (ds *DeploymentStore) FindDeploymentIDsWithServiceAccount(namespace, sa string) []string {
 	ds.lock.RLock()
@@ -314,9 +328,9 @@ func (ds *DeploymentStore) BuildDeploymentWithDependencies(id string, dependenci
 	wrap.updatePortExposureSlice(dependencies.Exposures)
 
 	// These properties are set when initially parsing a deployment/pod event as a deploymentWrap. Since secrets could
-	// influence its values, we need to call this again with the same pods from the wrap. Inside this function we call
-	// the registry store and update `IsClusterLocal` and `NotPullable` based on it. Meaning that if a pull secret was
-	// updated, the value from this properties might need to be updated.
+	// influence IsClusterLocal (the registry store derives it from the set of cluster-local registry hosts, which
+	// pull secrets contribute to), we need to call this again with the same pods from the wrap. NotPullable is
+	// derived from the pod's runtime image ID and does not depend on secrets.
 	wrap.populateDataFromPods(dependencies.LocalImages, wrap.pods...)
 
 	if err := wrap.updateHash(); err != nil {
