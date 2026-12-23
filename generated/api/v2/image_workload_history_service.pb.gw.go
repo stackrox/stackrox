@@ -123,7 +123,7 @@ func RegisterImageWorkloadHistoryServiceHandlerServer(ctx context.Context, mux *
 		var stream runtime.ServerTransportStream
 		ctx = grpc.NewContextWithServerTransportStream(ctx, &stream)
 		inboundMarshaler, outboundMarshaler := runtime.MarshalerForRequest(mux, req)
-		annotatedContext, err := runtime.AnnotateIncomingContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/ListImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/history"))
+		annotatedContext, err := runtime.AnnotateIncomingContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/ListImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/workloadhistory"))
 		if err != nil {
 			runtime.HTTPError(ctx, mux, outboundMarshaler, w, req, err)
 			return
@@ -143,7 +143,7 @@ func RegisterImageWorkloadHistoryServiceHandlerServer(ctx context.Context, mux *
 		var stream runtime.ServerTransportStream
 		ctx = grpc.NewContextWithServerTransportStream(ctx, &stream)
 		inboundMarshaler, outboundMarshaler := runtime.MarshalerForRequest(mux, req)
-		annotatedContext, err := runtime.AnnotateIncomingContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/GetImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/{image_id}/history"))
+		annotatedContext, err := runtime.AnnotateIncomingContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/GetImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/{image_id}/workloadhistory"))
 		if err != nil {
 			runtime.HTTPError(ctx, mux, outboundMarshaler, w, req, err)
 			return
@@ -201,7 +201,7 @@ func RegisterImageWorkloadHistoryServiceHandlerClient(ctx context.Context, mux *
 		ctx, cancel := context.WithCancel(req.Context())
 		defer cancel()
 		inboundMarshaler, outboundMarshaler := runtime.MarshalerForRequest(mux, req)
-		annotatedContext, err := runtime.AnnotateContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/ListImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/history"))
+		annotatedContext, err := runtime.AnnotateContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/ListImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/workloadhistory"))
 		if err != nil {
 			runtime.HTTPError(ctx, mux, outboundMarshaler, w, req, err)
 			return
@@ -218,7 +218,7 @@ func RegisterImageWorkloadHistoryServiceHandlerClient(ctx context.Context, mux *
 		ctx, cancel := context.WithCancel(req.Context())
 		defer cancel()
 		inboundMarshaler, outboundMarshaler := runtime.MarshalerForRequest(mux, req)
-		annotatedContext, err := runtime.AnnotateContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/GetImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/{image_id}/history"))
+		annotatedContext, err := runtime.AnnotateContext(ctx, mux, req, "/v2.ImageWorkloadHistoryService/GetImageWorkloadHistory", runtime.WithHTTPPathPattern("/v2/images/{image_id}/workloadhistory"))
 		if err != nil {
 			runtime.HTTPError(ctx, mux, outboundMarshaler, w, req, err)
 			return
@@ -235,8 +235,8 @@ func RegisterImageWorkloadHistoryServiceHandlerClient(ctx context.Context, mux *
 }
 
 var (
-	pattern_ImageWorkloadHistoryService_ListImageWorkloadHistory_0 = runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 2, 2}, []string{"v2", "images", "history"}, ""))
-	pattern_ImageWorkloadHistoryService_GetImageWorkloadHistory_0  = runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 1, 0, 4, 1, 5, 2, 2, 3}, []string{"v2", "images", "image_id", "history"}, ""))
+	pattern_ImageWorkloadHistoryService_ListImageWorkloadHistory_0 = runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 2, 2}, []string{"v2", "images", "workloadhistory"}, ""))
+	pattern_ImageWorkloadHistoryService_GetImageWorkloadHistory_0  = runtime.MustPattern(runtime.NewPattern(1, []int{2, 0, 2, 1, 1, 0, 4, 1, 5, 2, 2, 3}, []string{"v2", "images", "image_id", "workloadhistory"}, ""))
 )
 
 var (

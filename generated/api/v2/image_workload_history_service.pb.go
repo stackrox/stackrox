@@ -342,10 +342,10 @@ const file_api_v2_image_workload_history_service_proto_rawDesc = "" +
 	" ListImageWorkloadHistoryResponse\x120\n" +
 	"\x06images\x18\x01 \x03(\v2\x18.v2.ImageWorkloadHistoryR\x06images\";\n" +
 	"\x1eGetImageWorkloadHistoryRequest\x12\x19\n" +
-	"\bimage_id\x18\x01 \x01(\tR\aimageId2\xa1\x02\n" +
-	"\x1bImageWorkloadHistoryService\x12\x81\x01\n" +
-	"\x18ListImageWorkloadHistory\x12#.v2.ListImageWorkloadHistoryRequest\x1a$.v2.ListImageWorkloadHistoryResponse\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/v2/images/history\x12~\n" +
-	"\x17GetImageWorkloadHistory\x12\".v2.GetImageWorkloadHistoryRequest\x1a\x18.v2.ImageWorkloadHistory\"%\x82\xd3\xe4\x93\x02\x1f\x12\x1d/v2/images/{image_id}/historyB'\n" +
+	"\bimage_id\x18\x01 \x01(\tR\aimageId2\xb2\x02\n" +
+	"\x1bImageWorkloadHistoryService\x12\x89\x01\n" +
+	"\x18ListImageWorkloadHistory\x12#.v2.ListImageWorkloadHistoryRequest\x1a$.v2.ListImageWorkloadHistoryResponse\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/v2/images/workloadhistory\x12\x86\x01\n" +
+	"\x17GetImageWorkloadHistory\x12\".v2.GetImageWorkloadHistoryRequest\x1a\x18.v2.ImageWorkloadHistory\"-\x82\xd3\xe4\x93\x02'\x12%/v2/images/{image_id}/workloadhistoryB'\n" +
 	"\x18io.stackrox.proto.api.v2Z\v./api/v2;v2X\x01b\x06proto3"
 
 var (

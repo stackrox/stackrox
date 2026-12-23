@@ -42,10 +42,10 @@ message GetImageWorkloadHistoryRequest {
 
 service ImageWorkloadHistoryService {
   rpc ListImageWorkloadHistory(ListImageWorkloadHistoryRequest) returns (ListImageWorkloadHistoryResponse) {
-    option (google.api.http) = {get: "/v2/images/history"};
+    option (google.api.http) = {get: "/v2/images/workloadhistory"};
   }
 
   rpc GetImageWorkloadHistory(GetImageWorkloadHistoryRequest) returns (ImageWorkloadHistory) {
-    option (google.api.http) = {get: "/v2/images/{image_id}/history"};
+    option (google.api.http) = {get: "/v2/images/{image_id}/workloadhistory"};
   }
 }

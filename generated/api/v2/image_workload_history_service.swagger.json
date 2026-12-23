@@ -16,7 +16,7 @@
     "application/json"
   ],
   "paths": {
-    "/v2/images/history": {
+    "/v2/images/workloadhistory": {
       "get": {
         "operationId": "ImageWorkloadHistoryService_ListImageWorkloadHistory",
         "responses": {
@@ -97,7 +97,7 @@
         ]
       }
     },
-    "/v2/images/{imageId}/history": {
+    "/v2/images/{imageId}/workloadhistory": {
       "get": {
         "operationId": "ImageWorkloadHistoryService_GetImageWorkloadHistory",
         "responses": {
