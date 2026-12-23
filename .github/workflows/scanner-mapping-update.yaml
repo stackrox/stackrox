@@ -6,7 +6,10 @@ on:
 
 jobs:
   update-scanner-mappings:
-    if:  ${{ github.repository_owner == 'stackrox' }}
+    permissions:
+      contents: read
+      id-token: write
+    if:  ${{ github.repository == 'stackrox/stackrox' }}
     runs-on: ubuntu-24.04
     env:
       REPOMAPPING_DIR: repomapping
@@ -17,7 +20,8 @@ jobs:
     - name: Authenticate with Google Cloud
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: ${{ vars.SCANNER_V4_GCP_PROJECT_ID }}
 
     - name: Set up Cloud SDK
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
@@ -30,9 +34,7 @@ jobs:
         # Zip the files into mapping.zip
         zip mapping.zip ${{env.REPOMAPPING_DIR}}/*
 
-        mkdir -p redhat-repository-mappings && mv mapping.zip redhat-repository-mappings/
-        # Upload mapping.zip to Google Cloud Storage
-        gsutil cp -r "redhat-repository-mappings" "gs://definitions.stackrox.io/v4"
+        gcloud storage cp mapping.zip gs://definitions.stackrox.io/v4/redhat-repository-mappings/mapping.zip
 
   send-notification:
     needs: update-scanner-mappings

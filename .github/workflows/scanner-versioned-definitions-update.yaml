@@ -435,9 +435,17 @@ jobs:
         fetch-depth: 0
 
   upload-definitions:
+    permissions:
+      contents: read
+      id-token: write
     needs:
     - build-and-run
-    if: ${{ (failure() || success()) && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false')) }}
+    if: >-
+      (failure() || success()) &&
+      github.repository == 'stackrox/stackrox' &&
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.event.inputs.dry_run == 'false'))
     runs-on: ubuntu-24.04
     steps:
     # Checkout to run ./.github/actions/download-artifact-with-retry
@@ -494,7 +502,8 @@ jobs:
     - name: Authenticate with Google Cloud
       uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
       with:
-        credentials_json: ${{ secrets.GOOGLE_SA_STACKROX_HUB_VULN_DUMP_UPLOADER }}
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: ${{ vars.SCANNER_V4_GCP_PROJECT_ID }}
 
     - name: Set up Cloud SDK
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
@@ -505,14 +514,14 @@ jobs:
         # Upload all bundle directories (preserving the `<verions>/<file>` structure).
         bucket="gs://definitions.stackrox.io/v4/vulnerability-bundles"
         echo "Uploading all dir(s) to $bucket/"
-        gsutil -m cp -r . "$bucket/"
+        gcloud storage rsync --recursive . "$bucket/"
 
     - name: Update downstream dev
       # Run on schedule or when dispatched to build "dev" (only possible if RC was not requested).
       if: github.event_name == 'schedule' || (github.event.inputs.rc_ref == '' && github.event.inputs.stream == 'dev')
       run: |
         echo "Copy upstream dev (dev) to downstream dev (1.0.0)"
-        gsutil cp -r gs://definitions.stackrox.io/v4/vulnerability-bundles/dev/* gs://definitions.stackrox.io/v4/vulnerability-bundles/1.0.0/
+        gcloud storage cp --recursive "gs://definitions.stackrox.io/v4/vulnerability-bundles/dev/*" gs://definitions.stackrox.io/v4/vulnerability-bundles/1.0.0/
 
   send-notification:
     needs:
