@@ -13,6 +13,7 @@ import (
 var (
 	apiTokenFile        string
 	apiTokenFileChanged *bool
+	configTokenFile     string
 )
 
 // AddAPITokenFile adds the token-file flag to the base command.
@@ -28,13 +29,40 @@ func AddAPITokenFile(c *cobra.Command) {
 }
 
 // APITokenFile returns the currently specified API token file name.
+// Precedence: explicit token-file flag, selected config-file context, then environment.
 func APITokenFile() string {
-	return flagOrSettingValue(apiTokenFile, APITokenFileChanged(), env.TokenFileEnv)
+	return flagConfigOrSettingValue(apiTokenFile, APITokenFileChanged(), configTokenFile, env.TokenFileEnv)
 }
 
 // APITokenFileChanged returns whether the token-file is provided as an argument.
 func APITokenFileChanged() bool {
 	return apiTokenFileChanged != nil && *apiTokenFileChanged
+}
+
+// APITokenFileFromConfig returns whether the effective token-file comes from the
+// selected config-file context rather than the explicit flag or the environment.
+// It is intentionally distinct from APITokenFileChanged so authentication
+// selection can rank config credentials above ambient ones but below explicit flags.
+func APITokenFileFromConfig() bool {
+	return !APITokenFileChanged() && configTokenFile != ""
+}
+
+// HasExplicitTokenFile returns whether a non-empty token file was explicitly
+// provided via the --token-file flag.
+func HasExplicitTokenFile() bool {
+	return apiTokenFileChanged != nil && *apiTokenFileChanged && apiTokenFile != ""
+}
+
+// HasEmptyExplicitTokenFile returns whether the --token-file flag was explicitly
+// provided with an empty value (e.g. --token-file=).
+func HasEmptyExplicitTokenFile() bool {
+	return apiTokenFileChanged != nil && *apiTokenFileChanged && apiTokenFile == ""
+}
+
+// SetAPITokenFile sets the config-file token-file value, e.g. when applying a config file context.
+// It does not mark the explicit token-file flag as changed.
+func SetAPITokenFile(value string) {
+	configTokenFile = value
 }
 
 // ReadTokenFromFile attempts to retrieve a token from the currently specified file.
