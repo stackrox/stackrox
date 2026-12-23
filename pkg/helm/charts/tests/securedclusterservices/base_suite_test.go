@@ -108,8 +108,10 @@ func (s *baseSuite) TestAllGeneratableExplicit() {
 			s.Empty(v, "expected additional CAs to be empty")
 		} else if path.Base(k) == "cluster-registration-secret.yaml" {
 			s.Empty(v, "expected cluster-registration-secrets to be empty")
-		} else if path.Base(k) == "console-plugin.yaml" {
-			s.Empty(v, "expected console-plugin to be empty (operator-only)")
+		} else if path.Base(k) == "console-plugin.yaml" || path.Base(k) == "sensor-central-proxy-defaults.yaml" {
+			// Both are gated on the console plugin's enablement conditions,
+			// which this render does not meet (Kubernetes 1.32+).
+			s.Empty(v, "expected console plugin and its proxy defaults to be empty")
 		} else {
 			s.NotEmptyf(v, "unexpected empty rendered YAML %s", k)
 		}
