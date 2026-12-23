@@ -59,20 +59,19 @@ jobs:
       - name: Create kind-ocp clusters
         id: kindocp
         timeout-minutes: 20
-        uses: stackrox/kind-ocp/.github/actions/create@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/create@v0.5.0
+        uses: stackrox/kind-ocp/.github/actions/create@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/create@v0.5.3
         with:
           count: 2
           prefix: co-ci
           config: tests/e2e/kind-compliance/kind-ocp-config.yaml
-          # The input, not the action ref, decides the kind-ocp binary;
-          # the v0.5.0 actions still default to v0.4.4.
-          kind_ocp_version: v0.5.0
+          # The pinned ref's VERSION file resolves the kind-ocp binary
+          # version (kind-ocp >= v0.5.2 actions), so no explicit input.
           use_release_binary: 'true'
 
       - name: Start the load balancer provider
         if: steps.kindocp.outputs.clusters_file != ''
         timeout-minutes: 5
-        uses: stackrox/kind-ocp/.github/actions/start-load-balancer@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/start-load-balancer@v0.5.0
+        uses: stackrox/kind-ocp/.github/actions/start-load-balancer@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/start-load-balancer@v0.5.3
         with:
           clusters_file: ${{ steps.kindocp.outputs.clusters_file }}
 
@@ -158,17 +157,16 @@ jobs:
       # stopping first avoids reconciling against dying clusters.
       - name: Stop the load balancer provider
         if: always()
-        uses: stackrox/kind-ocp/.github/actions/stop-load-balancer@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/stop-load-balancer@v0.5.0
+        uses: stackrox/kind-ocp/.github/actions/stop-load-balancer@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/stop-load-balancer@v0.5.3
 
       - name: Delete kind-ocp clusters
         # kind-ocp's delete refuses clusters it cannot prove ownership of
         # (e.g. after an interrupted create); orphaned clusters on an
         # ephemeral runner cost nothing, so no local recovery path.
         if: always() && steps.kindocp.outputs.prefix != ''
-        uses: stackrox/kind-ocp/.github/actions/delete@00690e9ff0d9989e096c4adebec58395a64af5f7 # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.5.0
+        uses: stackrox/kind-ocp/.github/actions/delete@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.5.3
         with:
           prefix: ${{ steps.kindocp.outputs.prefix }}
-          kind_ocp_version: v0.5.0
           use_release_binary: 'true'
 
       - name: Report verification failures in Jira

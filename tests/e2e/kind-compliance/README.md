@@ -11,7 +11,7 @@ The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Complia
 ## Run locally
 
 Use an exclusive Linux Docker daemon: `cloud-provider-kind` watches all kind clusters on the daemon.
-Install kind, [kind-ocp v0.5.0](https://github.com/stackrox/kind-ocp/releases/tag/v0.5.0), cloud-provider-kind v0.12.0, kubectl, jq, Bats, and the repository's Go test tools. Run from the repository root.
+Install kind, [kind-ocp v0.5.3](https://github.com/stackrox/kind-ocp/releases/tag/v0.5.3), cloud-provider-kind v0.12.0, kubectl, jq, Bats, and the repository's Go test tools. Run from the repository root.
 
 ```bash
 export MAIN_IMAGE_TAG="..."  # Published StackRox image tag from quay.io/stackrox-io
