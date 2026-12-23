@@ -402,7 +402,7 @@ func TestGetTTLFromConfigs(t *testing.T) {
 			expectedError: errox.InvalidArgs,
 		},
 	}
-	
+
 	for name, c := range cases {
 		t.Run(name, func(it *testing.T) {
 			ttl, err := getTTLFromConfigs(c.configs)
