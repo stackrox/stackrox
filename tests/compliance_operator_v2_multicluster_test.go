@@ -1,4 +1,4 @@
-//go:build compliance_multicluster
+//go:build compliance && compliance_multicluster
 
 package tests
 
@@ -26,62 +26,6 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 )
-
-type clusterAccess struct {
-	Kubeconfig string `json:"kubeconfig"`
-	Context    string `json:"context"`
-}
-
-type multiClusterTarget struct {
-	name string
-	id   string
-	clusterAccess
-}
-
-func loadMultiClusterTargets(inventoryPath, idsPath string) ([]multiClusterTarget, error) {
-	inventoryJSON, err := os.ReadFile(inventoryPath)
-	if err != nil {
-		return nil, err
-	}
-	var inventory map[string]clusterAccess
-	if err := json.Unmarshal(inventoryJSON, &inventory); err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", inventoryPath, err)
-	}
-	if len(inventory) != 2 {
-		return nil, fmt.Errorf("expected exactly two clusters in %s, got %d", inventoryPath, len(inventory))
-	}
-
-	idsJSON, err := os.ReadFile(idsPath)
-	if err != nil {
-		return nil, err
-	}
-	var ids map[string]string
-	if err := json.Unmarshal(idsJSON, &ids); err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", idsPath, err)
-	}
-	if len(ids) != len(inventory) {
-		return nil, fmt.Errorf("expected %d verified cluster IDs in %s, got %d", len(inventory), idsPath, len(ids))
-	}
-
-	targets := make([]multiClusterTarget, 0, len(inventory))
-	seenIDs := make(map[string]bool, len(inventory))
-	for _, name := range slices.Sorted(maps.Keys(inventory)) {
-		access := inventory[name]
-		if name == "" || access.Kubeconfig == "" || access.Context == "" {
-			return nil, fmt.Errorf("cluster %q in %s must have a name, kubeconfig, and context", name, inventoryPath)
-		}
-		id := ids[name]
-		if id == "" {
-			return nil, fmt.Errorf("cluster %q has no verified Central ID in %s", name, idsPath)
-		}
-		if seenIDs[id] {
-			return nil, fmt.Errorf("multiple clusters share Central ID %q in %s", id, idsPath)
-		}
-		seenIDs[id] = true
-		targets = append(targets, multiClusterTarget{name: name, id: id, clusterAccess: access})
-	}
-	return targets, nil
-}
 
 func TestLoadMultiClusterTargets(t *testing.T) {
 	const inventory = `{"east":{"kubeconfig":"/cluster/config","context":"east-context"},` +
@@ -124,119 +68,6 @@ func TestLoadMultiClusterTargets(t *testing.T) {
 			}, targets)
 		})
 	}
-}
-
-func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
-	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	return svc.GetComplianceScanConfiguration(callCtx, &v2.ResourceByID{Id: id})
-}
-
-func dynamicClientForCluster(t *testing.T, target multiClusterTarget) ctrlClient.Client {
-	t.Helper()
-	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: target.Kubeconfig},
-		&clientcmd.ConfigOverrides{CurrentContext: target.Context},
-	).ClientConfig()
-	require.NoErrorf(t, err, "loading context %q for cluster %q from %s", target.Context, target.name, target.Kubeconfig)
-	k8sutil.ConfigureRetryableTransport(t, restCfg)
-	return newDynamicClientForConfig(t, restCfg)
-}
-
-// The suite must reach the terminal state phase DONE and result
-// NON-COMPLIANT, because this fixture's profile yields real FAIL checks;
-// a bare phase check would let a DONE/ERROR suite with well-formed rows
-// pass.
-func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc multiClusterTarget) {
-	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
-	defer cancel()
-	var suite complianceoperatorv1.ComplianceSuite
-	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &suite)
-	require.NoErrorf(c, err, "getting ComplianceSuite %s on cluster %q (%s)", scanName, sc.name, sc.id)
-	require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
-		"ComplianceSuite %s not DONE on cluster %q (%s) (current phase is %q)", scanName, sc.name, sc.id, suite.Status.Phase)
-	require.Equalf(c, complianceoperatorv1.ResultNonCompliant, suite.Status.Result,
-		"ComplianceSuite %s on cluster %q (%s) has terminal result %q, want NON-COMPLIANT (the profile must produce real FAIL checks; error: %q)",
-		scanName, sc.name, sc.id, suite.Status.Result, suite.Status.ErrorMessage)
-}
-
-// Sensor creates the live ScanSettingBinding from the Central scan config,
-// named after the suite. It must reference the requested profile: without
-// this check, any installed profile yielding PASS and FAIL rows under the
-// suite label would satisfy the UID-keyed comparison.
-func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc multiClusterTarget) {
-	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
-	defer cancel()
-	var binding complianceoperatorv1.ScanSettingBinding
-	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &binding)
-	require.NoErrorf(c, err, "getting ScanSettingBinding %s on cluster %q (%s)", scanName, sc.name, sc.id)
-	var found bool
-	for _, p := range binding.Profiles {
-		if p.Name == profile && p.Kind == "Profile" {
-			found = true
-		}
-	}
-	require.Truef(c, found, "ScanSettingBinding %s on cluster %q (%s) does not reference profile %q (profiles: %v)",
-		scanName, sc.name, sc.id, profile, binding.Profiles)
-}
-
-// Sensor forwards each ComplianceCheckResult object UID as the result id
-// and Central exposes it as check_uid, so keying this map by UID and
-// comparing Central's rows against it proves per-cluster attribution.
-func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName string,
-	sc multiClusterTarget) map[string]complianceoperatorv1.ComplianceCheckStatus {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	var list complianceoperatorv1.ComplianceCheckResultList
-	err := client.List(ctx, &list,
-		ctrlClient.InNamespace(coNamespaceV2),
-		ctrlClient.MatchingLabels{complianceoperatorv1.SuiteLabel: scanName},
-	)
-	require.NoErrorf(c, err, "listing ComplianceCheckResults labeled %s=%s on cluster %q (%s)",
-		complianceoperatorv1.SuiteLabel, scanName, sc.name, sc.id)
-	require.NotEmptyf(c, list.Items, "cluster %q (%s) has no ComplianceCheckResults labeled %s=%s",
-		sc.name, sc.id, complianceoperatorv1.SuiteLabel, scanName)
-	results := make(map[string]complianceoperatorv1.ComplianceCheckStatus, len(list.Items))
-	for _, item := range list.Items {
-		results[string(item.GetUID())] = item.Status
-	}
-	return results
-}
-
-// SQL maps DocID to the unique result UID, so page offsets are deterministic.
-func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
-	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
-	const pageLimit = 1000
-	var rows []*v2.ComplianceCheckData
-	total := int32(-1)
-	for offset := int32(0); ; offset += pageLimit {
-		resp, err := svc.GetComplianceScanConfigurationResults(ctx, &v2.ComplianceScanResultsRequest{
-			ScanConfigName: scanName,
-			Query: &v2.RawQuery{Pagination: &v2.Pagination{
-				Limit:      pageLimit,
-				Offset:     offset,
-				SortOption: &v2.SortOption{Field: search.DocID.String()},
-			}},
-		})
-		if err != nil {
-			require.NoErrorf(c, err, "fetching compliance scan results for config %s (offset %d)", scanName, offset)
-			return nil
-		}
-		if total < 0 {
-			total = resp.GetTotalCount()
-		}
-		rows = append(rows, resp.GetScanResults()...)
-		if len(resp.GetScanResults()) == 0 || int32(len(rows)) >= total {
-			break
-		}
-	}
-	if int32(len(rows)) < total {
-		require.Failf(c, "truncated results",
-			"Central returned only %d of %d check result rows for scan config %s; refusing to compare a partial set",
-			len(rows), total, scanName)
-		return nil
-	}
-	return rows
 }
 
 func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
@@ -373,4 +204,173 @@ func TestComplianceV2MultiClusterScanFanout(t *testing.T) {
 		assert.Emptyf(c, mismatches,
 			"Central's per-cluster results do not match the clusters' own Compliance Operator results")
 	}, 15*time.Minute, 30*time.Second)
+}
+
+type clusterAccess struct {
+	Kubeconfig string `json:"kubeconfig"`
+	Context    string `json:"context"`
+}
+
+type multiClusterTarget struct {
+	name string
+	id   string
+	clusterAccess
+}
+
+func loadMultiClusterTargets(inventoryPath, idsPath string) ([]multiClusterTarget, error) {
+	inventoryJSON, err := os.ReadFile(inventoryPath)
+	if err != nil {
+		return nil, err
+	}
+	var inventory map[string]clusterAccess
+	if err := json.Unmarshal(inventoryJSON, &inventory); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", inventoryPath, err)
+	}
+	if len(inventory) != 2 {
+		return nil, fmt.Errorf("expected exactly two clusters in %s, got %d", inventoryPath, len(inventory))
+	}
+
+	idsJSON, err := os.ReadFile(idsPath)
+	if err != nil {
+		return nil, err
+	}
+	var ids map[string]string
+	if err := json.Unmarshal(idsJSON, &ids); err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", idsPath, err)
+	}
+	if len(ids) != len(inventory) {
+		return nil, fmt.Errorf("expected %d verified cluster IDs in %s, got %d", len(inventory), idsPath, len(ids))
+	}
+
+	targets := make([]multiClusterTarget, 0, len(inventory))
+	seenIDs := make(map[string]bool, len(inventory))
+	for _, name := range slices.Sorted(maps.Keys(inventory)) {
+		access := inventory[name]
+		if name == "" || access.Kubeconfig == "" || access.Context == "" {
+			return nil, fmt.Errorf("cluster %q in %s must have a name, kubeconfig, and context", name, inventoryPath)
+		}
+		id := ids[name]
+		if id == "" {
+			return nil, fmt.Errorf("cluster %q has no verified Central ID in %s", name, idsPath)
+		}
+		if seenIDs[id] {
+			return nil, fmt.Errorf("multiple clusters share Central ID %q in %s", id, idsPath)
+		}
+		seenIDs[id] = true
+		targets = append(targets, multiClusterTarget{name: name, id: id, clusterAccess: access})
+	}
+	return targets, nil
+}
+
+func scanConfigStatus(ctx context.Context, svc v2.ComplianceScanConfigurationServiceClient, id string) (*v2.ComplianceScanConfigurationStatus, error) {
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return svc.GetComplianceScanConfiguration(callCtx, &v2.ResourceByID{Id: id})
+}
+
+func dynamicClientForCluster(t *testing.T, target multiClusterTarget) ctrlClient.Client {
+	t.Helper()
+	restCfg, err := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
+		&clientcmd.ClientConfigLoadingRules{ExplicitPath: target.Kubeconfig},
+		&clientcmd.ConfigOverrides{CurrentContext: target.Context},
+	).ClientConfig()
+	require.NoErrorf(t, err, "loading context %q for cluster %q from %s", target.Context, target.name, target.Kubeconfig)
+	k8sutil.ConfigureRetryableTransport(t, restCfg)
+	return newDynamicClientForConfig(t, restCfg)
+}
+
+// The suite must reach the terminal state phase DONE and result
+// NON-COMPLIANT, because this fixture's profile yields real FAIL checks;
+// a bare phase check would let a DONE/ERROR suite with well-formed rows
+// pass.
+func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scanName string, sc multiClusterTarget) {
+	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
+	defer cancel()
+	var suite complianceoperatorv1.ComplianceSuite
+	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &suite)
+	require.NoErrorf(c, err, "getting ComplianceSuite %s on cluster %q (%s)", scanName, sc.name, sc.id)
+	require.Equalf(c, complianceoperatorv1.PhaseDone, suite.Status.Phase,
+		"ComplianceSuite %s not DONE on cluster %q (%s) (current phase is %q)", scanName, sc.name, sc.id, suite.Status.Phase)
+	require.Equalf(c, complianceoperatorv1.ResultNonCompliant, suite.Status.Result,
+		"ComplianceSuite %s on cluster %q (%s) has terminal result %q, want NON-COMPLIANT (the profile must produce real FAIL checks; error: %q)",
+		scanName, sc.name, sc.id, suite.Status.Result, suite.Status.ErrorMessage)
+}
+
+// Sensor creates the live ScanSettingBinding from the Central scan config,
+// named after the suite. It must reference the requested profile: without
+// this check, any installed profile yielding PASS and FAIL rows under the
+// suite label would satisfy the UID-keyed comparison.
+func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc multiClusterTarget) {
+	callCtx, cancel := context.WithTimeout(context.Background(), waitForDoneInterval)
+	defer cancel()
+	var binding complianceoperatorv1.ScanSettingBinding
+	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &binding)
+	require.NoErrorf(c, err, "getting ScanSettingBinding %s on cluster %q (%s)", scanName, sc.name, sc.id)
+	var found bool
+	for _, p := range binding.Profiles {
+		if p.Name == profile && p.Kind == "Profile" {
+			found = true
+		}
+	}
+	require.Truef(c, found, "ScanSettingBinding %s on cluster %q (%s) does not reference profile %q (profiles: %v)",
+		scanName, sc.name, sc.id, profile, binding.Profiles)
+}
+
+// Sensor forwards each ComplianceCheckResult object UID as the result id
+// and Central exposes it as check_uid, so keying this map by UID and
+// comparing Central's rows against it proves per-cluster attribution.
+func checkResultsByUID(c *assert.CollectT, client ctrlClient.Client, scanName string,
+	sc multiClusterTarget) map[string]complianceoperatorv1.ComplianceCheckStatus {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var list complianceoperatorv1.ComplianceCheckResultList
+	err := client.List(ctx, &list,
+		ctrlClient.InNamespace(coNamespaceV2),
+		ctrlClient.MatchingLabels{complianceoperatorv1.SuiteLabel: scanName},
+	)
+	require.NoErrorf(c, err, "listing ComplianceCheckResults labeled %s=%s on cluster %q (%s)",
+		complianceoperatorv1.SuiteLabel, scanName, sc.name, sc.id)
+	require.NotEmptyf(c, list.Items, "cluster %q (%s) has no ComplianceCheckResults labeled %s=%s",
+		sc.name, sc.id, complianceoperatorv1.SuiteLabel, scanName)
+	results := make(map[string]complianceoperatorv1.ComplianceCheckStatus, len(list.Items))
+	for _, item := range list.Items {
+		results[string(item.GetUID())] = item.Status
+	}
+	return results
+}
+
+// SQL maps DocID to the unique result UID, so page offsets are deterministic.
+func centralRowsForScanConfig(ctx context.Context, c *assert.CollectT,
+	svc v2.ComplianceResultsServiceClient, scanName string) []*v2.ComplianceCheckData {
+	const pageLimit = 1000
+	var rows []*v2.ComplianceCheckData
+	total := int32(-1)
+	for offset := int32(0); ; offset += pageLimit {
+		resp, err := svc.GetComplianceScanConfigurationResults(ctx, &v2.ComplianceScanResultsRequest{
+			ScanConfigName: scanName,
+			Query: &v2.RawQuery{Pagination: &v2.Pagination{
+				Limit:      pageLimit,
+				Offset:     offset,
+				SortOption: &v2.SortOption{Field: search.DocID.String()},
+			}},
+		})
+		if err != nil {
+			require.NoErrorf(c, err, "fetching compliance scan results for config %s (offset %d)", scanName, offset)
+			return nil
+		}
+		if total < 0 {
+			total = resp.GetTotalCount()
+		}
+		rows = append(rows, resp.GetScanResults()...)
+		if len(resp.GetScanResults()) == 0 || int32(len(rows)) >= total {
+			break
+		}
+	}
+	if int32(len(rows)) < total {
+		require.Failf(c, "truncated results",
+			"Central returned only %d of %d check result rows for scan config %s; refusing to compare a partial set",
+			len(rows), total, scanName)
+		return nil
+	}
+	return rows
 }
