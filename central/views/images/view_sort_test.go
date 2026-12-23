@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	v1 "github.com/stackrox/rox/generated/api/v1"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/search"
-	"github.com/stretchr/testify/assert"
 )
 
 func sortOpt(field string, reversed bool) *v1.QuerySortOption {
@@ -71,7 +71,7 @@ func TestExpandSeverityRankSort(t *testing.T) {
 			}
 
 			expandSeverityRankSort(q, search.ImageID)
-			assert.Equal(t, tc.expected, q.GetPagination().GetSortOptions())
+			protoassert.SlicesEqual(t, tc.expected, q.GetPagination().GetSortOptions())
 		})
 	}
 }
