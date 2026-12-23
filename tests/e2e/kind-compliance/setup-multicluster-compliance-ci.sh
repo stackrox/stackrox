@@ -3,7 +3,9 @@
 set -euo pipefail
 umask 077
 
-die() { printf '%s\n' "$*" >&2; exit 1; }
+SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../../../scripts/lib.sh
+source "$SUITE_DIR/../../../scripts/lib.sh"
 
 [[ $# -eq 0 ]] || die "usage: ${0##*/}"
 : "${CLUSTERS_FILE:?set CLUSTERS_FILE to the kind-ocp inventory}"
@@ -11,7 +13,6 @@ die() { printf '%s\n' "$*" >&2; exit 1; }
 : "${MAIN_IMAGE_TAG:?set MAIN_IMAGE_TAG to the StackRox image tag}"
 WORK="$(CDPATH='' cd -- "$WORK" && pwd -P)"
 
-SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROXIE="$SUITE_DIR/../../../scripts/roxie.sh"
 CO_NS=openshift-compliance
 
@@ -32,7 +33,7 @@ install_co() {
   kubectl create namespace "$CO_NS" --dry-run=client -o yaml | kubectl --request-timeout=30s apply -f -
   kubectl --request-timeout=30s apply -f "$SUITE_DIR/yaml/compliance-operator.yaml"
 
-  echo "waiting for the Compliance Operator CSV"
+  info "waiting for the Compliance Operator CSV"
   while :; do
     csv="$(kubectl --request-timeout=30s -n "$CO_NS" get subscription compliance-operator-sub \
       -o jsonpath='{.status.currentCSV}' 2>/dev/null || true)"
@@ -46,7 +47,7 @@ install_co() {
     sleep 5
   done
 
-  echo "waiting for CSV/$csv to reach Succeeded"
+  info "waiting for CSV/$csv to reach Succeeded"
   while :; do
     phase="$(kubectl --request-timeout=30s -n "$CO_NS" get csv "$csv" \
       -o jsonpath='{.status.phase}' 2>/dev/null || true)"
@@ -59,7 +60,7 @@ install_co() {
   kubectl -n "$CO_NS" rollout status deploy/compliance-operator --timeout="${remaining}s"
 
   for pb in ocp4 rhcos4; do
-    echo "waiting for ProfileBundle/$pb to become VALID"
+    info "waiting for ProfileBundle/$pb to become VALID"
     while :; do
       status="$(kubectl --request-timeout=30s -n "$CO_NS" get profilebundle "$pb" \
         -o jsonpath='{.status.dataStreamStatus}' 2>/dev/null || true)"
@@ -70,18 +71,24 @@ install_co() {
   done
 }
 
+install_group() (
+  github_group "$1"
+  shift
+  trap github_endgroup EXIT
+  "$@"
+)
+
 # Share the budget across both installs so the setup step still has time for roxie.
 co_deadline=$((SECONDS + 25 * 60))
 for i in "${!names[@]}"; do
-  echo "installing Compliance Operator on ${names[i]}"
-  KUBECONFIG="${kubeconfigs[i]}" install_co
+  KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
 done
 
 roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
-echo "deploying Central on ${names[0]}"
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
-KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" "$ROXIE" deploy central "${roxie_args[@]}" \
+KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \
+  "$ROXIE" deploy central "${roxie_args[@]}" \
   --config "$SUITE_DIR/yaml/roxie-central.yaml" --envrc "$WORK/roxie.envrc" </dev/null
 # shellcheck source=/dev/null
 source "$WORK/roxie.envrc"
@@ -89,8 +96,8 @@ source "$WORK/roxie.envrc"
 : "${ROX_ADMIN_PASSWORD:?roxie did not provide ROX_ADMIN_PASSWORD}"
 
 for i in "${!names[@]}"; do
-  echo "deploying SecuredCluster on ${names[i]}"
-  KUBECONFIG="${kubeconfigs[i]}" "$ROXIE" deploy secured-cluster "${roxie_args[@]}" \
+  KUBECONFIG="${kubeconfigs[i]}" install_group "Deploying SecuredCluster on ${names[i]}" \
+    "$ROXIE" deploy secured-cluster "${roxie_args[@]}" \
     --config "$SUITE_DIR/yaml/roxie-secured-cluster.yaml" \
     --set "securedCluster.spec.clusterName=${names[i]}" \
     --set "securedCluster.spec.centralEndpoint=$API_ENDPOINT" </dev/null

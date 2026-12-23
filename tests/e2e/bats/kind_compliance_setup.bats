@@ -13,6 +13,7 @@ setup() {
     mkdir -m 700 "$WORK"
     setup_script="$suite/setup-multicluster-compliance-ci.sh"
     ln -s "$BATS_TEST_DIRNAME/../kind-compliance/${setup_script##*/}" "$setup_script"
+    ln -s "$BATS_TEST_DIRNAME/../../../scripts/lib.sh" "$repo/scripts/lib.sh"
 
     export CLUSTERS_FILE="$BATS_TEST_TMPDIR/inventory.json"
     local first="$BATS_TEST_TMPDIR/first cluster" second="$BATS_TEST_TMPDIR/second cluster"
@@ -60,10 +61,41 @@ case " $* " in
     *' get csv '*'status.phase'*) echo Succeeded ;;
     *' get profilebundle '*) echo VALID ;;
     *' apply '*' -f - '*) cat >/dev/null ;;
+    *' apply '*'compliance-operator.yaml'*) exit "${CO_APPLY_STATUS:-0}" ;;
 esac
 EOF
     chmod +x "$repo/scripts/roxie.sh" "$repo/bin/kubectl"
     export PATH="$repo/bin:$PATH"
+}
+
+@test "setup groups installs in GitHub Actions without printing the admin password" {
+    run env GITHUB_ACTION=test MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script"
+    assert_success
+    assert_output --partial "::notice::INFO: waiting for ProfileBundle/rhcos4 to become VALID"
+    refute_output --partial "test-password"
+    run grep -E '^::(group|endgroup)::' <<<"$output"
+    assert_output - <<'EOF'
+::group::Installing Compliance Operator on poc-1
+::endgroup::
+::group::Installing Compliance Operator on poc-2
+::endgroup::
+::group::Deploying Central on poc-1
+::endgroup::
+::group::Deploying SecuredCluster on poc-1
+::endgroup::
+::group::Deploying SecuredCluster on poc-2
+::endgroup::
+EOF
+}
+
+@test "setup closes the active group and preserves an install failure" {
+    run env GITHUB_ACTION=test MAIN_IMAGE_TAG=5.1.x-15-g1234567890 CO_APPLY_STATUS=42 "$setup_script"
+    assert_failure 42
+    assert_output - <<'EOF'
+::group::Installing Compliance Operator on poc-1
+::endgroup::
+EOF
+    [[ ! -e "$ROXIE_CALLS" ]]
 }
 
 @test "setup rejects a missing image tag before calling roxie" {
