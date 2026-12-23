@@ -453,36 +453,68 @@ var (
 	}
 )
 
-func getBadProcess(containerID string) *storage.ProcessSignal {
-	name := badProcessNames[rand.Int()%len(badProcessNames)]
-	return getProcess("/bin", name, containerID)
+func getBadProcess(containerID string, resolvedExecPathRate, masqueradeRate float64) *storage.ProcessSignal {
+	unresolvedName := badProcessNames[rand.Intn(len(badProcessNames))]
+	if rand.Float64() >= resolvedExecPathRate {
+		return getProcess("/bin", unresolvedName, containerID, "")
+	}
+	// The resolved path is bad in every populated case. The invoked path is
+	// either bad as well, or benign when simulating a masquerading symlink.
+	if rand.Float64() < masqueradeRate {
+		unresolvedName = goodProcessNames[rand.Intn(len(goodProcessNames))]
+	}
+	resolvedName := randomNameDifferentFrom(badProcessNames, unresolvedName)
+	return getProcess("/bin", unresolvedName, containerID, filepath.Clean("/bin/"+resolvedName))
 }
 
-func getGoodProcess(containerID string) *storage.ProcessSignal {
-	name := goodProcessNames[rand.Int()%len(goodProcessNames)]
-	return getProcess("/bin", name, containerID)
+func getGoodProcess(containerID string, resolvedExecPathRate float64) *storage.ProcessSignal {
+	name := goodProcessNames[rand.Intn(len(goodProcessNames))]
+	var resolvedExecFilePath string
+	if rand.Float64() < resolvedExecPathRate {
+		resolvedExecFilePath = filepath.Clean("/bin/" + randomNameDifferentFrom(goodProcessNames, name))
+	}
+	return getProcess("/bin", name, containerID, resolvedExecFilePath)
 }
 
-func getActiveProcesses(containerID string) []*storage.ProcessSignal {
+func getActiveProcesses(containerID string, resolvedExecPathRate float64) []*storage.ProcessSignal {
 	processes := make([]*storage.ProcessSignal, 0, len(activeProcessNames))
 	for _, process := range activeProcessNames {
-		processes = append(processes, getProcess("", process, containerID))
+		var resolvedExecFilePath string
+		if rand.Float64() < resolvedExecPathRate {
+			resolvedExecFilePath = randomNameDifferentFrom(activeProcessNames, process)
+		}
+		processes = append(processes, getProcess("", process, containerID, resolvedExecFilePath))
 	}
 	return processes
 }
 
-func getProcess(path, name, containerID string) *storage.ProcessSignal {
+// randomNameDifferentFrom returns a random entry from names that differs from
+// current, so a populated resolved path is never equal to the unresolved path.
+func randomNameDifferentFrom(names []string, current string) string {
+	if len(names) <= 1 {
+		return names[0]
+	}
+	for {
+		name := names[rand.Intn(len(names))]
+		if name != current {
+			return name
+		}
+	}
+}
+
+func getProcess(path, name, containerID, resolvedExecFilePath string) *storage.ProcessSignal {
 	// For node events, containerID is empty
 	cid := containerID
 	if len(containerID) >= 12 {
 		cid = containerID[:12]
 	}
 	return &storage.ProcessSignal{
-		ContainerId:  cid,
-		Time:         protocompat.TimestampNow(),
-		Name:         name,
-		Args:         "abc def ghi jkl lmn op qrs tuv",
-		ExecFilePath: filepath.Clean(path + "/" + name),
-		LineageInfo:  processAncestors,
+		ContainerId:          cid,
+		Time:                 protocompat.TimestampNow(),
+		Name:                 name,
+		Args:                 "abc def ghi jkl lmn op qrs tuv",
+		ExecFilePath:         filepath.Clean(path + "/" + name),
+		ExecFilePathResolved: resolvedExecFilePath,
+		LineageInfo:          processAncestors,
 	}
 }

@@ -38,6 +38,15 @@ type ProcessWorkload struct {
 	ProcessInterval time.Duration `yaml:"processInterval"`
 	AlertRate       float32       `yaml:"alertRate"`
 	ActiveProcesses bool          `yaml:"activeProcesses"`
+	// ResolvedExecPathRate is the probability (0.0-1.0) that a generated process
+	// signal has its kernel-resolved executable path (exe_path_resolved) populated.
+	// When unset, the resolved path is left empty.
+	ResolvedExecPathRate float64 `yaml:"resolvedExecPathRate"`
+	// MasqueradeRate is the probability (0.0-1.0) that a bad process with a
+	// populated resolved path has a benign unresolved name, simulating a symlink
+	// that hides a malicious binary behind a trusted name. When unset, the
+	// unresolved name is always the bad name.
+	MasqueradeRate float64 `yaml:"masqueradeRate"`
 }
 
 // NetworkWorkload defines the rate and size of network flows

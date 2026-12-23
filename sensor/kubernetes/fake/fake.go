@@ -258,21 +258,39 @@ func NewWorkloadManager(config *WorkloadManagerConfig) *WorkloadManager {
 }
 
 func validateWorkload(workload *Workload) error {
+	var errs []error
 	if workload.NetworkWorkload.OpenPortReuseProbability < 0.0 || workload.NetworkWorkload.OpenPortReuseProbability > 1.0 {
-		corrected := math.Min(1.0, math.Max(0.0, workload.NetworkWorkload.OpenPortReuseProbability))
+		original := workload.NetworkWorkload.OpenPortReuseProbability
+		corrected := math.Min(1.0, math.Max(0.0, original))
 		workload.NetworkWorkload.OpenPortReuseProbability = corrected
-		return fmt.Errorf("incorrect probability value %.2f for 'openPortReuseProbability', "+
-			"rounding to %.2f", workload.NetworkWorkload.OpenPortReuseProbability, corrected)
+		errs = append(errs, fmt.Errorf("incorrect probability value %.2f for 'openPortReuseProbability', "+
+			"rounding to %.2f", original, corrected))
 	}
 	if workload.SecretWorkload.NumDockerCfgSecrets < 0 {
 		workload.SecretWorkload.NumDockerCfgSecrets = 0
-		return errors.New("negative numDockerCfgSecrets, clamped to 0")
+		errs = append(errs, errors.New("negative numDockerCfgSecrets, clamped to 0"))
 	}
 	if workload.SecretWorkload.NumOpaqueSecrets < 0 {
 		workload.SecretWorkload.NumOpaqueSecrets = 0
-		return errors.New("negative numOpaqueSecrets, clamped to 0")
+		errs = append(errs, errors.New("negative numOpaqueSecrets, clamped to 0"))
 	}
-	return nil
+	for i := range workload.DeploymentWorkload {
+		rate := &workload.DeploymentWorkload[i].PodWorkload.ProcessWorkload.ResolvedExecPathRate
+		if *rate < 0.0 || *rate > 1.0 {
+			original := *rate
+			*rate = math.Min(1.0, math.Max(0.0, original))
+			errs = append(errs, fmt.Errorf("incorrect probability value %.2f for 'resolvedExecPathRate', "+
+				"rounding to %.2f", original, *rate))
+		}
+		masqueradeRate := &workload.DeploymentWorkload[i].PodWorkload.ProcessWorkload.MasqueradeRate
+		if *masqueradeRate < 0.0 || *masqueradeRate > 1.0 {
+			original := *masqueradeRate
+			*masqueradeRate = math.Min(1.0, math.Max(0.0, original))
+			errs = append(errs, fmt.Errorf("incorrect probability value %.2f for 'masqueradeRate', "+
+				"rounding to %.2f", original, *masqueradeRate))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // SetSignalHandlers sets the handlers that will accept runtime data to be mocked from collector
