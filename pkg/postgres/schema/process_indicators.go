@@ -73,5 +73,7 @@ type ProcessIndicators struct {
 	ClusterID                  string     `gorm:"column:clusterid;type:uuid"`
 	Namespace                  string     `gorm:"column:namespace;type:varchar"`
 	ContainerStartTime         *time.Time `gorm:"column:containerstarttime;type:timestamp"`
+	UserInfoUsername           string     `gorm:"column:userinfo_username;type:varchar"`
+	UserInfoUID                string     `gorm:"column:userinfo_uid;type:varchar"`
 	Serialized                 []byte     `gorm:"column:serialized;type:bytea"`
 }
