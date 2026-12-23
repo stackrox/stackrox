@@ -168,7 +168,7 @@ func collectFields(q *v1.Query) (set.StringSet, set.StringSet) {
 type searchFieldMetadata struct {
 	baseField       *walker.Field
 	derivedMetadata *walker.DerivedSearchField
-	unreferenced    *referenceFilter
+	refFilter       *referenceFilter
 }
 
 // isChildSchema checks if a schema is a child (or grandchild, etc.) of the parent schema.
@@ -238,7 +238,7 @@ func getJoinsAndFields(src *walker.Schema, q *v1.Query, arrayFields map[string]b
 		// can then check for references without joining the referencing table here.
 		for name, relationship := range currElem.schema.UnreferencedFilters {
 			if unreachedFields.Remove(name) {
-				reachableFields[name] = searchFieldMetadata{unreferenced: &referenceFilter{
+				reachableFields[name] = searchFieldMetadata{refFilter: &referenceFilter{
 					ownerTable:    currElem.schema.Table,
 					relationship:  relationship,
 					nullableOwner: joinType == Left && len(currElem.pathFromRoot) > 0,
@@ -299,8 +299,8 @@ func (j *joinTreeNode) removeUnnecessaryRelations(requiredFields map[string]sear
 
 	requiredTables := set.NewSet[string]()
 	for _, fieldMetadata := range requiredFields {
-		if fieldMetadata.unreferenced != nil {
-			requiredTables.Add(fieldMetadata.unreferenced.ownerTable)
+		if fieldMetadata.refFilter != nil {
+			requiredTables.Add(fieldMetadata.refFilter.ownerTable)
 		} else {
 			requiredTables.Add(fieldMetadata.baseField.Schema.Table)
 		}

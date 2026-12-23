@@ -748,7 +748,7 @@ func compileFieldMatch(
 ) (*pgsearch.QueryEntry, error) {
 	field := queryFields[match.GetField()]
 	// Inactive Image, for example, is true when no deployment container references the image.
-	if ref := field.unreferenced; ref != nil {
+	if ref := field.refFilter; ref != nil {
 		return compileReferenceFilter(ref, match.GetValue())
 	}
 	return pgsearch.MatchFieldQuery(field.baseField, field.derivedMetadata, match.GetValue(), match.GetHighlight(), nowForQuery)

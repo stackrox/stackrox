@@ -16,11 +16,11 @@ type referenceFilter struct {
 	relationship  walker.SchemaRelationship
 }
 
-// Test the relationship of the outer row under its existing access scope.
-// Searching the referencing category separately would classify a referenced
-// image as inactive when the caller cannot read the deployment.
+// The outer query applies the caller's access scope. A deployment container
+// that references a visible image makes it active even if the caller cannot
+// read the deployment.
 func compileReferenceFilter(ref *referenceFilter, value string) (*pgsearch.QueryEntry, error) {
-	unreferenced, err := parse.FriendlyParseBool(value)
+	wantUnreferenced, err := parse.FriendlyParseBool(value)
 	if err != nil {
 		return nil, errox.InvalidArgs.CausedBy(err)
 	}
@@ -29,7 +29,7 @@ func compileReferenceFilter(ref *referenceFilter, value string) (*pgsearch.Query
 		predicates = append(predicates, fmt.Sprintf("ref.%s = %s.%s", pair.ColumnNameInOtherSchema, ref.ownerTable, pair.ColumnNameInThisSchema))
 	}
 	exists := fmt.Sprintf("EXISTS (SELECT 1 FROM %s AS ref WHERE %s)", ref.relationship.OtherSchema.Table, strings.Join(predicates, " AND "))
-	if unreferenced {
+	if wantUnreferenced {
 		exists = "NOT " + exists
 		if ref.nullableOwner {
 			// A LEFT JOIN can leave the owner missing, which would also satisfy NOT EXISTS.
