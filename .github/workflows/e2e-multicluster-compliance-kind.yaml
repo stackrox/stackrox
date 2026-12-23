@@ -64,9 +64,6 @@ jobs:
           count: 2
           prefix: co-ci
           config: tests/e2e/kind-compliance/kind-ocp-config.yaml
-          # The pinned ref's VERSION file resolves the kind-ocp binary
-          # version (kind-ocp >= v0.5.2 actions), so no explicit input.
-          use_release_binary: 'true'
 
       - name: Start the load balancer provider
         if: steps.kindocp.outputs.clusters_file != ''
@@ -94,14 +91,14 @@ jobs:
 
       - name: Verify cluster registration and Scanner V4
         id: verify
-        timeout-minutes: 30
+        timeout-minutes: 20
         run: |
           mkdir -p multicluster-verify-reports
           bats --report-formatter junit --output multicluster-verify-reports \
             --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
 
       - name: Run multi-cluster compliance Go tests
-        timeout-minutes: 50
+        timeout-minutes: 20
         env:
           ROX_USERNAME: admin
         run: |
@@ -110,8 +107,7 @@ jobs:
 
       - name: Collect diagnostics
         if: always()
-        # Bounded so a hung cluster cannot spend the job budget that the
-        # teardown steps below still need.
+        # Bounded so a hung cluster cannot spend the job budget that the teardown steps below still need.
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -153,8 +149,6 @@ jobs:
             multicluster-verify-reports/*.xml
             tests/report*.xml
 
-      # Ordered before the delete step: the provider watches Docker;
-      # stopping first avoids reconciling against dying clusters.
       - name: Stop the load balancer provider
         if: always()
         uses: stackrox/kind-ocp/.github/actions/stop-load-balancer@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/stop-load-balancer@v0.5.3
@@ -167,7 +161,6 @@ jobs:
         uses: stackrox/kind-ocp/.github/actions/delete@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.5.3
         with:
           prefix: ${{ steps.kindocp.outputs.prefix }}
-          use_release_binary: 'true'
 
       - name: Report verification failures in Jira
         if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles('multicluster-verify-reports/report.xml') != '' }}
