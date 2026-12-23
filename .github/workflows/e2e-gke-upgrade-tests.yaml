@@ -31,6 +31,10 @@ jobs:
   # Verifies Central DB upgrades/rollbacks.
   gke-upgrade-tests-central:
     if: github.event_name == 'workflow_dispatch' || inputs.should-run
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
     runs-on: ubuntu-24.04
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
@@ -60,6 +64,16 @@ jobs:
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
+      with:
+        install_components: "gke-gcloud-auth-plugin,beta"
+
+    - uses: ./.github/actions/direct-gke-auth
+      with:
+        workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project-id: ${{ vars.DIRECT_GKE_PROVISIONING_GCP_PROJECT_ID }}
+
     - name: Create GKE cluster
       env:
         MACHINE_TYPE: e2-standard-16
@@ -76,11 +90,6 @@ jobs:
         REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
         REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
       run: docker login -u "${REGISTRY_USERNAME}" --password-stdin quay.io <<<"${REGISTRY_PASSWORD}"
-
-    - name: Set up Cloud SDK
-      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
-      with:
-        install_components: "gke-gcloud-auth-plugin"
 
     - name: Build roxctl
       run: make roxctl_linux-amd64
@@ -229,6 +238,10 @@ jobs:
   gke-upgrade-tests-postgres:
     needs: check-postgres-upgrade
     if: needs.check-postgres-upgrade.outputs.required == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
     runs-on: ubuntu-24.04
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
@@ -258,6 +271,16 @@ jobs:
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
+    - name: Set up Cloud SDK
+      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
+      with:
+        install_components: "gke-gcloud-auth-plugin,beta"
+
+    - uses: ./.github/actions/direct-gke-auth
+      with:
+        workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project-id: ${{ vars.DIRECT_GKE_PROVISIONING_GCP_PROJECT_ID }}
+
     - name: Create GKE cluster
       env:
         MACHINE_TYPE: e2-standard-16
@@ -274,11 +297,6 @@ jobs:
         REGISTRY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
         REGISTRY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
       run: docker login -u "${REGISTRY_USERNAME}" --password-stdin quay.io <<<"${REGISTRY_PASSWORD}"
-
-    - name: Set up Cloud SDK
-      uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
-      with:
-        install_components: "gke-gcloud-auth-plugin"
 
     - name: Build roxctl
       run: make roxctl_linux-amd64

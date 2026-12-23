@@ -18,6 +18,10 @@ on:
         type: string
         required: true
 
+permissions:
+  contents: read
+  id-token: write
+
 jobs:
   run:
     uses: ./.github/workflows/e2e-qa-tests.yaml
