@@ -292,6 +292,26 @@ delete_ci_cluster_in_location() {
     gcloud "${args[@]}"
 }
 
+wait_for_ci_cluster_to_leave_active_state() {
+    local location="$1"
+
+    local i
+    for i in {1..10}; do
+        local status
+        if ! status="$(gcloud container clusters describe "${CLUSTER_NAME}" \
+            --location "${location}" --format 'get(status)')"
+        then
+            info "Could not get the status of ${CLUSTER_NAME} in ${location}; attempting deletion"
+            return 0
+        fi
+        if [[ ! "${status}" =~ PROVISIONING|RECONCILING ]]; then
+            return 0
+        fi
+        info "Before deleting, waiting for cluster ${CLUSTER_NAME} in ${location} to leave ${status} state (wait $i of 10)"
+        sleep 60
+    done
+}
+
 add_a_maintenance_exclusion() {
     from_now="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
     plus_five_epoch=$(($(date -u '+%s') + 5*3600))
@@ -401,6 +421,8 @@ teardown_gke_cluster() {
             timeout "${cleanup_timeout}" "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 |
                 sed -e 's/^/out: /' || cleanup_status="${PIPESTATUS[0]}"
         else
+            # Preserve normal cleanup's existing unbounded behavior so PVC/PV
+            # deletion can finish before cluster deletion.
             "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 |
                 sed -e 's/^/out: /' || cleanup_status="${PIPESTATUS[0]}"
         fi
@@ -422,6 +444,9 @@ teardown_gke_cluster() {
         local location
         local delete_status=0
         while read -r location; do
+            if [[ "${canceled}" == "false" ]]; then
+                wait_for_ci_cluster_to_leave_active_state "${location}"
+            fi
             if ! delete_ci_cluster_in_location "${location}" true; then
                 info "Could not delete ${CLUSTER_NAME} in ${location}"
                 delete_status=1

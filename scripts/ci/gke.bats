@@ -11,6 +11,7 @@ function setup() {
     export MOCK_CLEANUP_LOG="${BATS_TEST_TMPDIR}/cleanup.log"
     export MOCK_CLEANUP_STATUS=0
     export MOCK_CREATE_STATUS=0
+    export MOCK_CLUSTER_STATUS=""
     export MOCK_CLUSTERS='[]'
 
     source "${BATS_TEST_DIRNAME}/gke.sh"
@@ -36,7 +37,14 @@ function gcloud() {
         "container clusters list")
             printf '%s\n' "${MOCK_CLUSTERS}"
             ;;
+        "container clusters describe")
+            printf '%s\n' "${MOCK_CLUSTER_STATUS}"
+            ;;
     esac
+}
+
+function sleep() {
+    printf '%s\n' "$*" >> "${BATS_TEST_TMPDIR}/sleep.log"
 }
 
 function timeout() {
@@ -127,6 +135,21 @@ function timeout() {
     assert_failure
 }
 
+@test "wait for an active cluster operation is bounded and location-specific" {
+    export MOCK_CLUSTER_STATUS="PROVISIONING"
+
+    run wait_for_ci_cluster_to_leave_active_state "us-east4-b"
+
+    assert_success
+    run grep -Fc "container clusters describe rox-ci-test-123 --location us-east4-b --format get(status)" \
+        "${MOCK_GCLOUD_LOG}"
+    assert_success
+    assert_output "10"
+    run grep -Fc "60" "${BATS_TEST_TMPDIR}/sleep.log"
+    assert_success
+    assert_output "10"
+}
+
 @test "teardown bounds PVC cleanup for BYODB jobs and deletes every location" {
     export BYODB_TEST=true
     export MOCK_CLUSTERS='[
@@ -185,6 +208,8 @@ function timeout() {
     assert_output --partial "Skipping deployment cleanup for canceled job"
     run test ! -e "${MOCK_TIMEOUT_LOG}"
     assert_success
+    run grep -F "container clusters describe" "${MOCK_GCLOUD_LOG}"
+    assert_failure
     run grep -F "container clusters delete rox-ci-test-123 --location us-east4-a --async" "${MOCK_GCLOUD_LOG}"
     assert_success
 }
