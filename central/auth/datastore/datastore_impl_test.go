@@ -102,17 +102,6 @@ type authDataStoreMutatorFunc func(authDataStore DataStore)
 type authDataStoreValidatorFunc func(kubeSAConfig *storage.AuthMachineToMachineConfig)
 type configureExchangerSetFunc func(set *mocks.MockTokenExchangerSet)
 
-type kubeSAMatcher struct{}
-
-func (m kubeSAMatcher) Matches(x any) bool {
-	kubeSAConfig, ok := x.(*storage.AuthMachineToMachineConfig)
-	return ok && kubeSAConfig.GetIssuer() == testIssuer
-}
-
-func (m kubeSAMatcher) String() string {
-	return "Matches M2M config for the Kube SA issuer of the current cluster"
-}
-
 func (s *datastorePostgresTestSuite) kubeSAM2MConfig(
 	authDataStoreMutator authDataStoreMutatorFunc,
 	authDataStoreValidator authDataStoreValidatorFunc,
@@ -711,8 +700,7 @@ func (s *datastorePostgresTestSuite) TestGetTokenExchangerReturnsUpsertedConfig(
 // stubTokenExchanger is a minimal TokenExchanger implementation for testing,
 // which only exposes the config it was created with.
 type stubTokenExchanger struct {
-	config        *storage.AuthMachineToMachineConfig
-	issuerFactory tokens.IssuerFactory
+	config *storage.AuthMachineToMachineConfig
 }
 
 func (s *stubTokenExchanger) ExchangeToken(_ context.Context, _ string) (string, error) {

@@ -2,7 +2,6 @@ package m2m
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"testing"
 
@@ -84,7 +83,6 @@ func (t *tokenExchangerSet) UpsertTokenExchanger(issuer string, exchanger TokenE
 			return pkgErrors.Wrapf(err, "unregistering source for issuer %s", issuer)
 		}
 	}
-	fmt.Println(exchanger.GetType().String())
 
 	if exchanger.GetType() == storage.AuthMachineToMachineConfig_KUBE_SERVICE_ACCOUNT {
 		if serviceAccountIssuer, _ := GetKubernetesIssuer(); serviceAccountIssuer != "" {
@@ -92,8 +90,6 @@ func (t *tokenExchangerSet) UpsertTokenExchanger(issuer string, exchanger TokenE
 		}
 	}
 	t.tokenExchangers[issuer] = exchanger
-	fmt.Printf("%p\n", t.issuerFactory)
-	fmt.Printf("%p\n", exchanger.Provider())
 	if err := t.issuerFactory.RegisterSource(exchanger.Provider()); err != nil {
 		return pkgErrors.Wrapf(err, "registering source for issuer %s", issuer)
 	}
@@ -155,8 +151,6 @@ func (t *tokenExchangerSet) UpsertConfigForIssuer(
 	if err != nil {
 		return pkgErrors.Wrapf(err, "creating token exchanger for issuer %s", config.GetIssuer())
 	}
-	fmt.Println(issuer)
-	fmt.Printf("Updated exchanger %p\n", updatedExchanger)
 	err = t.UpsertTokenExchanger(issuer, updatedExchanger)
 	if err != nil {
 		return err
