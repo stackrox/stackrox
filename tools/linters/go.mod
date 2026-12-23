@@ -1,6 +1,6 @@
 module github.com/stackrox/stackrox/tools/linters
 
-go 1.26.10
+go 1.27.4
 
 require (
 	actionlint.kjanat.dev v1.17.1
