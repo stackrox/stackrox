@@ -70,4 +70,4 @@ env -u DOCKER_CONTEXT DOCKER_HOST="${DOCKER_HOST:?Select the same Docker socket 
 ## CI
 
 Add the `e2e-multicluster-compliance-kind` label and push to the PR branch. Adding the label alone does not start the workflow.
-The job publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Verification failures go to Jira only with the `ci-test-junit-processing` label.
+The job publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Jira reporting for Bats and Go failures runs in dry-run mode unless the PR has the `ci-test-junit-processing` label.

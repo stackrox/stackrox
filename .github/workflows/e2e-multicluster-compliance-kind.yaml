@@ -115,6 +115,7 @@ jobs:
             --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
 
       - name: Run multi-cluster compliance Go tests
+        id: compliance
         # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
         timeout-minutes: 60
         env:
@@ -190,3 +191,14 @@ jobs:
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-metrics: false
           directory: multicluster-verify-reports
+
+      - name: Report compliance Go test failures in Jira
+        if: ${{ !cancelled() && steps.compliance.outcome == 'failure' && hashFiles('tests/compliance-v2-multicluster-tests-results/report.xml') != '' }}
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+        with:
+          dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
+          enable-auto-priority: true
+          jira-user: ${{ secrets.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          gcp-metrics: false
+          directory: tests/compliance-v2-multicluster-tests-results
