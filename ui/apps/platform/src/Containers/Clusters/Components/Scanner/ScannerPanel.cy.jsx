@@ -10,7 +10,9 @@ describe(Cypress.spec.relative, () => {
 
         it('returns UNHEALTHY when no pods are ready', () => {
             expect(resolveDbHealthStatus(1, 0, null)).to.equal(healthStatusLabels.UNHEALTHY);
-            expect(resolveDbHealthStatus(1, undefined, null)).to.equal(healthStatusLabels.UNHEALTHY);
+            expect(resolveDbHealthStatus(1, undefined, null)).to.equal(
+                healthStatusLabels.UNHEALTHY
+            );
         });
 
         it('returns UNHEALTHY when database mode is MODE_INVALID', () => {
