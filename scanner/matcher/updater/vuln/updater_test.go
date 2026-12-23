@@ -661,6 +661,38 @@ func TestMultiBundleUpdate_ReimportsAfterTimestampReset(t *testing.T) {
 	f.assertTable(wantTable)
 }
 
+// A bundle whose stored update time is newer than its entry in the zip must be
+// skipped, so an older snapshot (e.g. an offline bundle served by Central after
+// newer data was already loaded) cannot roll the vulnerability data or its
+// reported update time back. Only the equal-time case of this skip was covered
+// before; this adds the strictly-newer case.
+func TestMultiBundleUpdate_OlderBundleNotReimported(t *testing.T) {
+	const (
+		freshBundle     = "alpine.json.zst"
+		protectedBundle = "nvd.json.zst" // carries a day-old snapshot in the zip
+	)
+
+	// A zip whose nvd entry is a day old, e.g. an older offline bundle.
+	f := newBundleUpdateFixture(t, []bundleZipEntry{
+		{name: freshBundle, age: time.Hour},
+		{name: protectedBundle, age: 24 * time.Hour},
+	})
+	// alpine: stored just before its entry time, so it is imported normally.
+	f.table[freshBundle] = f.entryTimes[freshBundle].Add(-time.Minute)
+	// nvd: stored after its entry time, e.g. newer data was loaded before the
+	// older bundle started being served.
+	f.table[protectedBundle] = f.entryTimes[protectedBundle].Add(2 * time.Hour)
+
+	// The stale nvd snapshot must not be imported: only alpine is.
+	assert.Equal(t, []string{freshBundle}, f.update())
+
+	// alpine advanced to its entry time; nvd kept the newer stored time.
+	f.assertTable(map[string]time.Time{
+		freshBundle:     f.entryTimes[freshBundle],
+		protectedBundle: f.entryTimes[protectedBundle].Add(2 * time.Hour),
+	})
+}
+
 func TestFetch(t *testing.T) {
 	srv, now := testHTTPServer(t, func(_ *http.Request) io.ReadSeeker {
 		return strings.NewReader("test")
