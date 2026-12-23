@@ -95,7 +95,7 @@ function TeamsIntegrationForm({
                         fieldId="labelDefault"
                         touched={touched}
                         errors={errors}
-                        helperText="For example, https://outlook.office365.com/webhook/EXAMPLE"
+                        helperText="Use the webhook URL from a Microsoft Teams workflow."
                     >
                         <TextInput
                             isRequired
