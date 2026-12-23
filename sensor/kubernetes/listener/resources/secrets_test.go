@@ -741,6 +741,50 @@ func Test_secretDispatcher_locality_invariants(t *testing.T) {
 	assert.True(t, regStore.IsLocal(quayImg), "delegated registry config change must reach locality")
 }
 
+// Guards a ROX-40034 follow-up: a secret whose credentials are not valid UTF-8 is never
+// forwarded, but its upsert still adds a cluster-local registry host. That changes image
+// locality of already-processed deployments, so they must be re-resolved even though
+// nothing can be forwarded. Re-delivering the same invalid host (credential-only rotation
+// among invalid credentials) must not schedule another sweep.
+func Test_secretDispatcher_invalid_creds_locality_refresh(t *testing.T) {
+	t.Setenv(env.LocalImageScanningEnabled.EnvVar(), "true")
+	// Pin delegated scanning so registry lookups do not depend on the ambient environment.
+	t.Setenv(env.DelegatedScanningDisabled.EnvVar(), "false")
+
+	invalidCreds := dockerConfigMap(registryAuth("registry.example.com", "user\xc5", "password"))
+	rotatedInvalidCreds := dockerConfigMap(registryAuth("registry.example.com", "user\xc6", "new-password"))
+
+	for _, byName := range []bool{true, false} {
+		t.Run(fmt.Sprintf("byName=%t", byName), func(t *testing.T) {
+			testutils.MustUpdateFeature(t, features.SensorPullSecretsByName, byName)
+
+			regStore := registry.NewRegistryStore(alwaysInsecureCheckTLS)
+			s := newSecretDispatcher(clusterID, regStore)
+
+			imgName := &storage.ImageName{
+				Registry: "registry.example.com",
+				Remote:   "test-ns/nginx",
+				Tag:      "1.18.0",
+				FullName: "registry.example.com/test-ns/nginx:1.18.0",
+			}
+			assert.False(t, regStore.IsLocal(imgName))
+
+			first := dockerConfigSecretWithAuths(invalidCreds)
+			got := s.processDockerConfigEvent(first, nil, central.ResourceAction_CREATE_RESOURCE)
+			require.NotNil(t, got, "a new cluster-local host must schedule a deployment refresh")
+			assert.NotEmpty(t, got.DeploymentReferences,
+				"a new cluster-local host must schedule a deployment refresh")
+			assert.Empty(t, got.ForwardMessages, "invalid UTF-8 credentials must not be forwarded")
+			assert.True(t, regStore.IsLocal(imgName),
+				"the host of an invalid-credential secret must reach locality")
+
+			rotated := dockerConfigSecretWithAuths(rotatedInvalidCreds)
+			got = s.processDockerConfigEvent(rotated, first, central.ResourceAction_UPDATE_RESOURCE)
+			assert.Nil(t, got, "an unchanged invalid host must not schedule another sweep")
+		})
+	}
+}
+
 // A secret recreated with the other docker config type (the apiserver rejects in-place
 // type changes, so this happens as delete+recreate across a watch gap) must still clean
 // up the old secret's sourced integrations.

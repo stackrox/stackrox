@@ -350,15 +350,19 @@ func (rs *Store) IsLocal(image *storage.ImageName) bool {
 // addClusterLocalRegistryHost adds host to an internal set of hosts representing
 // registries that are only accessible from this cluster. These hosts will be factored
 // into IsLocal decisions. Is OK to call repeatedly for the same host.
-func (rs *Store) addClusterLocalRegistryHost(host string) {
+// It reports whether host was newly added, i.e. whether this call can change IsLocal results.
+func (rs *Store) addClusterLocalRegistryHost(host string) bool {
 	rs.clusterLocalRegistryHostsMutex.Lock()
 	defer rs.clusterLocalRegistryHostsMutex.Unlock()
 
-	if rs.clusterLocalRegistryHosts.Add(host) {
-		log.Infof("Added cluster local registry host %q", host)
-
-		registryMetrics.SetClusterLocalHostsCount(len(rs.clusterLocalRegistryHosts))
+	if !rs.clusterLocalRegistryHosts.Add(host) {
+		return false
 	}
+
+	log.Infof("Added cluster local registry host %q", host)
+
+	registryMetrics.SetClusterLocalHostsCount(len(rs.clusterLocalRegistryHosts))
+	return true
 }
 
 func (rs *Store) hasClusterLocalRegistryHost(host string) bool {
@@ -416,17 +420,18 @@ func (rs *Store) GetCentralRegistries(imgName *storage.ImageName) []types.ImageR
 	return regs
 }
 
-// UpsertSecret upserts a pull secret into the store.
-func (rs *Store) UpsertSecret(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) {
+// UpsertSecret upserts a pull secret into the store. It reports whether the upsert added
+// at least one new cluster-local registry host, the only store change that can alter image
+// locality (IsLocal) and hence deployment classifications.
+func (rs *Store) UpsertSecret(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) bool {
 	if !features.SensorPullSecretsByName.Enabled() {
-		rs.upsertSecretByHost(namespace, secretName, dockerConfig, serviceAcctName)
-		return
+		return rs.upsertSecretByHost(namespace, secretName, dockerConfig, serviceAcctName)
 	}
 
-	rs.upsertSecretByName(namespace, secretName, dockerConfig, serviceAcctName)
+	return rs.upsertSecretByName(namespace, secretName, dockerConfig, serviceAcctName)
 }
 
-func (rs *Store) upsertSecretByHost(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) {
+func (rs *Store) upsertSecretByHost(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) bool {
 	isGlobalPullSecret := openshift.GlobalPullSecret(namespace, secretName)
 
 	// In Kubernetes, the `default` service account always exists in each namespace (it is recreated upon deletion).
@@ -435,6 +440,7 @@ func (rs *Store) upsertSecretByHost(namespace, secretName string, dockerConfig c
 	// OpenShift Container Registry, which is an internal image registry.
 	fromDefaultSA := serviceAcctName == defaultSA
 
+	addedLocalHost := false
 	for registryAddress, dce := range dockerConfig {
 		registryAddr := strings.TrimSpace(registryAddress)
 		host := urlfmt.GetServerFromURL(
@@ -444,7 +450,7 @@ func (rs *Store) upsertSecretByHost(namespace, secretName string, dockerConfig c
 		if fromDefaultSA {
 			// Registries found in the `dockercfg` secret associated with the `default`
 			// service account are assumed to reference the OCP internal registry.
-			rs.addClusterLocalRegistryHost(host)
+			addedLocalHost = rs.addClusterLocalRegistryHost(host) || addedLocalHost
 			if err := rs.upsertRegistry(namespace, registryAddr, host, dce); err != nil {
 				log.Errorf("Unable to upsert registry %q into store: %v", registryAddr, err)
 			}
@@ -473,9 +479,11 @@ func (rs *Store) upsertSecretByHost(namespace, secretName string, dockerConfig c
 			log.Errorf("unable to upsert registry %q into store: %v", registryAddr, err)
 		}
 	}
+
+	return addedLocalHost
 }
 
-func (rs *Store) upsertSecretByName(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) {
+func (rs *Store) upsertSecretByName(namespace, secretName string, dockerConfig config.DockerConfig, serviceAcctName string) bool {
 	isGlobalPullSecret := openshift.GlobalPullSecret(namespace, secretName)
 
 	// hasBoundServiceAccount indicates that this secret is bound to a service account,
@@ -487,6 +495,7 @@ func (rs *Store) upsertSecretByName(namespace, secretName string, dockerConfig c
 	rs.storeMutux.Lock()
 	defer rs.storeMutux.Unlock()
 
+	addedLocalHost := false
 	for registryAddress, dce := range dockerConfig {
 		registryAddr := strings.TrimSpace(registryAddress)
 		host := urlfmt.GetServerFromURL(
@@ -497,7 +506,7 @@ func (rs *Store) upsertSecretByName(namespace, secretName string, dockerConfig c
 			// Registries found in any `dockercfg` secret bound a service account
 			// are assumed to reference the OCP internal registry.
 			rs.upsertPullSecretByNameNoLock(namespace, secretName, registryAddr, host, dce)
-			rs.addClusterLocalRegistryHost(host)
+			addedLocalHost = rs.addClusterLocalRegistryHost(host) || addedLocalHost
 			continue
 		}
 
@@ -519,6 +528,8 @@ func (rs *Store) upsertSecretByName(namespace, secretName string, dockerConfig c
 	}
 
 	log.Debugf("Upserted %d entries from secret %q in namespace %q", len(dockerConfig), secretName, namespace)
+
+	return addedLocalHost
 }
 
 func (rs *Store) upsertPullSecretByNameNoLock(namespace, secretName, registry, host string, dce config.DockerConfigEntry) {

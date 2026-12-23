@@ -293,7 +293,7 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 		oldDockerConfig = getDockerConfigFromSecret(oldSecret)
 	}
 
-	s.processSecretForLocalScanning(secret, action, dockerConfig, ocpServiceAccountName)
+	addedClusterLocalHost := s.processSecretForLocalScanning(secret, action, dockerConfig, ocpServiceAccountName)
 
 	// A sourced integration is one which includes the cluster, namespace, and secret name from which it came.
 	sourcedIntegration := shouldCreateSourcedIntegration(secret)
@@ -385,9 +385,17 @@ func (s *secretDispatcher) processDockerConfigEvent(secret, oldSecret *v1.Secret
 			}
 		}
 	}
-	// No need to send event if there are 0 valid registries
+	// No need to send event if there are 0 valid registries. Exception: when the upsert
+	// added a new cluster-local registry host, image classifications of already-processed
+	// deployments (IsLocal) change even though nothing can be forwarded — invalid UTF-8
+	// credentials are never forwarded, and no later event is guaranteed to re-resolve them.
 	if len(registries) == 0 {
-		return nil
+		if !addedClusterLocalHost {
+			return nil
+		}
+		events := component.NewEvent()
+		events.AddDeploymentReference(resolver.ResolveAllDeployments())
+		return events
 	}
 
 	sort.SliceStable(registries, func(i, j int) bool {
@@ -506,21 +514,23 @@ func dockerConfigRegistrySetChanged(oldConfig, newConfig config.DockerConfig) bo
 	return false
 }
 
-// processSecretForLocalScanning processes and stores secrets to be used for delegated/local scanning.
-func (s *secretDispatcher) processSecretForLocalScanning(secret *v1.Secret, action central.ResourceAction, dockerConfig config.DockerConfig, saName string) {
+// processSecretForLocalScanning processes and stores secrets to be used for delegated/local
+// scanning. It reports whether the upsert added a new cluster-local registry host, which can
+// change image locality and hence deployment classifications.
+func (s *secretDispatcher) processSecretForLocalScanning(secret *v1.Secret, action central.ResourceAction, dockerConfig config.DockerConfig, saName string) bool {
 	if !env.LocalImageScanningEnabled.BooleanSetting() {
 		// If local scanning is disabled, do not capture secrets.
-		return
+		return false
 	}
 
 	if action == central.ResourceAction_REMOVE_RESOURCE {
 		if s.regStore.DeleteSecret(secret.GetNamespace(), secret.GetName()) {
 			log.Debugf("Deleted secret %q from %q namespace in registry store", secret.GetName(), secret.GetNamespace())
 		}
-		return
+		return false
 	}
 
-	s.regStore.UpsertSecret(secret.GetNamespace(), secret.GetName(), dockerConfig, saName)
+	return s.regStore.UpsertSecret(secret.GetNamespace(), secret.GetName(), dockerConfig, saName)
 }
 
 func getProtoSecret(secret *v1.Secret) *storage.Secret {
