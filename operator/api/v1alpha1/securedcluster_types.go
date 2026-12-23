@@ -103,7 +103,7 @@ type SecuredClusterSpec struct {
 
 	// Monitoring configuration.
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=14,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
-	Monitoring *GlobalMonitoring `json:"monitoring,omitempty"`
+	Monitoring *SecuredClusterMonitoring `json:"monitoring,omitempty"`
 
 	// Set this parameter to override the default registry in images. For example, nginx:latest -> <registry override>/library/nginx:latest
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Custom Default Image Registry",order=15,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
@@ -150,6 +150,64 @@ type ProcessBaselinesSpec struct {
 type SensorComponentSpec struct {
 	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1
 	DeploymentSpec `json:",inline"`
+
+	// Settings for the Sensor Central API proxy.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,displayName="Sensor Central API Proxy",xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	CentralProxy *CentralProxySpec `json:"centralProxy,omitempty"`
+}
+
+// CentralProxySpec defines settings for the Sensor Central API proxy.
+type CentralProxySpec struct {
+	// Enables the Sensor Central API proxy for configured clients.
+	// Clients also need ingress access to the sensor-proxy Service and an entry in the
+	// sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+	// When unset, the operator enables the proxy on OpenShift clusters and
+	// disables it on non-OpenShift clusters.
+	// On OpenShift, the service CA creates and rotates the sensor-proxy-tls Secret
+	// automatically, via the sensor-proxy Service, as soon as the proxy is enabled.
+	// On non-OpenShift clusters, create that Secret yourself with a serving
+	// certificate (tls.crt) and key (tls.key) before enabling the proxy.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+// SecuredClusterMonitoring configures operational and custom metrics for a secured cluster.
+type SecuredClusterMonitoring struct {
+	OpenShiftMonitoring *SecuredClusterOpenShiftMonitoring `json:"openshift,omitempty"`
+}
+
+// IsOpenShiftMonitoringDisabled returns true if operational OpenShift monitoring is
+// explicitly disabled. This function is nil safe.
+func (m *SecuredClusterMonitoring) IsOpenShiftMonitoringDisabled() bool {
+	return m != nil && m.OpenShiftMonitoring != nil && m.OpenShiftMonitoring.Enabled != nil &&
+		!*m.OpenShiftMonitoring.Enabled
+}
+
+// IsCustomMonitoringEnabled returns true if scraping Central's custom metrics through the
+// Sensor proxy is enabled. This function is nil safe.
+func (m *SecuredClusterMonitoring) IsCustomMonitoringEnabled() bool {
+	return m != nil && m.OpenShiftMonitoring != nil && m.OpenShiftMonitoring.Custom != nil &&
+		m.OpenShiftMonitoring.Custom.Enabled != nil && *m.OpenShiftMonitoring.Custom.Enabled
+}
+
+// SecuredClusterOpenShiftMonitoring configures OpenShift monitoring integrations.
+type SecuredClusterOpenShiftMonitoring struct {
+	// The default is: true.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:booleanSwitch"}
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Enables the cluster's OpenShift Prometheus to scrape Central's custom metrics through
+	// this secured cluster's Sensor proxy.
+	// Independent of openshift.enabled, including on the cluster hosting Central.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=2,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:advanced"}
+	Custom *OpenShiftCustomMonitoring `json:"custom,omitempty"`
+}
+
+// OpenShiftCustomMonitoring configures scraping Central's custom metrics through Sensor.
+type OpenShiftCustomMonitoring struct {
+	// The default is: false.
+	//+operator-sdk:csv:customresourcedefinitions:type=spec,order=1,xDescriptors={"urn:alm:descriptor:com.tectonic.ui:booleanSwitch"}
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 // AdmissionControlComponentSpec defines settings for the admission controller configuration.

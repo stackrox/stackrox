@@ -1,0 +1,11 @@
+# The CR from step 010 leaves centralProxy unset, so the proxy has been up
+# since then via the OpenShift default (asserted in step 050), or off via the
+# non-OpenShift default; an explicit CR value must override either default.
+apiVersion: platform.stackrox.io/v1alpha1
+kind: SecuredCluster
+metadata:
+  name: stackrox-secured-cluster-services
+spec:
+  sensor:
+    centralProxy:
+      enabled: false

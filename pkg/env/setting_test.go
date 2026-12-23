@@ -14,6 +14,24 @@ func newRandomName() string {
 	return fmt.Sprintf("TEST_VAR_%X", time.Now().UnixNano())
 }
 
+func TestSettingByName(t *testing.T) {
+	a := assert.New(t)
+
+	name := newRandomName()
+	t.Setenv(name, "foobar")
+
+	s, ok := SettingByName(name)
+	a.False(ok)
+	a.Nil(s)
+
+	registered := RegisterSetting(name)
+	defer unregisterSetting(name)
+
+	s, ok = SettingByName(name)
+	a.True(ok)
+	a.Same(registered, s)
+}
+
 func TestWithoutDefault(t *testing.T) {
 	a := assert.New(t)
 

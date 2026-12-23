@@ -219,6 +219,7 @@ func centralHelloCapabilities() []centralsensor.CentralCapability {
 		centralsensor.InitContainerSupport,
 		centralsensor.InternalTokenAPISupported,
 		centralsensor.CentralProxyPathFiltering,
+		centralsensor.CentralProxyPermissionSetTokens,
 		centralsensor.ClusterRegistrationSecretSupported,
 	}
 	if features.ComplianceEnhancements.Enabled() {

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stackrox/rox/pkg/centralsensor"
@@ -59,15 +60,15 @@ func TestValidateRequest(t *testing.T) {
 			name:             "PUT returns 405",
 			method:           http.MethodPut,
 			centralReachable: true,
-			wantStatusCode:   http.StatusMethodNotAllowed,
-			wantError:        "method PUT not allowed",
+			wantStatusCode:   http.StatusForbidden,
+			wantError:        "client policy does not allow request",
 		},
 		{
 			name:             "DELETE returns 405",
 			method:           http.MethodDelete,
 			centralReachable: true,
-			wantStatusCode:   http.StatusMethodNotAllowed,
-			wantError:        "method DELETE not allowed",
+			wantStatusCode:   http.StatusForbidden,
+			wantError:        "client policy does not allow request",
 		},
 		{
 			name:             "central not reachable returns 503",
@@ -80,13 +81,17 @@ func TestValidateRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := &Handler{
-				clusterIDGetter: &testClusterIDGetter{clusterID: "test-cluster-id"},
-			}
+			setupCentralCapsForTest(t)
+			h := &Handler{}
 			h.centralReachable.Store(tt.centralReachable)
 
 			req := httptest.NewRequest(tt.method, "/v1/alerts", nil)
 			err := h.validateRequest(req)
+			if err == nil {
+				req.Header.Set("Authorization", "Bearer reviewed")
+				policy := newStaticClientPolicy(t, testConsolePolicyDoc())
+				_, err = policy.Authorize(t.Context(), req, &authenticationv1.UserInfo{Username: "test-user"}, nil)
+			}
 
 			if tt.wantStatusCode == 0 {
 				assert.NoError(t, err)
@@ -276,6 +281,23 @@ func TestNotify(t *testing.T) {
 	})
 }
 
+func TestStop(t *testing.T) {
+	t.Run("stopped policy rejects requests", func(t *testing.T) {
+		f := newProxyTestFixture(t, newAllowingAuthorizer(t))
+		f.handler.Stop()
+		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+			"Authorization": "Bearer test-token",
+		})
+		assert.False(t, f.proxyCalled, "proxy should not be called after handler stop")
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code)
+		assert.Contains(t, w.Body.String(), "client policy is not initialized")
+	})
+
+	t.Run("nil policy is safe", func(t *testing.T) {
+		(&Handler{}).Stop()
+	})
+}
+
 func TestExtractBearerToken(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -351,8 +373,8 @@ func TestExtractBearerToken(t *testing.T) {
 func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 	t.Run("authorization failure prevents proxy call", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		// Set namespace scope header to trigger SAR check.
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: "my-namespace",
 		})
@@ -371,8 +393,10 @@ func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 
 	t.Run("authorization success allows proxy call", func(t *testing.T) {
 		f := newProxyTestFixture(t, newAllowingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
-			"Authorization": "Bearer test-token",
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
+			"Authorization":         "Bearer test-token",
+			stackroxNamespaceHeader: "my-namespace",
 		})
 		assert.True(t, f.proxyCalled, "proxy should be called when authorization succeeds")
 		assert.Equal(t, http.StatusOK, w.Code)
@@ -380,20 +404,21 @@ func TestServeHTTP_AuthorizationIntegration(t *testing.T) {
 }
 
 func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
-	t.Run("empty namespace scope skips SAR check", func(t *testing.T) {
+	t.Run("authentication-only route skips SAR check", func(t *testing.T) {
 		// Create authorizer that denies SAR but allows TokenReview.
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		// No namespace scope header - should skip SAR.
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
 		w := f.serveHTTP(t, http.MethodGet, "/v1/metadata", map[string]string{
 			"Authorization": "Bearer test-token",
 		})
-		assert.True(t, f.proxyCalled, "proxy should be called when namespace scope is empty (no SAR)")
+		assert.True(t, f.proxyCalled, "authentication-only routes declare no Kubernetes requirements")
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
 	t.Run("specific namespace scope triggers SAR check", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: "my-namespace",
 		})
@@ -403,7 +428,8 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 
 	t.Run("cluster-wide scope (*) triggers SAR check", func(t *testing.T) {
 		f := newProxyTestFixture(t, newDenyingAuthorizer(t))
-		w := f.serveHTTP(t, http.MethodGet, "/v1/alerts", map[string]string{
+		f.handler.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
+		w := f.serveHTTP(t, http.MethodGet, "/v1/deployments", map[string]string{
 			"Authorization":         "Bearer test-token",
 			stackroxNamespaceHeader: FullClusterAccessScope,
 		})
@@ -440,8 +466,11 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 			}, nil
 		})
 
-		// Mock SAR to allow
+		var sarCalls atomic.Int32
 		fakeClient.PrependReactor("create", "subjectaccessreviews", func(action k8sTesting.Action) (bool, runtime.Object, error) {
+			sarCalls.Add(1)
+			review := action.(k8sTesting.CreateAction).GetObject().(*authv1.SubjectAccessReview)
+			assert.Equal(t, "my-namespace", review.Spec.ResourceAttributes.Namespace)
 			return true, &authv1.SubjectAccessReview{
 				Status: authv1.SubjectAccessReviewStatus{
 					Allowed: true,
@@ -450,9 +479,10 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 		})
 
 		h := newTestHandler(t, baseURL, mockTransport, newK8sAuthorizer(fakeClient), "test-token")
+		h.policy = newStaticClientPolicy(t, consoleClientPolicyFixture())
 		h.centralReachable.Store(true)
 
-		req := httptest.NewRequest(http.MethodGet, "/v1/alerts", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v1/deployments", nil)
 		req.Header.Set("Authorization", "Bearer test-token")
 		req.Header.Set(stackroxNamespaceHeader, "my-namespace")
 		w := httptest.NewRecorder()
@@ -461,6 +491,7 @@ func TestServeHTTP_NamespaceScopeBasedAuthorization(t *testing.T) {
 
 		assert.True(t, proxyCalled, "proxy should be called with valid permissions")
 		assert.Equal(t, http.StatusOK, w.Code)
+		assert.Positive(t, sarCalls.Load(), "configured requirements must be reviewed")
 	})
 }
 
@@ -563,7 +594,7 @@ func TestServeHTTP_PathFiltering(t *testing.T) {
 		})
 		assert.False(t, f.proxyCalled, "proxy should not be called for disallowed path")
 		assert.Equal(t, http.StatusForbidden, w.Code)
-		assert.Contains(t, w.Body.String(), "not allowed by the proxy allow-list")
+		assert.Contains(t, w.Body.String(), "client policy does not allow request")
 	})
 
 	t.Run("allowed path proceeds normally", func(t *testing.T) {
@@ -575,7 +606,7 @@ func TestServeHTTP_PathFiltering(t *testing.T) {
 		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
-	t.Run("no allow-list configured allows all paths", func(t *testing.T) {
+	t.Run("missing advertised allow-list cannot bypass local scopes", func(t *testing.T) {
 		f := newProxyTestFixture(t, newAllowingAuthorizer(t))
 		// Override: remove path filtering capability and clear allowed paths.
 		centralcaps.Set([]centralsensor.CentralCapability{
@@ -586,7 +617,7 @@ func TestServeHTTP_PathFiltering(t *testing.T) {
 		w := f.serveHTTP(t, http.MethodGet, "/admin/anything", map[string]string{
 			"Authorization": "Bearer test-token",
 		})
-		assert.True(t, f.proxyCalled, "proxy should be called when no allow-list is configured")
-		assert.Equal(t, http.StatusOK, w.Code)
+		assert.False(t, f.proxyCalled)
+		assert.Equal(t, http.StatusForbidden, w.Code)
 	})
 }

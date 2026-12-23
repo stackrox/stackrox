@@ -1,0 +1,29 @@
+# Make kuttl ignore this file unless running against openshift.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    openshift: "true"
+---
+apiVersion: kuttl.dev/v1beta1
+kind: TestAssert
+collectors:
+- command: retry-kubectl.sh get deployment -n $NAMESPACE sensor -o yaml
+- command: retry-kubectl.sh get service -n $NAMESPACE sensor-proxy -o yaml
+resourceRefs:
+- apiVersion: apps/v1
+  kind: Deployment
+  name: sensor
+  ref: sensor_deployment
+assertAll:
+- celExpr: "sensor_deployment.spec.template.spec.containers.exists(c, has(c.env) && c.env.exists(e, e.name == 'ROX_CENTRAL_PROXY_ENABLED' && has(e.value) && e.value == 'true'))"
+---
+# The SecuredCluster CR leaves centralProxy unset, so the operator defaults the
+# proxy on: this cluster serves config.openshift.io, so the service CA can
+# provision the serving certificate.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sensor-proxy
+  annotations:
+    service.beta.openshift.io/serving-cert-secret-name: sensor-proxy-tls

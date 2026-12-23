@@ -1,0 +1,5 @@
+# An explicit CR value must tear the proxy's Service down where the default had it up.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sensor-proxy

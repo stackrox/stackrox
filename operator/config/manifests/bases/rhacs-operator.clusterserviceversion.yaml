@@ -1029,6 +1029,11 @@ spec:
         path: misc.createSCCs
         x-descriptors:
         - urn:alm:descriptor:com.tectonic.ui:hidden
+      - description: 'The default is: false.'
+        displayName: Enabled
+        path: monitoring.openshift.custom.enabled
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:booleanSwitch
       - description: 'The default is: true.'
         displayName: Enabled
         path: monitoring.openshift.enabled
@@ -1144,6 +1149,18 @@ spec:
           The default is: AutoSense.
         displayName: Scanner V4 component
         path: scannerV4.scannerComponent
+      - description: |-
+          Enables the Sensor Central API proxy for configured clients.
+          Clients also need ingress access to the sensor-proxy Service and an entry in the
+          sensor-central-proxy-clients ConfigMap in the Sensor namespace.
+          When unset, the operator enables the proxy on OpenShift clusters and
+          disables it on non-OpenShift clusters.
+          On OpenShift, the service CA creates and rotates the sensor-proxy-tls Secret
+          automatically, via the sensor-proxy Service, as soon as the proxy is enabled.
+          On non-OpenShift clusters, create that Secret yourself with a serving
+          certificate (tls.crt) and key (tls.key) before enabling the proxy.
+        displayName: Enabled
+        path: sensor.centralProxy.enabled
       - description: Settings for the virtual machine scraper running in Sensor.
         displayName: Scraper
         path: virtualMachines.scraper
@@ -1176,6 +1193,14 @@ spec:
           Cannot be used together with pinToNodes.
         displayName: Node Selector
         path: customize.deploymentDefaults.nodeSelector
+      - description: |-
+          Enables the cluster's OpenShift Prometheus to scrape Central's custom metrics through
+          this secured cluster's Sensor proxy.
+          Independent of openshift.enabled, including on the cluster hosting Central.
+        displayName: Custom
+        path: monitoring.openshift.custom
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:advanced
       - description: Resource kind.
         displayName: Kind
         path: overlays[0].kind
@@ -1230,6 +1255,11 @@ spec:
           The default is: 3.
         displayName: Default Replicas
         path: scannerV4.indexer.scaling.replicas
+      - description: Settings for the Sensor Central API proxy.
+        displayName: Sensor Central API Proxy
+        path: sensor.centralProxy
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:advanced
       - description: |-
           Maximum response size in KB from a virtual machine agent.
           Responses larger than this are rejected and that virtual machine is skipped until the next poll.

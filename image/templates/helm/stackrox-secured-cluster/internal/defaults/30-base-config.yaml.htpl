@@ -32,6 +32,10 @@ imagePullSecrets:
 
 sensor:
   endpoint: "sensor.{{ required "unknown namespace" ._rox._namespace }}.svc:443"
+  # The operator owns the defaulting and always sets this toggle explicitly; this
+  # fallback only applies if an operator release ever fails to set it.
+  centralProxy:
+    enabled: false
   affinity:
     nodeAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
@@ -114,6 +118,13 @@ virtualMachines:
     pollInterval: "4h"
 
 enableOpenShiftMonitoring: false
+
+monitoring:
+  openshift:
+    custom:
+      # Explicit opt-in: OpenShift Prometheus scraping Central custom metrics through
+      # this secured cluster's Sensor proxy, independently of `monitoring.openshift.enabled`.
+      enabled: false
 
 processIndicators:
   noPersistence: false

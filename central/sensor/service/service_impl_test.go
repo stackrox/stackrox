@@ -177,7 +177,8 @@ func (s *sensorServiceTestSuite) TestCrsCentralReturnsAllServiceCertificates() {
 	err := sensorService.Communicate(mockServer)
 	s.NoError(err)
 	centralHello := retrieveCentralHello(s, mockServer)
-	_ = centralHello
+	s.Contains(centralHello.GetCapabilities(), centralsensor.InternalTokenAPISupported.String())
+	s.Contains(centralHello.GetCapabilities(), centralsensor.CentralProxyPermissionSetTokens.String())
 
 	assertCertificateBundleComplete(s, centralHello.GetCertBundle())
 }

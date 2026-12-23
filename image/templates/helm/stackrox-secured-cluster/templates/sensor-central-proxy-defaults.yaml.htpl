@@ -1,0 +1,56 @@
+[<- if not .KubectlOutput >]
+{{- include "srox.init" . -}}
+
+{{- if and (eq ._rox.env.openshift 4) ._rox.consolePlugin.enabled ._rox.sensor.centralProxy.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sensor-central-proxy-defaults
+  namespace: {{ quote ._rox._namespace }}
+  labels:
+    {{- include "srox.labels" (list . "configmap" "sensor-central-proxy-defaults") | nindent 4 }}
+  annotations:
+    {{- include "srox.annotations" (list . "configmap" "sensor-central-proxy-defaults") | nindent 4 }}
+data:
+  clients.json: |
+    {
+      "version": 1,
+      "clients": [
+        {
+          "authType": "kubernetesBearer",
+          "subject": "*",
+          "access": [
+            {
+              "permissionSetName": "OpenShift Secured Cluster Console Proxy",
+              "httpRequestScopes": {
+                "/api/graphql": ["POST"],
+                "/v1/deployments": ["GET"],
+                "/v1/mypermissions": ["GET"]
+              },
+              "k8sRequirements": [
+                {"resource": "pods", "group": "", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "replicationcontrollers", "group": "", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "daemonsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "deployments", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "replicasets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "statefulsets", "group": "apps", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "cronjobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "jobs", "group": "batch", "verbs": ["get", "list"], "scope": "namespace"},
+                {"resource": "deploymentconfigs", "group": "apps.openshift.io", "verbs": ["get", "list"], "scope": "namespace"}
+              ]
+            },
+            {
+              "httpRequestScopes": {
+                "/static/ocp-plugin/": ["GET"],
+                "/v1/config/public": ["GET"],
+                "/v1/featureflags": ["GET"],
+                "/v1/metadata": ["GET"],
+                "/v1/telemetry/": ["GET"]
+              }
+            }
+          ]
+        }
+      ]
+    }
+{{- end }}
+[<- end >]

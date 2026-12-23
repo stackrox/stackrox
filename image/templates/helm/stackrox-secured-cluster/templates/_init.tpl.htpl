@@ -108,17 +108,24 @@
 {{/* Openshift monitoring */}}
 {{ if $._rox.enableOpenShiftMonitoring }}
   {{ include "srox.warn" (list . "enableOpenShiftMonitoring option was replaced with monitoring.openshift.enabled") }}
-  {{ $_ := set $._rox "monitoring" (dict "openshift" (dict "enabled" true)) }}
+  {{ $_ := set $._rox.monitoring.openshift "enabled" true }}
 {{ end }}
 {{/* Default `monitoring.openshift.enabled = true` unless `env.openshift != 4`. */}}
 {{ if kindIs "invalid" $._rox.monitoring.openshift.enabled }}
-{{ $_ := set $._rox "monitoring" (dict "openshift" (dict "enabled" (eq $._rox.env.openshift 4))) }}
+  {{ $_ := set $._rox.monitoring.openshift "enabled" (eq $._rox.env.openshift 4) }}
 {{ end }}
 {{ if and $._rox.monitoring.openshift.enabled (ne $._rox.env.openshift 4) }}
   {{ include "srox.warn" (list . "'monitoring.openshift.enabled' is set to true, but the chart is not being deployed in an OpenShift 4 cluster. Proceeding with 'monitoring.openshift.enabled=false'.") }}
-  {{ $_ := set $._rox "monitoring" (dict "openshift" (dict "enabled" false)) }}
+  {{ $_ := set $._rox.monitoring.openshift "enabled" false }}
 {{ end }}
-
+{{/* Custom monitoring is an explicit opt-in, so an unsatisfiable setting is a configuration
+     error the caller must fix, not something to silently disable. */}}
+{{ if and $._rox.monitoring.openshift.custom.enabled (ne $._rox.env.openshift 4) }}
+  {{ include "srox.fail" "monitoring.openshift.custom.enabled=true only supported on OpenShift" }}
+{{ end }}
+{{ if and $._rox.monitoring.openshift.custom.enabled (not $._rox.sensor.centralProxy.enabled) }}
+  {{ include "srox.fail" "monitoring.openshift.custom.enabled=true requires sensor.centralProxy.enabled=true" }}
+{{ end }}
 [<- if .AutoSensePodSecurityPolicies >]
 {{/* Detect enablePodSecurityPolicies */}}
 {{ include "srox.autoSensePodSecurityPolicies" (list $) }}
@@ -133,6 +140,23 @@
 
 {{ include "srox.applyDefaults" $ }}
 {{ include "srox.ensureCentralEndpointContainsPort" $ }}
+
+{{/*
+   Console plugin (OpenShift console integration) enablement.
+   The plugin's backend is served by the Sensor Central API proxy, so it is only
+   deployed when that proxy is enabled. It requires OpenShift 4.19+ (Kubernetes 1.32+);
+   for the mapping between OpenShift and Kubernetes versions, see
+   https://access.redhat.com/solutions/4870701
+   Computed once here so the console plugin resource and its network policy follow
+   the exact same conditions, with `consolePlugin.enabled` set by the operator at
+   runtime (only if the ConsolePlugin API is available).
+*/}}
+{{ $kubeVersion := semver $.Capabilities.KubeVersion.Version }}
+{{ $_ := set $._rox "_consolePluginEnabled" (and
+  $._rox.consolePlugin.enabled
+  $._rox.sensor.centralProxy.enabled
+  (eq $._rox.env.openshift 4)
+  (ge (int $kubeVersion.Minor) 32)) }}
 
 {{ include "srox.getStorageClasses" (list $) }}
 {{ include "srox.getPVCs" (list $) }}
