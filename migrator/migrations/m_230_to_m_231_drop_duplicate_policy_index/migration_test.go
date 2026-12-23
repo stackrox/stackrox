@@ -1,13 +1,13 @@
 //go:build sql_integration
 
-package m227tom228
+package m230tom231
 
 import (
 	"context"
 	"strings"
 	"testing"
 
-	frozenSchema "github.com/stackrox/rox/migrator/migrations/m_227_to_m_228_drop_duplicate_policy_index/test/schema"
+	frozenSchema "github.com/stackrox/rox/migrator/migrations/m_230_to_m_231_drop_duplicate_policy_index/test/schema"
 	pghelper "github.com/stackrox/rox/migrator/migrations/postgreshelper"
 	"github.com/stackrox/rox/migrator/types"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
