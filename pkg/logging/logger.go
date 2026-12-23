@@ -9,7 +9,6 @@ import (
 //
 //go:generate mockgen-wrapper
 type Logger interface {
-	Log(level zapcore.Level, args ...interface{})
 	Logf(level zapcore.Level, format string, args ...interface{})
 
 	Panic(args ...interface{})
@@ -44,24 +43,6 @@ type LoggerImpl struct {
 	InnerLogger *zap.SugaredLogger
 	module      *Module
 	opts        *options
-}
-
-// Log logs at level.
-func (l *LoggerImpl) Log(level zapcore.Level, args ...interface{}) {
-	switch level {
-	case zapcore.PanicLevel:
-		l.Panic(args...)
-	case zapcore.FatalLevel:
-		l.Fatal(args...)
-	case zapcore.ErrorLevel:
-		l.Error(args...)
-	case zapcore.WarnLevel:
-		l.Warn(args...)
-	case zapcore.InfoLevel:
-		l.Info(args...)
-	case zapcore.DebugLevel:
-		l.Debug(args...)
-	}
 }
 
 // Logf logs at level.

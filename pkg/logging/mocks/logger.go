@@ -241,23 +241,6 @@ func (mr *MockLoggerMockRecorder) Infow(msg any, keysAndValues ...any) *gomock.C
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Infow", reflect.TypeOf((*MockLogger)(nil).Infow), varargs...)
 }
 
-// Log mocks base method.
-func (m *MockLogger) Log(level zapcore.Level, args ...any) {
-	m.ctrl.T.Helper()
-	varargs := []any{level}
-	for _, a := range args {
-		varargs = append(varargs, a)
-	}
-	m.ctrl.Call(m, "Log", varargs...)
-}
-
-// Log indicates an expected call of Log.
-func (mr *MockLoggerMockRecorder) Log(level any, args ...any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	varargs := append([]any{level}, args...)
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Log", reflect.TypeOf((*MockLogger)(nil).Log), varargs...)
-}
-
 // Logf mocks base method.
 func (m *MockLogger) Logf(level zapcore.Level, format string, args ...any) {
 	m.ctrl.T.Helper()
