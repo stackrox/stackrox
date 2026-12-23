@@ -50,4 +50,7 @@ var (
 
 	// PostgresVMStatementTimeout sets the statement timeout for VM
 	PostgresVMStatementTimeout = registerDurationSetting("ROX_POSTGRES_VM_STATEMENT_TIMEOUT", 3*time.Minute)
+
+	// PostgresLongStatementTimeout sets the statement timeout for long-running statements
+	PostgresLongStatementTimeout = registerDurationSetting("ROX_POSTGRES_LONG_STATEMENT_TIMEOUT", 3*time.Minute)
 )
