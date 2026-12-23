@@ -24,7 +24,7 @@ var (
 
 	// AuthMachineToMachineConfigsSchema is the go schema for table `auth_machine_to_machine_configs`.
 	AuthMachineToMachineConfigsSchema = func() *walker.Schema {
-		schema := walker.Walk(reflect.TypeOf((*storage.AuthMachineToMachineConfig)(nil)), "auth_machine_to_machine_configs")
+		schema := walker.Walk(reflect.TypeFor[*storage.AuthMachineToMachineConfig](), "auth_machine_to_machine_configs")
 		referencedSchemas := map[string]*walker.Schema{
 			"storage.Role": RolesSchema,
 		}

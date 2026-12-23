@@ -18,7 +18,7 @@ var (
 
 	// RolesSchema is the go schema for table `roles`.
 	RolesSchema = func() *walker.Schema {
-		schema := walker.Walk(reflect.TypeOf((*storage.Role)(nil)), "roles")
+		schema := walker.Walk(reflect.TypeFor[*storage.Role](), "roles")
 		schema.ScopingResource = resources.Access
 		return schema
 	}()

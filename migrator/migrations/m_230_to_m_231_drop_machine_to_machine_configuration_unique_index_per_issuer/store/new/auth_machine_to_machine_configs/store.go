@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stackrox/rox/generated/storage"
 	pkgSchema "github.com/stackrox/rox/migrator/migrations/m_230_to_m_231_drop_machine_to_machine_configuration_unique_index_per_issuer/schema/new"
-	"github.com/stackrox/rox/pkg/logging"
 	ops "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
@@ -16,7 +15,6 @@ import (
 )
 
 var (
-	log            = logging.LoggerForModule()
 	schema         = pkgSchema.AuthMachineToMachineConfigsSchema
 	targetResource = resources.Access
 )
