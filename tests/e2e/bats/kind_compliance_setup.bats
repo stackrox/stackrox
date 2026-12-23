@@ -30,6 +30,10 @@ setup() {
 set -eu
 [[ $1 == deploy ]]
 component=$2
+if [[ ! /dev/stdin -ef /dev/null ]]; then
+    printf '%s did not receive /dev/null on stdin\n' "$component" >&2
+    exit 1
+fi
 tag= registry= endpoint=-
 shift 2
 while (($#)); do
@@ -69,7 +73,7 @@ EOF
 }
 
 @test "setup groups installs in GitHub Actions without printing the admin password" {
-    run env GITHUB_ACTION=test MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script"
+    run env GITHUB_ACTION=test MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script" <<<"setup input"
     assert_success
     assert_output --partial "::notice::INFO: waiting for ProfileBundle/rhcos4 to become VALID"
     refute_output --partial "test-password"
