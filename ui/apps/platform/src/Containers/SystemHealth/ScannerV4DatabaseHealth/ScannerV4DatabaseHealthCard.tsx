@@ -15,10 +15,10 @@ import { fetchScannerV4DatabaseStatus } from 'services/IntegrationHealthService'
 import type { ScannerV4DatabaseStatus } from 'types/cluster.proto';
 import { getAxiosErrorMessage } from 'utils/responseErrorUtils';
 
-import { ErrorIcon, SpinnerIcon, SuccessIcon, WarningIcon } from '../CardHeaderIcons';
+import { DangerIcon, ErrorIcon, SpinnerIcon, SuccessIcon, WarningIcon } from '../CardHeaderIcons';
 
 type DatabaseHealthInfo = {
-    variant: 'success' | 'warning' | 'unknown';
+    variant: 'success' | 'warning' | 'invalid';
     label: string;
     messages: string[];
 };
@@ -46,12 +46,13 @@ function getDatabaseHealthInfo(
         };
     }
 
-    // Everything else is unknown: no status because Scanner V4 is not deployed in the
-    // Central cluster, MODE_INVALID because it is but could not say.
+    // MODE_INVALID: Scanner V4 database version is not supported
     return {
-        variant: 'unknown',
-        label: status?.runningPostgresVersion ? 'unsupported version' : 'version unknown',
-        messages: [],
+        variant: 'invalid',
+        label: 'invalid',
+        messages: [
+            'Scanner V4 database is running an unsupported version. Please check the scanner-v4-db pod logs.',
+        ],
     };
 }
 
@@ -61,7 +62,7 @@ type ScannerV4DatabaseHealthCardProps = {
 
 function ScannerV4DatabaseHealthCard({
     pollingCount,
-}: ScannerV4DatabaseHealthCardProps): ReactElement {
+}: ScannerV4DatabaseHealthCardProps): ReactElement | null {
     const { data, isLoading, error, refetch } = useRestQuery(fetchScannerV4DatabaseStatus);
 
     useEffect(() => {
@@ -70,6 +71,11 @@ function ScannerV4DatabaseHealthCard({
         }
     }, [pollingCount, refetch]);
 
+    // Don't render if Scanner V4 database status after loading
+    if (!data && !error && !isLoading) {
+        return null;
+    }
+
     const databaseHealthInfo = getDatabaseHealthInfo(data);
 
     // Only until the first response, so that the card does not flicker on every poll.
@@ -77,12 +83,14 @@ function ScannerV4DatabaseHealthCard({
 
     let icon = SpinnerIcon;
     if (!isLoadingInitialRequest) {
-        if (error || databaseHealthInfo.variant === 'unknown') {
+        if (error) {
             icon = ErrorIcon;
         } else if (databaseHealthInfo.variant === 'warning') {
             icon = WarningIcon;
-        } else {
+        } else if (databaseHealthInfo.variant === 'success') {
             icon = SuccessIcon;
+        } else if (databaseHealthInfo.variant === 'invalid') {
+            icon = DangerIcon;
         }
     }
 
