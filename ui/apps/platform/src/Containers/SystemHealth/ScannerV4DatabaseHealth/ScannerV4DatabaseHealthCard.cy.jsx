@@ -19,7 +19,6 @@ const cardBody = '.pf-v6-c-card__body';
 // unknown state uses an uncolored MinusIcon, so no status color is present at all.
 const successIcon = `${cardHeader} svg[color*="status--success"]`;
 const warningIcon = `${cardHeader} svg[color*="status--warning"]`;
-const anyStatusIcon = `${cardHeader} svg[color*="status--"]`;
 
 describe(Cypress.spec.relative, () => {
     it('should report no errors when the database runs the major version expected', () => {
