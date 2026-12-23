@@ -18,10 +18,9 @@ BASE_ENV = {
 }
 
 
-def run_main(env_overrides, pr_labels=()):
+def run_main(env_overrides, pr_labels):
     env = {f'input__{k}': v for k, v in {**BASE_ENV, **env_overrides}.items()}
-    gh_output = tempfile.NamedTemporaryFile(delete=False)
-    try:
+    with tempfile.NamedTemporaryFile(mode='r', encoding='utf-8') as gh_output:
         env['GITHUB_OUTPUT'] = gh_output.name
         gh = mock.create_autospec(
             subprocess.run,
@@ -29,39 +28,32 @@ def run_main(env_overrides, pr_labels=()):
         with mock.patch.dict(os.environ, env), \
                 mock.patch.object(e2e_dispatch.subprocess, 'run', gh):
             e2e_dispatch.main()
-        with open(env['GITHUB_OUTPUT'], encoding='utf-8') as file:
-            outputs = dict(
-                line.split('=', 1)
-                for line in file.read().splitlines() if '=' in line)
+        outputs = dict(line.split('=', 1) for line in gh_output if '=' in line)
         return json.loads(outputs['jobs'])
-    finally:
-        os.unlink(gh_output.name)
 
 
 class E2EDispatchTest(unittest.TestCase):
 
-    def test_master_push_skips_pr_only_pilot(self):
-        jobs = run_main({'event_name': 'push', 'ref_name': 'master'})
-        self.assertIs(jobs['e2e-multicluster-compliance-kind'], False)
-        # Jobs without pr_only keep their push behavior.
-        self.assertIs(jobs['e2e-byodb-tests'], True)
-
-    def test_nightly_push_skips_pr_only_pilot(self):
-        jobs = run_main({'event_name': 'push', 'ref_name': '3.74.0-x-nightly-1'})
-        self.assertIs(jobs['e2e-multicluster-compliance-kind'], False)
-
-    def test_unlabeled_pr_skips_pilot(self):
-        jobs = run_main({})
-        self.assertIs(jobs['e2e-multicluster-compliance-kind'], False)
-
-    def test_labeled_pr_runs_pilot(self):
-        jobs = run_main({}, pr_labels=['e2e-multicluster-compliance-kind'])
-        self.assertIs(jobs['e2e-multicluster-compliance-kind'], True)
-
-    def test_labeled_fork_pr_skips_pilot(self):
-        jobs = run_main(
-            {'is_fork': 'true'}, pr_labels=['e2e-multicluster-compliance-kind'])
-        self.assertIs(jobs['e2e-multicluster-compliance-kind'], False)
+    def test_job_selection(self):
+        pilot = 'e2e-multicluster-compliance-kind'
+        cases = {
+            'master push': (
+                {'event_name': 'push', 'ref_name': 'master'}, (),
+                {pilot: False, 'e2e-byodb-tests': True},
+            ),
+            'nightly push': (
+                {'event_name': 'push', 'ref_name': '3.74.0-x-nightly-1'}, (),
+                {pilot: False},
+            ),
+            'unlabeled PR': ({}, (), {pilot: False}),
+            'labeled PR': ({}, (pilot,), {pilot: True}),
+            'labeled fork PR': ({'is_fork': 'true'}, (pilot,), {pilot: False}),
+        }
+        for name, (env, labels, expected_jobs) in cases.items():
+            with self.subTest(name=name):
+                jobs = run_main(env, labels)
+                for job, expected in expected_jobs.items():
+                    self.assertIs(jobs[job], expected, job)
 
 
 if __name__ == '__main__':
