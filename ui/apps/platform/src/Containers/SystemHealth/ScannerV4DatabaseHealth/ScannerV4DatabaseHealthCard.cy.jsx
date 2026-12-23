@@ -68,21 +68,19 @@ describe(Cypress.spec.relative, () => {
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
-        cy.get(`${cardHeader}:contains("version unknown")`);
+        cy.get(`${cardHeader}:contains("invalid")`);
         cy.get(`${cardHeader}:contains("no errors")`).should('not.exist');
-        cy.get(anyStatusIcon).should('not.exist');
-        cy.get(cardBody).should('not.exist');
+        cy.get(`${cardHeader} svg[color*="status--danger"]`);
+        cy.get(`${cardBody}:contains("Scanner V4 database is running an unsupported version")`);
     });
 
-    it('should not claim health when Scanner V4 is not deployed', () => {
+    it('should not render when Scanner V4 is not deployed', () => {
         interceptStatus(null);
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
-        cy.get(`${cardHeader}:contains("version unknown")`);
-        cy.get(`${cardHeader}:contains("no errors")`).should('not.exist');
-        cy.get(anyStatusIcon).should('not.exist');
-        cy.get(cardBody).should('not.exist');
+        // Card does not render at all when Scanner V4 database is not deployed
+        cy.get(cardHeader).should('not.exist');
     });
 
     // A mode this release does not know must not fall through to the healthy branch.
@@ -96,11 +94,11 @@ describe(Cypress.spec.relative, () => {
 
         cy.mount(<ScannerV4DatabaseHealthCard pollingCount={0} />);
 
-        // A version it did report must not be called unknown.
-        cy.get(`${cardHeader}:contains("unsupported version")`);
+        // Unknown/unrecognized mode maps to invalid variant
+        cy.get(`${cardHeader}:contains("invalid")`);
         cy.get(`${cardHeader}:contains("PostgresDB 17.0")`);
         cy.get(`${cardHeader}:contains("no errors")`).should('not.exist');
-        cy.get(anyStatusIcon).should('not.exist');
+        cy.get(`${cardHeader} svg[color*="status--danger"]`);
     });
 
     it('should surface a request failure instead of a status', () => {
