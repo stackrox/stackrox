@@ -26,7 +26,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || inputs.should-run
     runs-on: ubuntu-24.04
     # Leave time for diagnostics and teardown after a slow or timed-out test step.
-    timeout-minutes: 180
+    timeout-minutes: 220
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
     steps:
@@ -113,7 +113,8 @@ jobs:
             --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
 
       - name: Run multi-cluster compliance Go tests
-        timeout-minutes: 20
+        # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
+        timeout-minutes: 60
         env:
           ROX_USERNAME: admin
         run: |
