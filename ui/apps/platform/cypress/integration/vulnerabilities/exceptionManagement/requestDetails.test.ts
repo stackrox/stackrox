@@ -46,7 +46,7 @@ describe('Exception Management Request Details Page', () => {
         cy.get(selectors.tableColumnSortButton('Top severity')).click();
         cy.location('search').should(
             'contain',
-            `sortOption[0][field]=${severityField}&sortOption[0][direction]=asc`
+            `sortOption[field]=${severityField}&sortOption[direction]=asc`
         );
         cy.get(selectors.tableSortColumn('Top severity')).should(
             'have.attr',
@@ -56,7 +56,7 @@ describe('Exception Management Request Details Page', () => {
         cy.get(selectors.tableColumnSortButton('Top severity')).click();
         cy.location('search').should(
             'contain',
-            `sortOption[0][field]=${severityField}&sortOption[0][direction]=desc`
+            `sortOption[field]=${severityField}&sortOption[direction]=desc`
         );
         cy.get(selectors.tableSortColumn('Top severity')).should(
             'have.attr',
