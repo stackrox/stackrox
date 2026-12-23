@@ -253,11 +253,8 @@ func collectIndexes(schema *walker.Schema, obj object) []IndexInfo {
 	primaryKeys := schema.PrimaryKeys()
 	for _, name := range idxBuildOrder {
 		builder := idxNameToBuilder[name]
-		// Skip a single-column btree index on the sole primary key, because the
-		// primary key index already covers it. Keep the tag in the proto when an
-		// embedding table needs it, for example Policy.id for alerts_policy_id.
-		// Check after grouping so indexes spanning the primary key and other
-		// columns are preserved. Embedded IDs with ignore_pk are not primary keys.
+		// Skip a btree index on the sole PK column; the PK index covers it.
+		// Composite indexes and ignore_pk fields (alerts.policy_id) are kept.
 		if len(primaryKeys) == 1 && builder.indexType == "btree" && len(builder.columns) == 1 &&
 			builder.columns[0] == strings.ToLower(primaryKeys[0].ColumnName) {
 			continue
