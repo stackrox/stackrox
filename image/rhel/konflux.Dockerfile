@@ -45,11 +45,6 @@ RUN cd /go/src/github.com/stackrox/rox/app/image/rhel/bin && \
         tar -I pigz -cvf "${f%.exe}.tar.gz" "$f"; \
     done
 
-RUN arch=$(uname -m) ; \
-    case $arch in x86_64) arch=amd64 ;; aarch64) arch=arm64 ;; esac ; \
-    cp /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl-linux-${arch} \
-       /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl
-
 
 FROM registry.access.redhat.com/ubi9/nodejs-24@sha256:31c6e7f104ba24988f4dfd42371ff7d55b841c67f4aba9cefb3d37c7dd1984e9 as ui-builder
 
@@ -112,7 +107,6 @@ COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/migrat
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/central /stackrox/
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/compliance /stackrox/bin/
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl-*.tar.gz /assets/downloads/cli/
-COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/roxctl /stackrox/roxctl
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/kubernetes-sensor /stackrox/bin/
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/admission-control /stackrox/bin/
 COPY --from=go-builder /go/src/github.com/stackrox/rox/app/image/rhel/bin/config-controller /stackrox/bin/
