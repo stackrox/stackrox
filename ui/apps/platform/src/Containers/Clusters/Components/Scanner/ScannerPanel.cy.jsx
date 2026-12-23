@@ -1,32 +1,57 @@
-// ScannerPanel displays Scanner V4 health with database version visibility.
-// The database version row is now shown whenever runningPostgresVersion is available,
-// providing operators with visibility across all database states (MODE_NORMAL, MODE_FALLBACK, MODE_INVALID).
-//
-// Behavior covered by this change:
-// - Database version row shows for MODE_NORMAL databases (healthy state)
-// - Database version row shows for MODE_FALLBACK databases (downgraded to previous major)
-// - Database version row shows for MODE_INVALID databases if a version is available
-// - Database version row is hidden when no version is reported (null databaseStatus)
-// - Database version row is hidden when runningPostgresVersion is empty
-//
-// Status label behavior:
-// - MODE_NORMAL with ready pods → "Healthy"
-// - MODE_FALLBACK → "Degraded"
-// - MODE_INVALID → "Unhealthy"
-// - No pods ready → "Unhealthy"
-//
-// Full component integration tests are covered through E2E tests with ClusterDetailPanel.
+import { resolveDbHealthStatus } from './ScannerPanel';
+import { healthStatusLabels } from '../../cluster.constants';
 
 describe(Cypress.spec.relative, () => {
-    it('documents the database version row visibility behavior', () => {
-        // This test documents the behavior change in source control.
-        // The logic was changed from:
-        //   databaseVersion = databaseStatus?.mode !== 'MODE_NORMAL' ? ... : ''
-        // To:
-        //   databaseVersion = databaseStatus?.runningPostgresVersion ?? ''
-        //
-        // This ensures operators always see what database version Scanner V4 is running,
-        // for visibility into the system state across all modes.
-        expect(true).to.be.true;
+    describe('resolveDbHealthStatus', () => {
+        it('returns n/a when desiredPods is undefined or 0', () => {
+            expect(resolveDbHealthStatus(undefined, 1, null)).to.equal('n/a');
+            expect(resolveDbHealthStatus(0, 1, null)).to.equal('n/a');
+        });
+
+        it('returns UNHEALTHY when no pods are ready', () => {
+            expect(resolveDbHealthStatus(1, 0, null)).to.equal(healthStatusLabels.UNHEALTHY);
+            expect(resolveDbHealthStatus(1, undefined, null)).to.equal(healthStatusLabels.UNHEALTHY);
+        });
+
+        it('returns UNHEALTHY when database mode is MODE_INVALID', () => {
+            expect(
+                resolveDbHealthStatus(1, 1, {
+                    mode: 'MODE_INVALID',
+                    runningPostgresVersion: '',
+                    expectedPostgresVersion: '',
+                    lastUpdated: null,
+                })
+            ).to.equal(healthStatusLabels.UNHEALTHY);
+        });
+
+        it('returns DEGRADED when database mode is MODE_FALLBACK', () => {
+            expect(
+                resolveDbHealthStatus(1, 1, {
+                    mode: 'MODE_FALLBACK',
+                    runningPostgresVersion: '15.17',
+                    expectedPostgresVersion: '16',
+                    lastUpdated: '2026-12-16T12:00:00Z',
+                })
+            ).to.equal(healthStatusLabels.DEGRADED);
+        });
+
+        it('returns HEALTHY when database mode is MODE_NORMAL', () => {
+            expect(
+                resolveDbHealthStatus(1, 1, {
+                    mode: 'MODE_NORMAL',
+                    runningPostgresVersion: '16.15',
+                    expectedPostgresVersion: '16',
+                    lastUpdated: '2026-12-16T12:00:00Z',
+                })
+            ).to.equal(healthStatusLabels.HEALTHY);
+        });
+
+        it('returns HEALTHY when database status is null', () => {
+            expect(resolveDbHealthStatus(1, 1, null)).to.equal(healthStatusLabels.HEALTHY);
+        });
+
+        it('returns HEALTHY when database status is undefined', () => {
+            expect(resolveDbHealthStatus(1, 1, undefined)).to.equal(healthStatusLabels.HEALTHY);
+        });
     });
 });
