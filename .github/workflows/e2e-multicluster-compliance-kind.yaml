@@ -45,7 +45,9 @@ jobs:
             echo "::error::Invalid image tag"
             exit 1
           fi
-          operator_tag="$(BUILD_TAG="$tag" make -C operator --quiet --no-print-directory tag)"
+          # Match roxie's MainTag.ToOperatorTag for the operator and its bundle.
+          operator_tag="${tag//-dirty/}"
+          operator_tag="${operator_tag//.x/.0}"
           {
             echo "MAIN_IMAGE_TAG=$tag"
             echo "OPERATOR_IMAGE_TAG=$operator_tag"
@@ -56,7 +58,7 @@ jobs:
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
           limit: 1800
-          # Unlike the operator image, roxie's bundle comes from rhacs-eng.
+          # Roxie falls back to rhacs-eng because CI publishes the bundle only there.
           image: |
             stackrox-io/main:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
