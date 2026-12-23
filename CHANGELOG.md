@@ -51,6 +51,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 - ROX-25678: JSON requests to `/v1/nodecves/suppress` and `/v1/clustercves/suppress` now require durations in protobuf seconds format. For example, send `"86400s"` for 24 hours. Legacy values such as `"24h"` return HTTP 400.
 - ROX-36856: The Compliance 1.0 API has been removed. The `ComplianceService` and `ComplianceManagementService` gRPC services, their `/v1/compliance/*` REST equivalents, and the `/api/compliance/export/csv` export endpoint are no longer served. Use Compliance (v2), backed by the Compliance Operator, instead.
 - ROX-36856: The Splunk TA Compliance feed at `/api/splunk/ta/compliance` has been retired and now responds with HTTP 410 Gone rather than returning data, so that stale feed configurations fail loudly instead of silently reporting zero compliance findings. Remove the Compliance modular input from your Splunk TA configuration. **There is no Splunk replacement for this feed.** Note that this also affects Compliance Operator results: those were previously routed into Compliance 1.0 storage and surfaced through this feed, and they are no longer delivered to Splunk. Compliance Operator results remain available in the product through Compliance (v2).
+- `/stackrox/roxctl` executable is removed from the `main` container image. If `roxctl` binary is needed, `/assets/downloads/cli/` directory in the `main` image has gzipped executables for various platforms and architectures. Also, there's a dedicated `roxctl` container image.
 
 ### Deprecated Features
 
