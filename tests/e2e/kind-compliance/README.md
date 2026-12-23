@@ -10,8 +10,27 @@ The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Complia
 
 ## Run locally
 
-Use an exclusive Linux Docker daemon: `cloud-provider-kind` watches all kind clusters on the daemon.
+Use an already provisioned, exclusive Docker daemon on your Linux host. `cloud-provider-kind` watches all kind clusters on the selected daemon.
 Install kind, [kind-ocp v0.5.3](https://github.com/stackrox/kind-ocp/releases/tag/v0.5.3), cloud-provider-kind v0.12.0, kubectl, jq, Bats, and the repository's Go test tools. Run from the repository root.
+
+Start a dedicated shell with `bash` and use it for setup, inspection, and deletion.
+Set the socket path below, or replace the assignment with the commented command for an existing named context that points to the dedicated local socket.
+All three tools use the Docker CLI. Use `DOCKER_HOST` to select the socket without changing your active context.
+This recipe does not cover remote daemons or Podman. StackRox's `CONTAINER_ENGINE=podman` convention does not change the Docker provider used by kind-ocp v0.5.3.
+
+```bash
+unset DOCKER_CONTEXT
+DOCKER_HOST=unix:///run/docker-compliance/docker.sock
+# DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}' -- compliance-e2e)" || exit 1
+if [[ $DOCKER_HOST != unix:///* || ! -S ${DOCKER_HOST#unix://} ]]; then
+  printf 'Expected a local Docker socket, got: %s\n' "$DOCKER_HOST" >&2
+  exit 1
+fi
+export DOCKER_HOST KIND_EXPERIMENTAL_PROVIDER=docker
+docker info --format 'Docker daemon: {{.Name}} ({{.ID}})' || exit 1
+```
+
+Confirm that the reported daemon is the dedicated one, then run the suite:
 
 ```bash
 export MAIN_IMAGE_TAG="..."  # Published StackRox image tag from quay.io/stackrox-io
@@ -40,10 +59,12 @@ suite=tests/e2e/kind-compliance
 ```
 
 The block stops its provider on exit. Keep the clusters and private workspace if you want to inspect them or repeat the run.
-When finished, delete the clusters and discard the workspace, which contains Central credentials:
+When finished, delete the clusters from the same shell. If you opened a new shell, repeat the selection above with the **same socket** before deleting.
+Then discard the workspace, which contains Central credentials.
 
 ```bash
-kind-ocp delete --config '' --prefix co-ci
+env -u DOCKER_CONTEXT DOCKER_HOST="${DOCKER_HOST:?Select the same Docker socket used for setup}" \
+  kind-ocp delete --config '' --prefix co-ci
 ```
 
 ## CI
