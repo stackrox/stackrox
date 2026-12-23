@@ -15,25 +15,14 @@ SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROXIE="$SUITE_DIR/../../../scripts/roxie.sh"
 CO_NS=openshift-compliance
 
-# KUBECONFIG is a single file, not a colon-separated list.
-inventory="$(jq -ces '
-  if length == 1 then .[0] else empty end
-  | select(type == "object" and length == 2)
-  | select(all(to_entries[];
-      (.key | test("\\A[a-z0-9][a-z0-9-]*\\z"))
-      and .value.context == ("kind-" + .key)
-      and (.value.kubeconfig | type == "string" and length > 0
-           and (test("[:\u0000\r\n]") | not))
-    ))
-' -- "$CLUSTERS_FILE")" || die "expected two kind-ocp inventory entries with kubeconfigs and matching contexts"
-mapfile -t names < <(jq -r 'keys[]' <<<"$inventory")
+# kind-ocp produces the inventory: exactly two clusters, kubeconfigs under
+# its state tree, and kind's context already current in each kubeconfig.
+mapfile -t names < <(jq -r 'keys[]' -- "$CLUSTERS_FILE")
+(( ${#names[@]} == 2 )) || die "expected exactly two clusters in $CLUSTERS_FILE"
 kubeconfigs=()
 for name in "${names[@]}"; do
-  kubeconfig="$(jq -r --arg name "$name" '.[$name].kubeconfig' <<<"$inventory")"
+  kubeconfig="$(jq -r --arg name "$name" '.[$name].kubeconfig' -- "$CLUSTERS_FILE")"
   [[ -f "$kubeconfig" ]] || die "missing kubeconfig for $name"
-  [[ ! "$kubeconfig" -ef "${kubeconfigs[0]:-}" ]] || die "clusters must use distinct kubeconfigs"
-  [[ "$(kubectl --kubeconfig="$kubeconfig" config current-context)" == "kind-$name" ]] \
-    || die "unexpected current context in kubeconfig for $name"
   kubectl --kubeconfig="$kubeconfig" --request-timeout=30s get --raw /readyz >/dev/null
   kubeconfigs+=("$kubeconfig")
 done
