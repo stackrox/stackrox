@@ -17,7 +17,7 @@ import (
 	deploymentStore "github.com/stackrox/rox/central/deployment/datastore"
 	discoveredClustersDS "github.com/stackrox/rox/central/discoveredclusters/datastore"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	podStore "github.com/stackrox/rox/central/pod/datastore"
 	processIndicatorDatastore "github.com/stackrox/rox/central/processindicator/datastore"
 	"github.com/stackrox/rox/generated/storage"
@@ -604,29 +604,29 @@ func newIndicatorWithDeploymentAndPod(id string, age time.Duration, deploymentID
 }
 
 func (s *PostgresPruningSuite) TestPruneImageWorkloadHistory() {
-	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	ds := workloadHistoryDS.GetTestPostgresDataStore(s.T(), s.testDB.DB)
 	now := time.Now()
 	oldest := newImageWorkloadHistory("image-1", now.Add(-2*time.Minute))
 	middle := newImageWorkloadHistory("image-1", now.Add(-time.Minute))
 	newest := newImageWorkloadHistory("image-1", now)
 	otherImage := newImageWorkloadHistory("image-2", now.Add(-time.Hour))
-	s.Require().NoError(ds.Insert(s.ctx, oldest, middle, newest, otherImage))
+	s.Require().NoError(ds.Upsert(s.ctx, oldest, middle, newest, otherImage))
 
 	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 1)
 
+	// Pruning should only leave the newest entry for each image.
 	history, err := ds.GetByImageID(s.ctx, "image-1")
 	s.Require().NoError(err)
-	s.Require().Len(history, 1)
-	s.Equal(newest.GetId(), history[0].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{newest}, history)
 
+	// Pruning should only leave the newest entry for each image.
 	history, err = ds.GetByImageID(s.ctx, "image-2")
 	s.Require().NoError(err)
-	s.Require().Len(history, 1)
-	s.Equal(otherImage.GetId(), history[0].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{otherImage}, history)
 }
 
 func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryKeepsNewestK() {
-	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	ds := workloadHistoryDS.GetTestPostgresDataStore(s.T(), s.testDB.DB)
 	now := time.Now()
 	oldest := newImageWorkloadHistory("image-1", now.Add(-4*time.Minute))
 	secondOldest := newImageWorkloadHistory("image-1", now.Add(-3*time.Minute))
@@ -637,30 +637,31 @@ func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryKeepsNewestK() {
 	image2Newer := newImageWorkloadHistory("image-2", now.Add(-time.Minute))
 	// Fewer than K entries: unchanged.
 	image3 := newImageWorkloadHistory("image-3", now)
-	s.Require().NoError(ds.Insert(s.ctx, oldest, secondOldest, thirdOldest, newest, image2Older, image2Newer, image3))
+	s.Require().NoError(ds.Upsert(s.ctx, oldest, secondOldest, thirdOldest, newest, image2Older, image2Newer, image3))
 
 	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 2)
 
+	// Pruning should keep the up-to K most recent history entries per image,
+	// ordered by increasing age.
 	history, err := ds.GetByImageID(s.ctx, "image-1")
 	s.Require().NoError(err)
-	s.Require().Len(history, 2)
-	s.Equal(newest.GetId(), history[0].GetId())
-	s.Equal(thirdOldest.GetId(), history[1].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{newest, thirdOldest}, history)
 
+	// Pruning should keep the up-to K most recent history entries per image,
+	// ordered by increasing age. (exact count match -> no change)
 	history, err = ds.GetByImageID(s.ctx, "image-2")
 	s.Require().NoError(err)
-	s.Require().Len(history, 2)
-	s.Equal(image2Newer.GetId(), history[0].GetId())
-	s.Equal(image2Older.GetId(), history[1].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{image2Newer, image2Older}, history)
 
+	// Pruning should keep the up-to K most recent history entries per image,
+	// ordered by increasing age. (less than K -> no change)
 	history, err = ds.GetByImageID(s.ctx, "image-3")
 	s.Require().NoError(err)
-	s.Require().Len(history, 1)
-	s.Equal(image3.GetId(), history[0].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{image3}, history)
 }
 
 func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryTieBreaksByID() {
-	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	ds := workloadHistoryDS.GetTestPostgresDataStore(s.T(), s.testDB.DB)
 	removedAt := time.Now()
 	first := newImageWorkloadHistory("image-1", removedAt)
 	second := newImageWorkloadHistory("image-1", removedAt)
@@ -669,31 +670,35 @@ func (s *PostgresPruningSuite) TestPruneImageWorkloadHistoryTieBreaksByID() {
 	if second.GetId() > first.GetId() {
 		keep = second
 	}
-	s.Require().NoError(ds.Insert(s.ctx, first, second))
+	s.Require().NoError(ds.Upsert(s.ctx, first, second))
 
 	PruneImageWorkloadHistory(s.ctx, s.testDB.DB, 1)
 
 	history, err := ds.GetByImageID(s.ctx, "image-1")
 	s.Require().NoError(err)
-	s.Require().Len(history, 1)
-	s.Equal(keep.GetId(), history[0].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{keep}, history)
 }
 
 func (s *PostgresPruningSuite) TestPruneOrphanedImageWorkloadHistory() {
 	imageV2DS := imageV2Datastore.GetTestPostgresDataStore(s.T(), s.testDB.DB)
 	s.Require().NoError(imageV2DS.UpsertImage(s.ctx, &storage.ImageV2{Id: "image-1"}))
 
-	ds := workloadhistory.GetTestPostgresDataStore(s.T(), s.testDB.DB)
+	ds := workloadHistoryDS.GetTestPostgresDataStore(s.T(), s.testDB.DB)
 	existing := newImageWorkloadHistory("image-1", time.Now())
 	orphaned := newImageWorkloadHistory("image-2", time.Now())
-	s.Require().NoError(ds.Insert(s.ctx, existing, orphaned))
+	s.Require().NoError(ds.Upsert(s.ctx, existing, orphaned))
+
+	// Capture state of image workload history before
+	historyBefore, err := ds.GetByImageIDs(s.ctx, []string{"image-1", "image-2"})
+	s.Require().NoError(err)
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{existing}, historyBefore["image-1"])
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{orphaned}, historyBefore["image-2"])
 
 	PruneOrphanedImageWorkloadHistory(s.ctx, s.testDB.DB)
 
 	history, err := ds.GetByImageID(s.ctx, "image-1")
 	s.Require().NoError(err)
-	s.Require().Len(history, 1)
-	s.Equal(existing.GetId(), history[0].GetId())
+	protoassert.SlicesEqual(s.T(), []*storage.ImageWorkloadHistory{existing}, history)
 
 	history, err = ds.GetByImageID(s.ctx, "image-2")
 	s.Require().NoError(err)

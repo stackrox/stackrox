@@ -27,7 +27,7 @@ import (
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
 	imageV2DatastoreMocks "github.com/stackrox/rox/central/imagev2/datastore/mocks"
 	imageV2Postgres "github.com/stackrox/rox/central/imagev2/datastore/store/postgres"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	logimbueDataStore "github.com/stackrox/rox/central/logimbue/store"
 	namespaceMocks "github.com/stackrox/rox/central/namespace/datastore/mocks"
 	networkBaselineMocks "github.com/stackrox/rox/central/networkbaseline/manager/mocks"
@@ -74,6 +74,7 @@ import (
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	filterMocks "github.com/stackrox/rox/pkg/process/filter/mocks"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/protoconv"
 	"github.com/stackrox/rox/pkg/sac"
@@ -3189,26 +3190,63 @@ func TestPruneImageWorkloadHistoryFlagOff(t *testing.T) {
 	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "false")
 
 	testDB := pgtest.ForT(t)
-	ctx := sac.WithAllAccess(context.Background())
-	ds := workloadhistory.GetTestPostgresDataStore(t, testDB.DB)
+	ctx := sac.WithAllAccess(t.Context())
+	ds := workloadHistoryDS.GetTestPostgresDataStore(t, testDB.DB)
 
 	now := time.Now()
 	earlier := now.Add(-time.Minute)
+	image1Newer := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)}
+	image1Older := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&earlier)}
+	missingImage := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "missing-image", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)}
 	entries := []*storage.ImageWorkloadHistory{
-		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
-		{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&earlier)},
-		{Id: uuid.NewV4().String(), ImageIdV2: "missing-image", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)},
+		image1Newer,
+		image1Older,
+		missingImage,
 	}
-	require.NoError(t, ds.Insert(ctx, entries...))
+	require.NoError(t, ds.Upsert(ctx, entries...))
 
 	gc := &garbageCollectorImpl{postgres: testDB.DB}
 	gc.pruneImageWorkloadHistory()
 
 	history, err := ds.GetByImageID(ctx, "image-1")
 	require.NoError(t, err)
-	require.Len(t, history, 2)
+	protoassert.SlicesEqual(t, []*storage.ImageWorkloadHistory{image1Newer, image1Older}, history)
 
 	history, err = ds.GetByImageID(ctx, "missing-image")
 	require.NoError(t, err)
-	require.Len(t, history, 1)
+	protoassert.SlicesEqual(t, []*storage.ImageWorkloadHistory{missingImage}, history)
+}
+
+func TestPruneImageWorkloadHistoryFlagOn(t *testing.T) {
+	t.Setenv(features.ImageWorkloadHistory.EnvVar(), "true")
+
+	testDB := pgtest.ForT(t)
+	ctx := sac.WithAllAccess(t.Context())
+	ds := workloadHistoryDS.GetTestPostgresDataStore(t, testDB.DB)
+
+	now := time.Now()
+	earlier := now.Add(-time.Minute)
+	image1Newer := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)}
+	image1Older := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "image-1", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&earlier)}
+	missingImage := &storage.ImageWorkloadHistory{Id: uuid.NewV4().String(), ImageIdV2: "missing-image", RemovedAt: protocompat.ConvertTimeToTimestampOrNil(&now)}
+	entries := []*storage.ImageWorkloadHistory{
+		image1Newer,
+		image1Older,
+		missingImage,
+	}
+	require.NoError(t, ds.Upsert(ctx, entries...))
+
+	imageV2DS := imageV2Datastore.GetTestPostgresDataStore(t, testDB.DB)
+	require.NoError(t, imageV2DS.UpsertImage(ctx, &storage.ImageV2{Id: "image-1"}))
+
+	gc := &garbageCollectorImpl{postgres: testDB.DB}
+	gc.pruneImageWorkloadHistory()
+
+	history, err := ds.GetByImageID(ctx, "image-1")
+	require.NoError(t, err)
+	protoassert.SlicesEqual(t, []*storage.ImageWorkloadHistory{image1Newer}, history)
+
+	history, err = ds.GetByImageID(ctx, "missing-image")
+	require.NoError(t, err)
+	assert.Empty(t, history)
 }
