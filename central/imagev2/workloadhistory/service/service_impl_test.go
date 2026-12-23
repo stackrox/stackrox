@@ -9,12 +9,13 @@ import (
 	imageV2Views "github.com/stackrox/rox/central/imagev2/views"
 	viewMocks "github.com/stackrox/rox/central/imagev2/views/mocks"
 	"github.com/stackrox/rox/central/imagev2/workloadhistory"
-	historyMocks "github.com/stackrox/rox/central/imagev2/workloadhistory/mocks"
+	historyMocks "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore/mocks"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	v2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/features"
 	grpcTestutils "github.com/stackrox/rox/pkg/grpc/testutils"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	"github.com/stackrox/rox/pkg/search"
@@ -56,7 +57,7 @@ func (s *ServiceTestSuite) TestListImageWorkloadHistory() {
 	mockHistory := historyMocks.NewMockDataStore(s.ctrl)
 	mockView := viewMocks.NewMockImageIdentityView(s.ctrl)
 	svc := &serviceImpl{imageDS: mockImageDS, imageWorkloadHistory: mockHistory, imageView: mockView}
-	ctx := sac.WithAllAccess(context.Background())
+	ctx := sac.WithAllAccess(s.T().Context())
 
 	rows := []*imageV2Views.ImageIdentityResponse{
 		{ImageID: "image-1", ImageName: "repo/one:tag", ImageSHA: "sha256:one"},
@@ -92,30 +93,46 @@ func (s *ServiceTestSuite) TestListImageWorkloadHistory() {
 
 	resp, err := svc.ListImageWorkloadHistory(ctx, &v2.ListImageWorkloadHistoryRequest{})
 	require.NoError(s.T(), err)
-	require.Len(s.T(), resp.GetImages(), 2)
+	expected := &v2.ListImageWorkloadHistoryResponse{
+		Images: []*v2.ImageWorkloadHistory{
+			{
+				Id:     "image-1",
+				Digest: "sha256:one",
+				Name:   "repo/one:tag",
+				History: []*v2.WorkloadHistory{
+					{
+						WorkloadName: "workload-1",
+						WorkloadId:   "workload-id-1",
+						WorkloadType: "Deployment",
+						Namespace:    "namespace",
+						Cluster:      "cluster",
+						RemovedAt:    removedAt,
+					},
+				},
+			},
+			{
+				Id:     "image-2",
+				Digest: "sha256:two",
+				Name:   "repo/two:tag",
+			},
+		},
+	}
+	protoassert.Equal(s.T(), expected, resp)
 
-	assert.Equal(s.T(), "image-1", resp.GetImages()[0].GetId())
-	assert.Equal(s.T(), "repo/one:tag", resp.GetImages()[0].GetName())
-	assert.Equal(s.T(), "sha256:one", resp.GetImages()[0].GetDigest())
-	require.Len(s.T(), resp.GetImages()[0].GetHistory(), 1)
-	entry := resp.GetImages()[0].GetHistory()[0]
-	assert.Equal(s.T(), "workload-1", entry.GetWorkloadName())
-	assert.Equal(s.T(), "workload-id-1", entry.GetWorkloadId())
-	assert.Equal(s.T(), "Deployment", entry.GetWorkloadType())
-	assert.Equal(s.T(), "namespace", entry.GetNamespace())
-	assert.Equal(s.T(), "cluster", entry.GetCluster())
-	assert.Equal(s.T(), removedAt, entry.GetRemovedAt())
-	assert.Empty(s.T(), resp.GetImages()[1].GetHistory())
-
+	expectedQuery1 := &v1.Query{Pagination: &v1.QueryPagination{Limit: defaultPageSize}}
+	protoassert.SlicesEqual(s.T(), []*v1.Query{expectedQuery1}, queries)
 	assert.Equal(s.T(), defaultPageSize, queries[0].GetPagination().GetLimit())
 
+	// Reset query capture
+	queries = nil
 	_, err = svc.ListImageWorkloadHistory(ctx, &v2.ListImageWorkloadHistoryRequest{
 		Query:              &v2.RawQuery{Pagination: &v2.Pagination{Limit: 6000}},
 		InactiveImagesOnly: true,
 	})
 	require.NoError(s.T(), err)
-	assert.Equal(s.T(), maxPageSize, queries[1].GetPagination().GetLimit())
-	assert.Contains(s.T(), queries[1].String(), search.DeploymentContainerName.String())
+	require.Len(s.T(), queries, 1)
+	assert.Equal(s.T(), maxPageSize, queries[0].GetPagination().GetLimit())
+	assert.Contains(s.T(), queries[0].String(), search.DeploymentContainerName.String())
 }
 
 func (s *ServiceTestSuite) TestGetImageWorkloadHistory() {

@@ -3,7 +3,6 @@
 package views_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -39,7 +38,7 @@ func (s *ImageIdentityViewTestSuite) SetupSuite() {
 
 func (s *ImageIdentityViewTestSuite) TestList() {
 	pool := pgtest.ForT(s.T())
-	ctx := sac.WithAllAccess(context.Background())
+	ctx := sac.WithAllAccess(s.T().Context())
 	now := time.Now()
 
 	imageStore := imageV2DS.GetTestPostgresDataStore(s.T(), pool.DB)
@@ -77,11 +76,19 @@ func (s *ImageIdentityViewTestSuite) TestList() {
 	// Newest image first.
 	rows, err := view.List(ctx, &v1.Query{Pagination: &v1.QueryPagination{Limit: 100}})
 	require.NoError(s.T(), err)
-	require.Len(s.T(), rows, 2)
-	assert.Equal(s.T(), "image-inactive", rows[0].ImageID)
-	assert.Equal(s.T(), "repo/inactive:tag", rows[0].ImageName)
-	assert.Equal(s.T(), "sha256:inactive", rows[0].ImageSHA)
-	assert.Equal(s.T(), "image-active", rows[1].ImageID)
+	expectedIdentities := []*imageV2Views.ImageIdentityResponse{
+		{
+			ImageID: "image-inactive",
+			ImageName: "repo/inactive:tag",
+			ImageSHA: "sha256:inactive",
+		},
+		{
+			ImageID: "image-active",
+			ImageName: "repo/active:tag",
+			ImageSHA: "sha256:active",
+		},
+	}
+	assert.Equal(s.T(), expectedIdentities, rows)
 
 	// Only the image without a deployment container remains.
 	inactive := search.NewQueryBuilder().AddNullField(search.DeploymentContainerName).ProtoQuery()
@@ -89,6 +96,12 @@ func (s *ImageIdentityViewTestSuite) TestList() {
 	query.Pagination = &v1.QueryPagination{Limit: 100}
 	rows, err = view.List(ctx, query)
 	require.NoError(s.T(), err)
-	require.Len(s.T(), rows, 1)
-	assert.Equal(s.T(), "image-inactive", rows[0].ImageID)
+	expectedInactiveIdentities := []*imageV2Views.ImageIdentityResponse{
+		{
+			ImageID: "image-inactive",
+			ImageName: "repo/inactive:tag",
+			ImageSHA: "sha256:inactive",
+		},
+	}
+	assert.Equal(s.T(), expectedInactiveIdentities, rows)
 }

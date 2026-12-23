@@ -8,6 +8,7 @@ import (
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
 	imageV2Views "github.com/stackrox/rox/central/imagev2/views"
 	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	v2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
@@ -16,7 +17,6 @@ import (
 	"github.com/stackrox/rox/pkg/grpc/authz/perrpc"
 	"github.com/stackrox/rox/pkg/grpc/authz/user"
 	"github.com/stackrox/rox/pkg/sac"
-	"github.com/stackrox/rox/pkg/sac/effectiveaccessscope"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
@@ -32,8 +32,6 @@ const (
 
 var authorizer = perrpc.FromMap(map[authz.Authorizer][]string{
 	user.With(
-		permissions.View(resources.Namespace),
-		permissions.View(resources.Cluster),
 		permissions.View(resources.Deployment),
 		permissions.View(resources.Image),
 	): {
@@ -46,8 +44,21 @@ type serviceImpl struct {
 	v2.UnimplementedImageWorkloadHistoryServiceServer
 
 	imageDS              imageV2DS.DataStore
-	imageWorkloadHistory workloadhistory.DataStore
+	imageWorkloadHistory workloadHistoryDS.DataStore
 	imageView            imageV2Views.ImageIdentityView
+}
+
+// New returns a new image workload history service.
+func newService(
+	imageDS imageV2DS.DataStore,
+	imageWorkloadHistory workloadHistoryDS.DataStore,
+	imageView imageV2Views.ImageIdentityView,
+) Service {
+	return &serviceImpl{
+		imageDS:              imageDS,
+		imageWorkloadHistory: imageWorkloadHistory,
+		imageView:            imageView,
+	}
 }
 
 // RegisterServiceServer registers this service with the given gRPC server.
@@ -159,12 +170,11 @@ func withInactiveImagesOnly(query *v1.Query) *v1.Query {
 
 func requireUnrestrictedDeploymentAndImageAccess(ctx context.Context) error {
 	for _, resource := range []permissions.ResourceMetadata{resources.Deployment, resources.Image} {
-		scope, err := sac.ForResource(resource).ScopeChecker(ctx, storage.Access_READ_ACCESS).EffectiveAccessScope(
-			permissions.ResourceWithAccess{Resource: resource, Access: storage.Access_READ_ACCESS})
+		allowed, err := sac.ForResource(resource).ReadAllowed(ctx)
 		if err != nil {
 			return err
 		}
-		if scope == nil || scope.State != effectiveaccessscope.Included {
+		if !allowed {
 			return sac.ErrResourceAccessDenied
 		}
 	}

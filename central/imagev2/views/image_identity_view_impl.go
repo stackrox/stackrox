@@ -14,13 +14,19 @@ import (
 	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
 )
 
+const (
+	defaultPageSize = int32(100)
+)
+
 var (
-	imageIdentityQueryTimeout = env.PostgresVMStatementTimeout.DurationSetting()
+	imageIdentityQueryTimeout = env.PostgresLongStatementTimeout.DurationSetting()
 
 	imageIdentityDefaultSort = []*v1.QuerySortOption{
 		{Field: search.LastUpdatedTime.String(), Reversed: true},
 		{Field: search.ImageID.String()},
 	}
+
+	_ ImageIdentityView = (*imageIdentityViewImpl)(nil)
 )
 
 type imageIdentityViewImpl struct {
@@ -42,7 +48,7 @@ func (v *imageIdentityViewImpl) List(ctx context.Context, query *v1.Query) ([]*I
 	queryCtx, cancel := contextutil.ContextWithTimeoutIfNotExists(ctx, imageIdentityQueryTimeout)
 	defer cancel()
 
-	results := make([]*ImageIdentityResponse, 0, paginated.GetLimit(query.GetPagination().GetLimit(), 100))
+	results := make([]*ImageIdentityResponse, 0, paginated.GetLimit(query.GetPagination().GetLimit(), defaultPageSize))
 	err := pgSearch.RunSelectRequestForSchemaFn(queryCtx, v.db, schema.ImagesV2Schema, query, func(row *ImageIdentityResponse) error {
 		results = append(results, row)
 		return nil
