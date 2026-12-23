@@ -42,7 +42,6 @@ import {
     getHiddenSeverities,
     getStatusesForExceptionCount,
     getVulnStateScopedQueryString,
-    getWorkloadUserSearchFilter,
     parseQuerySearchFilter,
 } from '../../utils/searchUtils';
 import CvePageHeader from '../../components/CvePageHeader';
@@ -200,8 +199,7 @@ function ImageCvePage({
     const urlParams = useParams();
     const cveId = urlParams.cveId ?? '';
     const exactCveId = wrapInQuotes(cveId);
-    const { searchFilter: urlSearchFilter, setSearchFilter } = useURLSearch();
-    const searchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
+    const { searchFilter, setSearchFilter } = useURLSearch();
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
     const query = getVulnStateScopedQueryString(
         {

@@ -50,11 +50,7 @@ import getImageScanMessage from '../utils/getImageScanMessage';
 import { DEFAULT_VM_PAGE_SIZE } from '../../constants';
 import { getImageBaseNameDisplay } from '../utils/images';
 import { wrapInQuotes } from 'utils/searchUtils';
-import {
-    getRegexScopedQueryString,
-    getWorkloadUserSearchFilter,
-    parseQuerySearchFilter,
-} from '../../utils/searchUtils';
+import { getRegexScopedQueryString, parseQuerySearchFilter } from '../../utils/searchUtils';
 import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import type { defaultColumns as deploymentResourcesDefaultColumns } from './DeploymentResourceTable';
 import { createScheduledReportForImageVulnerabilitiesURL } from '../../Reports/ImageVulnerabilityReports/imageVulnerabilityReports.utils';
@@ -132,8 +128,7 @@ function ImagePage({
     const pagination = useURLPagination(DEFAULT_VM_PAGE_SIZE);
 
     // Search filter management
-    const { searchFilter: urlSearchFilter, setSearchFilter } = useURLSearch();
-    const searchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
+    const { searchFilter, setSearchFilter } = useURLSearch();
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 
     const { hasReadWriteAccess } = usePermissions();

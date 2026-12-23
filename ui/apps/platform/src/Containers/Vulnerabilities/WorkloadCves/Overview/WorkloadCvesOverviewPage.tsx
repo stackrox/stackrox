@@ -50,7 +50,6 @@ import { normalizeLocalStorageKeys } from '../../utils/localStorageUtils';
 import {
     getNamespaceViewPagePath,
     getRegexScopedQueryString,
-    getWorkloadUserSearchFilter,
     normalizeSearchFilterKeys,
     parseQuerySearchFilter,
 } from '../../utils/searchUtils';
@@ -161,20 +160,15 @@ function WorkloadCvesOverviewPage({ canViewNamespaces }: { canViewNamespaces: bo
     );
 
     const { searchFilter: urlSearchFilter, setSearchFilter: setURLSearchFilter } = useURLSearch();
-    const userSearchFilter = getWorkloadUserSearchFilter(urlSearchFilter, baseSearchFilter);
     const isFirstRender = useIsFirstRender();
 
     // If this is the first render of the page, and no other filters are applied, use the default filters
     // as the search filters to apply on the first run of the query. This will only happen once, and on a
     // subsequent render the default filters will be synced with the URL params and page state, if needed.
-    const shouldSyncDefaultFilters =
-        isFirstRender && isEmpty(userSearchFilter) && isViewingWithCves;
+    const shouldSyncDefaultFilters = isFirstRender && isEmpty(urlSearchFilter) && isViewingWithCves;
     const searchFilter = shouldSyncDefaultFilters
-        ? getWorkloadUserSearchFilter(
-              localStorageValue.preferences.defaultFilters,
-              baseSearchFilter
-          )
-        : userSearchFilter;
+        ? localStorageValue.preferences.defaultFilters
+        : urlSearchFilter;
 
     const querySearchFilter = parseQuerySearchFilter(searchFilter);
 

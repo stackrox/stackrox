@@ -3,7 +3,6 @@ import {
     getHiddenSeverities,
     getNodeEntityPagePath,
     getWorkloadEntityPagePath,
-    getWorkloadUserSearchFilter,
     normalizeSearchFilterKeys,
     parseQuerySearchFilter,
 } from './searchUtils';
@@ -41,20 +40,6 @@ describe('normalizeSearchFilterKeys', () => {
             Namespace: ['stackrox'],
             CVE: ['CVE-2024-1234'],
         });
-    });
-});
-
-describe('getWorkloadUserSearchFilter', () => {
-    it('reserves the inactive view filter, including case and whitespace variants', () => {
-        const userFilter = {
-            'Inactive Image': 'false',
-            ' INACTIVE IMAGE ': ['false'],
-            CVE: 'sample',
-        };
-        expect(getWorkloadUserSearchFilter(userFilter, { 'Inactive Image': ['true'] })).toEqual({
-            CVE: 'sample',
-        });
-        expect(getWorkloadUserSearchFilter(userFilter, {})).toBe(userFilter);
     });
 });
 

@@ -8,7 +8,6 @@ import { searchFieldLabels } from 'types/searchOptions';
 import { getQueryString } from 'utils/queryStringUtils';
 import {
     applyRegexSearchModifiers,
-    deleteKeysCaseInsensitive,
     getRequestQueryStringForSearchFilter,
     getValueByCaseInsensitiveKey,
     searchValueAsArray,
@@ -150,23 +149,6 @@ export function normalizeSearchFilterKeys(searchFilter: SearchFilter): SearchFil
     });
 
     return normalized ?? searchFilter;
-}
-
-/**
- * Removes user-supplied `Inactive Image` keys when the view sets that filter.
- * Matching ignores case and surrounding whitespace. Returns the original filter if no key is removed.
- */
-export function getWorkloadUserSearchFilter(
-    searchFilter: SearchFilter,
-    baseSearchFilter: QuerySearchFilter
-): SearchFilter {
-    if (!('Inactive Image' in baseSearchFilter)) {
-        return searchFilter;
-    }
-    const keys = Object.keys(searchFilter).filter(
-        (key) => key.trim().toLowerCase() === 'inactive image'
-    );
-    return keys.length ? deleteKeysCaseInsensitive(searchFilter, keys) : searchFilter;
 }
 
 /**
