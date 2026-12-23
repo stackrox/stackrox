@@ -9,7 +9,7 @@ import (
 	"github.com/stackrox/rox/central/deployment/views"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
 	pbDS "github.com/stackrox/rox/central/processbaseline/datastore"
@@ -68,7 +68,7 @@ func newDataStore(
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
 	platformMatcher platformmatcher.PlatformMatcher) (DataStore, error) {
-	ds := newDatastoreImpl(storage, images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher, workloadhistory.Singleton())
+	ds := newDatastoreImpl(storage, images, imagesV2, baselines, networkFlows, risks, deletedDeploymentCache, processFilter, clusterRanker, nsRanker, deploymentRanker, platformMatcher, workloadHistoryDS.Singleton())
 
 	go ds.initializeRanker()
 	return ds, nil

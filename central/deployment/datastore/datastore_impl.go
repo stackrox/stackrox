@@ -13,7 +13,7 @@ import (
 	"github.com/stackrox/rox/central/globaldb"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	"github.com/stackrox/rox/central/metrics"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
@@ -48,7 +48,7 @@ type datastoreImpl struct {
 
 	images                 imageDS.DataStore
 	imagesV2               imageV2DS.DataStore
-	imageWorkloadHistory   workloadhistory.DataStore
+	imageWorkloadHistory   workloadHistoryDS.DataStore
 	networkFlows           nfDS.ClusterDataStore
 	baselines              pwDS.DataStore
 	risks                  riskDS.DataStore
@@ -76,7 +76,7 @@ func newDatastoreImpl(
 	nsRanker *ranking.Ranker,
 	deploymentRanker *ranking.Ranker,
 	platformMatcher platformmatcher.PlatformMatcher,
-	imageWorkloadHistory workloadhistory.DataStore) *datastoreImpl {
+	imageWorkloadHistory workloadHistoryDS.DataStore) *datastoreImpl {
 	return &datastoreImpl{
 		deploymentStore:        storage,
 		images:                 images,
@@ -373,7 +373,7 @@ func (ds *datastoreImpl) upsertDeployment(ctx context.Context, deployment *stora
 		removedAt := time.Now()
 		if removed := removedImageIDs(oldDeployment, deployment); len(removed) > 0 {
 			entries := buildHistoryEntries(oldDeployment, removed, removedAt)
-			if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
+			if err := ds.imageWorkloadHistory.Upsert(ctx, entries...); err != nil {
 				log.Errorw("failed to record image workload history", logging.String("deploymentId", deployment.GetId()), logging.Err(err))
 			}
 		}
@@ -450,7 +450,7 @@ func (ds *datastoreImpl) RemoveDeployment(ctx context.Context, clusterID, id str
 	} else if exists {
 		removedAt := time.Now()
 		entries := buildHistoryEntries(oldDeployment, imageIDsFromDeployment(oldDeployment).AsSlice(), removedAt)
-		if err := ds.imageWorkloadHistory.Insert(ctx, entries...); err != nil {
+		if err := ds.imageWorkloadHistory.Upsert(ctx, entries...); err != nil {
 			log.Errorw("failed to record image workload history", logging.String("deploymentId", id), logging.Err(err))
 		}
 	}

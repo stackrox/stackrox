@@ -8,7 +8,7 @@ import (
 	pgStore "github.com/stackrox/rox/central/deployment/datastore/internal/store/postgres"
 	imageDS "github.com/stackrox/rox/central/image/datastore"
 	imageV2DS "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	nfDS "github.com/stackrox/rox/central/networkgraph/flow/datastore"
 	platformmatcher "github.com/stackrox/rox/central/platform/matcher"
 	pbDS "github.com/stackrox/rox/central/processbaseline/datastore"
@@ -26,7 +26,7 @@ import (
 type DeploymentTestStoreParams struct {
 	ImagesDataStore                   imageDS.DataStore
 	ImagesV2DataStore                 imageV2DS.DataStore
-	ImageWorkloadHistoryDataStore     workloadhistory.DataStore
+	ImageWorkloadHistoryDataStore     workloadHistoryDS.DataStore
 	ProcessBaselinesDataStore         pbDS.DataStore
 	NetworkGraphFlowClustersDataStore nfDS.ClusterDataStore
 	RisksDataStore                    riskDS.DataStore
@@ -73,7 +73,7 @@ func GetTestPostgresDataStore(t testing.TB, pool postgres.DB) (DataStore, error)
 	dbStore := pgStore.FullStoreWrap(pgStore.New(pool), pool)
 	imageStore := imageDS.GetTestPostgresDataStore(t, pool)
 	imageV2Store := imageV2DS.GetTestPostgresDataStore(t, pool)
-	imageWorkloadHistoryStore := workloadhistory.GetTestPostgresDataStore(t, pool)
+	imageWorkloadHistoryStore := workloadHistoryDS.GetTestPostgresDataStore(t, pool)
 	processBaselineStore := pbDS.GetTestPostgresDataStore(t, pool)
 	networkFlowClusterStore, err := nfDS.GetTestPostgresClusterDataStore(t, pool)
 	if err != nil {

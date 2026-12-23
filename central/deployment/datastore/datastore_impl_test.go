@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	storeMocks "github.com/stackrox/rox/central/deployment/datastore/internal/store/mocks"
-	historyMocks "github.com/stackrox/rox/central/imagev2/workloadhistory/mocks"
+	historyMocks "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore/mocks"
 	flowMocks "github.com/stackrox/rox/central/networkgraph/flow/datastore/mocks"
 	matcherMocks "github.com/stackrox/rox/central/platform/matcher/mocks"
 	baselineMocks "github.com/stackrox/rox/central/processbaseline/datastore/mocks"
@@ -269,7 +269,7 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsertDeployment_ImageWorkloadHis
 	history := historyMocks.NewMockDataStore(suite.mockCtrl)
 	ds := newDatastoreImpl(suite.storage, nil, nil, nil, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
 
-	// History insert failure is best effort.
+	// History insert failure does not fail the deployment update (handled as best effort).
 	oldDeployment := &storage.Deployment{
 		Id:         "d1",
 		Containers: []*storage.Container{{Image: &storage.ContainerImage{IdV2: "image-a"}}},
@@ -280,11 +280,11 @@ func (suite *DeploymentDataStoreTestSuite) TestUpsertDeployment_ImageWorkloadHis
 	suite.storage.EXPECT().Get(gomock.Any(), "d1").Return(oldDeployment, true, nil)
 	suite.matcher.EXPECT().MatchDeployment(gomock.Any()).Return(false, nil)
 	suite.storage.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(nil)
-	history.EXPECT().Insert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
+	history.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
 
 	suite.NoError(ds.UpsertDeployment(suite.ctx, deployment))
 
-	// History read failure is best effort.
+	// Error on old deployment read does not trigger history insertion (handled as best effort).
 	deployment = &storage.Deployment{Id: "d2", Type: kubernetes.Deployment}
 	suite.storage.EXPECT().Get(gomock.Any(), "d2").Return(nil, false, errors.New("read failed"))
 	suite.matcher.EXPECT().MatchDeployment(gomock.Any()).Return(false, nil)
@@ -299,7 +299,7 @@ func (suite *DeploymentDataStoreTestSuite) TestRemoveDeployment_ImageWorkloadHis
 	baselines := baselineMocks.NewMockDataStore(suite.mockCtrl)
 	ds := newDatastoreImpl(suite.storage, nil, nil, baselines, nil, suite.riskStore, nil, suite.filter, nil, nil, ranking.NewRanker(), suite.matcher, history)
 
-	// History insert failure is best effort.
+	// History insert failure does not fail the deployment removal (handled as best effort).
 	const deploymentID = "d1"
 	oldDeployment := &storage.Deployment{
 		Id:         deploymentID,
@@ -310,11 +310,11 @@ func (suite *DeploymentDataStoreTestSuite) TestRemoveDeployment_ImageWorkloadHis
 	baselines.EXPECT().RemoveProcessBaselinesByDeployment(gomock.Any(), deploymentID).Return(nil)
 	suite.storage.EXPECT().Get(gomock.Any(), deploymentID).Return(oldDeployment, true, nil)
 	suite.storage.EXPECT().Delete(gomock.Any(), deploymentID).Return(nil)
-	history.EXPECT().Insert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
+	history.EXPECT().Upsert(gomock.Any(), gomock.Any()).Return(errors.New("history unavailable"))
 
 	suite.NoError(ds.RemoveDeployment(suite.ctx, "", deploymentID))
 
-	// History read failure is best effort.
+	// Old deployment lookup failure does not trigger history capture (handled as best effort).
 	const readFailureDeploymentID = "d2"
 	suite.riskStore.EXPECT().RemoveRisk(gomock.Any(), readFailureDeploymentID, gomock.Any()).Return(nil)
 	baselines.EXPECT().RemoveProcessBaselinesByDeployment(gomock.Any(), readFailureDeploymentID).Return(nil)

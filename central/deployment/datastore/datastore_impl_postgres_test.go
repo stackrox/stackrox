@@ -9,7 +9,7 @@ import (
 
 	imageDataStore "github.com/stackrox/rox/central/image/datastore"
 	imageV2Datastore "github.com/stackrox/rox/central/imagev2/datastore"
-	"github.com/stackrox/rox/central/imagev2/workloadhistory"
+	workloadHistoryDS "github.com/stackrox/rox/central/imagev2/workloadhistory/datastore"
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/cve"
@@ -751,8 +751,8 @@ func TestImageWorkloadHistoryWrites(t *testing.T) {
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)
 	require.NoError(t, err)
-	historyDS := workloadhistory.GetTestPostgresDataStore(t, pool.DB)
-	ctx := sac.WithAllAccess(context.Background())
+	historyDS := workloadHistoryDS.GetTestPostgresDataStore(t, pool.DB)
+	ctx := sac.WithAllAccess(t.Context())
 
 	// Two containers with the same image produce one history entry.
 	dep := newTestDeployment(uuid.NewV4().String(), "image-a", "image-a")
@@ -799,8 +799,8 @@ func TestImageWorkloadHistoryWritesDisabled(t *testing.T) {
 	pool := pgtest.ForT(t)
 	ds, err := GetTestPostgresDataStore(t, pool.DB)
 	require.NoError(t, err)
-	historyDS := workloadhistory.GetTestPostgresDataStore(t, pool.DB)
-	ctx := sac.WithAllAccess(context.Background())
+	historyDS := workloadHistoryDS.GetTestPostgresDataStore(t, pool.DB)
+	ctx := sac.WithAllAccess(t.Context())
 
 	dep := newTestDeployment(uuid.NewV4().String(), "image-a")
 	require.NoError(t, ds.UpsertDeployment(ctx, dep))
