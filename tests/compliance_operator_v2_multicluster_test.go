@@ -297,7 +297,7 @@ func requireClusterSuiteCheck(c *assert.CollectT, client ctrlClient.Client, scan
 }
 
 // Sensor creates the live ScanSettingBinding from the Central scan config,
-// named after the suite. It must reference the requested profile: without
+// named after the suite. It must reference only the requested profile: without
 // this check, any installed profile yielding PASS and FAIL rows under the
 // suite label would satisfy the UID-keyed comparison.
 func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, scanName, profile string, sc multiClusterTarget) {
@@ -306,14 +306,12 @@ func requireBindingProfileCheck(c *assert.CollectT, client ctrlClient.Client, sc
 	var binding complianceoperatorv1.ScanSettingBinding
 	err := client.Get(callCtx, types.NamespacedName{Name: scanName, Namespace: coNamespaceV2}, &binding)
 	require.NoErrorf(c, err, "getting ScanSettingBinding %s on cluster %q (%s)", scanName, sc.name, sc.id)
-	var found bool
-	for _, p := range binding.Profiles {
-		if p.Name == profile && p.Kind == "Profile" {
-			found = true
-		}
-	}
-	require.Truef(c, found, "ScanSettingBinding %s on cluster %q (%s) does not reference profile %q (profiles: %v)",
-		scanName, sc.name, sc.id, profile, binding.Profiles)
+	require.Lenf(c, binding.Profiles, 1, "ScanSettingBinding %s on cluster %q (%s) must reference exactly one profile",
+		scanName, sc.name, sc.id)
+	require.Equalf(c, profile, binding.Profiles[0].Name, "ScanSettingBinding %s on cluster %q (%s) profile name",
+		scanName, sc.name, sc.id)
+	require.Equalf(c, "Profile", binding.Profiles[0].Kind, "ScanSettingBinding %s on cluster %q (%s) profile kind",
+		scanName, sc.name, sc.id)
 }
 
 // Sensor forwards each ComplianceCheckResult object UID as the result id
