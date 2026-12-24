@@ -17,7 +17,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/baseimage"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	ops "github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/postgres"
@@ -506,12 +505,8 @@ func (s *storeImpl) upsert(ctx context.Context, obj *storage.ImageV2) error {
 
 	scanUpdated = scanUpdated || componentsEmpty
 
-	if features.BaseImageDetection.Enabled() {
-		// Re-verify base images when base image detection is enabled:
-		// 1. Legacy images may lack base image info if the feature was enabled after they were scanned.
-		// 2. User-provided base images may change over time.
-		scanUpdated = scanUpdated || baseimage.BaseImagesUpdated(oldImage.GetBaseImageInfo(), obj.GetBaseImageInfo())
-	}
+	// Persist a base-image change. Legacy images may lack base image info, and user-provided base images may change.
+	scanUpdated = scanUpdated || baseimage.BaseImagesUpdated(oldImage.GetBaseImageInfo(), obj.GetBaseImageInfo())
 
 	splitParts, err := common.Split(obj, scanUpdated)
 	if err != nil {
