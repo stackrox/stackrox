@@ -101,8 +101,8 @@ func TestUpgradeRefetchesLegacyTagCacheEntry(t *testing.T) {
 	mockRegistry.EXPECT().Match(gomock.Any()).Return(true).Times(2)
 	mockRegistry.EXPECT().ListTags(gomock.Any(), gomock.Any()).Return([]string{tag}, nil).Times(2)
 	mockRegistry.EXPECT().Source().Return(&storage.ImageIntegration{Id: "integration-1"}).Times(2)
-	mockRegistry.EXPECT().Metadata(gomock.Any()).DoAndReturn(func(_ *storage.Image) (*storage.ImageMetadata, error) {
-		return &storage.ImageMetadata{
+	mockRegistry.EXPECT().MetadataForAllPlatforms(gomock.Any()).DoAndReturn(func(_ *storage.Image) (*types.AllPlatformsMetadata, error) {
+		return allPlatforms(&storage.ImageMetadata{
 			V1: &storage.V1Metadata{
 				Created: timestamppb.Now(),
 				Layers: []*storage.ImageLayer{
@@ -112,7 +112,7 @@ func TestUpgradeRefetchesLegacyTagCacheEntry(t *testing.T) {
 			},
 			V2:        &storage.V2Metadata{Digest: digest},
 			LayerShas: []string{layer},
-		}, nil
+		}), nil
 	}).Times(2)
 
 	mockRegistrySet := registryMocks.NewMockSet(ctrl)
