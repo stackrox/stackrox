@@ -71,6 +71,22 @@ func TestMatchHelpers(t *testing.T) {
 	assert.False(t, r.SkipCoversAll([]string{"ui/keep.txt"}))
 }
 
+func TestSuffixPatternsMatch(t *testing.T) {
+	// Regression: matches() used to require the match to start at position 0,
+	// so suffix patterns compiled but never fired.
+	r := &Rule{
+		Name:         "go-linting",
+		RunIfChanged: []string{`\.go$`, `^\.golangci\.yml$`},
+	}
+	require.NoError(t, r.Compile())
+
+	assert.True(t, r.RunMatchesAny([]string{"ci/select/main.go"}))
+	assert.True(t, r.RunMatchesAny([]string{"main.go"}))
+	assert.True(t, r.RunMatchesAny([]string{"pkg/x.go", ".golangci.yml"}))
+	assert.False(t, r.RunMatchesAny([]string{"pkg/x.gotmpl"}))
+	assert.False(t, r.RunMatchesAny([]string{"README.md"}))
+}
+
 func TestClausePresence(t *testing.T) {
 	assert.False(t, (&Rule{}).HasRun())
 	assert.False(t, (&Rule{}).HasSkip())
