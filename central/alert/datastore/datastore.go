@@ -16,11 +16,6 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-var (
-	// Override the default mutex pool size to allow for better parallelism
-	mutexPoolSize uint32 = 1024
-)
-
 // DataStore is a transaction script with methods that provide the domain logic for CRUD uses cases for Alert objects.
 //
 //go:generate mockgen-wrapper
@@ -55,7 +50,6 @@ func New(db postgres.DB, alertStore store.Store, platformMatcher platformmatcher
 	ds := &datastoreImpl{
 		storage:         alertStore,
 		db:              db,
-		keyedMutex:      concurrency.NewKeyedMutex(mutexPoolSize),
 		keyFence:        concurrency.NewKeyFence(),
 		platformMatcher: platformMatcher,
 	}
