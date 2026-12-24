@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # After upgrading to an operator that no longer ships Scanner V2, the leftover Scanner V2
 # operands from the pre-upgrade installation must be cleaned up. Verify that the scanner and
 # scanner-db Deployments and the scanner-db-password Secret are gone.
@@ -19,3 +20,19 @@ apiVersion: v1
 kind: Secret
 metadata:
   name: scanner-db-password
+{{ if ne $sc_namespace .Namespace }}
+---
+# In "separate" mode, also make sure no Scanner V2 operands are left over in the
+# SecuredCluster namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner
+  namespace: kuttl-sc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-db
+  namespace: kuttl-sc
+{{ end }}
