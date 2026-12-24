@@ -215,13 +215,13 @@ func (s *serviceImpl) Communicate(server sensor.ComplianceService_CommunicateSer
 		s.stopper.Add(stopper)
 	})
 	go s.startSendingLoop(stopper)
+	defer stopper.Client().Stop()
 
+	ctx := server.Context()
 	for {
 		msg, err := server.Recv()
 		if err != nil {
 			log.Errorf("receiving from compliance %q: %v", hostname, err)
-			// Make sure the stopper stops if there is an error with the connection
-			stopper.Client().Stop()
 			return errors.Wrapf(err, "receiving from compliance %q", hostname)
 		}
 		switch t := msg.GetMsg().(type) {
@@ -236,23 +236,35 @@ func (s *serviceImpl) Communicate(server sensor.ComplianceService_CommunicateSer
 				if err := s.pubSubDispatcher.Publish(&detectorEvents.AuditLogEvent{AuditEvents: t.AuditEvents}); err != nil {
 					logging.GetRateLimitedLogger().ErrorL("audit-log-publish", "Failed to publish audit log event: %v", err)
 				}
-			} else {
-				s.auditEvents <- t.AuditEvents
+			} else if err := sendToConsumer(ctx, s.auditEvents, t.AuditEvents); err != nil {
+				return err
 			}
-			s.auditLogCollectionManager.AuditMessagesChan() <- msg
+			err = sendToConsumer(ctx, s.auditLogCollectionManager.AuditMessagesChan(), msg)
 		case *sensor.MsgFromCompliance_NodeInventory:
-			s.nodeInventories <- t.NodeInventory
+			err = sendToConsumer(ctx, s.nodeInventories, t.NodeInventory)
 		case *sensor.MsgFromCompliance_IndexReport:
 			log.Infof("Received index report from %q with %d packages (%d deprecated)",
 				msg.GetNode(),
 				len(msg.GetIndexReport().GetContents().GetPackages()),
 				len(msg.GetIndexReport().GetContents().GetPackagesDEPRECATED()),
 			)
-			s.indexReportWraps <- &index.IndexReportWrap{
+			err = sendToConsumer(ctx, s.indexReportWraps, &index.IndexReportWrap{
 				NodeName:    msg.GetNode(),
 				IndexReport: t.IndexReport,
-			}
+			})
 		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func sendToConsumer[T any](ctx context.Context, ch chan<- T, msg T) error {
+	select {
+	case ch <- msg:
+		return nil
+	case <-ctx.Done():
+		return errors.Wrap(ctx.Err(), "forwarding compliance message")
 	}
 }
 
