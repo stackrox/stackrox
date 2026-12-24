@@ -33,6 +33,7 @@ jobs:
       should-run: ${{ github.event_name == 'workflow_dispatch' || inputs.should-run }}
       tag: ${{ inputs.tag }}
       ci-job-name: gke-nongroovy-e2e-tests-konflux
+      cluster-name-prefix: nongroovy-konflux
       extra-env-vars: |
         USE_KONFLUX_IMAGES=true
     secrets: inherit

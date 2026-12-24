@@ -29,4 +29,5 @@ jobs:
       should-run: ${{ github.event_name == 'workflow_dispatch' || inputs.should-run }}
       tag: ${{ inputs.tag }}
       ci-job-name: gke-nongroovy-e2e-tests
+      cluster-name-prefix: nongroovy
     secrets: inherit
