@@ -4,13 +4,13 @@ import { gql } from '@apollo/client';
 import pluralize from 'pluralize';
 import { ActionsColumn, Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import type { IAction } from '@patternfly/react-table';
-import { Flex, Label, LabelGroup } from '@patternfly/react-core';
-import { EyeIcon } from '@patternfly/react-icons';
+import { Flex, LabelGroup } from '@patternfly/react-core';
 import isEmpty from 'lodash/isEmpty';
 
 import type { UseURLSortResult } from 'hooks/useURLSort';
 import { DynamicColumnIcon } from 'Components/DynamicIcon';
 import TooltipTh from 'Components/TooltipTh';
+import WatchedImageLabel from 'Components/WatchedImageLabel';
 import DateDistance from 'Components/DateDistance';
 import TbodyUnified from 'Components/TableStateTemplates/TbodyUnified';
 import type { TableUIState } from 'utils/getTableUIState';
@@ -363,17 +363,7 @@ function ImageOverviewTable({
                             );
                         }
                         if (isWatchedImage) {
-                            labels.push(
-                                <Label
-                                    key="isWatchedImage"
-                                    isCompact
-                                    variant="outline"
-                                    color="grey"
-                                    icon={<EyeIcon />}
-                                >
-                                    Watched image
-                                </Label>
-                            );
+                            labels.push(<WatchedImageLabel key="isWatchedImage" />);
                         }
                         if (hasScanMessage) {
                             labels.push(
