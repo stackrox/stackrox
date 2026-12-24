@@ -42,7 +42,7 @@ func Run[T runtime.Object](cmd *Command, transform func(migrate.Source) (T, []st
 	}
 
 	for _, w := range warnings {
-		cmd.Env.Logger().WarnfLn(w)
+		cmd.Env.Logger().WarnfLn("%s", w)
 	}
 
 	out, err := yaml.Marshal(cr)

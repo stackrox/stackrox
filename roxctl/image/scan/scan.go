@@ -311,7 +311,7 @@ func legacyPrintFormat(imageResult *storage.Image, format string, out io.Writer,
 			return errors.Wrap(err, "could not marshal image result")
 		}
 
-		logger.PrintfLn(jsonResult)
+		logger.PrintfLn("%s", jsonResult)
 	}
 	return nil
 }

@@ -85,7 +85,7 @@ func (cmd *Cmd) ouputConnList(connsStr string) error {
 		}
 	}
 
-	cmd.env.Logger().PrintfLn(connsStr)
+	cmd.env.Logger().PrintfLn("%s", connsStr)
 	return nil
 }
 
