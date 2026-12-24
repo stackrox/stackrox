@@ -15,6 +15,10 @@ type Decision struct {
 	// Actions maps a target to "run" or "skip". Undecided targets are
 	// absent; Action reports "run" for them, so callers fail safe.
 	Actions map[string]string
+	// RunAll reports that a run_all trigger fired, overriding every rule.
+	RunAll bool
+	// RunAllReason names the trigger that fired and what matched.
+	RunAllReason string
 	// Log explains the plan for humans.
 	Log string
 }
@@ -39,10 +43,18 @@ func (d Decision) String() string {
 	return text.String()
 }
 
+// PlanInput is one plan request: the changed paths plus PR context the rules
+// can condition on (currently labels, for run_all triggers).
+type PlanInput struct {
+	// Changed is the pull request's changed files, detected upstream
+	// (e.g. detect-changes).
+	Changed []string
+	// Labels are the pull request's GitHub labels.
+	Labels []string
+}
+
 // Engine selects jobs for one rules format; replacing it replaces the language.
 type Engine interface {
-	// Plan matches changed against rules to decide run/skip per job. changed is
-	// the pull request's changed files, detected upstream (e.g. detect-changes);
-	// rules is the rules document.
-	Plan(rules []byte, changed []string) (Decision, error)
+	// Plan matches the plan input against rules to decide run/skip per job.
+	Plan(rules []byte, in PlanInput) (Decision, error)
 }

@@ -3,6 +3,8 @@ package resolver
 import (
 	"fmt"
 	"strings"
+
+	"github.com/stackrox/rox/ci/select/internal/ruleengine"
 )
 
 // loggedPathLimit caps the path list so a large diff cannot flood the log.
@@ -13,6 +15,16 @@ const traceLegend = "Trace legend: every job is governed by exactly one rule.\n"
 	"skips them. A skip_if_only_changed rule skips its jobs when every changed\n" +
 	"file matches, else runs them. An always_run rule always runs its jobs.\n" +
 	"An empty diff runs every job.\n\n"
+
+func renderRunAllTrace(in ruleengine.PlanInput, reason string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Run all: %s; every job runs.\n", reason)
+	b.WriteString(renderPaths(in.Changed))
+	if len(in.Labels) > 0 {
+		fmt.Fprintf(&b, "\nLabels: %s\n", strings.Join(in.Labels, ", "))
+	}
+	return b.String()
+}
 
 func renderTrace(files []string, outcomes []ruleOutcome) string {
 	var b strings.Builder

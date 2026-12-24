@@ -1,5 +1,26 @@
 # Semantics and syntax: ci/select/README.md. Every job must be decided exactly
 # once (always_run or one rule), which validation enforces.
+
+# Global override: when any trigger fires, every job runs regardless of the
+# rules below. critical-paths matches only inputs that change how every
+# suite executes (module graph, make entry points, shared test/build
+# harness, e2e cluster setup, CI definitions) — not code content, whose
+# per-suite impact is the per-job rules' job.
+run_all:
+  triggers:
+    - name: force-all
+      labels: [ci-run-all-tests]
+    - name: critical-paths
+      if_changed:
+        - '^go\.(mod|sum)$'
+        - '^Makefile$'
+        - '^make/'
+        - '^scripts/(go-test|go-build|go-files-to-packages|docker-build|lib)\.sh$'
+        - '^scripts/ci/(lib|gke)\.sh$'
+        - '^\.github/workflows/(detect-changes|ci-select)\.ya?ml$'
+        - '^\.openshift-ci/'
+        - '^\.konflux/'
+
 jobs:
   - go
   - go-postgres
@@ -39,16 +60,17 @@ rules:
       - '!^\.openshift-ci/dev-requirements\.txt$'
       - '!^tests/performance/scripts/opensearch-upload/requirements\.txt$'
 
-  # Postgres is driven by Central, shared packages, schema sources, and the Go
-  # module. Scanner/Operator/Sensor-only changes do not reach it.
+  # Postgres is driven by Central, shared packages, the storage schema, and
+  # the Go module. Service feature protos (proto/api) and Scanner/Operator/
+  # Sensor-only changes do not reach it.
   - name: postgres
     jobs: [go-postgres, go-bench]
     run_if_changed:
       - '^central/'
       - '^pkg/'
       - '^migrator/'
-      - '^proto/'
-      - '^generated/'
+      - '^proto/storage/'
+      - '^generated/storage/'
       - '^tools/'
       - '^Makefile$'
       - '^make/'
