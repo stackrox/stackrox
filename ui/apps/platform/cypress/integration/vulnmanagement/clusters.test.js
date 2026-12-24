@@ -30,6 +30,12 @@ describe('Vulnerability Management Clusters', () => {
             'Latest Violation',
             'Risk Priority',
         ]);
+
+        cy.findByRole('link', { name: 'Go to Vulnerability Management Results' }).should(
+            'have.attr',
+            'href',
+            '/main/vulnerabilities/user-workloads'
+        );
     });
 
     it('should sort the Risk Priority column', () => {
