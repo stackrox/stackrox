@@ -53,7 +53,7 @@ func (m *PodStore) ProcessEvent(action central.ResourceAction, pod *storage.Pod)
 		podNameMap[pod.GetName()] = pod.GetDeploymentId()
 	case central.ResourceAction_REMOVE_RESOURCE:
 		delete(m.pods[pod.GetNamespace()][pod.GetDeploymentId()], pod.GetId())
-		delete(m.pods[pod.GetNamespace()], pod.GetName())
+		delete(m.podNameMap[pod.GetNamespace()], pod.GetName())
 	}
 }
 
