@@ -1899,6 +1899,10 @@ func TestEnvOS(t *testing.T) {
 	}
 }
 
+func TestComponentVersionUnavailableNoteString(t *testing.T) {
+	assert.Equal(t, "COMPONENT_VERSION_UNAVAILABLE", storage.ImageScan_COMPONENT_VERSION_UNAVAILABLE.String())
+}
+
 func TestNotes(t *testing.T) {
 	testcases := []struct {
 		os       string
@@ -1922,6 +1926,70 @@ func TestNotes(t *testing.T) {
 		{
 			os:       "rhel:9",
 			report:   &v4.VulnerabilityReport{},
+			expected: []storage.ImageScan_Note{},
+		},
+		{
+			os: "go-devel",
+			report: &v4.VulnerabilityReport{
+				Contents: &v4.Contents{
+					Packages: map[string]*v4.Package{
+						"main": {Id: "main", Name: "github.com/grafana/grafana", Version: "(devel)"},
+						"dep":  {Id: "dep", Name: "google.golang.org/protobuf", Version: "v1.36.12"},
+					},
+					Environments: map[string]*v4.Environment_List{
+						"main": {Environments: []*v4.Environment{{PackageDb: "go:usr/bin/grafana"}}},
+						"dep":  {Environments: []*v4.Environment{{PackageDb: "go:usr/bin/grafana"}}},
+					},
+				},
+			},
+			expected: []storage.ImageScan_Note{
+				storage.ImageScan_COMPONENT_VERSION_UNAVAILABLE,
+				storage.ImageScan_PARTIAL_SCAN_DATA,
+			},
+		},
+		{
+			os: "go-empty-version",
+			report: &v4.VulnerabilityReport{
+				Contents: &v4.Contents{
+					Packages: map[string]*v4.Package{
+						"main": {Id: "main", Name: "example.com/app", Version: "  "},
+					},
+					Environments: map[string]*v4.Environment_List{
+						"main": {Environments: []*v4.Environment{{PackageDb: "go:usr/bin/app"}}},
+					},
+				},
+			},
+			expected: []storage.ImageScan_Note{
+				storage.ImageScan_COMPONENT_VERSION_UNAVAILABLE,
+				storage.ImageScan_PARTIAL_SCAN_DATA,
+			},
+		},
+		{
+			os: "go-pseudo-version",
+			report: &v4.VulnerabilityReport{
+				Contents: &v4.Contents{
+					Packages: map[string]*v4.Package{
+						"dep": {Id: "dep", Name: "example.com/mod", Version: "v0.0.0-20240101120000-abcdefabcdef"},
+					},
+					Environments: map[string]*v4.Environment_List{
+						"dep": {Environments: []*v4.Environment{{PackageDb: "go:usr/bin/app"}}},
+					},
+				},
+			},
+			expected: []storage.ImageScan_Note{},
+		},
+		{
+			os: "non-go-devel",
+			report: &v4.VulnerabilityReport{
+				Contents: &v4.Contents{
+					Packages: map[string]*v4.Package{
+						"rpm": {Id: "rpm", Name: "bash", Version: "(devel)"},
+					},
+					Environments: map[string]*v4.Environment_List{
+						"rpm": {Environments: []*v4.Environment{{PackageDb: "sqlite:var/lib/rpm/rpmdb.sqlite"}}},
+					},
+				},
+			},
 			expected: []storage.ImageScan_Note{},
 		},
 	}

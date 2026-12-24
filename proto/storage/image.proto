@@ -80,6 +80,12 @@ message ImageScan {
     OS_CVES_STALE = 4;
     LANGUAGE_CVES_UNAVAILABLE = 5;
     CERTIFIED_RHEL_SCAN_UNAVAILABLE = 6;
+    // COMPONENT_VERSION_UNAVAILABLE means CVE matching was skipped for at least
+    // one Go component because its version is empty or "(devel)" and cannot be
+    // compared. Comparable versions, including v0.0.0 pseudo-versions, are not
+    // marked. This is distinct from suppressing OSV findings that Red Hat VEX
+    // already covers.
+    COMPONENT_VERSION_UNAVAILABLE = 7;
   }
   repeated Note notes = 5;
   oneof hashoneof {

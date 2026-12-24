@@ -73,4 +73,13 @@ describe('getImageScanMessage', () => {
 
         expect(messageObj).toEqual(imageScanMessages.certifiedRHELUnavailable);
     });
+
+    it('should return an object for componentVersionUnavailable when scan notes contain COMPONENT_VERSION_UNAVAILABLE', () => {
+        const imagesNotes = [];
+        const scanNotes = ['PARTIAL_SCAN_DATA', 'COMPONENT_VERSION_UNAVAILABLE'];
+
+        const messageObj = getImageScanMessage(imagesNotes, scanNotes);
+
+        expect(messageObj).toEqual(imageScanMessages.componentVersionUnavailable);
+    });
 });
