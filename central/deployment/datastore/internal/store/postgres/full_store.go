@@ -108,6 +108,9 @@ func (f *fullStoreImpl) SearchListDeployments(ctx context.Context, q *v1.Query) 
 
 	// Set selects to only the columns needed for ListDeployment
 	query.Selects = views.ListDeploymentViewSelects()
+	// DISTINCT on the first select collapses identical deployment rows from
+	// multiple matching containers before pagination.
+	query.Selects[0].Field.Distinct = true
 
 	var listDeployments []*storage.ListDeployment
 	err := pgSearch.RunSelectRequestForSchemaFn(queryCtx, f.db, pkgSchema.DeploymentsSchema, query,
