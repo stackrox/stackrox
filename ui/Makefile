@@ -20,6 +20,7 @@ printsrcs:
 
 lint: deps $(SOURCES)
 	@echo "+ $@"
+	npm --prefix apps/platform run lint:unlinted-files
 	npm run lint
 	@touch lint
 
