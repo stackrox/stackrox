@@ -144,7 +144,8 @@ func TestUpgradeRefetchesLegacyTagCacheEntry(t *testing.T) {
 	require.Len(t, stored, 1)
 	require.Equal(t, tagfetcher.CurrentMetadataVersion, stored[0].GetMetadataVersion())
 	require.Equal(t, digest, stored[0].GetManifestDigest())
-	protoassert.SlicesEqual(t, history, stored[0].GetHistory())
+	require.Len(t, stored[0].GetPlatforms(), 1)
+	protoassert.SlicesEqual(t, history, stored[0].GetPlatforms()[0].GetHistory())
 
 	promoted, err := baseImages.ListByRepository(ctx, repo.GetId())
 	require.NoError(t, err)
@@ -160,7 +161,8 @@ func TestUpgradeRefetchesLegacyTagCacheEntry(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, stored, 1)
 	require.Equal(t, tagfetcher.CurrentMetadataVersion, stored[0].GetMetadataVersion())
-	protoassert.SlicesEqual(t, history, stored[0].GetHistory())
+	require.Len(t, stored[0].GetPlatforms(), 1)
+	protoassert.SlicesEqual(t, history, stored[0].GetPlatforms()[0].GetHistory())
 
 	promoted, err = baseImages.ListByRepository(ctx, repo.GetId())
 	require.NoError(t, err)
