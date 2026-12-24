@@ -18,12 +18,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  detect-changes:
-    uses: ./.github/workflows/detect-changes.yml
+  ci-select:
+    uses: ./.github/workflows/ci-select.yaml
 
   check-crd-compatibility:
-    needs: detect-changes
-    if: ${{ !needs.detect-changes.outputs.ui_only }}
+    needs: ci-select
+    if: needs.ci-select.outputs.check-crd-compatibility == 'run'
     runs-on: ubuntu-24.04
     outputs:
       released_version: ${{ steps.get_previous_released_version.outputs.released_version }}
