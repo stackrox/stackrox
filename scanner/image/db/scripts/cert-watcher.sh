@@ -8,13 +8,34 @@ POLL_INTERVAL="${ROX_CERT_POLL_INTERVAL:-5s}"
 # Timestamp format matches PostgreSQL.
 log() { echo "$(date -u '+%Y-%m-%d %H:%M:%S.%3N UTC') cert-watcher: $*"; }
 
+# This script runs as PID 1 of the cert-watcher container, and the image's
+# STOPSIGNAL is SIGINT (see the postgres image Dockerfile). The kernel drops
+# terminating signals with default disposition when they are delivered to
+# PID 1, so without an explicit trap the container ignores shutdown and the
+# pod only terminates via SIGKILL after its full grace period. Trap both INT
+# and TERM so we exit promptly regardless of which signal was sent.
+shutdown() {
+    log "shutdown signal received, exiting"
+    exit 0
+}
+trap shutdown INT TERM
+
+# Bash defers trap handling while a foreground child is running, and the
+# signal reaches only this script (PID 1), never the child. Sleeping in the
+# background and waiting on it lets the trap fire immediately instead of up
+# to POLL_INTERVAL later.
+sleep_and_wait() {
+    sleep "$1" &
+    wait $!
+}
+
 if ! command -v pg_ctl &>/dev/null; then
     log "ERROR: pg_ctl not found, certificate reload will not work"
-    sleep infinity
+    sleep_and_wait infinity
 fi
 
 log "waiting for PostgreSQL to start..."
-while ! pg_ctl status -D "$PGDATA" >/dev/null 2>&1; do sleep 1s; done
+while ! pg_ctl status -D "$PGDATA" >/dev/null 2>&1; do sleep_and_wait 1s; done
 
 log "watching ${CERT_DIR} for changes (interval: ${POLL_INTERVAL}, pgdata: ${PGDATA})"
 
@@ -32,5 +53,5 @@ while true; do
         fi
         HASH="$NEW_HASH"
     fi
-    sleep "$POLL_INTERVAL"
+    sleep_and_wait "$POLL_INTERVAL"
 done
