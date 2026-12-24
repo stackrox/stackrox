@@ -24,6 +24,9 @@ Be sure to do the following:
     In this case, NVD is the preferred link.
   * In the case NVD does not have a native score, but they show a different CNA's score, **do not use NVD's link**.
     * Otherwise, we may incorrectly attribute the score to NVD, which is not technically true, so it should be avoided.
+  * When the link is NVD's and NVD has its own score, Scanner V4 reports NVD's score instead of `Severity`.
+    Still fill in `Severity` and keep it up to date. Older versions read the same file and always report `Severity`.
+* Set `NormalizedSeverity` to `Low`, `Medium`, `Important`, or `Critical`. Scanner V4 treats any other value as unknown.
 
 ## Testing
 
