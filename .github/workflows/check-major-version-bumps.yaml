@@ -1,0 +1,53 @@
+name: Check major version bumps consistency
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'stackrox/stackrox'
+    name: Check for phantom versions
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth: 0 is required so that `make tag` (git describe) sees
+      # all tags reachable from master.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+
+      # PyYAML is not part of the GitHub runner image; it is installed here
+      # rather than vendored so the check parses the bump file with a real
+      # YAML parser, accepting the same forms as the Go implementation.
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Check make tag output against major version bumps
+        run: ./.github/workflows/scripts/check-major-version-bumps.py
+
+      # Dead-man's switch for the weekly check, reported to healthchecks.io.
+      # A successful cron-triggered run pings the check; if the Monday ping is
+      # late/missing, the check goes "down" at the scheduled time + grace and
+      # healthchecks.io alerts via the account's integrations. A failed run is
+      # therefore reported by silence, within ~grace (no /fail ping is needed).
+      #
+      # Manually dispatched runs intentionally ping nothing: they are rare and
+      # would falsely mark the weekly job healthy. For the same reason, only
+      # schedule events ever mark the check healthy, so a down state can only
+      # mean "the Monday cron did not deliver".
+      - name: Ping healthchecks.io (scheduled check)
+        if: success() && github.event_name == 'schedule'
+        env:
+          PING_URL: ${{ secrets.HEALTHCHECKS_IO_CHECK_MAJOR_VERSION_BUMPS_PING_URL }}
+        run: curl -fsS --max-time 30 --retry 3 "$PING_URL"
