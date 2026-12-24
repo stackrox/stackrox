@@ -1,3 +1,4 @@
+import type { ScannerV4DatabaseStatus } from 'types/cluster.proto';
 import type { IntegrationHealth } from 'types/integrationHealth.proto';
 
 import axios from './instance';
@@ -39,3 +40,12 @@ export const fetchVulnerabilityDefinitionsInfo = (component: ScannerComponent) =
         )
         .then((response) => response?.data ?? {});
 };
+
+/**
+ * Fetch the status of the PostgreSQL server backing Scanner V4 in the Central cluster.
+ * Resolves to null when Scanner V4 Database is not deployed.
+ */
+export const fetchScannerV4DatabaseStatus = () =>
+    axios
+        .get<{ status?: ScannerV4DatabaseStatus | null }>('/v1/integrationhealth/scannerv4db')
+        .then((response) => response?.data?.status);

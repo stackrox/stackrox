@@ -19,11 +19,12 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IntegrationHealthService_GetImageIntegrations_FullMethodName   = "/v1.IntegrationHealthService/GetImageIntegrations"
-	IntegrationHealthService_GetNotifiers_FullMethodName           = "/v1.IntegrationHealthService/GetNotifiers"
-	IntegrationHealthService_GetBackupPlugins_FullMethodName       = "/v1.IntegrationHealthService/GetBackupPlugins"
-	IntegrationHealthService_GetDeclarativeConfigs_FullMethodName  = "/v1.IntegrationHealthService/GetDeclarativeConfigs"
-	IntegrationHealthService_GetVulnDefinitionsInfo_FullMethodName = "/v1.IntegrationHealthService/GetVulnDefinitionsInfo"
+	IntegrationHealthService_GetImageIntegrations_FullMethodName       = "/v1.IntegrationHealthService/GetImageIntegrations"
+	IntegrationHealthService_GetNotifiers_FullMethodName               = "/v1.IntegrationHealthService/GetNotifiers"
+	IntegrationHealthService_GetBackupPlugins_FullMethodName           = "/v1.IntegrationHealthService/GetBackupPlugins"
+	IntegrationHealthService_GetDeclarativeConfigs_FullMethodName      = "/v1.IntegrationHealthService/GetDeclarativeConfigs"
+	IntegrationHealthService_GetVulnDefinitionsInfo_FullMethodName     = "/v1.IntegrationHealthService/GetVulnDefinitionsInfo"
+	IntegrationHealthService_GetScannerV4DatabaseStatus_FullMethodName = "/v1.IntegrationHealthService/GetScannerV4DatabaseStatus"
 )
 
 // IntegrationHealthServiceClient is the client API for IntegrationHealthService service.
@@ -35,6 +36,9 @@ type IntegrationHealthServiceClient interface {
 	GetBackupPlugins(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*GetIntegrationHealthResponse, error)
 	GetDeclarativeConfigs(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*GetIntegrationHealthResponse, error)
 	GetVulnDefinitionsInfo(ctx context.Context, in *VulnDefinitionsInfoRequest, opts ...grpc.CallOption) (*VulnDefinitionsInfo, error)
+	// GetScannerV4DatabaseStatus returns the state of the PostgreSQL server backing
+	// Scanner V4 in the Central cluster.
+	GetScannerV4DatabaseStatus(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*GetScannerV4DatabaseStatusResponse, error)
 }
 
 type integrationHealthServiceClient struct {
@@ -95,6 +99,16 @@ func (c *integrationHealthServiceClient) GetVulnDefinitionsInfo(ctx context.Cont
 	return out, nil
 }
 
+func (c *integrationHealthServiceClient) GetScannerV4DatabaseStatus(ctx context.Context, in *Empty, opts ...grpc.CallOption) (*GetScannerV4DatabaseStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetScannerV4DatabaseStatusResponse)
+	err := c.cc.Invoke(ctx, IntegrationHealthService_GetScannerV4DatabaseStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IntegrationHealthServiceServer is the server API for IntegrationHealthService service.
 // All implementations should embed UnimplementedIntegrationHealthServiceServer
 // for forward compatibility.
@@ -104,6 +118,9 @@ type IntegrationHealthServiceServer interface {
 	GetBackupPlugins(context.Context, *Empty) (*GetIntegrationHealthResponse, error)
 	GetDeclarativeConfigs(context.Context, *Empty) (*GetIntegrationHealthResponse, error)
 	GetVulnDefinitionsInfo(context.Context, *VulnDefinitionsInfoRequest) (*VulnDefinitionsInfo, error)
+	// GetScannerV4DatabaseStatus returns the state of the PostgreSQL server backing
+	// Scanner V4 in the Central cluster.
+	GetScannerV4DatabaseStatus(context.Context, *Empty) (*GetScannerV4DatabaseStatusResponse, error)
 }
 
 // UnimplementedIntegrationHealthServiceServer should be embedded to have
@@ -127,6 +144,9 @@ func (UnimplementedIntegrationHealthServiceServer) GetDeclarativeConfigs(context
 }
 func (UnimplementedIntegrationHealthServiceServer) GetVulnDefinitionsInfo(context.Context, *VulnDefinitionsInfoRequest) (*VulnDefinitionsInfo, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVulnDefinitionsInfo not implemented")
+}
+func (UnimplementedIntegrationHealthServiceServer) GetScannerV4DatabaseStatus(context.Context, *Empty) (*GetScannerV4DatabaseStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetScannerV4DatabaseStatus not implemented")
 }
 func (UnimplementedIntegrationHealthServiceServer) testEmbeddedByValue() {}
 
@@ -238,6 +258,24 @@ func _IntegrationHealthService_GetVulnDefinitionsInfo_Handler(srv interface{}, c
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IntegrationHealthService_GetScannerV4DatabaseStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Empty)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IntegrationHealthServiceServer).GetScannerV4DatabaseStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IntegrationHealthService_GetScannerV4DatabaseStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IntegrationHealthServiceServer).GetScannerV4DatabaseStatus(ctx, req.(*Empty))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IntegrationHealthService_ServiceDesc is the grpc.ServiceDesc for IntegrationHealthService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -264,6 +302,10 @@ var IntegrationHealthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetVulnDefinitionsInfo",
 			Handler:    _IntegrationHealthService_GetVulnDefinitionsInfo_Handler,
+		},
+		{
+			MethodName: "GetScannerV4DatabaseStatus",
+			Handler:    _IntegrationHealthService_GetScannerV4DatabaseStatus_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

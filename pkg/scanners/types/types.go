@@ -35,6 +35,13 @@ type Scanner interface {
 	GetVulnDefinitionsInfo() (*v1.VulnDefinitionsInfo, error)
 }
 
+// DatabaseStatusReporter is implemented by scanners backed by a database they can
+// describe.
+type DatabaseStatusReporter interface {
+	// GetDatabaseStatus reports on the database backing the scanner.
+	GetDatabaseStatus(ctx context.Context) (*storage.ScannerV4DatabaseStatus, error)
+}
+
 // SBOM is the interface that contains the StackRox SBOM methods
 type SBOMer interface {
 	// GetSBOM to get SBOM for an image. The ctx bounds the lookup and should

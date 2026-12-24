@@ -6,6 +6,7 @@ import (
 	configDS "github.com/stackrox/rox/central/config/datastore"
 	deleRegDS "github.com/stackrox/rox/central/delegatedregistryconfig/datastore"
 	groupDataStore "github.com/stackrox/rox/central/group/datastore"
+	"github.com/stackrox/rox/central/imageintegration"
 	logimbueStore "github.com/stackrox/rox/central/logimbue/store"
 	notifierDS "github.com/stackrox/rox/central/notifier/datastore"
 	roleDataStore "github.com/stackrox/rox/central/role/datastore"
@@ -32,7 +33,8 @@ func initialize() {
 		roleDataStore.Singleton(),
 		configDS.Singleton(),
 		notifierDS.Singleton(),
-		deleRegDS.Singleton())
+		deleRegDS.Singleton(),
+		imageintegration.DatabaseStatusProvider())
 }
 
 // Singleton provides the instance of the Service interface to register.

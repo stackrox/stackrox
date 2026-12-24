@@ -8,7 +8,7 @@ import {
     ListItem,
 } from '@patternfly/react-core';
 
-import type { ClusterHealthStatus } from 'types/cluster.proto';
+import type { ClusterHealthStatus, ScannerV4DatabaseStatus } from 'types/cluster.proto';
 
 import { healthStatusLabels } from '../../cluster.constants';
 import { buildStatusMessage } from '../../cluster.helpers';
@@ -19,16 +19,32 @@ export type ScannerPanelProps = {
     healthStatus: ClusterHealthStatus;
 };
 
-function resolveDbHealthStatus(desiredPods?: number, readyPods?: number): string {
+export function resolveDbHealthStatus(
+    desiredPods?: number,
+    readyPods?: number,
+    databaseStatus?: ScannerV4DatabaseStatus | null
+): string {
     if (!desiredPods) {
         return 'n/a';
     }
-    return healthStatusLabels[readyPods ? 'HEALTHY' : 'UNHEALTHY'];
+    if (!readyPods) {
+        return healthStatusLabels.UNHEALTHY;
+    }
+    if (databaseStatus?.mode === 'MODE_INVALID') {
+        return healthStatusLabels.UNHEALTHY;
+    }
+    if (databaseStatus?.mode === 'MODE_FALLBACK') {
+        return healthStatusLabels.DEGRADED;
+    }
+    return healthStatusLabels.HEALTHY;
 }
 
 function ScannerPanel({ healthStatus }: ScannerPanelProps) {
     const { scannerHealthInfo, scannerHealthStatus, sensorHealthStatus, lastContact } =
         healthStatus;
+
+    const databaseStatus = scannerHealthInfo?.databaseStatus;
+    const databaseVersion = databaseStatus?.runningPostgresVersion ?? '';
 
     const statusMessage = useMemo(
         () => buildStatusMessage(scannerHealthStatus, lastContact, sensorHealthStatus),
@@ -61,10 +77,19 @@ function ScannerPanel({ healthStatus }: ScannerPanelProps) {
                             <DescriptionListDescription>
                                 {resolveDbHealthStatus(
                                     scannerHealthInfo?.totalDesiredDbPods,
-                                    scannerHealthInfo?.totalReadyDbPods
+                                    scannerHealthInfo?.totalReadyDbPods,
+                                    databaseStatus
                                 )}
                             </DescriptionListDescription>
                         </DescriptionListGroup>
+                        {databaseVersion && (
+                            <DescriptionListGroup>
+                                <DescriptionListTerm>Database version</DescriptionListTerm>
+                                <DescriptionListDescription>
+                                    PostgresDB {databaseVersion}
+                                </DescriptionListDescription>
+                            </DescriptionListGroup>
+                        )}
                     </>
                 )}
                 {scannerHealthInfo?.statusErrors && scannerHealthInfo.statusErrors.length > 0 && (

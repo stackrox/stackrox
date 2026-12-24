@@ -24,6 +24,8 @@ var (
 // ScannerClient is the interface to remote image scanners used by Sensor.
 type ScannerClient interface {
 	GetImageAnalysis(context.Context, *storage.Image, *types.Config) (*ImageAnalysis, error)
+	// GetDatabaseStatus reports on the PostgreSQL server backing the local scanner.
+	GetDatabaseStatus(context.Context) (*v4.DatabaseStatus, error)
 	Close() error
 }
 
@@ -151,6 +153,14 @@ func (c *v4Client) GetImageAnalysis(ctx context.Context, image *storage.Image, c
 		imageAnalysis.IndexerVersion,
 	)
 	return imageAnalysis, nil
+}
+
+func (c *v4Client) GetDatabaseStatus(ctx context.Context) (*v4.DatabaseStatus, error) {
+	metadata, err := c.client.GetIndexerMetadata(ctx)
+	if err != nil {
+		return nil, errors.Wrap(err, "getting indexer metadata")
+	}
+	return metadata.GetDatabaseStatus(), nil
 }
 
 // Close closes and cleanup the client connection.
