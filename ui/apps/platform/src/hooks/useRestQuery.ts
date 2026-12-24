@@ -4,6 +4,8 @@ import { isCancellableRequest } from 'services/cancellationUtils';
 import type { CancellableRequest } from 'services/cancellationUtils';
 
 export type UseRequestQueryOptions = {
+    /** Whether to fetch automatically when the request changes. */
+    enabled?: boolean;
     clearErrorBeforeRequest?: boolean;
 };
 
@@ -18,13 +20,13 @@ export default function useRestQuery<ReturnType>(
     requestFn: () => CancellableRequest<ReturnType> | Promise<ReturnType>,
     options: UseRequestQueryOptions = {}
 ): UseRestQueryReturn<ReturnType> {
-    const [data, setData] = useState<ReturnType>();
-    const [isLoading, setIsLoading] = useState<boolean>(true);
-    const [error, setError] = useState<Error | undefined>();
-
     const {
+        enabled = true,
         clearErrorBeforeRequest = true, // Default behavior: clear error before request
     } = options;
+    const [data, setData] = useState<ReturnType>();
+    const [isLoading, setIsLoading] = useState(enabled);
+    const [error, setError] = useState<Error | undefined>();
 
     const execFetch = useCallback(() => {
         let isMounted = true;
@@ -58,7 +60,13 @@ export default function useRestQuery<ReturnType>(
         };
     }, [clearErrorBeforeRequest, requestFn]);
 
-    useEffect(execFetch, [execFetch]);
+    useEffect(() => {
+        if (enabled) {
+            return execFetch();
+        }
+        setIsLoading(false);
+        return undefined;
+    }, [enabled, execFetch]);
 
     return { data, isLoading, error, refetch: execFetch };
 }
