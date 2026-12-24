@@ -5,15 +5,14 @@ import (
 
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/pkg/errors"
-	"github.com/stackrox/rox/generated/internalapi/sensor"
 	sensorAPI "github.com/stackrox/rox/generated/internalapi/sensor"
-	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
 	"github.com/stackrox/rox/pkg/logging"
-	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/sensor/common/filesystem/pipeline"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 var (
@@ -22,51 +21,39 @@ var (
 
 // NewService creates a new streaming service with the fact agent. It should only be called once.
 func NewService(pipeline *pipeline.Pipeline, activityChan chan *sensorAPI.FileActivity) Service {
-	srv := &serviceImpl{
+	return &serviceImpl{
 		pipeline:     pipeline,
 		activityChan: activityChan,
-		stoppers:     set.NewSet[concurrency.Stopper](),
-		stopping:     false,
+		stopping:     make(chan struct{}),
 	}
-
-	return srv
 }
 
 type serviceImpl struct {
-	sensor.UnimplementedFileActivityServiceServer
+	sensorAPI.UnimplementedFileActivityServiceServer
 	pipeline     *pipeline.Pipeline
 	activityChan chan *sensorAPI.FileActivity
-	stoppers     set.Set[concurrency.Stopper]
-	stopperLock  sync.Mutex
-	stopping     bool
+	stopping     chan struct{}
+	stopOnce     sync.Once
+	handlersLock sync.Mutex
+	handlers     sync.WaitGroup
 }
 
 func (s *serviceImpl) Stop() {
-	// Take a snapshot of stoppers while holding the lock
-	var stoppersList []concurrency.Stopper
-	concurrency.WithLock(&s.stopperLock, func() {
-		s.stopping = true
-		stoppersList = s.stoppers.AsSlice()
+	s.stopOnce.Do(func() {
+		s.handlersLock.Lock()
+		close(s.stopping)
+		s.handlersLock.Unlock()
+
+		// Only the handlers write to activityChan, and no new ones can join.
+		s.handlers.Wait()
+		close(s.activityChan)
+		s.pipeline.Stop()
 	})
-
-	// Stop all active connections
-	for _, stopper := range stoppersList {
-		stopper.Client().Stop() // Signal the receiveMessages that it needs to stop
-	}
-	// Wait for all connections to stop
-	for _, stopper := range stoppersList {
-		<-stopper.Client().Stopped().Done() // Wait for receiveMessages to stop
-	}
-
-	// Close the channel first to signal no more messages
-	close(s.activityChan)
-	// Wait for the pipeline to finish processing
-	s.pipeline.Stop()
 }
 
 // RegisterServiceServer registers this service with the given gRPC Server.
 func (s *serviceImpl) RegisterServiceServer(grpcServer *grpc.Server) {
-	sensor.RegisterFileActivityServiceServer(grpcServer, s)
+	sensorAPI.RegisterFileActivityServiceServer(grpcServer, s)
 }
 
 // RegisterServiceHandler registers this service with the given gRPC Gateway endpoint.
@@ -79,50 +66,68 @@ func (s *serviceImpl) AuthFuncOverride(ctx context.Context, fullMethodName strin
 	return ctx, errors.Wrapf(idcheck.CollectorOnly().Authorized(ctx, fullMethodName), "file activity authorization for  %q", fullMethodName)
 }
 
-func (s *serviceImpl) RemoveStopper(stopper concurrency.Stopper) {
-	concurrency.WithLock(&s.stopperLock, func() {
-		s.stoppers.Remove(stopper)
-	})
-}
-
-func (s *serviceImpl) AddStopper(stopper concurrency.Stopper) bool {
-	return concurrency.WithLock1[bool](&s.stopperLock, func() bool {
-		if s.stopping {
-			return false
-		}
-		s.stoppers.Add(stopper)
+func (s *serviceImpl) registerHandler() bool {
+	s.handlersLock.Lock()
+	defer s.handlersLock.Unlock()
+	select {
+	case <-s.stopping:
+		return false
+	default:
+		s.handlers.Add(1)
 		return true
-	})
-}
-
-func (s *serviceImpl) Communicate(stream sensor.FileActivityService_CommunicateServer) error {
-	stopper := concurrency.NewStopper()
-
-	// Create a stopper for this agent connection
-	added := s.AddStopper(stopper)
-	if !added {
-		return nil
 	}
-
-	defer s.RemoveStopper(stopper)
-
-	return s.receiveMessages(stream, stopper)
 }
 
-func (s *serviceImpl) receiveMessages(stream sensor.FileActivityService_CommunicateServer, stopper concurrency.Stopper) error {
-	log.Info("Starting file system stream server")
-	defer stopper.Flow().ReportStopped() // Signal the function has stopped
-	for {
-		msg, err := stream.Recv()
-		if err != nil {
-			return errors.Wrap(err, "receiving file system activity message")
-		}
+func (s *serviceImpl) Communicate(stream sensorAPI.FileActivityService_CommunicateServer) error {
+	if !s.registerHandler() {
+		return status.Error(codes.Unavailable, "file activity service is stopping")
+	}
+	defer s.handlers.Done()
+	return s.receiveMessages(stream)
+}
 
-		log.Debug("Got file activity: ", msg)
+func (s *serviceImpl) receiveMessages(stream sensorAPI.FileActivityService_CommunicateServer) error {
+	log.Info("Starting file system stream server")
+	ctx := stream.Context()
+	type receiveResult struct {
+		msg *sensorAPI.FileActivity
+		err error
+	}
+	results := make(chan receiveResult)
+	// An idle Recv is unblocked by gRPC when the handler returns. Don't wait
+	// for the reader on shutdown, and don't let it write to activityChan.
+	go func() {
+		for {
+			msg, err := stream.Recv()
+			select {
+			case <-ctx.Done():
+				return
+			case results <- receiveResult{msg: msg, err: err}:
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	for {
 		select {
-		case <-stopper.Flow().StopRequested(): // Stop the function
-			return nil
-		case s.activityChan <- msg:
+		case <-s.stopping:
+			return status.Error(codes.Unavailable, "file activity service is stopping")
+		case <-ctx.Done():
+			return status.FromContextError(ctx.Err()).Err()
+		case result := <-results:
+			if result.err != nil {
+				return errors.Wrap(result.err, "receiving file system activity message")
+			}
+			log.Debug("Got file activity: ", result.msg)
+			select {
+			case <-s.stopping:
+				return status.Error(codes.Unavailable, "file activity service is stopping")
+			case <-ctx.Done():
+				return status.FromContextError(ctx.Err()).Err()
+			case s.activityChan <- result.msg:
+			}
 		}
 	}
 }

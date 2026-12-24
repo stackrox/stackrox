@@ -12,5 +12,6 @@ type Service interface {
 	pkgGRPC.APIService
 	sensor.FileActivityServiceServer
 
+	Stop()
 	AuthFuncOverride(ctx context.Context, fullMethodName string) (context.Context, error)
 }
