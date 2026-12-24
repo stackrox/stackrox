@@ -1,0 +1,58 @@
+name: e2e-cancel-on-build-failure
+
+# GHA-built-image e2e suites are dispatched at push time and provision their
+# clusters in parallel with the build (see e2e-dispatch.yaml). When the build
+# for a commit fails, the images for its tag will never be pushed, so any
+# in-progress e2e-dispatch run for that commit is waiting on nothing. Cancelling
+# it stops the waiting suites and runs their `if: always()` cluster teardown
+# immediately, instead of leaving provisioned clusters idle until the suites'
+# own image-poll timeout (and the poll's best-effort early abort) catches up.
+#
+# Note: this cancels konflux suites of the same dispatch run as well. Re-dispatch
+# them manually from the Actions UI if the konflux build is expected to succeed.
+on:
+  workflow_run:
+    workflows:
+    - Build
+    types:
+    - completed
+
+permissions:
+  contents: read
+  actions: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  cancel-e2e-dispatch:
+    if: >-
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-slim
+    steps:
+    - name: Cancel in-progress e2e suites for the failed build
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        SHA: ${{ github.event.workflow_run.head_sha }}
+        CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      run: |
+        run_ids="$(
+          gh api --paginate "repos/${REPO}/actions/runs?head_sha=${SHA}&per_page=100" \
+            --jq '.workflow_runs[]
+                  | select(.name == "e2e-dispatch")
+                  | select(.status == "queued" or .status == "in_progress" or .status == "waiting")
+                  | .id'
+        )"
+        if [[ -z "$run_ids" ]]; then
+          echo "No in-progress e2e-dispatch run for ${SHA}; nothing to cancel."
+          exit 0
+        fi
+        for id in $run_ids; do
+          echo "Cancelling e2e-dispatch run ${id}: Build for ${SHA} was '${CONCLUSION}'."
+          if ! gh api -X POST "repos/${REPO}/actions/runs/${id}/cancel"; then
+            echo "::warning::Could not cancel e2e-dispatch run ${id}."
+          fi
+        done
