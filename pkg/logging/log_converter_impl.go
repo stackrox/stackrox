@@ -33,6 +33,11 @@ func (z *zapLogConverter) Convert(msg string, level string, module string, conte
 	for _, c := range context {
 		// Currently silently drop the given context of the log entry if it's not a zap.Field.
 		if field, ok := c.(zap.Field); ok {
+			// Request IDs distinguish individual attempts in service logs. Including them
+			// in the event message would give each retry a different event ID.
+			if field.Key == "request_id" {
+				continue
+			}
 			field.AddTo(enc)
 			fields = append(fields, field)
 			if resource, exists := getResourceTypeField(field); exists {
