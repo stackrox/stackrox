@@ -14,6 +14,7 @@ import (
 	reflect "reflect"
 
 	claircore "github.com/quay/claircore"
+	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	indexer "github.com/stackrox/rox/scanner/indexer"
 	gomock "go.uber.org/mock/gomock"
 )
@@ -148,6 +149,21 @@ func (m *MockIndexer) Close(arg0 context.Context) error {
 func (mr *MockIndexerMockRecorder) Close(arg0 any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Close", reflect.TypeOf((*MockIndexer)(nil).Close), arg0)
+}
+
+// DatabaseStatus mocks base method.
+func (m *MockIndexer) DatabaseStatus(arg0 context.Context) (*v4.DatabaseStatus, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "DatabaseStatus", arg0)
+	ret0, _ := ret[0].(*v4.DatabaseStatus)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// DatabaseStatus indicates an expected call of DatabaseStatus.
+func (mr *MockIndexerMockRecorder) DatabaseStatus(arg0 any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DatabaseStatus", reflect.TypeOf((*MockIndexer)(nil).DatabaseStatus), arg0)
 }
 
 // GetIndexReport mocks base method.

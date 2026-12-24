@@ -19,9 +19,11 @@ type Service interface {
 }
 
 // New returns a new Service instance using the given DataStore.
-func New(integrationHealthDS datastore.DataStore, vulnDefsInfoProvider scanners.VulnDefsInfoProvider) Service {
+func New(integrationHealthDS datastore.DataStore, vulnDefsInfoProvider scanners.VulnDefsInfoProvider,
+	dbStatusProvider scanners.DatabaseStatusProvider) Service {
 	return &serviceImpl{
 		datastore:            integrationHealthDS,
 		vulnDefsInfoProvider: vulnDefsInfoProvider,
+		dbStatusProvider:     dbStatusProvider,
 	}
 }

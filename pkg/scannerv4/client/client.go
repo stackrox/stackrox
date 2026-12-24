@@ -31,6 +31,9 @@ import (
 var (
 	errIndexerNotConfigured = errors.New("indexer not configured")
 	errMatcherNotConfigured = errors.New("matcher not configured")
+
+	// ErrMetadataUnsupported is returned when the indexer does not serve GetMetadata.
+	ErrMetadataUnsupported = errors.New("indexer does not support metadata")
 )
 
 // Repo2CPEResult contains the result of a GetRepositoryToCPEMapping call.
@@ -102,6 +105,9 @@ type Scanner interface {
 
 	// GetMatcherMetadata returns metadata from the matcher.
 	GetMatcherMetadata(context.Context, ...CallOption) (*v4.Metadata, error)
+
+	// GetIndexerMetadata returns metadata from the indexer.
+	GetIndexerMetadata(context.Context, ...CallOption) (*v4.IndexerMetadata, error)
 
 	// GetSBOM to get sbom for an image
 	GetSBOM(ctx context.Context, name string, ref name.Digest, uri string, callOpts ...CallOption) ([]byte, bool, error)
@@ -425,6 +431,29 @@ func (c *gRPCScanner) GetMatcherMetadata(ctx context.Context, callOpts ...CallOp
 	}
 
 	setMatcherVersion(options, responseMetadata)
+
+	return m, nil
+}
+
+func (c *gRPCScanner) GetIndexerMetadata(ctx context.Context, _ ...CallOption) (*v4.IndexerMetadata, error) {
+	if c.indexer == nil {
+		return nil, errIndexerNotConfigured
+	}
+
+	ctx = log.With(ctx, "method", "GetIndexerMetadata")
+
+	var m *v4.IndexerMetadata
+	err := retryWithBackoff(ctx, defaultBackoff(), "indexer.GetMetadata", func() error {
+		var err error
+		m, err = c.indexer.GetMetadata(ctx, protocompat.ProtoEmpty())
+		return err
+	})
+	if err != nil {
+		if s, ok := status.FromError(err); ok && s.Code() == codes.Unimplemented {
+			return nil, ErrMetadataUnsupported
+		}
+		return nil, fmt.Errorf("get metadata: %w", err)
+	}
 
 	return m, nil
 }

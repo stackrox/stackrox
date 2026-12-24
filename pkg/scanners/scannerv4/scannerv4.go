@@ -42,6 +42,7 @@ var (
 	_ types.ImageVulnerabilityGetter = (*scannerv4)(nil)
 	_ types.NodeScanner              = (*scannerv4)(nil)
 	_ types.SBOMer                   = (*scannerv4)(nil)
+	_ types.DatabaseStatusReporter   = (*scannerv4)(nil)
 
 	log = logging.LoggerForModule()
 
@@ -55,6 +56,7 @@ var (
 
 	scanTimeout     = env.ScanTimeout.DurationSetting()
 	metadataTimeout = 1 * time.Minute
+	dbStatusTimeout = 5 * time.Second
 )
 
 // Creator provides the type scanners.Creator to add to the scanners Registry.
@@ -256,6 +258,27 @@ func (s *scannerv4) GetVulnDefinitionsInfo() (*v1.VulnDefinitionsInfo, error) {
 	return &v1.VulnDefinitionsInfo{
 		LastUpdatedTimestamp: lastTms,
 	}, nil
+}
+
+// GetDatabaseStatus reports on the PostgreSQL server backing Scanner V4, in particular
+// whether it fell back to the previous major version.
+func (s *scannerv4) GetDatabaseStatus(ctx context.Context) (*storage.ScannerV4DatabaseStatus, error) {
+	ctx, cancel := context.WithTimeout(ctx, dbStatusTimeout)
+	defer cancel()
+
+	metadata, err := s.scannerClient.GetIndexerMetadata(ctx)
+	if err != nil {
+		// An indexer too old to answer leaves the state unknown.
+		if errors.Is(err, client.ErrMetadataUnsupported) {
+			return &storage.ScannerV4DatabaseStatus{
+				Mode:        storage.ScannerV4DatabaseStatus_MODE_INVALID,
+				LastUpdated: protocompat.TimestampNow(),
+			}, nil
+		}
+		return nil, fmt.Errorf("pulling metadata from indexer: %w", err)
+	}
+
+	return pkgscanner.DatabaseStatusToStorage(metadata.GetDatabaseStatus()), nil
 }
 
 func (s *scannerv4) Match(image *storage.ImageName) bool {

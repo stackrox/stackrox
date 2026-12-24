@@ -51,6 +51,7 @@ import (
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/observe"
 	"github.com/stackrox/rox/pkg/sac/resources"
+	"github.com/stackrox/rox/pkg/scanners"
 	"github.com/stackrox/rox/pkg/set"
 	"github.com/stackrox/rox/pkg/telemetry/data"
 	"github.com/stackrox/rox/pkg/version"
@@ -129,7 +130,8 @@ type Service interface {
 func New(clusters datastore.DataStore, sensorConnMgr connection.Manager, telemetryGatherer *gatherers.RoxGatherer,
 	store store.Store, authzTraceSink observe.AuthzTraceSink, authProviderRegistry authproviders.Registry,
 	groupDataStore groupDS.DataStore, roleDataStore roleDS.DataStore, configDataStore configDS.DataStore,
-	notifierDataStore notifierDS.DataStore, deleRegConfigDS deleRegDS.DataStore) Service {
+	notifierDataStore notifierDS.DataStore, deleRegConfigDS deleRegDS.DataStore,
+	dbStatusProvider scanners.DatabaseStatusProvider) Service {
 	return &serviceImpl{
 		clusters:             clusters,
 		sensorConnMgr:        sensorConnMgr,
@@ -142,6 +144,7 @@ func New(clusters datastore.DataStore, sensorConnMgr connection.Manager, telemet
 		configDataStore:      configDataStore,
 		notifierDataStore:    notifierDataStore,
 		deleRegConfigDS:      deleRegConfigDS,
+		dbStatusProvider:     dbStatusProvider,
 	}
 }
 
@@ -159,6 +162,7 @@ type serviceImpl struct {
 	configDataStore      configDS.DataStore
 	notifierDataStore    notifierDS.DataStore
 	deleRegConfigDS      deleRegDS.DataStore
+	dbStatusProvider     scanners.DatabaseStatusProvider
 }
 
 // ResetDBStats resets pg_stat_statements in order to allow new metrics to be accumulated.
@@ -806,6 +810,16 @@ func (s *serviceImpl) writeZippedDebugDump(ctx context.Context, w http.ResponseW
 
 		return addProtoJSONToZip(zipWriter, filename, config)
 	})
+	diagBundleTasks.Go(func(ctx context.Context) error {
+		filename := "scanner-v4-db-status.json"
+
+		statuses, err := s.getScannerV4DBStatuses(ctx)
+		if err != nil {
+			return addJSONToZip(zipWriter, filename, map[string]string{"message": err.Error()})
+		}
+
+		return addJSONToZip(zipWriter, filename, statuses)
+	})
 	if opts.withAccessControl {
 		diagBundleTasks.Go(func(ctx context.Context) error {
 			fetchAndAddJSONToZip(ctx, zipWriter, "auth-providers.json", s.getAuthProviders)
@@ -976,6 +990,69 @@ func (s *serviceImpl) getDeleRegConfigs(ctx context.Context) (proto.Message, err
 	}
 
 	return config, nil
+}
+
+// scannerV4DBStatuses collects the PostgreSQL version and mode every Scanner V4
+// database is running
+type scannerV4DBStatuses struct {
+	Central         *scannerV4DBStatus            `json:"Central,omitempty"`
+	SecuredClusters map[string]*scannerV4DBStatus `json:"SecuredClusters,omitempty"`
+}
+
+// scannerV4DBStatus holds one rendered status, or the reason there is none.
+type scannerV4DBStatus struct {
+	Status json.RawMessage `json:"status,omitempty"`
+	Error  string          `json:"error,omitempty"`
+}
+
+// renderScannerV4DBStatus marshals a status with protojson
+func renderScannerV4DBStatus(status *storage.ScannerV4DatabaseStatus) *scannerV4DBStatus {
+	if status == nil {
+		return nil
+	}
+
+	rendered, err := protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(status)
+	if err != nil {
+		return &scannerV4DBStatus{Error: err.Error()}
+	}
+	return &scannerV4DBStatus{Status: rendered}
+}
+
+func (s *serviceImpl) getScannerV4DBStatuses(ctx context.Context) (*scannerV4DBStatuses, error) {
+	adminCtx := sac.WithGlobalAccessScopeChecker(
+		ctx,
+		sac.AllowFixedScopes(
+			sac.AccessModeScopeKeys(storage.Access_READ_ACCESS),
+			sac.ResourceScopeKeys(resources.Cluster),
+		),
+	)
+
+	result := &scannerV4DBStatuses{
+		SecuredClusters: map[string]*scannerV4DBStatus{},
+	}
+
+	central, err := s.dbStatusProvider.GetDatabaseStatus(ctx)
+	switch {
+	case errors.Is(err, scanners.ErrNoScannerV4):
+		// The Central cluster runs no Scanner V4.
+	case err != nil:
+		log.Warnf("Unable to get the Scanner V4 database status: %v", err)
+		result.Central = &scannerV4DBStatus{Error: err.Error()}
+	default:
+		result.Central = renderScannerV4DBStatus(central)
+	}
+
+	clusters, err := s.clusters.GetClusters(adminCtx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list clusters: %w", err)
+	}
+	for _, cluster := range clusters {
+		if status := renderScannerV4DBStatus(cluster.GetHealthStatus().GetScannerHealthInfo().GetDatabaseStatus()); status != nil {
+			result.SecuredClusters[cluster.GetName()] = status
+		}
+	}
+
+	return result, nil
 }
 
 func getOptionalQueryParams(opts *debugDumpOptions, u *url.URL) error {
