@@ -1,0 +1,12 @@
+name: runner-comment
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Not ubuntu-latest.
+    runs-on: ubuntu-24.04 # was ubuntu-latest
+    steps:
+      - run: echo ok

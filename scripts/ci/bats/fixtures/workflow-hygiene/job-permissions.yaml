@@ -1,0 +1,9 @@
+name: job-permissions
+on: push
+
+jobs:
+  test:
+    permissions: {}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok

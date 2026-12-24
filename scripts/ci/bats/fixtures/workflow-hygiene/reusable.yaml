@@ -1,0 +1,9 @@
+name: reusable
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  call:
+    uses: ./.github/workflows/valid.yaml
