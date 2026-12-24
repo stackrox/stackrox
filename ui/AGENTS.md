@@ -72,6 +72,8 @@ npm run tsc                # TypeScript type checking
 
 **Important:** If an LSP is available, prefer that instead of `npm run tsc` as the method of type checking.
 
+Run `npm run lint:unused-files` from `ui/apps/platform`. See [Unused files](apps/platform/README.md#unused-files) for external entry points, staged work and cleanup.
+
 ---
 
 ## Code Guidelines
