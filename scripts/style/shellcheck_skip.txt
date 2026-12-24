@@ -1,7 +1,6 @@
 .openshift-ci/begin.sh
 .openshift-ci/end.sh
 deploy/common/docker-auth.sh
-dev-tools/add-host-alias.sh
 dev-tools/roxctl.sh
 image/assets/docker-auth.sh
 image/postgres/scripts/docker-entrypoint.sh
