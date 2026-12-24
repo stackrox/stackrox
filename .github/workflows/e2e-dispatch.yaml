@@ -42,6 +42,9 @@ jobs:
       with:
         persist-credentials: false
 
+    - name: Test E2E dispatcher
+      run: python3 -m unittest discover -s ci/select -v -b
+
     - name: Determine whether should dispatch workflows
       id: determine
       env:
@@ -162,6 +165,16 @@ jobs:
     secrets: inherit
     concurrency:
       group: e2e-byodb-tests-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+      cancel-in-progress: true
+
+  e2e-multicluster-compliance-kind:
+    needs: [ should-dispatch ]
+    uses: ./.github/workflows/e2e-multicluster-compliance-kind.yaml
+    with:
+      should-run: ${{ fromJSON(needs.should-dispatch.outputs.jobs).e2e-multicluster-compliance-kind }}
+    secrets: inherit
+    concurrency:
+      group: e2e-multicluster-compliance-kind-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
       cancel-in-progress: true
 
   e2e-db-backup-restore-tests-gke:

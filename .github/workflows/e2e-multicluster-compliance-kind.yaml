@@ -1,0 +1,204 @@
+name: e2e-multicluster-compliance-kind
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Image tag to test. If unset, derive it from the checked-out commit.
+        type: string
+      should-run:
+        description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to test.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  multicluster-compliance-kind:
+    if: github.event_name == 'workflow_dispatch' || inputs.should-run
+    runs-on: ubuntu-24.04
+    # Leave time for diagnostics and teardown after a slow or timed-out test step.
+    timeout-minutes: 220
+    env:
+      MAIN_IMAGE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          # Full history + tags so `make tag` / status.sh can `git describe`.
+          fetch-depth: 0
+          # Use the PR head so the derived tag matches the image build.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Determine image tags
+        run: |
+          tag="${MAIN_IMAGE_TAG:-$(make --quiet --no-print-directory tag)}"
+          if [[ ! "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Invalid image tag"
+            exit 1
+          fi
+          # Match roxie's MainTag.ToOperatorTag for the operator and its bundle.
+          operator_tag="${tag//-dirty/}"
+          operator_tag="${operator_tag//.x/.0}"
+          {
+            echo "MAIN_IMAGE_TAG=$tag"
+            echo "OPERATOR_IMAGE_TAG=$operator_tag"
+          } >> "$GITHUB_ENV"
+
+      - name: Wait for the kind deployment images
+        timeout-minutes: 35
+        uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
+        with:
+          limit: 1800
+          # Roxie falls back to rhacs-eng because CI publishes the bundle only there.
+          image: |
+            stackrox-io/main:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/scanner-v4:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/scanner-v4-db:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
+            rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
+
+      - uses: ./.github/actions/job-preamble
+        with:
+          gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+          free-disk-space: "40"
+
+      - uses: ./.github/actions/cache-go-dependencies
+
+      - uses: ./.github/actions/setup-bats
+
+      - name: Create kind-ocp clusters
+        id: kindocp
+        timeout-minutes: 20
+        uses: stackrox/kind-ocp/.github/actions/create@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/create@v0.5.3
+        with:
+          count: 2
+          prefix: co-ci
+          config: tests/e2e/kind-compliance/kind-ocp-config.yaml
+
+      - name: Start the load balancer provider
+        if: steps.kindocp.outputs.clusters_file != ''
+        timeout-minutes: 5
+        uses: stackrox/kind-ocp/.github/actions/start-load-balancer@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/start-load-balancer@v0.5.3
+        with:
+          clusters_file: ${{ steps.kindocp.outputs.clusters_file }}
+
+      - name: Prepare suite workspace
+        if: always() && steps.kindocp.outputs.clusters_file != ''
+        env:
+          CLUSTERS_FILE: ${{ steps.kindocp.outputs.clusters_file }}
+        run: |
+          work="$(mktemp -d "$RUNNER_TEMP/kind-compliance.XXXXXXXX")"
+          echo "WORK=$work" >> "$GITHUB_ENV"
+          echo "CLUSTERS_FILE=$CLUSTERS_FILE" >> "$GITHUB_ENV"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Stand up Central + secured clusters with Compliance Operator
+        timeout-minutes: 40
+        run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
+
+      - name: Verify cluster registration and Scanner V4
+        id: verify
+        timeout-minutes: 20
+        run: |
+          mkdir -p multicluster-verify-reports
+          bats --report-formatter junit --output multicluster-verify-reports \
+            --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
+
+      - name: Run multi-cluster compliance Go tests
+        id: compliance
+        # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
+        timeout-minutes: 60
+        env:
+          ROX_USERNAME: admin
+        run: |
+          source "$WORK/roxie.envrc"
+          make -C tests compliance-v2-multicluster-tests
+
+      - name: Collect diagnostics
+        if: always()
+        # Bounded so a hung cluster cannot spend the job budget that the teardown steps below still need.
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/diag
+          cp -f multicluster-verify-reports/report.xml /tmp/diag/verify-report.xml 2>/dev/null || true
+          cp -f tests/report.xml /tmp/diag/compliance-report.xml 2>/dev/null || true
+          cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
+          [[ -s "${CLUSTERS_FILE:-}" ]] || exit 0
+          [[ ! -f "$WORK/cluster-ids.json" ]] || cp "$WORK/cluster-ids.json" /tmp/diag/
+          kctl() { kubectl --request-timeout=30s --kubeconfig "$kc" --context "$ctx" "$@"; }
+          while IFS= read -r cluster; do
+            kc="$(jq -r '.kubeconfig' <<<"$cluster")"
+            ctx="$(jq -r '.context' <<<"$cluster")"
+            ns_out="/tmp/diag/${ctx//\//_}"
+            mkdir -p "$ns_out"
+            kctl get pods -A -o wide > "$ns_out/pods.txt" 2>&1 || true
+            kctl -n stackrox describe pods > "$ns_out/stackrox-describe.txt" 2>&1 || true
+            kctl -n stackrox get events --sort-by=.lastTimestamp > "$ns_out/stackrox-events.txt" 2>&1 || true
+            kctl -n openshift-compliance describe pods > "$ns_out/co-describe.txt" 2>&1 || true
+            kctl -n openshift-compliance get all,compliancescans,compliancecheckresults,scansettingbindings > "$ns_out/compliance.txt" 2>&1 || true
+            kctl -n openshift-compliance logs deploy/compliance-operator --tail=200 > "$ns_out/co-operator.log" 2>&1 || true
+            kctl -n openshift-compliance get operatorgroup,subscription,csv,installplan > "$ns_out/olm-subscription.txt" 2>&1 || true
+            kctl -n olm get catalogsource,deploy > "$ns_out/olm.txt" 2>&1 || true
+          done < <(jq -c '.[]' "$CLUSTERS_FILE")
+
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # ratchet:actions/upload-artifact@v4
+        with:
+          name: multicluster-compliance-diag-${{ github.run_id }}
+          path: /tmp/diag
+          retention-days: 3
+
+      - name: Publish test report
+        if: always()
+        uses: test-summary/action@31493c76ec9e7aa675f1585d3ed6f1da69269a86 # ratchet:test-summary/action@v2
+        with:
+          paths: |
+            multicluster-verify-reports/*.xml
+            tests/report*.xml
+
+      - name: Stop the load balancer provider
+        if: always()
+        uses: stackrox/kind-ocp/.github/actions/stop-load-balancer@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/stop-load-balancer@v0.5.3
+
+      - name: Delete kind-ocp clusters
+        # kind-ocp's delete refuses clusters it cannot prove ownership of
+        # (e.g. after an interrupted create); orphaned clusters on an
+        # ephemeral runner cost nothing, so no local recovery path.
+        if: always() && steps.kindocp.outputs.prefix != ''
+        uses: stackrox/kind-ocp/.github/actions/delete@7b2dd5511bf0fcf79a0aca21ae2b89a17e3e1696 # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.5.3
+        with:
+          prefix: ${{ steps.kindocp.outputs.prefix }}
+
+      - name: Report verification failures in Jira
+        if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles('multicluster-verify-reports/report.xml') != '' }}
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+        with:
+          dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
+          enable-auto-priority: true
+          jira-user: ${{ secrets.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          gcp-metrics: false
+          directory: multicluster-verify-reports
+
+      - name: Report compliance Go test failures in Jira
+        if: ${{ !cancelled() && steps.compliance.outcome == 'failure' && hashFiles('tests/compliance-v2-multicluster-tests-results/report.xml') != '' }}
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+        with:
+          dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
+          enable-auto-priority: true
+          jira-user: ${{ secrets.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          gcp-metrics: false
+          directory: tests/compliance-v2-multicluster-tests-results

@@ -1,0 +1,6 @@
+layers:
+  scc-admission:
+    # openshift-compliance is watched because CO's ProfileBundle parser pods
+    # need the emulated SCC admission to inject a UID (runAsNonRoot set,
+    # root content image); without it the ProfileBundles stay PENDING.
+    watchedNamespaces: [openshift-compliance, openshift-service-ca]

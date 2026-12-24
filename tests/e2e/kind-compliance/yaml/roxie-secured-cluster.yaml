@@ -1,0 +1,17 @@
+securedCluster:
+  namespace: stackrox
+  resourceProfile: ci
+  spec:
+    perNode:
+      collector:
+        collection: NoCollection
+    # Delegated scanning would cost an unused PVC per cluster.
+    scannerV4:
+      scannerComponent: Disabled
+    admissionControl:
+      replicas: 1
+    sensor:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi

@@ -1,0 +1,51 @@
+central:
+  namespace: stackrox
+  resourceProfile: ci
+  exposure: loadbalancer
+  portForwarding: false
+  spec:
+    customize:
+      envVars:
+      - name: SCANNER_V4_MATCHER_READINESS
+        value: vulnerability
+      - name: SCANNER_V4_MATCHER_VULNERABILITY_VERSION
+        value: ci-minimal-bab3cec6e362f74bbe0c4f6a2e552ce1bac983feb836c449929f20cfd88bf4ce
+    scannerV4:
+      scannerComponent: Enabled
+      db:
+        persistence:
+          persistentVolumeClaim:
+            size: 10Gi
+        resources:
+          requests:
+            cpu: 10m
+            memory: 400Mi
+      indexer:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 300Mi
+      matcher:
+        scaling:
+          autoScaling: Disabled
+          replicas: 1
+        resources:
+          requests:
+            cpu: 10m
+            memory: 300Mi
+    central:
+      # ci-profile requests starve central-db into Pending next to the
+      # kind-ocp layers on a 4-vCPU GHA runner. Requests affect scheduling
+      # only; the profile's limits stay.
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      db:
+        resources:
+          requests:
+            cpu: 250m
+            memory: 1Gi

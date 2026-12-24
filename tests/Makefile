@@ -34,6 +34,14 @@ compliance-v2-tests:
 	@GOTAGS=$(GOTAGS),test,compliance ../scripts/go-test.sh -timeout 45m -cover -v -run TestComplianceV2 2>&1 | tee test.log
 	@$(MAKE) report JUNIT_OUT=compliance-v2-tests-results
 
+# Prow provides only one cluster for compliance-v2-tests.
+.PHONY: compliance-v2-multicluster-tests
+compliance-v2-multicluster-tests:
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -count=1 -timeout 45m -cover -v -run "^(TestLoadMultiClusterTargets|TestComplianceV2MultiClusterScanFanout)$$" . 2>&1 | tee test.log'; rc=$$?; \
+	if [ $$rc -eq 0 ] && ! grep -q '^--- PASS: TestComplianceV2MultiClusterScanFanout' test.log; then echo 'Go exited successfully without passing the fan-out test' >&2; rc=1; fi; \
+	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results || exit 1; \
+	exit $$rc
+
 .PHONY: vm-scanning-tests
 vm-scanning-tests:
 	@echo "+ $@"
