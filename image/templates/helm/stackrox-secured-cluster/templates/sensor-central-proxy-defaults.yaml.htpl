@@ -1,7 +1,12 @@
 [<- if not .KubectlOutput >]
 {{- include "srox.init" . -}}
 
-{{- if and (eq ._rox.env.openshift 4) ._rox.consolePlugin.enabled ._rox.sensor.centralProxy.enabled }}
+{{- /*
+  The console client grant has a consumer only where the console plugin is
+  deployed, so this follows the plugin's exact enablement conditions; see
+  `._rox._consolePluginEnabled` in _init.tpl.htpl.
+*/ -}}
+{{- if ._rox._consolePluginEnabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
