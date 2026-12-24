@@ -62,3 +62,33 @@ jobs:
           else
             >&2 echo "Warning: Author ${ORIGINAL_AUTHOR} cannot be assigned to PRs in this repository"
           fi
+
+      # The Jira handling below needs the repository checked out; this
+      # workflow did not need a checkout before. Only the `labeled` event
+      # will trigger Jira handling (one branch per run);
+      # `closed`-event batch backports skip these steps.
+      - name: Checkout
+        if: >
+          steps.backport.outcome == 'success' && github.event.action == 'labeled'
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+
+      - name: Set up Python
+        if: >
+          steps.backport.outcome == 'success' && github.event.action == 'labeled'
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # ratchet:actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: CI-failure backport Jira handling
+        # The script itself checks the PR's Jira issues for the CI_Failure label
+        # (exits 0 if none carries it); regular manual backports are skipped.
+        if: >
+          steps.backport.outcome == 'success' && github.event.action == 'labeled'
+        env:
+          GH_TOKEN: ${{ secrets.RHACS_BOT_GITHUB_TOKEN }}
+          JIRA_USER: ${{ vars.RHACS_BOT_GITHUB_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+          CREATED_PRS: ${{ steps.backport.outputs.created_pull_requests }}
+          LABEL: ${{ github.event.label.name }}
+          ORIGINAL_PR: ${{ github.event.pull_request.number }}
+        run: python3 scripts/ci/ci-failure-backport.py jira
