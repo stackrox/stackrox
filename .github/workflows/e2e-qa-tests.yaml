@@ -62,13 +62,11 @@ on:
         type: number
         default: 30
 
-permissions:
-  contents: read
-
 defaults:
   run:
     shell: bash
 
+# Inherit permissions from the caller. Only direct GKE wrappers grant id-token: write.
 jobs:
   qa-e2e-tests:
     if: inputs.should-run
@@ -81,7 +79,7 @@ jobs:
       USE_LOCAL_ROXCTL: "true"
       ROX_RISK_REPROCESSING_INTERVAL: 15s
       ROX_SENSOR_CONNECTION_RETRY_MAX_INTERVAL: 30s
-      GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+      GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ inputs.cluster-provisioning-method == 'infra' && secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI || '' }}
       QA_TEST_DEBUG_LOGS: /tmp/qa-tests-backend-logs
       PYTHONUNBUFFERED: "1"
       CLUSTER_NAME_PREFIX: "${{ inputs.cluster-name-prefix }}"
@@ -154,6 +152,12 @@ jobs:
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
         with:
           install_components: "gke-gcloud-auth-plugin,beta"
+
+      - uses: ./.github/actions/direct-gke-auth
+        if: inputs.cluster-provisioning-method == 'direct-gke'
+        with:
+          workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          project-id: ${{ vars.DIRECT_GKE_PROVISIONING_GCP_PROJECT_ID }}
 
       # In the direct-gke provisioning case, this step also exports CLUSTER_NAME
       # into the environments.

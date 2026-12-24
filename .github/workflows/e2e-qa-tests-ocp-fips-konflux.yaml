@@ -22,6 +22,9 @@ on:
         type: string
         required: true
 
+permissions:
+  contents: read
+
 jobs:
   run:
     uses: ./.github/workflows/e2e-qa-tests.yaml

@@ -157,6 +157,11 @@ jobs:
         limit: 14100 # Seconds, corresponding to 3h55m, which is the timeout for building the operator-index (.tekton/operator-index-build.yaml) + 5m buffer.
 
   e2e-byodb-tests:
+    if: &trusted-gke-run github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.event.repository.id
+    permissions: &direct-gke-permissions
+      contents: read
+      pull-requests: read
+      id-token: write
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-byodb-tests.yaml
     with:
@@ -178,6 +183,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-db-backup-restore-tests-gke:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-db-backup-restore-tests-gke.yaml
     with:
@@ -189,6 +196,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-db-backup-restore-tests-gke-konflux:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-konflux-images, should-dispatch ]
     uses: ./.github/workflows/e2e-db-backup-restore-tests-gke-konflux.yaml
     with:
@@ -200,6 +209,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-gke-upgrade-tests:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-gke-upgrade-tests.yaml
     with:
@@ -211,6 +222,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-nongroovy-tests-gke:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-nongroovy-tests-gke.yaml
     with:
@@ -222,6 +235,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-nongroovy-tests-gke-konflux:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-konflux-images, should-dispatch ]
     uses: ./.github/workflows/e2e-nongroovy-tests-gke-konflux.yaml
     with:
@@ -233,6 +248,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-qa-tests-gke:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-qa-tests-gke.yaml
     with:
@@ -279,6 +296,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-qa-tests-gke-konflux:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-konflux-images, should-dispatch ]
     uses: ./.github/workflows/e2e-qa-tests-gke-konflux.yaml
     with:
@@ -290,6 +309,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-ui-tests-gke:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-ui-tests-gke.yaml
     with:
@@ -301,6 +322,8 @@ jobs:
       cancel-in-progress: true
 
   e2e-ui-tests-gke-konflux:
+    if: *trusted-gke-run
+    permissions: *direct-gke-permissions
     needs: [ wait-for-konflux-images, should-dispatch ]
     uses: ./.github/workflows/e2e-ui-tests-gke-konflux.yaml
     with:
