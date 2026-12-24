@@ -54,4 +54,6 @@ const (
 	Unset
 
 	Dropped
+
+	ExistsByQuery
 )
