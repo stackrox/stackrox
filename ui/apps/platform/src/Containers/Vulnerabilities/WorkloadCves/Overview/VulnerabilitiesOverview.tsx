@@ -38,10 +38,20 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
     }
 }
 
-export const entityTypeCountsQuery = gql`
-    query getEntityTypeCounts($query: String) {
+export const imageCountQuery = gql`
+    query getImageCount($query: String) {
         imageCount(query: $query)
+    }
+`;
+
+export const deploymentCountQuery = gql`
+    query getDeploymentCount($query: String) {
         deploymentCount(query: $query)
+    }
+`;
+
+export const imageCVECountQuery = gql`
+    query getImageCVECount($query: String) {
         imageCVECount(query: $query)
     }
 `;
@@ -103,21 +113,53 @@ function VulnerabilitiesOverview({
 
     const defaultSearchFilterEntity = getSearchFilterEntityByTab(activeEntityTabKey);
 
-    const { data } = useQuery<{
-        imageCount: number;
-        imageCVECount: number;
+    const clampPageToResolvedCount = (count: number) => {
+        const lastValidPage = Math.max(1, Math.ceil(count / pagination.perPage));
+        if (pagination.page > lastValidPage) {
+            pagination.setPage(lastValidPage);
+        }
+    };
+
+    const { data: cveCountData, loading: cveCountLoading } = useQuery<{ imageCVECount: number }>(
+        imageCVECountQuery,
+        {
+            variables: { query: workloadCvesScopedQueryString },
+            skip: activeEntityTabKey !== 'CVE',
+            onCompleted: ({ imageCVECount }) => clampPageToResolvedCount(imageCVECount),
+        }
+    );
+    const { data: imageCountData, loading: imageCountLoading } = useQuery<{ imageCount: number }>(
+        imageCountQuery,
+        {
+            variables: { query: workloadCvesScopedQueryString },
+            skip: activeEntityTabKey !== 'Image',
+            onCompleted: ({ imageCount }) => clampPageToResolvedCount(imageCount),
+        }
+    );
+    const { data: deploymentCountData, loading: deploymentCountLoading } = useQuery<{
         deploymentCount: number;
-    }>(entityTypeCountsQuery, {
-        variables: {
-            query: workloadCvesScopedQueryString,
-        },
+    }>(deploymentCountQuery, {
+        variables: { query: workloadCvesScopedQueryString },
+        skip: activeEntityTabKey !== 'Deployment',
+        onCompleted: ({ deploymentCount }) => clampPageToResolvedCount(deploymentCount),
     });
 
-    const entityCounts = {
-        CVE: data?.imageCVECount ?? 0,
-        Image: data?.imageCount ?? 0,
-        Deployment: data?.deploymentCount ?? 0,
-    };
+    // Row count for the active entity tab only; drives pagination.
+    const activeRowCount =
+        activeEntityTabKey === 'CVE'
+            ? (cveCountData?.imageCVECount ?? 0)
+            : activeEntityTabKey === 'Image'
+              ? (imageCountData?.imageCount ?? 0)
+              : (deploymentCountData?.deploymentCount ?? 0);
+
+    // Whether the active tab's count is still resolving; drives indeterminate pagination
+    // so a slow count does not block paging through the already-loaded list.
+    const activeRowCountPending =
+        activeEntityTabKey === 'CVE'
+            ? cveCountLoading
+            : activeEntityTabKey === 'Image'
+              ? imageCountLoading
+              : deploymentCountLoading;
 
     const filterToolbar = (
         <AdvancedFiltersToolbar
@@ -142,11 +184,7 @@ function VulnerabilitiesOverview({
     );
 
     const entityToggleGroup = (
-        <EntityTypeToggleGroup
-            entityTabs={overviewEntityTabs}
-            entityCounts={entityCounts}
-            onChange={onEntityTabChange}
-        />
+        <EntityTypeToggleGroup entityTabs={overviewEntityTabs} onChange={onEntityTabChange} />
     );
 
     return (
@@ -166,7 +204,8 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.CVE}
+                    rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
@@ -182,7 +221,8 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Image}
+                    rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}
                     isFiltered={isFiltered}
@@ -199,7 +239,8 @@ function VulnerabilitiesOverview({
                     onFilterChange={setSearchFilter}
                     filterToolbar={filterToolbar}
                     entityToggleGroup={entityToggleGroup}
-                    rowCount={entityCounts.Deployment}
+                    rowCount={activeRowCount}
+                    rowCountPending={activeRowCountPending}
                     pagination={pagination}
                     sort={sort}
                     workloadCvesScopedQueryString={workloadCvesScopedQueryString}

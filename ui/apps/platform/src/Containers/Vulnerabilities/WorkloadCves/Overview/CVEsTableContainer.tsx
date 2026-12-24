@@ -18,7 +18,6 @@ import WorkloadCVEOverviewTable, {
     tableId,
     unfilteredImageCountQuery,
 } from '../Tables/WorkloadCVEOverviewTable';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import TableEntityToolbar from '../../components/TableEntityToolbar';
 import type { TableEntityToolbarProps } from '../../components/TableEntityToolbar';
 import ExceptionRequestModal from '../../components/ExceptionRequestModal/ExceptionRequestModal';
@@ -33,6 +32,7 @@ export type CVEsTableContainerProps = {
     filterToolbar: TableEntityToolbarProps['filterToolbar'];
     entityToggleGroup: TableEntityToolbarProps['entityToggleGroup'];
     rowCount: number;
+    rowCountPending?: boolean;
     vulnerabilityState: VulnerabilityState;
     pagination: ReturnType<typeof useURLPagination>;
     sort: ReturnType<typeof useURLSort>;
@@ -48,6 +48,7 @@ function CVEsTableContainer({
     filterToolbar,
     entityToggleGroup,
     rowCount,
+    rowCountPending,
     vulnerabilityState,
     pagination,
     sort,
@@ -119,6 +120,8 @@ function CVEsTableContainer({
                 entityToggleGroup={entityToggleGroup}
                 pagination={pagination}
                 tableRowCount={rowCount}
+                isRowCountPending={rowCountPending}
+                currentPageItemCount={data?.imageCVEs?.length ?? 0}
                 isFiltered={isFiltered}
             >
                 <ToolbarItem align={{ default: 'alignEnd' }}>
@@ -169,7 +172,6 @@ function CVEsTableContainer({
                     unfilteredImageCount={imageCountData?.imageCount || 0}
                     getSortParams={getSortParams}
                     isFiltered={isFiltered}
-                    filteredSeverities={searchFilter.Severity as VulnerabilitySeverityLabel[]}
                     selectedCves={selectedCves}
                     vulnerabilityState={vulnerabilityState}
                     createTableActions={createTableActions}

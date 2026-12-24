@@ -279,7 +279,7 @@ describe('Workload CVE overview page tests', () => {
             assertCveElementsAreNotPresent();
         });
 
-        it('should default to multi-severity sort and keep in sync with applied filters', () => {
+        it('should default to severity sort independent of applied filters', () => {
             interceptAndWatchRequests(getRouteMatcherMapForGraphQL(['getImageCVEList']), {
                 getImageCVEList: {
                     fixture: 'vulnerabilities/workloadCves/getImageCVEList.json',
@@ -288,32 +288,21 @@ describe('Workload CVE overview page tests', () => {
                 const basePath = '/main/vulnerabilities/platform/';
                 visit(basePath);
 
-                // Check the default sort
+                // Check the default sort (highest severity of each CVE)
                 waitAndYieldRequestBodyVariables().then(
-                    expectRequestedSort([
-                        { field: 'Critical Severity Count', reversed: true },
-                        { field: 'Important Severity Count', reversed: true },
-                    ])
+                    expectRequestedSort({ field: 'Severity', reversed: true })
                 );
 
-                // Check that adding a severity filter changes the sort
+                // Check that adding a severity filter does not change the sort
                 applyLocalSeverityFilters('Moderate');
                 waitAndYieldRequestBodyVariables().then(
-                    expectRequestedSort([
-                        { field: 'Critical Severity Count', reversed: true },
-                        { field: 'Important Severity Count', reversed: true },
-                        { field: 'Moderate Severity Count', reversed: true },
-                    ])
+                    expectRequestedSort({ field: 'Severity', reversed: true })
                 );
 
                 // Check that the severity sort is reversible
-                sortByTableHeader('Images by severity');
+                sortByTableHeader('Top severity');
                 waitAndYieldRequestBodyVariables().then(
-                    expectRequestedSort([
-                        { field: 'Critical Severity Count', reversed: false },
-                        { field: 'Important Severity Count', reversed: false },
-                        { field: 'Moderate Severity Count', reversed: false },
-                    ])
+                    expectRequestedSort({ field: 'Severity', reversed: false })
                 );
 
                 // Check that sorting by another column works as intended
@@ -329,17 +318,17 @@ describe('Workload CVE overview page tests', () => {
                     expectRequestedSort({ field: 'CVE', reversed: true })
                 );
 
-                // Check that visiting via a direct link that includes a severity filter maintains
-                // the correct sort
+                // Check that a direct link with a severity filter keeps the default severity
+                // sort (filters no longer drive the sort)
                 visit(`${basePath}?s[Severity][0]=Important`);
                 waitAndYieldRequestBodyVariables().then(
-                    expectRequestedSort([{ field: 'Important Severity Count', reversed: true }])
+                    expectRequestedSort({ field: 'Severity', reversed: true })
                 );
 
-                // Check that visiting via a legacy link with SEVERITY (uppercase) still works
+                // Check that a legacy link with SEVERITY (uppercase) still loads correctly
                 visit(`${basePath}?s[SEVERITY][0]=Important`);
                 waitAndYieldRequestBodyVariables().then(
-                    expectRequestedSort([{ field: 'Important Severity Count', reversed: true }])
+                    expectRequestedSort({ field: 'Severity', reversed: true })
                 );
             });
         });

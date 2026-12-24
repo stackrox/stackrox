@@ -20,6 +20,18 @@ export type TableEntityToolbarProps = {
     pagination: UseURLPaginationResult;
     /** The total number of rows in the table controlled by this toolbar */
     tableRowCount: number;
+    /**
+     * When true, the total row count is not yet known (e.g. its count query is still
+     * resolving). The pagination renders in an indeterminate "of many" mode: the total
+     * is shown as "many" and Next/Last advance only while the current page is full. The list
+     * itself is unaffected and remains viewable.
+     */
+    isRowCountPending?: boolean;
+    /**
+     * Number of rows currently loaded on the active page. Used, while isRowCountPending,
+     * to decide whether a Next page likely exists.
+     */
+    currentPageItemCount?: number;
     /** Whether or not a filter is currently applied to the table */
     isFiltered: boolean;
     /**
@@ -37,10 +49,18 @@ function TableEntityToolbar({
     entityToggleGroup,
     pagination,
     tableRowCount,
+    isRowCountPending = false,
+    currentPageItemCount = 0,
     isFiltered,
     children,
 }: TableEntityToolbarProps): ReactElement {
     const { page, perPage, setPage, setPerPage } = pagination;
+    // Total unknown: count rows loaded so far, plus one on a full page so Next stays enabled.
+    let provisionalItemCount = (page - 1) * perPage + Math.max(currentPageItemCount, 1);
+    if (currentPageItemCount === perPage) {
+        provisionalItemCount += 1;
+    }
+    const itemCount = isRowCountPending ? provisionalItemCount : tableRowCount;
     return (
         <>
             {filterToolbar}
@@ -58,9 +78,21 @@ function TableEntityToolbar({
                         {children}
                         <ToolbarItem variant="pagination">
                             <Pagination
-                                itemCount={tableRowCount}
+                                itemCount={itemCount}
                                 page={page}
                                 perPage={perPage}
+                                toggleTemplate={
+                                    isRowCountPending
+                                        ? ({ firstIndex = 0, lastIndex = 0 }) => (
+                                              <>
+                                                  <b>
+                                                      {firstIndex} - {lastIndex}
+                                                  </b>{' '}
+                                                  of many
+                                              </>
+                                          )
+                                        : undefined
+                                }
                                 onSetPage={(_, newPage) => setPage(newPage)}
                                 onPerPageSelect={(_, newPerPage) => {
                                     setPerPage(newPerPage);

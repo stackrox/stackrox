@@ -65,7 +65,7 @@ function visitProjectSecurityTabAndCheckColumns(
     const expectedCveTableColumns = [
         'Row expansion',
         'CVE',
-        'Images by severity',
+        'Top severity',
         'Top CVSS',
         'Top NVD CVSS',
         'EPSS probability',

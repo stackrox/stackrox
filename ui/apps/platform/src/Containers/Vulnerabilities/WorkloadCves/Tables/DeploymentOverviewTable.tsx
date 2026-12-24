@@ -13,7 +13,6 @@ import type { TableUIState } from 'utils/getTableUIState';
 import { generateVisibilityForColumns, getHiddenColumnCount } from 'hooks/useManagedColumns';
 import type { ManagedColumns } from 'hooks/useManagedColumns';
 import SeverityCountLabels from '../../components/SeverityCountLabels';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import useVulnerabilityState from '../hooks/useVulnerabilityState';
 import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import { getSeveritySortOptions } from '../../utils/sortUtils';
@@ -27,7 +26,7 @@ export const defaultColumns = {
         isUntoggleAble: true,
     },
     cvesBySeverity: {
-        title: 'CVEs by severity',
+        title: 'Total CVEs by severity',
         isShownByDefault: true,
     },
     cluster: {
@@ -54,7 +53,7 @@ export const deploymentListQuery = gql`
             id
             name
             type
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity {
                 critical {
                     total
                 }
@@ -100,7 +99,6 @@ type DeploymentOverviewTableProps = {
     tableState: TableUIState<Deployment>;
     getSortParams: UseURLSortResult['getSortParams'];
     isFiltered: boolean;
-    filteredSeverities?: VulnerabilitySeverityLabel[];
     onClearFilters: () => void;
     columnVisibilityState: ManagedColumns<keyof typeof defaultColumns>['columns'];
 };
@@ -109,7 +107,6 @@ function DeploymentOverviewTable({
     tableState,
     getSortParams,
     isFiltered,
-    filteredSeverities,
     onClearFilters,
     columnVisibilityState,
 }: DeploymentOverviewTableProps) {
@@ -131,14 +128,15 @@ function DeploymentOverviewTable({
                     </Th>
                     <TooltipTh
                         className={getVisibilityClass('cvesBySeverity')}
-                        tooltip="CVEs by severity across this deployment"
+                        tooltip="Total CVEs by severity across this deployment, independent of the applied filters"
                         sort={getSortParams(
                             'CVEs By Severity',
-                            getSeveritySortOptions(filteredSeverities)
+                            // Sort by the full severity ranking unconditionally, independent of
+                            // the applied severity filter, to match the unfiltered counts shown.
+                            getSeveritySortOptions(undefined)
                         )}
                     >
-                        CVEs by severity
-                        {isFiltered && <DynamicColumnIcon />}
+                        Total CVEs by severity
                     </TooltipTh>
                     <Th className={getVisibilityClass('cluster')} sort={getSortParams('Cluster')}>
                         Cluster
@@ -200,7 +198,7 @@ function DeploymentOverviewTable({
                                         </Link>
                                     </Td>
                                     <Td
-                                        dataLabel="CVEs by severity"
+                                        dataLabel="Total CVEs by severity"
                                         className={getVisibilityClass('cvesBySeverity')}
                                     >
                                         <SeverityCountLabels
@@ -210,7 +208,6 @@ function DeploymentOverviewTable({
                                             lowCount={lowCount}
                                             unknownCount={unknownCount}
                                             entity="deployment"
-                                            filteredSeverities={filteredSeverities}
                                         />
                                     </Td>
                                     <Td

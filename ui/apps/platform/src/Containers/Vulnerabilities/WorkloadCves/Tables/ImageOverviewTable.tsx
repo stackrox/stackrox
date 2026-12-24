@@ -24,17 +24,12 @@ import GenerateSbomModal from '../../components/GenerateSbomModal';
 import { getSbomGenerationStatusMessage } from '../../utils/getSbomGenerationStatusMessage';
 import ImageNameLink from '../components/ImageNameLink';
 import SeverityCountLabels from '../../components/SeverityCountLabels';
-import type {
-    SignatureVerificationResult,
-    VulnerabilitySeverityLabel,
-    WatchStatus,
-} from '../../types';
+import type { SignatureVerificationResult, WatchStatus } from '../../types';
 import ImageScanningIncompleteLabel from '../components/ImageScanningIncompleteLabel';
 import VerifiedSignatureLabel, {
     getVerifiedSignatureInResults,
 } from '../components/VerifiedSignatureLabel';
 import getImageScanMessage from '../utils/getImageScanMessage';
-import { getSeveritySortOptions } from '../../utils/sortUtils';
 
 export const tableId = 'WorkloadCvesImageOverviewTable';
 
@@ -45,7 +40,7 @@ export const defaultColumns = {
         isUntoggleAble: true,
     },
     cvesBySeverity: {
-        title: 'CVEs by severity',
+        title: 'Total CVEs by severity',
         isShownByDefault: true,
     },
     operatingSystem: {
@@ -82,7 +77,7 @@ export const imageListQuery = gql`
                 tag
                 fullName
             }
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity {
                 critical {
                     total
                 }
@@ -133,7 +128,7 @@ export const imageV2ListQuery = gql`
                 tag
                 fullName
             }
-            imageCVECountBySeverity(query: $query) {
+            imageCVECountBySeverity {
                 critical {
                     total
                 }
@@ -209,7 +204,6 @@ export type ImageOverviewTableProps = {
     tableState: TableUIState<Image>;
     getSortParams: UseURLSortResult['getSortParams'];
     isFiltered: boolean;
-    filteredSeverities?: VulnerabilitySeverityLabel[];
     hasWriteAccessForWatchedImage: boolean;
     onWatchImage: (imageName: string) => void;
     onUnwatchImage: (imageName: string) => void;
@@ -221,7 +215,6 @@ function ImageOverviewTable({
     tableState,
     getSortParams,
     isFiltered,
-    filteredSeverities,
     hasWriteAccessForWatchedImage,
     onWatchImage,
     onUnwatchImage,
@@ -246,14 +239,10 @@ function ImageOverviewTable({
                     </Th>
                     <TooltipTh
                         className={getVisibilityClass('cvesBySeverity')}
-                        tooltip="CVEs by severity across this image"
-                        sort={getSortParams(
-                            'CVEs By Severity',
-                            getSeveritySortOptions(filteredSeverities)
-                        )}
+                        tooltip="Total CVEs by severity across this image, independent of the applied filters"
+                        sort={getSortParams('Severity Rank')}
                     >
-                        CVEs by severity
-                        {isFiltered && <DynamicColumnIcon />}
+                        Total CVEs by severity
                     </TooltipTh>
                     <Th
                         className={getVisibilityClass('operatingSystem')}
@@ -406,7 +395,7 @@ function ImageOverviewTable({
                                     </Td>
                                     <Td
                                         className={getVisibilityClass('cvesBySeverity')}
-                                        dataLabel="CVEs by severity"
+                                        dataLabel="Total CVEs by severity"
                                     >
                                         <SeverityCountLabels
                                             criticalCount={criticalCount}
@@ -415,7 +404,6 @@ function ImageOverviewTable({
                                             lowCount={lowCount}
                                             unknownCount={unknownCount}
                                             entity="image"
-                                            filteredSeverities={filteredSeverities}
                                         />
                                     </Td>
                                     <Td
