@@ -1,14 +1,17 @@
 package logging
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/administration/events"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"google.golang.org/grpc/metadata"
 )
 
 func TestConvert(t *testing.T) {
@@ -96,6 +99,47 @@ func TestConvert(t *testing.T) {
 			if tc.event != nil {
 				assert.NoError(t, event.Validate())
 			}
+		})
+	}
+}
+
+type testClusterNames map[string]string
+
+func (names testClusterNames) GetClusterName(_ context.Context, id string) (string, bool, error) {
+	name, found := names[id]
+	return name, found, nil
+}
+
+func TestClusterEventResource(t *testing.T) {
+	zc := &zapLogConverter{consoleEncoder: zapcore.NewConsoleEncoder(config.EncoderConfig)}
+	event := zc.Convert("reprocessing failed", "error", "reprocessor", ClusterID("id"), ClusterName("production"))
+	require.NotNil(t, event)
+	assert.Equal(t, "Cluster", event.ResourceType)
+	assert.Equal(t, "id", event.ResourceID)
+	assert.Equal(t, "production", event.ResourceName)
+	assert.Contains(t, event.Message, `"cluster_name": "production"`)
+}
+
+func TestImageEventClusterContext(t *testing.T) {
+	zc := &zapLogConverter{consoleEncoder: zapcore.NewConsoleEncoder(config.EncoderConfig)}
+	clusters := testClusterNames{"id": "production"}
+	for name, tc := range map[string]struct {
+		clusterID   string
+		wantContext string
+	}{
+		"known cluster":   {"id", `, "cluster_id": "id", "cluster_name": "production"`},
+		"unknown cluster": {"unknown", `, "cluster_id": "unknown"`},
+		"no cluster":      {"", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := metadata.NewIncomingContext(t.Context(), metadata.Pairs(ClusterIDContextValue, tc.clusterID))
+			event := zc.Convert("scan failed", "warn", "central/image/service",
+				ImageID("sha"), ImageName("image"), FromContextWithClusterName(ctx, clusters))
+			require.NotNil(t, event)
+			assert.Equal(t, "Image", event.ResourceType)
+			assert.Equal(t, "sha", event.ResourceID)
+			assert.Equal(t, "image", event.ResourceName)
+			assert.Equal(t, `scan failed {"image_id": "sha", "image": "image"`+tc.wantContext+`}`, event.Message)
 		})
 	}
 }

@@ -27,6 +27,7 @@ type SensorConnection interface {
 	Telemetry() telemetry.Controller
 
 	ClusterID() string
+	ClusterName() string
 
 	InjectMessageIntoQueue(msg *central.MsgFromSensor)
 
