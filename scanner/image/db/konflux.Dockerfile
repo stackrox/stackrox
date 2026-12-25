@@ -1,4 +1,4 @@
-FROM registry.redhat.io/rhel8/postgresql-15:latest@sha256:d0b16adb12576b8719272be8a801a571da064387eb6de6516cb03b3ffff656b3
+FROM registry.redhat.io/rhel8/postgresql-15:latest@sha256:dd96e6af6d1ea8cb60315829a3b220080fc5258d765b212ff058f044e067d05f
 
 ARG BUILD_TAG
 RUN if [[ "$BUILD_TAG" == "" ]]; then >&2 echo "error: required BUILD_TAG arg is unset"; exit 6; fi
