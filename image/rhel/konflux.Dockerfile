@@ -44,7 +44,7 @@ RUN cd /go/src/github.com/stackrox/rox/app/image/rhel/bin && \
     done
 
 
-FROM registry.access.redhat.com/ubi9/nodejs-22@sha256:282c30d2fbc87a7b9008aace44f530cdca391795b5c217360b5ad94437493cdd as ui-builder
+FROM registry.access.redhat.com/ubi9/nodejs-22@sha256:94d781604e6cfb261746b88d495f03b2641ce9b55af95a2f90814f0575ccc3fe as ui-builder
 
 WORKDIR /go/src/github.com/stackrox/rox/app
 
@@ -68,7 +68,7 @@ RUN make -C ui build
 
 FROM registry.access.redhat.com/ubi9/ubi-micro:latest@sha256:1e9b608b3cc00106edbb51b396c9cc4abd7f390b1bec3dbff769afd14ec12d03 AS ubi-micro-base
 
-FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:a4b526ded4838f37fb5a3dc14ff242e61444b765ca261caf7ce8a40061f476d5 AS package_installer
+FROM registry.access.redhat.com/ubi9/ubi:latest@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096 AS package_installer
 
 ARG PG_VERSION
 
