@@ -1,5 +1,5 @@
 ARG PG_VERSION=15
-FROM registry.redhat.io/rhel8/postgresql-${PG_VERSION}:latest@sha256:d0b16adb12576b8719272be8a801a571da064387eb6de6516cb03b3ffff656b3 AS final
+FROM registry.redhat.io/rhel8/postgresql-${PG_VERSION}:latest@sha256:dd96e6af6d1ea8cb60315829a3b220080fc5258d765b212ff058f044e067d05f AS final
 
 USER root
 
