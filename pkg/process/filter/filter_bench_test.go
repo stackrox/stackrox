@@ -3,6 +3,8 @@ package filter
 import (
 	"fmt"
 	"math"
+	"runtime"
+	"runtime/metrics"
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
@@ -195,6 +197,60 @@ func BenchmarkHighCardinalityProcesses(b *testing.B) {
 					filter.Add(pi)
 				}
 			}
+		})
+	}
+}
+
+// BenchmarkFilterHeap measures the live tree separately from temporary allocations during Add.
+func BenchmarkFilterHeap(b *testing.B) {
+	defaults := []int{8, 6, 4, 2}
+	for name, tc := range map[string]struct {
+		fanOut []int
+		width  int
+		args   string
+	}{
+		"disabled": {nil, 1, "arg%d a b c"},
+		"narrow":   {defaults, 1, "arg%d a b c"},
+		"partial":  {defaults, 5, "arg%d a b c"},
+		"siblings": {defaults, 5, "arg%d"},
+		"full":     {defaults, 8, "arg%d a b c"},
+		"extended": {[]int{20, 15, 10, 5}, 20, "arg%d a b c"},
+	} {
+		b.Run(name, func(b *testing.B) {
+			var indicators []*storage.ProcessIndicator
+			for i := range 10000 / tc.width {
+				path := fmt.Sprintf("/bin/process%d", i)
+				for j := range tc.width {
+					indicators = append(indicators, &storage.ProcessIndicator{
+						Signal: &storage.ProcessSignal{ExecFilePath: path, Args: fmt.Sprintf(tc.args, j)},
+					})
+				}
+			}
+
+			heap := func() (int64, int64, int64) {
+				runtime.GC()
+				var m runtime.MemStats
+				runtime.ReadMemStats(&m)
+				s := []metrics.Sample{{Name: "/gc/scan/heap:bytes"}}
+				metrics.Read(s)
+				return int64(m.HeapAlloc), int64(m.HeapObjects), int64(s[0].Value.Uint64())
+			}
+			bytes, objects, scan := heap()
+			var f Filter
+			for b.Loop() {
+				f = NewFilter(5, math.MaxInt, tc.fanOut)
+				for _, pi := range indicators {
+					if !f.Add(pi) {
+						b.Fatal("unexpected rejection")
+					}
+				}
+			}
+			liveBytes, liveObjects, liveScan := heap()
+			runtime.KeepAlive(indicators)
+			runtime.KeepAlive(f)
+			b.ReportMetric(float64(liveBytes-bytes), "live-B")
+			b.ReportMetric(float64(liveObjects-objects), "live-objects")
+			b.ReportMetric(float64(liveScan-scan), "scan-B")
 		})
 	}
 }
