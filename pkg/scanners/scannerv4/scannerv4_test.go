@@ -443,7 +443,7 @@ func TestGetVirtualMachineScan_Errors(t *testing.T) {
 			scan, err := scanner.GetVirtualMachineScan(tt.vm, tt.indexReport)
 			assert.Nil(t, scan)
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), tt.expectedError)
+			assert.ErrorContains(t, err, tt.expectedError)
 		})
 	}
 }
@@ -581,7 +581,7 @@ func TestGetVirtualMachineScan_Timeout(t *testing.T) {
 
 	scan, err := scanner.GetVirtualMachineScan(vm, indexReport)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to get vulnerability report for VM")
+	assert.ErrorContains(t, err, "failed to get vulnerability report for VM")
 	assert.Nil(t, scan)
 }
 
@@ -596,7 +596,7 @@ func TestGetVirtualMachineScan_EmptyNameUsesID(t *testing.T) {
 	scanner := &scannerv4{scannerClient: mockClient}
 	scan, err := scanner.GetVirtualMachineScan(&storage.VirtualMachine{Id: "vm-id"}, &v4.IndexReport{Contents: &v4.Contents{}})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), `failed to get vulnerability report for VM "vm-id"`)
+	assert.ErrorContains(t, err, `failed to get vulnerability report for VM "vm-id"`)
 	assert.Nil(t, scan)
 }
 

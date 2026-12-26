@@ -80,7 +80,7 @@ func (s *ScanSettingWriterTestSuite) TestCreateScanResourcesDuplicate() {
 
 	err = s.writer.createScanResources(context.Background(), testNS, request, "0 0 * * *")
 	s.Require().Error(err)
-	s.Contains(err.Error(), "already exists")
+	s.ErrorContains(err, "already exists")
 }
 
 func (s *ScanSettingWriterTestSuite) TestDeleteScanConfigSuccess() {

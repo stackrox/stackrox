@@ -115,7 +115,7 @@ func TestGetVirtualMachine(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)
@@ -244,7 +244,7 @@ func TestListVirtualMachines(t *testing.T) {
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tt.expectedError)
+				assert.ErrorContains(t, err, tt.expectedError)
 				assert.Nil(t, result)
 			} else {
 				require.NoError(t, err)

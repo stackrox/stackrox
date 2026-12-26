@@ -155,7 +155,7 @@ func (c *centralCommunicationSuite) Test_HelloMissingSensorHelloKey() {
 			err := comm.hello(c.mockService.client, &central.SensorHello{})
 
 			c.Require().Error(err)
-			c.Assert().Contains(err.Error(), tc.wantMsg)
+			c.Assert().ErrorContains(err, tc.wantMsg)
 		})
 	}
 }

@@ -234,7 +234,7 @@ func TestCentral_MissingCentralDB(t *testing.T) {
 	delete(src.deployments, "central-db")
 	_, _, err := TransformToCentral(src)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorContains(t, err, "not found")
 }
 
 func TestCentral_MissingCentral(t *testing.T) {
@@ -242,7 +242,7 @@ func TestCentral_MissingCentral(t *testing.T) {
 	delete(src.deployments, "central")
 	_, _, err := TransformToCentral(src)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorContains(t, err, "not found")
 }
 
 func TestCentral_Metadata(t *testing.T) {

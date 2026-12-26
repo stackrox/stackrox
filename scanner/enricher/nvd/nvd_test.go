@@ -19,6 +19,8 @@ import (
 	"github.com/quay/claircore/libvuln/driver"
 	"github.com/quay/claircore/test"
 	"github.com/stackrox/rox/pkg/scannerv4/enricher/nvd"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConfigure(t *testing.T) {
@@ -95,9 +97,7 @@ func (tc configTestcase) Run(ctx context.Context) func(*testing.T) {
 		}
 		err := e.Configure(ctx, f, nil)
 		if tc.Check == nil {
-			if err != nil {
-				t.Errorf("unexpected err: %v", err)
-			}
+			assert.NoError(t, err, "unexpected err")
 			return
 		}
 		tc.Check(t, err)
@@ -117,9 +117,7 @@ func TestFetch(t *testing.T) {
 					t.Error("wanted non-nil ReadCloser")
 				}
 				t.Logf("got error: %v", err)
-				if err != nil {
-					t.Error("wanted nil error")
-				}
+				assert.NoError(t, err, "wanted nil error")
 			},
 		},
 		{
@@ -130,9 +128,7 @@ func TestFetch(t *testing.T) {
 					t.Fatalf("wanted non-nil ReadCloser")
 				}
 				t.Logf("got error: %v", err)
-				if err != nil {
-					t.Fatalf("wanted nil error")
-				}
+				require.NoError(t, err, "wanted nil error")
 				enrichments := make(map[string]driver.EnrichmentRecord)
 				dec := json.NewDecoder(rc)
 				for {
@@ -210,9 +206,7 @@ func (tc fetchTestcase) Run(ctx context.Context, srv *httptest.Server) func(*tes
 			}()
 		}
 		if tc.Check == nil {
-			if err != nil {
-				t.Errorf("unexpected error: %v", err)
-			}
+			assert.NoError(t, err, "unexpected error")
 			return
 		}
 		tc.Check(t, rc, fp, err)
@@ -284,17 +278,13 @@ func (tc parseTestcase) Run(ctx context.Context, srv *httptest.Server) func(*tes
 			t.Errorf("unexpected error: %v", err)
 		}
 		rc, _, err := e.FetchEnrichment(ctx, "")
-		if err != nil {
-			t.Errorf("unexpected error: %v", err)
-		}
+		assert.NoError(t, err, "unexpected error")
 		defer func() {
 			_ = rc.Close()
 		}()
 		rs, err := e.ParseEnrichment(ctx, rc)
 		if tc.Check == nil {
-			if err != nil {
-				t.Errorf("unexpected error: %v", err)
-			}
+			assert.NoError(t, err, "unexpected error")
 			return
 		}
 		tc.Check(t, rs, err)
@@ -322,9 +312,7 @@ func TestEnrich(t *testing.T) {
 	}
 	e := &Enricher{}
 	kind, es, err := e.Enrich(ctx, g, r)
-	if err != nil {
-		t.Error(err)
-	}
+	assert.NoError(t, err)
 	if got, want := kind, nvd.Type; got != want {
 		t.Errorf("got: %q, want: %q", got, want)
 	}
@@ -383,23 +371,17 @@ func TestEnrich(t *testing.T) {
 
 func newFakeGetter(t *testing.T, path string) driver.EnrichmentGetter {
 	feedIn, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer func() {
 		_ = feedIn.Close()
 	}()
 	var data *schema.CVEAPIJSON20
 	err = json.NewDecoder(feedIn).Decode(&data)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	g := &fakeGetter{items: map[string]json.RawMessage{}}
 	for _, v := range data.Vulnerabilities {
 		en, err := json.Marshal(filterFields(v.CVE))
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		g.items[v.CVE.ID] = en
 	}
 	return g

@@ -258,7 +258,7 @@ func (s *continuousProfilingSuite) TestParseLabels() {
 			labels, err := parseLabels(tCase.input)
 			if tCase.expectedError != "" {
 				s.Assert().Error(err)
-				s.Assert().Contains(err.Error(), tCase.expectedError)
+				s.Assert().ErrorContains(err, tCase.expectedError)
 				s.Assert().Nil(labels)
 			} else {
 				s.Assert().NoError(err)

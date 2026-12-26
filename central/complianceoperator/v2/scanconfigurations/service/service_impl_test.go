@@ -150,11 +150,11 @@ func (s *ComplianceScanConfigServiceTestSuite) TestComplianceScanConfigurationNa
 
 	request.ScanName = "default"
 	_, err = s.service.CreateComplianceScanConfiguration(allAccessContext, request)
-	s.Require().Contains(err.Error(), "Scan configuration name \"default\" cannot be used as it is reserved by the Compliance Operator")
+	s.Require().ErrorContains(err, "Scan configuration name \"default\" cannot be used as it is reserved by the Compliance Operator")
 
 	request.ScanName = "default-auto-apply"
 	_, err = s.service.CreateComplianceScanConfiguration(allAccessContext, request)
-	s.Require().Contains(err.Error(), "Scan configuration name \"default-auto-apply\" cannot be used as it is reserved by the Compliance Operator")
+	s.Require().ErrorContains(err, "Scan configuration name \"default-auto-apply\" cannot be used as it is reserved by the Compliance Operator")
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestCreateComplianceScanConfiguration() {
@@ -185,21 +185,21 @@ func (s *ComplianceScanConfigServiceTestSuite) TestCreateComplianceScanConfigura
 	request.ScanConfig = nil
 	config, err = s.service.CreateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "The scan configuration is nil.")
+	s.Require().ErrorContains(err, "The scan configuration is nil.")
 	s.Require().Nil(config)
 
 	request = getTestAPIRec()
 	request.Clusters = []string{}
 	config, err = s.service.CreateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "At least one cluster is required for a scan configuration")
+	s.Require().ErrorContains(err, "At least one cluster is required for a scan configuration")
 	s.Require().Nil(config)
 
 	request = getTestAPIRec()
 	request.ScanConfig.Profiles = []string{}
 	config, err = s.service.CreateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "At least one profile is required for a scan configuration")
+	s.Require().ErrorContains(err, "At least one profile is required for a scan configuration")
 	s.Require().Nil(config)
 }
 
@@ -220,7 +220,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestUpdateComplianceScanConfigura
 	request.Id = ""
 	_, err = s.service.UpdateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "Scan configuration ID is required: invalid arguments")
+	s.Require().ErrorContains(err, "Scan configuration ID is required: invalid arguments")
 
 	// Test Case 3: No ScanConfig
 	request = getTestAPIRec()
@@ -228,7 +228,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestUpdateComplianceScanConfigura
 	request.ScanConfig = nil
 	_, err = s.service.UpdateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "The scan configuration is nil.")
+	s.Require().ErrorContains(err, "The scan configuration is nil.")
 
 	// Test Case 4: No clusters
 	request = getTestAPIRec()
@@ -236,7 +236,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestUpdateComplianceScanConfigura
 	request.Clusters = []string{}
 	_, err = s.service.UpdateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "At least one cluster is required for a scan configuration")
+	s.Require().ErrorContains(err, "At least one cluster is required for a scan configuration")
 
 	// Test Case 5: No profiles
 	request = getTestAPIRec()
@@ -244,7 +244,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestUpdateComplianceScanConfigura
 	request.ScanConfig.Profiles = []string{}
 	_, err = s.service.UpdateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "At least one profile is required for a scan configuration")
+	s.Require().ErrorContains(err, "At least one profile is required for a scan configuration")
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestDeleteComplianceScanConfiguration() {
@@ -268,7 +268,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestDeleteComplianceScanConfigura
 	// Test Case 2: Deletion with Empty ID
 	_, err = s.service.DeleteComplianceScanConfiguration(allAccessContext, &v2.ResourceByID{Id: ""})
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "Scan configuration ID is required for deletion")
+	s.Require().ErrorContains(err, "Scan configuration ID is required for deletion")
 
 	// Test Case 3: Deletion Fails in Manager
 	failingID := "failingScanConfigID"
@@ -277,7 +277,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestDeleteComplianceScanConfigura
 
 	_, err = s.service.DeleteComplianceScanConfiguration(allAccessContext, &v2.ResourceByID{Id: failingID})
 	s.Require().Error(err)
-	s.Require().Contains(err.Error(), "manager error")
+	s.Require().ErrorContains(err, "manager error")
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) TestCreateComplianceScanConfigurationScanExists() {
@@ -290,7 +290,7 @@ func (s *ComplianceScanConfigServiceTestSuite) TestCreateComplianceScanConfigura
 
 	config, err := s.service.CreateComplianceScanConfiguration(allAccessContext, request)
 	s.Require().ErrorIs(err, errox.InvalidArgs)
-	s.Require().Contains(err.Error(), managerErr.Error())
+	s.Require().ErrorContains(err, managerErr.Error())
 	s.Require().Nil(config)
 }
 

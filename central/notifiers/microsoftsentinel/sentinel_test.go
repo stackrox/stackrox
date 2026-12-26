@@ -243,7 +243,7 @@ func (suite *SentinelTestSuite) TestValidate() {
 			} else {
 				assert.NotContains(t, testCase.ExpectedErrorMsgNotContains, err.Error())
 				if testCase.ExpectedErrorMsg != "" {
-					assert.Contains(t, err.Error(), testCase.ExpectedErrorMsg)
+					assert.ErrorContains(t, err, testCase.ExpectedErrorMsg)
 				}
 			}
 		})

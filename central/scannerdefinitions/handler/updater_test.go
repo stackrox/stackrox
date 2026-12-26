@@ -246,9 +246,7 @@ func TestMappingUpdate(t *testing.T) {
 	assertOnFileExistence(t, filePath, true)
 
 	n, err := countFilesInZip(filePath)
-	if err != nil {
-		t.Fatalf("Failed to count files in zip: %v", err)
-	}
+	require.NoError(t, err, "Failed to count files in zip")
 	assert.Equal(t, len(v4FileMapping), n)
 }
 

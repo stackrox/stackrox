@@ -135,11 +135,11 @@ func (s *checksumReaderSuite) TestDataMutation() {
 	}
 	s.Require().Error(err)
 	s.NotEqual(io.EOF, err)
-	s.Contains(err.Error(), "checksum")
+	s.ErrorContains(err, "checksum")
 
 	err = checksumReader.Close()
 	s.Require().Error(err)
-	s.Contains(err.Error(), "checksum")
+	s.ErrorContains(err, "checksum")
 }
 
 func (s *checksumReaderSuite) TestChecksumMutation() {
@@ -158,11 +158,11 @@ func (s *checksumReaderSuite) TestChecksumMutation() {
 	}
 	s.Require().Error(err)
 	s.NotEqual(io.EOF, err)
-	s.Contains(err.Error(), "checksum")
+	s.ErrorContains(err, "checksum")
 
 	err = checksumReader.Close()
 	s.Require().Error(err)
-	s.Contains(err.Error(), "checksum")
+	s.ErrorContains(err, "checksum")
 }
 
 func (s *checksumReaderSuite) TestIncompleteRead() {
@@ -175,7 +175,7 @@ func (s *checksumReaderSuite) TestIncompleteRead() {
 	s.Require().NoError(err)
 	err = checksumReader.Close()
 	s.Require().Error(err)
-	s.Contains(err.Error(), "checksum")
+	s.ErrorContains(err, "checksum")
 }
 
 func TestChecksumReader(t *testing.T) {

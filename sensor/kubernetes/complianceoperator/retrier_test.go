@@ -67,7 +67,7 @@ func TestCallWithRetry(t *testing.T) {
 			err := r.callWithRetry(context.Background(), tc.fn(&counter))
 			if tc.wantErr != "" {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), tc.wantErr)
+				assert.ErrorContains(t, err, tc.wantErr)
 			} else {
 				require.NoError(t, err)
 			}
@@ -159,7 +159,7 @@ func TestOnConflictErrorWrapper(t *testing.T) {
 				assert.NoError(t, result)
 			} else {
 				require.Error(t, result)
-				assert.Contains(t, result.Error(), tc.wantErr)
+				assert.ErrorContains(t, result, tc.wantErr)
 			}
 		})
 	}
@@ -169,5 +169,5 @@ func TestCallWithRetryNilFn(t *testing.T) {
 	r := newTestRetrier()
 	err := r.callWithRetry(context.Background(), nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "retriableCall is 'nil'")
+	assert.ErrorContains(t, err, "retriableCall is 'nil'")
 }

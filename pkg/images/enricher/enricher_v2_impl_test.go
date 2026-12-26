@@ -1609,7 +1609,7 @@ func TestNoMatchingScannerErr(t *testing.T) {
 			require.Error(t, err)
 
 			for _, substr := range c.mustContain {
-				assert.Contains(t, err.Error(), substr)
+				assert.ErrorContains(t, err, substr)
 			}
 			// Internal-only names must never leak into user-facing text.
 			assert.NotContains(t, err.Error(), "V2")
@@ -1645,8 +1645,8 @@ func TestEnrichWithVulnerabilitiesNoMatchingScannerV2(t *testing.T) {
 
 	result, err := enricher.EnrichWithVulnerabilities(img, components, nil)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "the legacy StackRox Scanner")
-	assert.Contains(t, err.Error(), "integrated")
+	assert.ErrorContains(t, err, "the legacy StackRox Scanner")
+	assert.ErrorContains(t, err, "integrated")
 	assert.Equal(t, ScanNotDone, result.ScanResult)
 	assert.False(t, result.ImageUpdated)
 }

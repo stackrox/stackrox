@@ -152,7 +152,7 @@ func (s *UpgradeSuite) TestLockNotAcquired_NewPodWaitTimesOut() {
 	defer cancel()
 	err = upgradeAcquireLock(ctx, s.pool, s.gormDB, s.source)
 	s.Require().ErrorIs(err, context.DeadlineExceeded)
-	s.Require().Contains(err.Error(), "could not acquire migration lock")
+	s.Require().ErrorContains(err, "could not acquire migration lock")
 }
 
 func (s *UpgradeSuite) TestFreshInstallWaitsForWorkerLock() {
