@@ -40,8 +40,20 @@ jobs:
       fail-fast: false
       matrix:
         gotags: [ 'GOTAGS=""', 'GOTAGS=release' ]
+        # fips is the GODEBUG fips140 value for the copy. The include entry
+        # overwrites fips for GOTAGS="" and so adds a third copy that runs
+        # with GODEBUG=fips140=only: any use of non-approved crypto panics
+        # in the offending test and surfaces the offending code path.
+        fips: [ 'on' ]
+        include:
+          - gotags: 'GOTAGS=""'
+            fips: 'only'
         exclude:
           - gotags: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-release-build') && 'GOTAGS=release' }}
+          # Label-gated only: run the fips140=only copy exclusively on PRs
+          # with any fips-prefixed label (fips, fips-strict, ...);
+          # master/tag/nightly pushes never run it.
+          - fips: ${{ !(github.event_name == 'pull_request' && contains(toJSON(github.event.pull_request.labels.*.name), '"fips')) && 'only' }}
     runs-on: ubuntu-24.04
     outputs:
       new-jiras: ${{ steps.junit2jira.outputs.new-jiras }}
@@ -61,8 +73,12 @@ jobs:
 
     - name: Go Unit Tests
       env:
-        GODEBUG: fips140=on
+        GODEBUG: fips140=${{ matrix.fips }}
       run: ${{ matrix.gotags }} make go-unit-tests
+
+    - name: FIPS 140-only violation report
+      if: always() && matrix.fips == 'only'
+      run: scripts/ci/fips-only-report.sh test-output/test.log | tee -a "$GITHUB_STEP_SUMMARY"
 
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # ratchet:codecov/codecov-action@v7.1.1
       with:
