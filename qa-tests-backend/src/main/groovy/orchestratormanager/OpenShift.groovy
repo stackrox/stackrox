@@ -5,6 +5,9 @@ import static util.Helpers.withRetry
 import groovy.transform.CompileStatic
 import io.stackrox.annotations.Retry
 import groovy.util.logging.Slf4j
+import io.fabric8.kubernetes.api.model.ContainerBuilder
+import io.fabric8.kubernetes.api.model.Pod
+import io.fabric8.kubernetes.api.model.PodBuilder
 import io.fabric8.kubernetes.client.KubernetesClientException
 import io.fabric8.openshift.api.model.ProjectRequest
 import io.fabric8.openshift.api.model.ProjectRequestBuilder
@@ -18,6 +21,11 @@ import util.Timer
 @Slf4j
 @CompileStatic
 class OpenShift extends Kubernetes {
+    // Probe pod used to wait until a just-(re)created SCC becomes visible to
+    // the admission plugin. Must be small and prefetched; see awaitSccAdmission.
+    private static final String SCC_PROBE_IMAGE = 'quay.io/rhacs-eng/qa-multi-arch-busybox:1.30'
+    private static final String SCC_PROBE_NAME_PREFIX = 'scc-admission-probe-'
+
     OpenShiftClient oClient
 
     OpenShift(String ns) {
@@ -45,6 +53,7 @@ class OpenShift extends Kubernetes {
 
         provisionDefaultServiceAccount(ns)
 
+        boolean sccUpdated = false
         try {
             String sccName = "anyuid"
             if (Env.CI_JOB_NAME =~ /^(rosa|aro)-/ || Env.CI_JOB_NAME =~ /^osd-/) {
@@ -71,10 +80,66 @@ class OpenShift extends Kubernetes {
                     setAllowedUnsafeSysctls(["*"])
                 }
                 oClient.securityContextConstraints().createOrReplace(anyuid)
+                sccUpdated = true
             }
         } catch (Exception e) {
             log.warn("could not check if namespace exists", e)
         }
+        if (sccUpdated) {
+            // The admission plugin reads SCCs through a cached informer, so the
+            // just-extended SCC may not be visible to pod admission yet. Wait
+            // for it to become visible before any deployment is created, or pods
+            // get admitted under the restricted SCC and crash-loop (ROX-28857).
+            awaitSccAdmission(ns)
+        }
+    }
+
+    /*
+        Wait until a just-(re)created SCC is visible to the pod admission plugin.
+
+        Admission reads SecurityContextConstraints through a cached informer that
+        lags storage, so immediately after createOrReplace a privileged pod may
+        still be rejected as if the SCC were unaugmented. The probe pod requires
+        privileges that only the augmented SCC grants, so creating it is a direct
+        probe of the admission path rather than of the stored object. Retried
+        briefly; throws if the SCC never becomes visible to admission.
+     */
+    private void awaitSccAdmission(String ns) {
+        // Unique name: a lingering probe pod from a previous attempt must not
+        // make this probe fail with 409.
+        String probeName = SCC_PROBE_NAME_PREFIX + java.util.UUID.randomUUID().toString().substring(0, 8)
+        Pod probe = new PodBuilder()
+                .withNewMetadata().withName(probeName).withNamespace(ns).endMetadata()
+                .withNewSpec()
+                    .withRestartPolicy('Never')
+                    .withContainers(new ContainerBuilder()
+                            .withName('probe')
+                            .withImage(SCC_PROBE_IMAGE)
+                            .withCommand(['true'])
+                            .withNewSecurityContext().withPrivileged(true).endSecurityContext()
+                            .build())
+                .endSpec()
+                .build()
+
+        Timer timer = new Timer(45, 2) // ~90s budget
+        while (timer.IsValid()) {
+            try {
+                oClient.pods().inNamespace(ns).create(probe)
+                try {
+                    oClient.pods().inNamespace(ns).withName(probeName).delete()
+                } catch (Exception e) {
+                    log.warn("could not delete SCC admission probe pod in namespace ${ns}", e)
+                }
+                log.info("SCC is visible to admission in namespace ${ns} after ${timer.SecondsSince()}s")
+                return
+            } catch (KubernetesClientException e) {
+                if (e.code != 403) {
+                    throw e
+                }
+                log.debug("SCC update not visible to admission yet in namespace ${ns}; retrying")
+            }
+        }
+        throw new OrchestratorManagerException("Timed out waiting for the updated SCC to become visible to pod admission in namespace ${ns}")
     }
 
     /*
