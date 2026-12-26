@@ -681,7 +681,8 @@ poll_for_system_test_images() {
         info "All images exist."
         touch "${STATE_IMAGES_AVAILABLE}"
     else
-        local commit_sha="$(get_commit_sha)"
+        local commit_sha
+        commit_sha="$(get_commit_sha)"
         local build_details="Build results are unknown"
         local build_results
         if build_results="$(check-workflow-run --workflow=build.yaml --head-SHA="${commit_sha}")"; then
@@ -1113,7 +1114,7 @@ scanner-v4-db ${tag}
 roxctl ${tag}
 END
             ;;
-        *nongroovy-e2e-tests*|*qa-e2e-tests*|*ui-e2e-tests*)
+        *nongroovy-e2e-tests*|*qa-e2e-tests*|*ui-e2e-tests*|*vm-scanning*)
             if [[ "${USE_KONFLUX_IMAGES:-false}" == "true" ]]; then
                 cat >> "${image_list}" << END
 release-operator ${operator_controller_tag}
