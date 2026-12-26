@@ -237,7 +237,7 @@ func TestValidateAndGenerateReportRequestOnDemandExtractsAccessScopeRules(t *tes
 
 			identity := onDemandRequesterIdentityWithCustomScopedRole(validatorAndMocks.mockCtrl)
 
-			reportReq, err := validatorAndMocks.validator.ValidateAndGenerateReportRequest(
+			reportReq, err := validatorAndMocks.validator.ValidateAndGenerateReportRequest(it.Context(),
 				tc.config.GetId(), storage.ReportStatus_EMAIL, storage.ReportStatus_ON_DEMAND, identity)
 			require.NoError(it, err)
 
@@ -287,7 +287,7 @@ func TestValidateAndGenerateReportRequestScheduledSkipsAccessScopeExtraction(t *
 			// consult the requester's roles, so any call fails the test.
 			identity := authnMocks.NewMockIdentity(validatorAndMocks.mockCtrl)
 
-			reportReq, err := validatorAndMocks.validator.ValidateAndGenerateReportRequest(
+			reportReq, err := validatorAndMocks.validator.ValidateAndGenerateReportRequest(it.Context(),
 				tc.config.GetId(), storage.ReportStatus_EMAIL, storage.ReportStatus_SCHEDULED, identity)
 			require.NoError(it, err)
 
@@ -405,7 +405,15 @@ func TestGenerateReportSnapshotAccessScopeRules(t *testing.T) {
 			// For the remaining cases no Roles expectation is set: any call
 			// would fail the test, proving the extraction is skipped.
 
-			snapshot := generateReportSnapshot(tc.config, nil, nil, storage.ReportStatus_DOWNLOAD, tc.requestType, identity)
+			snapshot := generateReportSnapshot(
+				it.Context(),
+				tc.config,
+				nil,
+				nil,
+				storage.ReportStatus_DOWNLOAD,
+				tc.requestType,
+				identity,
+			)
 			require.NotNil(it, snapshot)
 
 			if tc.requestType == storage.ReportStatus_ON_DEMAND {
