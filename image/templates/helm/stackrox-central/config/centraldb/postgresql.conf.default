@@ -59,3 +59,7 @@ log_autovacuum_min_duration = 500
 autovacuum_max_workers = 5
 autovacuum_vacuum_scale_factor = 0.05
 autovacuum_analyze_scale_factor = 0.02
+
+# Load optional settings from a postgresql-extra.conf key in the same ConfigMap.
+# Keep this directive last so that settings in the included file take precedence.
+include_if_exists 'postgresql-extra.conf'
