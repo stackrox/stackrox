@@ -38,8 +38,13 @@ import { runImageViewBasedReport } from 'services/ReportsService';
 import type { VulnerabilityState } from 'types/cve.proto';
 import { vulnerabilityImageViewBasedJobsPath } from 'routePaths';
 
-import { searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport } from '../../searchFilterConfig';
-import { isVulnMgmtLocalStorage, workloadEntityTabValues } from '../../types';
+import {
+    imageCVESearchFilterConfig,
+    imageComponentSearchFilterConfig,
+    imageSearchFilterConfig,
+    searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport,
+} from '../../searchFilterConfig';
+import { isVulnMgmtLocalStorage } from '../../types';
 import type { DefaultFilters, VulnMgmtLocalStorage, WorkloadEntityTab } from '../../types';
 import { normalizeLocalStorageKeys } from '../../utils/localStorageUtils';
 import {
@@ -113,21 +118,27 @@ export const defaultStorage: VulnMgmtLocalStorage = {
     },
 } as const;
 
-function WorkloadCvesOverviewPage() {
+function WorkloadCvesOverviewPage({ canViewNamespaces }: { canViewNamespaces: boolean }) {
     const apolloClient = useApolloClient();
     const navigate = useNavigate();
 
     const { isFeatureFlagEnabled } = useFeatureFlags();
 
-    const { hasReadAccess, hasReadWriteAccess } = usePermissions();
+    const { hasReadWriteAccess } = usePermissions();
     const hasWriteAccessForWatchedImage = hasReadWriteAccess('WatchedImage');
-    const hasReadAccessForNamespaces = hasReadAccess('Namespace');
     const hasWriteAccessForImage = hasReadWriteAccess('Image'); // SBOM Generation mutates image scan state.
 
     const { analyticsTrack } = useAnalytics();
 
-    const { urlBuilder, pageTitle, pageTitleDescription, baseSearchFilter, viewContext } =
-        useWorkloadCveViewContext();
+    const {
+        urlBuilder,
+        pageTitle,
+        pageTitleDescription,
+        baseSearchFilter,
+        viewContext,
+        overviewEntityTabs,
+    } = useWorkloadCveViewContext();
+    const includesDeployments = overviewEntityTabs.includes('Deployment');
     const currentVulnerabilityState = useVulnerabilityState();
 
     // TODO We can potentially abstract the detection of "zero cve view"
@@ -138,8 +149,7 @@ function WorkloadCvesOverviewPage() {
 
     const [activeEntityTabKey, setActiveEntityTabKey] = useURLStringUnion(
         'entityTab',
-        workloadEntityTabValues,
-        isViewingWithCves ? 'CVE' : 'Image'
+        overviewEntityTabs
     );
 
     const [localStorageValue, setStoredValue] = useLocalStorage(
@@ -283,7 +293,13 @@ function WorkloadCvesOverviewPage() {
     // Keep getSearchFilterConfigWithFeatureFlagDependency for ROX_SCANNER_V4.
     const searchFilterConfig = getSearchFilterConfigWithFeatureFlagDependency(
         isFeatureFlagEnabled,
-        searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport
+        includesDeployments
+            ? searchFilterConfigForWorkloadVulnerabilityResultsAndViewBasedReport
+            : [
+                  imageCVESearchFilterConfig,
+                  imageSearchFilterConfig,
+                  imageComponentSearchFilterConfig,
+              ]
     );
 
     // Report-specific state management
@@ -407,7 +423,7 @@ function WorkloadCvesOverviewPage() {
                                             direction={{ default: 'row' }}
                                             alignItems={{ default: 'alignItemsCenter' }}
                                         >
-                                            {hasReadAccessForNamespaces && (
+                                            {canViewNamespaces && (
                                                 <Link
                                                     to={urlBuilder.vulnMgmtBase(
                                                         getNamespaceViewPagePath()
@@ -436,6 +452,7 @@ function WorkloadCvesOverviewPage() {
                         rowActions: hideColumnIf(!showDeferralUI),
                     }}
                     imageTableColumnOverrides={{
+                        deployments: hideColumnIf(!includesDeployments),
                         cvesBySeverity: hideColumnIf(!isViewingWithCves),
                         rowActions: hideColumnIf(
                             !hasWriteAccessForWatchedImage && !hasWriteAccessForImage

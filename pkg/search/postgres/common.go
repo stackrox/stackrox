@@ -740,6 +740,20 @@ func entriesFromQueries(
 	return entries, nil
 }
 
+// compileFieldMatch builds the SQL predicate for one field in a direct or linked match.
+func compileFieldMatch(
+	match *v1.MatchFieldQuery,
+	queryFields map[string]searchFieldMetadata,
+	nowForQuery time.Time,
+) (*pgsearch.QueryEntry, error) {
+	field := queryFields[match.GetField()]
+	// Inactive Image, for example, is true when no deployment container references the image.
+	if ref := field.refFilter; ref != nil {
+		return compileReferenceFilter(ref, match.GetValue())
+	}
+	return pgsearch.MatchFieldQuery(field.baseField, field.derivedMetadata, match.GetValue(), match.GetHighlight(), nowForQuery)
+}
+
 func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Query, queryFields map[string]searchFieldMetadata, nowForQuery time.Time) (*pgsearch.QueryEntry, error) {
 	if err := validateDerivedFieldDataType(queryFields); err != nil {
 		return nil, err
@@ -758,27 +772,15 @@ func compileQueryToPostgres(ctx context.Context, schema *walker.Schema, q *v1.Qu
 				Values: []interface{}{subBQ.DocIdQuery.GetIds()},
 			}}, nil
 		case *v1.BaseQuery_MatchFieldQuery:
-			queryFieldMetadata := queryFields[subBQ.MatchFieldQuery.GetField()]
-			qe, err := pgsearch.MatchFieldQuery(
-				queryFieldMetadata.baseField,
-				queryFieldMetadata.derivedMetadata,
-				subBQ.MatchFieldQuery.GetValue(),
-				subBQ.MatchFieldQuery.GetHighlight(),
-				nowForQuery,
-			)
-			if err != nil {
-				return nil, err
-			}
-			return qe, nil
+			return compileFieldMatch(subBQ.MatchFieldQuery, queryFields, nowForQuery)
 		case *v1.BaseQuery_MatchNoneQuery:
 			return pgsearch.NewFalseQuery(), nil
 		case *v1.BaseQuery_MatchFieldSubQuery:
 			return compileSubQuery(ctx, subBQ.MatchFieldSubQuery, queryFields)
 		case *v1.BaseQuery_MatchLinkedFieldsQuery:
 			var entries []*pgsearch.QueryEntry
-			for _, q := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
-				queryFieldMetadata := queryFields[q.GetField()]
-				qe, err := pgsearch.MatchFieldQuery(queryFieldMetadata.baseField, queryFieldMetadata.derivedMetadata, q.GetValue(), q.GetHighlight(), nowForQuery)
+			for _, match := range subBQ.MatchLinkedFieldsQuery.GetQuery() {
+				qe, err := compileFieldMatch(match, queryFields, nowForQuery)
 				if err != nil {
 					return nil, err
 				}

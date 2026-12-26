@@ -123,7 +123,7 @@ export const imageListQuery = gql`
 `;
 
 export const imageV2ListQuery = gql`
-    query getImageList($query: String, $pagination: Pagination) {
+    query getImageList($query: String, $pagination: Pagination, $includeDeployments: Boolean!) {
         images: imageV2s(query: $query, pagination: $pagination) {
             id
             digest
@@ -151,7 +151,7 @@ export const imageV2ListQuery = gql`
                 }
             }
             operatingSystem
-            deploymentCount(query: $query)
+            deploymentCount(query: $query) @include(if: $includeDeployments)
             watchStatus
             metadata {
                 v1 {
@@ -190,7 +190,7 @@ export type Image = {
         unknown: { total: number };
     };
     operatingSystem: string;
-    deploymentCount: number;
+    deploymentCount?: number;
     watchStatus: WatchStatus;
     metadata: {
         v1: {
@@ -295,7 +295,7 @@ function ImageOverviewTable({
                             name,
                             imageCVECountBySeverity,
                             operatingSystem,
-                            deploymentCount,
+                            deploymentCount = 0,
                             metadata,
                             watchStatus,
                             scanTime,
