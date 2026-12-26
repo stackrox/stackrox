@@ -1,4 +1,9 @@
-import type { ClusterRegistrationSecret } from 'services/ClustersService';
+// excerpt from services/ClustersService.ts
+
+type ClusterRegistrationSecret = {
+    id: string;
+    name: string;
+};
 
 export function cleanupClusterRegistrationSecretsWithName(nameToDelete: string) {
     // Clean up existing CRSs, if they exist

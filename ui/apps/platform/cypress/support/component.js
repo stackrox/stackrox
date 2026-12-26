@@ -13,11 +13,10 @@
 // https://on.cypress.io/configuration
 // ***********************************************************
 
-// Import commands.js using ES2015 syntax:
-import './commands';
+import '@testing-library/cypress/add-commands';
 
 import { mount } from 'cypress/react';
 
-import 'css.imports';
+import 'css.imports'; // eslint-disable-line import-x/no-unresolved
 
 Cypress.Commands.add('mount', mount);

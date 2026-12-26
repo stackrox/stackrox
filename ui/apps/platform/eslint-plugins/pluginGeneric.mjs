@@ -607,7 +607,7 @@ const rules = {
     },
 };
 
-const pluginKey = 'generic'; // key of pluginGeneric in eslint.config.js file
+const pluginKey = 'generic'; // key of pluginGeneric in eslint configuration file
 
 const pluginGeneric = {
     meta: {
@@ -615,7 +615,7 @@ const pluginGeneric = {
         version: '0.0.1',
     },
     rules,
-    // ...pluginGeneric.configs.recommended.rules means all rules in eslint.config.js file.
+    // ...pluginGeneric.configs.recommended.rules means all rules in eslint configuration file.
     configs: {
         recommended: {
             rules: Object.fromEntries(
