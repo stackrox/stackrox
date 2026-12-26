@@ -5,6 +5,21 @@ TESTFLAGS=-race -p 1 -timeout 45m
 
 TOPLEVEL=$(CURDIR)/..
 
+race_flag = $(lastword $(filter -race -race=%,$(patsubst --race%,-race%,$(1))))
+go_race := $(call race_flag,$(or $(GOFLAGS),$(shell go env GOFLAGS)))
+test_race := $(lastword $(go_race) $(call race_flag,$(TESTFLAGS)))
+race_enabled := -race -race=1 -race=t -race=T -race=true -race=TRUE -race=True
+
+ifneq ($(filter $(race_enabled),$(test_race)),)
+test-common compatibility-tests vm-scanning-tests: private export CGO_ENABLED := $(RACE_TEST_CGO)
+endif
+ifneq ($(filter $(race_enabled),$(go_race)),)
+test-integration destructive-tests external-backup-tests compliance-v2-tests: private export CGO_ENABLED := $(RACE_TEST_CGO)
+endif
+
+test_packages = $(shell CGO_ENABLED=$(CGO_ENABLED) go list -e $(test_race) ./... | grep -v generated | grep -v vendor)
+test-integration: private test_race := $(go_race)
+
 .PHONY: all
 all: test
 	@echo "+ $@"
@@ -13,7 +28,7 @@ all: test
 .PHONY: compatibility-tests
 compatibility-tests:
 	@echo "+ $@"
-	@GOTAGS=$(GOTAGS),test,test_compatibility $(TOPLEVEL)/scripts/go-test.sh -cover $(TESTFLAGS) -v $(shell go list -e ./... | grep -v generated | grep -v vendor) 2>&1 | tee test.log
+	@GOTAGS=$(GOTAGS),test,test_compatibility $(TOPLEVEL)/scripts/go-test.sh -cover $(TESTFLAGS) -v $(test_packages) 2>&1 | tee test.log
 	@$(MAKE) report JUNIT_OUT=compatibility-tests-results
 
 .PHONY: destructive-tests
