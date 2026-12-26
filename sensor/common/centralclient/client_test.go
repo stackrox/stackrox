@@ -3,6 +3,7 @@ package centralclient
 import (
 	"bytes"
 	"context"
+	"crypto/fips140"
 	"crypto/tls"
 	"crypto/x509"
 	"embed"
@@ -101,7 +102,14 @@ func (t *ClientTestSuite) newSelfSignedCertificate(commonName string) *tls.Certi
 		Hosts:      []string{"host", "central.stackrox", "central.stackrox.svc"}, // Include required SANs
 	}
 
-	caCert, _, caKey, err := initca.New(&req)
+	// ALLOW-NOTE(fips140=only): cfssl's initca computes the Subject Key
+	// Identifier with SHA-1 (RFC 5280 method 1). The SKI is an identifier,
+	// not a security-sensitive digest.
+	var caCert, caKey []byte
+	var err error
+	fips140.WithoutEnforcement(func() {
+		caCert, _, caKey, err = initca.New(&req)
+	})
 	t.Require().NoError(err)
 	cert, err := tls.X509KeyPair(caCert, caKey)
 	t.Require().NoError(err)

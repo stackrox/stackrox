@@ -2,6 +2,7 @@ package indexer
 
 import (
 	"context"
+	"crypto/fips140"
 	"crypto/sha512"
 	"crypto/tls"
 	"errors"
@@ -372,7 +373,13 @@ func newLibindex(ctx context.Context, indexerCfg config.IndexerConfig, client *h
 		},
 	}
 
-	indexer, err := libindex.New(ctx, &opts, client)
+	// ALLOW-NOTE(fips140=only): claircore's libindex hashes its indexer
+	// state with MD5 for change detection, not as a security mechanism.
+	var indexer *libindex.Libindex
+	var err error
+	fips140.WithoutEnforcement(func() {
+		indexer, err = libindex.New(ctx, &opts, client)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("creating libindex: %w", err)
 	}
