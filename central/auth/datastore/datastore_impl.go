@@ -248,14 +248,31 @@ func (d *datastoreImpl) InitializeTokenExchangers() error {
 		return pkgErrors.Wrap(err, "failed to get service account issuer")
 	}
 
-	var tokenExchangerErrors []error
-	var kubeSAConfig *storage.AuthMachineToMachineConfig
-	upsertTokenExchanger := func(config *storage.AuthMachineToMachineConfig) error {
-		if config.GetIssuer() == kubeSAIssuer {
-			kubeSAConfig = config
-			return nil
-		}
+	configControllerM2MConfig := &storage.AuthMachineToMachineConfig{
+		Id:                      uuid.NewV5FromNonUUIDs(kubeSAIssuer, configControllerServiceAccountName).String(),
+		Issuer:                  kubeSAIssuer,
+		Type:                    storage.AuthMachineToMachineConfig_KUBE_SERVICE_ACCOUNT,
+		TokenExpirationDuration: "1h",
+		Mappings: []*storage.AuthMachineToMachineConfig_Mapping{
+			{
+				Key:             "sub",
+				ValueExpression: configControllerServiceAccountName,
+				Role:            "Configuration Controller",
+			},
+		},
+		Audience: configControllerM2MAudience,
+		Traits:   &storage.Traits{Origin: storage.Traits_DEFAULT},
+	}
+	upsertCtx := sac.WithGlobalAccessScopeChecker(context.Background(), sac.AllowFixedScopes(
+		sac.AccessModeScopeKeys(storage.Access_READ_WRITE_ACCESS), sac.ResourceScopeKeys(resources.Access)))
 
+	// This inits the token exchanger, too
+	if _, err := d.upsertAuthM2MConfigNoLock(upsertCtx, configControllerM2MConfig); err != nil {
+		return pkgErrors.Wrap(err, "Failed to upsert auth m2m config")
+	}
+
+	var tokenExchangerErrors []error
+	upsertTokenExchanger := func(config *storage.AuthMachineToMachineConfig) error {
 		if err := d.set.UpsertConfigForIssuer(ctx, config.GetIssuer(), config); err != nil {
 			tokenExchangerErrors = append(tokenExchangerErrors, err)
 		}
@@ -264,71 +281,8 @@ func (d *datastoreImpl) InitializeTokenExchangers() error {
 	if err := d.forEachAuthM2MConfigNoLock(ctx, upsertTokenExchanger); err != nil {
 		return pkgErrors.Wrap(err, "Failed to list auth m2m configs")
 	}
-	if kubeSAConfig == nil {
-		kubeSAConfig = newKubeM2MConfig(kubeSAIssuer)
-	}
-	if err := d.configureConfigControllerAccess(kubeSAConfig); err != nil {
-		return pkgErrors.Wrap(err, "failed to configure config controller access")
-	}
 
 	return errors.Join(tokenExchangerErrors...)
-}
-
-func newKubeM2MConfig(kubeSAIssuer string) *storage.AuthMachineToMachineConfig {
-	return &storage.AuthMachineToMachineConfig{
-		Id:                      uuid.NewV4().String(),
-		Type:                    storage.AuthMachineToMachineConfig_KUBE_SERVICE_ACCOUNT,
-		TokenExpirationDuration: "1h",
-		Mappings:                []*storage.AuthMachineToMachineConfig_Mapping{},
-		Issuer:                  kubeSAIssuer,
-		Audience:                configControllerM2MAudience,
-	}
-}
-
-// configureConfigControllerAccess ensures the config-controller has access to Central APIs via k8s service account token m2m auth
-//
-// What this function does in plain english:
-//
-// * See if any existing m2m configs from the db are for the kube sa issuer
-// * If yes, make sure the role mapping for config-controller is present
-// * If no, create a new m2m config for kube sa issuer like we do today and save it to the db
-//
-// This allows customers to add their own role mappings for this config.
-// If a customer breaks config-controller auth, they can simply restart Central to get it back to a working state.
-func (d *datastoreImpl) configureConfigControllerAccess(kubeSAConfig *storage.AuthMachineToMachineConfig) error {
-	var mappingFound bool
-	for _, mapping := range kubeSAConfig.GetMappings() {
-		if mapping.GetKey() == "sub" && mapping.GetValueExpression() == configControllerServiceAccountName && mapping.GetRole() == "Configuration Controller" {
-			mappingFound = true
-			break
-		}
-	}
-
-	if !mappingFound {
-		kubeSAConfig.Mappings = append(kubeSAConfig.Mappings, &storage.AuthMachineToMachineConfig_Mapping{
-			Key:             "sub",
-			ValueExpression: configControllerServiceAccountName,
-			Role:            "Configuration Controller",
-		})
-	}
-
-	// Above we ensure that the config-controller mapping is always present.
-	// But we only set the audience on upgraded configs when the config-controller
-	// mapping is the only mapping. If users added their own mappings, their tokens
-	// may not carry the custom audience, so enforcing it could break their setup.
-	if kubeSAConfig.GetAudience() == "" && len(kubeSAConfig.GetMappings()) == 1 {
-		kubeSAConfig.Audience = configControllerM2MAudience
-	}
-
-	ctx := sac.WithGlobalAccessScopeChecker(context.Background(), sac.AllowFixedScopes(
-		sac.AccessModeScopeKeys(storage.Access_READ_WRITE_ACCESS), sac.ResourceScopeKeys(resources.Access)))
-
-	// This inits the token exchanger, too
-	if _, err := d.upsertAuthM2MConfigNoLock(ctx, kubeSAConfig); err != nil {
-		return pkgErrors.Wrap(err, "Failed to upsert auth m2m config")
-	}
-
-	return nil
 }
 
 func (d *datastoreImpl) rollbackSetTo(
