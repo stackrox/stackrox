@@ -1,5 +1,5 @@
-FROM registry.redhat.io/rhel9/postgresql-15:latest@sha256:b58a19dab304e1eff71770947867910221511d0ff147bf5eb3a522c4458e40cd AS pg15-source
-FROM registry.redhat.io/rhel9/postgresql-16:latest@sha256:cb212b8e183cb56efb2afd5854c88286c07e7a3f3ab85e9fc4b0240e2847d730
+FROM registry.redhat.io/rhel9/postgresql-15:latest@sha256:d914d5c8bf9e53f9c195df1d3b576ad5be33edaa44a86d4735f901e9fe3e9913 AS pg15-source
+FROM registry.redhat.io/rhel9/postgresql-16:latest@sha256:7ca670792af1f7e1666bc30dae31a67e688a21a7454fe58cd4aa564349362a84
 
 ARG BUILD_TAG
 RUN if [[ "$BUILD_TAG" == "" ]]; then >&2 echo "error: required BUILD_TAG arg is unset"; exit 6; fi
