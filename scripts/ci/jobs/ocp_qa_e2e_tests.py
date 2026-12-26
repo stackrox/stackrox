@@ -11,7 +11,7 @@ from common import enable_sfa_for_ocp
 # set required test parameters
 os.environ["DEPLOY_STACKROX_VIA_OPERATOR"] = "true"
 os.environ["ORCHESTRATOR_FLAVOR"] = "openshift"
-os.environ["KUBERNETES_PROVIDER"] = "ocp"
+os.environ.setdefault("KUBERNETES_PROVIDER", "ocp")
 os.environ["USE_ROXIE_DEPLOY"] = "true"
 # Workload identities are only set up for OpenShift IPI infra clusters
 # (flavor `openshift-4`, renamed to `openshift-ipi`).

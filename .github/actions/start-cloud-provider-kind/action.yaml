@@ -1,0 +1,30 @@
+name: Start cloud-provider-kind
+description: Install a pinned cloud provider for LoadBalancer services on kind-ocp.
+
+runs:
+  using: composite
+  steps:
+    - name: Install and start cloud-provider-kind
+      shell: bash
+      run: |
+        set -euo pipefail
+        # v0.12.0 uses this tag internally. Prime Docker's cache from the digest
+        # so its `docker run` reuses the pinned image instead of resolving the tag.
+        envoy_image="docker.io/envoyproxy/envoy@sha256:e2baf0b155d0f54881b54621fdd997e3ec81dc6454f299d4e590afe18256a176"
+        envoy_tag="docker.io/envoyproxy/envoy:v1.33.2"
+        docker pull "$envoy_image"
+        docker tag "$envoy_image" "$envoy_tag"
+        digest_id="$(docker image inspect --format '{{.Id}}' "$envoy_image")"
+        tag_id="$(docker image inspect --format '{{.Id}}' "$envoy_tag")"
+        test "$digest_id" = "$tag_id"
+
+        version=v0.12.0
+        sha256=5716aca8f01a85172c12f3b6329c70f151bec02c91b6f600c9f230845ee138e6
+        ver="${version#v}"
+        curl -fsSL --retry 5 --retry-all-errors \
+          -o "$RUNNER_TEMP/cloud-provider-kind.tar.gz" \
+          "https://github.com/kubernetes-sigs/cloud-provider-kind/releases/download/${version}/cloud-provider-kind_${ver}_linux_amd64.tar.gz"
+        echo "${sha256}  $RUNNER_TEMP/cloud-provider-kind.tar.gz" | sha256sum -c -
+        sudo tar -xzf "$RUNNER_TEMP/cloud-provider-kind.tar.gz" -C /usr/local/bin cloud-provider-kind
+        setsid nohup cloud-provider-kind --gateway-channel=disabled \
+          > /tmp/cloud-provider-kind.log 2>&1 < /dev/null &
