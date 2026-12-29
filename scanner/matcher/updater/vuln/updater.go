@@ -352,6 +352,11 @@ func (u *Updater) Initialized(ctx context.Context) bool {
 		slog.WarnContext(ctx, "did not get previous vuln update timestamp", "reason", err)
 		return false
 	}
+	// Note: epoch-timestamps in the store do NOT satisfy IsZero() here, which is why
+	// epoch-timestamps in the store do not signal "matcher not ready".
+	// We specifically eploit this behaviour in the matcher/03-reset-last-vuln-update.sql
+	// migration, where we set timestamps to epoch to trigger re-imports without
+	// causing a scanner outage.
 	if ts.IsZero() {
 		return false
 	}
