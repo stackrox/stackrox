@@ -6,6 +6,7 @@ import (
 	"github.com/grpc-ecosystem/grpc-gateway/v2/runtime"
 	"github.com/pkg/errors"
 	sensorAPI "github.com/stackrox/rox/generated/internalapi/sensor"
+	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/grpc/authz/idcheck"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/sync"
@@ -40,9 +41,9 @@ type serviceImpl struct {
 
 func (s *serviceImpl) Stop() {
 	s.stopOnce.Do(func() {
-		s.handlersLock.Lock()
-		close(s.stopping)
-		s.handlersLock.Unlock()
+		concurrency.WithLock(&s.handlersLock, func() {
+			close(s.stopping)
+		})
 
 		// Only the handlers write to activityChan, and no new ones can join.
 		s.handlers.Wait()
@@ -115,7 +116,7 @@ func (s *serviceImpl) receiveMessages(stream sensorAPI.FileActivityService_Commu
 		case <-s.stopping:
 			return status.Error(codes.Unavailable, "file activity service is stopping")
 		case <-ctx.Done():
-			return status.FromContextError(ctx.Err()).Err()
+			return errors.Wrap(ctx.Err(), "receiving file system activity message")
 		case result := <-results:
 			if result.err != nil {
 				return errors.Wrap(result.err, "receiving file system activity message")
@@ -125,7 +126,7 @@ func (s *serviceImpl) receiveMessages(stream sensorAPI.FileActivityService_Commu
 			case <-s.stopping:
 				return status.Error(codes.Unavailable, "file activity service is stopping")
 			case <-ctx.Done():
-				return status.FromContextError(ctx.Err()).Err()
+				return errors.Wrap(ctx.Err(), "forwarding file system activity message")
 			case s.activityChan <- result.msg:
 			}
 		}
