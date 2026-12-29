@@ -29,7 +29,28 @@ type Store interface {
 
 // RoxctlConfig contains all configurations available for roxctl.
 type RoxctlConfig struct {
+	CurrentContext CentralURL     `yaml:"current-context,omitempty"`
 	CentralConfigs CentralConfigs `yaml:"centrals"`
+}
+
+// GetCurrentContext returns the configured current-context, or empty string if unset.
+func (r *RoxctlConfig) GetCurrentContext() CentralURL {
+	if r == nil {
+		return ""
+	}
+	return r.CurrentContext
+}
+
+// LookupCentralConfig returns the CentralConfig for centralURL without creating a new entry.
+func (r *RoxctlConfig) LookupCentralConfig(centralURL CentralURL) (*CentralConfig, bool) {
+	if r == nil || r.CentralConfigs == nil {
+		return nil, false
+	}
+	cfg, ok := r.CentralConfigs[centralURL]
+	if !ok || cfg == nil {
+		return nil, false
+	}
+	return cfg, true
 }
 
 // GetCentralConfigs retrieves all central configs. In case RoxctlConfig is nil, nil will be returned.
@@ -66,9 +87,18 @@ func (c CentralConfigs) GetCentralConfig(centralURL CentralURL) *CentralConfig {
 	return cfg
 }
 
-// CentralConfig contains all configurations available for a single central. Currently, it only holds access information.
+// CentralConfig contains all configurations available for a single central.
 type CentralConfig struct {
+	CACertFile   string               `yaml:"ca-cert-file,omitempty"`
 	AccessConfig *CentralAccessConfig `yaml:"access,omitempty"`
+}
+
+// GetCACertFile retrieves the CA certificate file configured for a central.
+func (c *CentralConfig) GetCACertFile() string {
+	if c == nil {
+		return ""
+	}
+	return c.CACertFile
 }
 
 // GetAccess retrieves the access configuration for a central.
@@ -82,9 +112,18 @@ func (c *CentralConfig) GetAccess() *CentralAccessConfig {
 // CentralAccessConfig contains all configurations for access to a single central.
 type CentralAccessConfig struct {
 	AccessToken  string     `yaml:"accessToken,omitempty"`
+	TokenFile    string     `yaml:"token-file,omitempty"`
 	IssuedAt     *time.Time `yaml:"issuedAt,omitempty"`
 	ExpiresAt    *time.Time `yaml:"expiresAt,omitempty"`
 	RefreshToken string     `yaml:"refreshToken,omitempty"`
+}
+
+// GetTokenFile retrieves the API token file configured for a central.
+func (c *CentralAccessConfig) GetTokenFile() string {
+	if c == nil {
+		return ""
+	}
+	return c.TokenFile
 }
 
 // NewConfigStore initializes a config.Store that will be capable of reading and writing configuration to a configuration
@@ -102,6 +141,65 @@ func NewConfigStore() (Store, error) {
 		path: path,
 	}
 	return store, nil
+}
+
+// ReadExistingConfig reads roxctl-config.yaml from the configured store directory
+// without creating the directory or file if they do not exist.
+func ReadExistingConfig() (*RoxctlConfig, bool, error) {
+	dir, err := existingConfigDir()
+	if err != nil {
+		return nil, false, err
+	}
+	if dir == "" {
+		return nil, false, nil
+	}
+	configPath := filepath.Join(dir, "roxctl-config.yaml")
+	fileContents, err := os.ReadFile(configPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, false, nil
+		}
+		return nil, false, errors.Wrapf(err, "reading config from file %s", configPath)
+	}
+	var cfg RoxctlConfig
+	if err := yaml.Unmarshal(fileContents, &cfg); err != nil {
+		return nil, false, errors.Wrap(err, "parsing config")
+	}
+	return &cfg, true, nil
+}
+
+func existingConfigDir() (string, error) {
+	if path := env.ConfigDirEnv.Setting(); path != "" {
+		fi, err := os.Stat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", nil
+			}
+			return "", errors.Wrap(err, "validating path for ROX_CONFIG_DIR")
+		}
+		if !fi.IsDir() {
+			return "", errox.InvalidArgs.Newf("Path %s for ROX_CONFIG_DIR is a file, but should be a directory", path)
+		}
+		return path, nil
+	}
+	if path := os.Getenv("XDG_RUNTIME_DIR"); path != "" {
+		fi, err := os.Stat(path)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return "", nil
+			}
+			return "", errors.Wrap(err, "validating path for XDG_RUNTIME_DIR")
+		}
+		if !fi.IsDir() {
+			return "", errox.InvalidArgs.Newf("Path %s for ROX_CONFIG_DIR is a file, but should be a directory", path)
+		}
+		return path, nil
+	}
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		return "", nil
+	}
+	return filepath.Join(homeDir, ".roxctl"), nil
 }
 
 type configStore struct {

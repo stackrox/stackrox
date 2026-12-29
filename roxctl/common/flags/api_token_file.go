@@ -13,6 +13,7 @@ import (
 var (
 	apiTokenFile        string
 	apiTokenFileChanged *bool
+	configTokenFile     string
 )
 
 // AddAPITokenFile adds the token-file flag to the base command.
@@ -28,13 +29,31 @@ func AddAPITokenFile(c *cobra.Command) {
 }
 
 // APITokenFile returns the currently specified API token file name.
+// Precedence: explicit token-file flag, selected config-file context, then environment.
 func APITokenFile() string {
-	return flagOrSettingValue(apiTokenFile, APITokenFileChanged(), env.TokenFileEnv)
+	if ContextSelected() && !APITokenFileChanged() {
+		return configTokenFile
+	}
+	return flagConfigOrSettingValue(apiTokenFile, APITokenFileChanged(), configTokenFile, env.TokenFileEnv)
 }
 
 // APITokenFileChanged returns whether the token-file is provided as an argument.
 func APITokenFileChanged() bool {
 	return apiTokenFileChanged != nil && *apiTokenFileChanged
+}
+
+// APITokenFileFromConfig returns whether the effective token-file comes from the
+// selected config-file context rather than the explicit flag or the environment.
+// It is intentionally distinct from APITokenFileChanged so authentication
+// selection can rank config credentials above ambient ones but below explicit flags.
+func APITokenFileFromConfig() bool {
+	return !APITokenFileChanged() && configTokenFile != ""
+}
+
+// SetAPITokenFile sets the config-file token-file value, e.g. when applying a config file context.
+// It does not mark the explicit token-file flag as changed.
+func SetAPITokenFile(value string) {
+	configTokenFile = value
 }
 
 // ReadTokenFromFile attempts to retrieve a token from the currently specified file.

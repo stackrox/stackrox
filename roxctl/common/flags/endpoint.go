@@ -35,6 +35,13 @@ var (
 	caCertFile    string
 	caCertFileSet = pointer.Bool(false)
 
+	configEndpoint  string
+	configCAFile    string
+	contextSelected bool
+
+	contextName        string
+	contextNameChanged = pointer.Bool(false)
+
 	useKubeContext bool
 )
 
@@ -52,6 +59,49 @@ const (
 	// DefaultEndpoint is the default central endpoint when none is specified
 	DefaultEndpoint = "localhost:8443"
 )
+
+// AddContext adds the --context flag to the base command.
+func AddContext(c *cobra.Command) {
+	c.PersistentFlags().StringVar(&contextName,
+		"context",
+		"",
+		"The central context to select from the roxctl configuration store.")
+	contextNameChanged = &c.PersistentFlags().Lookup("context").Changed
+}
+
+// Context returns the central context explicitly requested via --context.
+func Context() string {
+	return contextName
+}
+
+// ContextChanged returns whether the --context flag was explicitly provided.
+func ContextChanged() bool {
+	return contextNameChanged != nil && *contextNameChanged
+}
+
+// SetContextSelected records whether a context was explicitly selected for this invocation.
+// When true, ambient environment credentials are suppressed so precedence is flags > store > env.
+func SetContextSelected(selected bool) {
+	contextSelected = selected
+}
+
+// ContextSelected returns whether a context was explicitly selected for this invocation.
+func ContextSelected() bool {
+	return contextSelected
+}
+
+// SetEndpoint sets the config-file endpoint value, e.g. when applying a config file context.
+// It does not mark the explicit --endpoint flag as changed; effective-value getters
+// resolve explicit flag, then this config value, then the environment.
+func SetEndpoint(value string) {
+	configEndpoint = value
+}
+
+// SetCAFile sets the config-file CA certificate file value, e.g. when applying a config file context.
+// It does not mark the explicit --ca flag as changed.
+func SetCAFile(value string) {
+	configCAFile = value
+}
 
 // AddConnectionFlags adds connection-related flags to roxctl.
 func AddConnectionFlags(c *cobra.Command) {
@@ -93,15 +143,15 @@ func AddConnectionFlags(c *cobra.Command) {
 // connect in plaintext mode. As connection requires a port it deduces it from provided schema. If schema is not provided
 // the givenEndpoint must contain port or error is returned.
 func EndpointAndPlaintextSetting() (string, bool, error) {
-	endpoint = flagOrSettingValue(endpoint, *endpointChanged, env.EndpointEnv)
-	if !strings.Contains(endpoint, "://") {
-		if _, _, err := net.SplitHostPort(endpoint); err != nil {
+	effectiveEndpoint := flagConfigOrSettingValue(endpoint, EndpointChanged(), configEndpoint, env.EndpointEnv)
+	if !strings.Contains(effectiveEndpoint, "://") {
+		if _, _, err := net.SplitHostPort(effectiveEndpoint); err != nil {
 			return "", false, errox.InvalidArgs.CausedBy(err)
 		}
-		return endpoint, plaintext, nil
+		return effectiveEndpoint, plaintext, nil
 	}
 
-	u, err := url.Parse(endpoint)
+	u, err := url.Parse(effectiveEndpoint)
 	if err != nil {
 		return "", false, errox.InvalidArgs.CausedBy(err)
 	}
@@ -165,8 +215,14 @@ func SkipTLSValidation() bool {
 }
 
 // CAFile returns the file for custom CA certificates.
+// Precedence: explicit --ca flag, selected config-file context, then environment.
 func CAFile() string {
-	return flagOrSettingValue(caCertFile, *caCertFileSet, env.CACertFileEnv)
+	return flagConfigOrSettingValue(caCertFile, CACertFileSet(), configCAFile, env.CACertFileEnv)
+}
+
+// CACertFileSet returns whether the --ca flag was explicitly provided by the user.
+func CACertFileSet() bool {
+	return caCertFileSet != nil && *caCertFileSet
 }
 
 // CentralURL returns the URL for the central instance based on the endpoint flags.
@@ -193,14 +249,19 @@ func UseKubeContext() bool {
 	return useKubeContext || env.UseCurrentKubeContext.BooleanSetting()
 }
 
+// EndpointChanged returns whether the --endpoint flag was explicitly provided by the user.
+func EndpointChanged() bool {
+	return endpointChanged != nil && *endpointChanged
+}
+
 // EndpointWasExplicitlyProvided returns true if the user explicitly provided an endpoint
-// via the -e/--endpoint flag, the ROX_ENDPOINT environment variable, or is using
-// port-forwarding via kubeconfig context.
+// via the -e/--endpoint flag, the selected config-file context, the ROX_ENDPOINT
+// environment variable, or is using port-forwarding via kubeconfig context.
 // Returns false when the implicit default endpoint is being used (i.e., when no endpoint
 // configuration was explicitly provided by the user).
 func EndpointWasExplicitlyProvided() bool {
 	// Defensively handle nil pointer (shouldn't happen in normal execution but prevents panic)
 	flagChanged := endpointChanged != nil && *endpointChanged
 	endpointVal := strings.TrimSpace(env.EndpointEnv.Setting())
-	return flagChanged || endpointVal != "" || UseKubeContext()
+	return flagChanged || strings.TrimSpace(configEndpoint) != "" || endpointVal != "" || UseKubeContext()
 }
