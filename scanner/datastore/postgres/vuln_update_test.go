@@ -112,6 +112,40 @@ func TestResetVulnerabilityUpdatesMigration(t *testing.T) {
 	assert.Equal(t, now.UTC().Truncate(time.Second), updates["nvd.json.zst"])
 }
 
+func TestResetVulnerabilityUpdatesMigration_InterruptedInitialImport(t *testing.T) {
+	ctx := test.Logging(t)
+	pool := testDB(t, ctx, "vuln_update_reset_zero_test")
+
+	// Apply the migrations preceding the reset, and store timestamps as written
+	// by previous versions: a whole-zip time for an imported bundle, and the zero
+	// time the updater pre-registers for a bundle whose initial import never
+	// completed.
+	db := stdlib.OpenDB(*pool.Config().ConnConfig)
+	t.Cleanup(func() { _ = db.Close() })
+	migrator := migrate.NewPostgresMigrator(db)
+	migrator.Table = migrations.MatcherMigrationTable
+	require.NoError(t, migrator.Exec(migrate.Up, migrations.MatcherMigrations[:2]...))
+	const insert = `INSERT INTO last_vuln_update (key, update_timestamp) VALUES ($1, $2);`
+	_, err := pool.Exec(ctx, insert, "nvd.json.zst", time.Now().UTC())
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, insert, "osv.json.zst", time.Time{})
+	require.NoError(t, err)
+
+	store, err := InitPostgresMatcherMetadataStore(ctx, pool, true)
+	require.NoError(t, err)
+
+	epoch := time.Unix(0, 0).UTC()
+	updates, err := store.GetVulnerabilityUpdates(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, epoch, updates["nvd.json.zst"], "imported bundles are reset for re-import")
+	assert.True(t, updates["osv.json.zst"].IsZero(),
+		"bundles whose initial import never completed keep the zero time")
+	last, err := store.GetLastVulnerabilityUpdate(ctx)
+	require.NoError(t, err)
+	assert.True(t, last.IsZero(),
+		"matcher must stay uninitialized until the initial import completes")
+}
+
 func Test_CleanVulnerabilityUpdates(t *testing.T) {
 	ctx := test.Logging(t)
 	pool := testDB(t, ctx, "vuln_update_test")
