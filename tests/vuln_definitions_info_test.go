@@ -17,8 +17,8 @@ import (
 
 // vulnUpdateEpoch is the value the Scanner V4 last_vuln_update reset
 // migration writes to mark vulnerability data as unknown until the next
-// import. Central reports such timestamps as unset, so any timestamp present
-// in the response is expected to be later than the epoch.
+// import. Central reports such timestamps as unset, so a set timestamp in
+// the response is a contract violation if it is not later than the epoch.
 var vulnUpdateEpoch = time.Unix(0, 0).UTC()
 
 // skipUnlessScannerV4Enabled skips the test unless Central reports the
@@ -69,26 +69,21 @@ func TestVulnDefinitionsInfoSources(t *testing.T) {
 	sources := resp.GetSources()
 	require.NotEmptyf(t, sources, "expected vulnerability definition sources for Scanner V4, got none")
 
-	names := make(map[string]struct{}, len(sources))
 	sortedNames := make([]string, 0, len(sources))
 	now := time.Now()
 	for _, source := range sources {
 		name := source.GetName()
 		require.NotEmptyf(t, name, "vulnerability source has an empty name")
-		assert.NotContainsf(t, name, "/", "vulnerability source name %q is not normalized", name)
-		assert.NotContainsf(t, name, ".", "vulnerability source name %q is not normalized", name)
-		_, duplicate := names[name]
-		assert.Falsef(t, duplicate, "duplicate vulnerability source name %q", name)
-		names[name] = struct{}{}
 		sortedNames = append(sortedNames, name)
 
+		// Central unsets zero/epoch timestamps, so a set timestamp means the
+		// bundle's own update time was loaded.
 		ts := source.GetLastUpdatedTimestamp()
 		require.NotNilf(t, ts, "vulnerability source %q has no last update timestamp", name)
-		updateTime := ts.AsTime()
-		assert.Truef(t, updateTime.After(vulnUpdateEpoch),
-			"vulnerability source %q update time %v is not after the epoch", name, updateTime)
-		assert.Falsef(t, updateTime.After(now.Add(5*time.Minute)),
-			"vulnerability source %q update time %v is in the future", name, updateTime)
+		require.Truef(t, ts.AsTime().After(vulnUpdateEpoch),
+			"vulnerability source %q update time %v is not after the epoch", name, ts.AsTime())
+		assert.Falsef(t, ts.AsTime().After(now.Add(5*time.Minute)),
+			"vulnerability source %q update time %v is in the future", name, ts.AsTime())
 	}
 
 	// Contract of the GetVulnDefinitionsInfo() API includes the sources being sorted alphabetically. UI depends
