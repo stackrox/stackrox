@@ -68,7 +68,6 @@ suite=tests/e2e/kind-compliance
 
 For the compliance suite, call the setup script without an argument, filter Bats by `--filter-tags compliance`, and run
 `make -C tests compliance-v2-multicluster-tests` instead.
-```
 
 The block stops its provider on exit. Keep the clusters and private workspace if you want to inspect them or repeat the run.
 When finished, delete the clusters from the same shell. If you opened a new shell, repeat the selection above with the **same socket** before deleting.
@@ -87,7 +86,11 @@ The job publishes the Bats and Go JUnit reports and collects per-cluster diagnos
 The admission suite is selected independently of that label, without any new PR label: run the workflow directly with
 
 ```bash
-gh workflow run e2e-multicluster-compliance-kind --ref <branch> -f tag=<published StackRox image tag> -f suite=admission
+branch=mc-admission                # branch that contains the suite
+tag="$(make --quiet --no-print-directory tag)"  # or any published quay.io/stackrox-io tag, e.g. 4.12.x-350-gc76d76b0fb
+gh workflow run e2e-multicluster-compliance-kind --ref "$branch" -f tag="$tag" -f suite=admission
+gh run watch                       # then pick the run just triggered
 ```
 
-Both modes share the `multicluster-compliance-kind` job; the `suite` input picks the setup path, the Bats tag filter, and the Go make target.
+The `suite` input must exist in the workflow definition of the dispatched ref, so the branch needs this change landed; the local recipe above works from the checkout alone.
+Both modes share the `multicluster-compliance-kind` job; the `suite` input picks the setup path, the Bats tag filter, the Go make target, and the waited-for images (admission waits for no scanner images).

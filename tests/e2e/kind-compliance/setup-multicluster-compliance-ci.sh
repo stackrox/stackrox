@@ -99,9 +99,12 @@ if [[ "$suite" == admission ]]; then
 fi
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
+# The scanner opt-out must follow --config: roxie merges --config and --set in
+# command-line order, so an earlier --set would be overridden by the file.
 KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \
-  "$ROXIE" deploy central "${roxie_args[@]}" "${central_args[@]}" \
-  --config "$SUITE_DIR/yaml/roxie-central.yaml" --envrc "$WORK/roxie.envrc" </dev/null
+  "$ROXIE" deploy central "${roxie_args[@]}" \
+  --config "$SUITE_DIR/yaml/roxie-central.yaml" "${central_args[@]}" \
+  --envrc "$WORK/roxie.envrc" </dev/null
 # shellcheck source=/dev/null
 source "$WORK/roxie.envrc"
 : "${API_ENDPOINT:?roxie did not provide API_ENDPOINT}"

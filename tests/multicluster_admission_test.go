@@ -229,6 +229,15 @@ func mcAdmissionPolicy(name, clusterID, annotationValue string) *storage.Policy 
 		LifecycleStages: []storage.LifecycleStage{storage.LifecycleStage_DEPLOY},
 		EnforcementActions: []storage.EnforcementAction{
 			storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT,
+			// Sensor forwards a deploy-time policy to admission control only
+			// when it carries a deploy distribution action
+			// (isEnforcedDeployTimePolicy), so the create rejection needs one.
+			// The node constraint is preferred over scale-to-zero because it
+			// never changes replicas, and Sensor enforces deploy actions only
+			// on deployment creates, so flipping the scope cannot touch the
+			// other phase's allowed Deployment; the create denial itself keeps
+			// the FAIL_DEPLOYMENT_CREATE action.
+			storage.EnforcementAction_UNSATISFIABLE_NODE_CONSTRAINT_ENFORCEMENT,
 		},
 		Scope: []*storage.Scope{{Cluster: clusterID}},
 		PolicySections: []*storage.PolicySection{{

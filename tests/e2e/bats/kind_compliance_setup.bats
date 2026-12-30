@@ -26,6 +26,7 @@ setup() {
 
     export ROXIE_CALLS="$BATS_TEST_TMPDIR/roxie-calls"
     export ROXIE_SCANNER_SETS="$BATS_TEST_TMPDIR/scanner-sets"
+    export ROXIE_ARG_ORDER="$BATS_TEST_TMPDIR/arg-order"
     cat >"$repo/scripts/roxie.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -40,11 +41,15 @@ shift 2
 while (($#)); do
     case "$1" in
         --tag) tag=$2; shift ;;
+        --config) printf 'config\n' >>"${ROXIE_ARG_ORDER:?}"; shift ;;
         --set)
             case "$2" in
                 roxie.imageRegistry=*) registry=${2#*=} ;;
                 securedCluster.spec.centralEndpoint=*) endpoint=${2#*=} ;;
-                central.spec.scannerV4.scannerComponent=*) printf '%s\n' "${2#*=}" >>"${ROXIE_SCANNER_SETS:?}" ;;
+                central.spec.scannerV4.scannerComponent=*)
+                    printf '%s\n' "${2#*=}" >>"${ROXIE_SCANNER_SETS:?}"
+                    printf 'scanner-set\n' >>"${ROXIE_ARG_ORDER:?}"
+                    ;;
             esac
             shift ;;
         --envrc)
@@ -131,6 +136,11 @@ EOF
     assert_output --partial "::group::Deploying SecuredCluster on poc-2"
     run cat "$ROXIE_SCANNER_SETS"
     assert_output Disabled
+    # roxie merges --config and --set in command-line order, so the scanner
+    # opt-out must be merged after the suite config to take effect. Central
+    # deploys first, so its two records must lead the file.
+    run cat "$ROXIE_ARG_ORDER"
+    [[ "${lines[0]}" == config && "${lines[1]}" == scanner-set ]]
 }
 
 @test "setup rejects an unknown suite before deploying anything" {
