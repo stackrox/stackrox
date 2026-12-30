@@ -1,9 +1,9 @@
 # Asymmetric Sensor recovery on two kind-ocp clusters
 
 This opt-in case runs on the same two-kind-ocp/one-Central fixture as the
-[compliance suite](../kind-compliance/README.md), but it installs no Compliance Operator and reads no scan
-results. It stops the Sensor on the second cluster with the operator's
-reconciliation paused, replaces a Deployment under the same name during the
+[compliance suite](../kind-compliance/README.md), but as the lean fixture: it installs no Compliance Operator and
+runs Central without Scanner V4 (`LEAN_FIXTURE=true`). It stops the Sensor on the second cluster
+with the operator's reconciliation paused, replaces a Deployment under the same name during the
 outage, and verifies through public Central reads that:
 
 - both mirrored Deployments were ingested under their own verified cluster IDs first,
@@ -15,10 +15,11 @@ outage, and verifies through public Central reads that:
   fresh canary is ingested after the recovery.
 
 The Bats step reuses the compliance suite's `verify-helpers.bash` to match each live
-`kube-system` UID to its Central registration and writes the verified IDs to
-`$WORK/cluster-ids.json`. The Go case loads them and refuses to run against unverified IDs.
-The fixture reuses the compliance suite's tuned roxie configs, so Central comes up with
-Scanner V4; the case itself depends on neither the Scanner nor the Compliance Operator.
+`kube-system` UID to its Central registration, writes the verified IDs to
+`$WORK/cluster-ids.json`, and confirms that the lean fixture really deployed no scanner.
+The Go case loads the verified IDs and refuses to run against unverified IDs.
+The lean fixture keeps the compliance suite's tuned Central resource settings but sets
+`central.spec.scannerV4.scannerComponent: Disabled`, so no scanner pods or images are involved.
 
 ## Run locally
 
@@ -54,7 +55,7 @@ suite=tests/e2e/kind-multicluster
   provider_pid=$!
   trap 'kill "$provider_pid" 2>/dev/null || true; wait "$provider_pid" || true' EXIT
 
-  SKIP_COMPLIANCE_OPERATOR=true "$suite/../kind-compliance/setup-multicluster-compliance-ci.sh"
+  LEAN_FIXTURE=true "$suite/../kind-compliance/setup-multicluster-compliance-ci.sh"
   bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite/verify.bats"
   source "$WORK/roxie.envrc"
   export ROX_USERNAME=admin
@@ -77,7 +78,8 @@ env -u DOCKER_CONTEXT DOCKER_HOST="${DOCKER_HOST:?Select the same Docker socket 
 
 Add the `e2e-multicluster-sensor-recovery-kind` label and push to the PR branch. Adding the
 label alone does not start the workflow. The job reuses the compliance suite's reusable
-workflow with `skip-compliance-operator: true`, this suite's Bats file, and the
-`multicluster-sensor-recovery-tests` Go target. It publishes the Bats and Go JUnit reports
-and collects per-cluster diagnostics. Jira reporting for Bats and Go failures runs in
-dry-run mode unless the PR has the `ci-test-junit-processing` label.
+workflow with `lean-fixture: true` (no Compliance Operator, no Central Scanner V4, no scanner
+image waits), this suite's Bats file, and the `multicluster-sensor-recovery-tests` Go target.
+It publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Jira
+reporting for Bats and Go failures runs in dry-run mode unless the PR has the
+`ci-test-junit-processing` label.

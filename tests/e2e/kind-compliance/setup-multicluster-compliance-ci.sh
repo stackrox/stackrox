@@ -78,10 +78,14 @@ install_group() (
   "$@"
 )
 
-# Skip the Compliance Operator for suites that do not need it (e.g. the
-# sensor-recovery case), which keeps their fixture free of a CO dependency.
-if [[ "${SKIP_COMPLIANCE_OPERATOR:-}" == "true" ]]; then
-  info "SKIP_COMPLIANCE_OPERATOR=true: skipping the Compliance Operator install"
+roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
+
+# Lean fixture for cases that need neither a Compliance Operator nor a
+# scanner (e.g. the sensor-recovery case): skip the CO install and disable
+# Central Scanner V4 so the fixture pulls no scanner images.
+if [[ "${LEAN_FIXTURE:-}" == "true" ]]; then
+  info "LEAN_FIXTURE=true: skipping the Compliance Operator install and disabling Central Scanner V4"
+  roxie_args+=(--set "central.spec.scannerV4.scannerComponent=Disabled")
 else
   # Share the budget across both installs so the setup step still has time for roxie.
   co_deadline=$((SECONDS + 25 * 60))
@@ -90,7 +94,6 @@ else
   done
 fi
 
-roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
 KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \

@@ -6,7 +6,7 @@ The Go test waits until both integrations are healthy and offer `ocp4-cis`. It t
 It checks that each cluster used the requested profile, finished the scan, and reported its own result UIDs and statuses to Central.
 
 The [sensor-recovery suite](../kind-multicluster/README.md) reuses this fixture's setup script, roxie configs, and verification
-helpers with `SKIP_COMPLIANCE_OPERATOR=true`, so changes here apply to both suites.
+helpers with `LEAN_FIXTURE=true` (no Compliance Operator, Central Scanner V4 disabled), so changes here apply to both suites.
 
 The Central configuration sets the Scanner V4 CPU requests to 10m each. The default requests left Sensor pending on the four-vCPU runner.
 The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Compliance Operator catalog still references mutable operator and content images.

@@ -2,8 +2,9 @@ name: e2e-multicluster-compliance-kind
 
 # Reusable two-kind-ocp/one-Central fixture job. The compliance case runs it
 # with the defaults; the sensor-recovery case (e2e-multicluster-sensor-recovery-kind
-# in e2e-dispatch.yaml) skips the Compliance Operator install and swaps the Bats
-# suite and Go target through the inputs below.
+# in e2e-dispatch.yaml) runs the lean fixture — no Compliance Operator, no
+# Central Scanner V4 — and swaps the Bats suite and Go target through the
+# inputs below.
 
 on:
   workflow_call:
@@ -27,8 +28,8 @@ on:
         description: make -C tests target for the Go case. Set to an empty string to skip the Go step.
         type: string
         default: compliance-v2-multicluster-tests
-      skip-compliance-operator:
-        description: Skip the Compliance Operator install in the fixture setup.
+      lean-fixture:
+        description: Lean fixture. Skip the Compliance Operator install, disable Central Scanner V4, and wait only for the non-scanner images.
         type: boolean
         default: false
   workflow_dispatch:
@@ -49,8 +50,8 @@ on:
         description: make -C tests target for the Go case. Set to an empty string to skip the Go step.
         type: string
         default: compliance-v2-multicluster-tests
-      skip-compliance-operator:
-        description: Skip the Compliance Operator install in the fixture setup.
+      lean-fixture:
+        description: Lean fixture. Skip the Compliance Operator install, disable Central Scanner V4, and wait only for the non-scanner images.
         type: boolean
         default: false
 
@@ -94,6 +95,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Wait for the kind deployment images
+        if: ${{ !inputs.lean-fixture }}
         timeout-minutes: 35
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
@@ -104,6 +106,19 @@ jobs:
             stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/scanner-v4:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/scanner-v4-db:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
+            rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
+
+      - name: Wait for the lean fixture images
+        # The lean fixture disables Central Scanner V4, so it needs no scanner images.
+        if: ${{ inputs.lean-fixture }}
+        timeout-minutes: 35
+        uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
+        with:
+          limit: 1800
+          image: |
+            stackrox-io/main:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
             rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
 
@@ -145,7 +160,7 @@ jobs:
       - name: Stand up Central + secured clusters
         timeout-minutes: 40
         env:
-          SKIP_COMPLIANCE_OPERATOR: ${{ inputs.skip-compliance-operator }}
+          LEAN_FIXTURE: ${{ inputs.lean-fixture }}
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
 
       - name: Verify the fixture with Bats
