@@ -117,4 +117,42 @@ describe(Cypress.spec.relative, () => {
         cy.findByText('No deployments have Build or Deploy type violations.');
         cy.findByText('Preview inactive for runtime policies').should('not.exist');
     });
+
+    it('keeps Disallowed Annotation key and value in order on the Review step', () => {
+        cy.intercept('POST', '/v1/policies/dryrunjob', { jobId: 'dry-run-job-id' }).as(
+            'startDryRun'
+        );
+        cy.intercept('GET', '/v1/policies/dryrunjob/dry-run-job-id', {
+            pending: false,
+            result: { alerts: [] },
+        }).as('checkDryRun');
+
+        const annotationKey = 'admission.stackrox.io/break-glass';
+        const annotationValue = 'ticket-1234';
+
+        setup({
+            lifecycleStages: ['DEPLOY'],
+            policySections: [
+                {
+                    sectionName: 'Policy Section 1',
+                    policyGroups: [
+                        {
+                            fieldName: 'Disallowed Annotation',
+                            booleanOperator: 'OR',
+                            negate: false,
+                            values: [{ key: annotationKey, value: annotationValue }],
+                        },
+                    ],
+                },
+            ],
+            serverPolicySections: [],
+        });
+
+        cy.wait('@startDryRun');
+        cy.wait('@checkDryRun');
+
+        cy.findByText('Disallowed annotation');
+        cy.findByLabelText('Key').should('have.value', annotationKey);
+        cy.findByLabelText('Value').should('have.value', annotationValue);
+    });
 });
