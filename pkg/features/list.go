@@ -18,6 +18,10 @@ var (
 	// NodeIndexEnabled defines whether Compliance will actually run indexing code.
 	NodeIndexEnabled = registerFeature("Instructs Central to prefer NodeIndex (Node scanning V4) messages over NodeInventory (Node scanning V2)", "ROX_NODE_INDEX_ENABLED", enabled)
 
+	// SCOSNodeScanning enables experimental CentOS Stream CoreOS matching in Central using RHEL advisories.
+	// It requires ScannerV4 and NodeIndexEnabled.
+	SCOSNodeScanning = registerFeature("Match CentOS Stream CoreOS node packages against RHEL advisories", "ROX_SCOS_NODE_SCANNING")
+
 	// UnqualifiedSearchRegistries enables support for unqualified search registries and short name aliases.
 	UnqualifiedSearchRegistries = registerFeature("Enable support for unqualified search registries and short name aliases", "ROX_UNQUALIFIED_SEARCH_REGISTRIES")
 
