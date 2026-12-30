@@ -33,11 +33,12 @@ setup() {
 }
 
 # The first inventory entry hosts Central; LEAN_FIXTURE disables its Scanner
-# V4, so no scanner deployment may exist there.
+# V4, so no scanner deployment may exist there. The inventory read is
+# bounded like the helpers' own requests.
 @test "Lean fixture runs Central without a scanner" {
   local central deployments
   central="$(jq -c '.[0]' <<<"$inventory")"
-  deployments="$(verify_kubectl "$central" -n "${ROX_NS:-stackrox}" \
+  deployments="$(verify_kubectl "$central" -n "${ROX_NS:-stackrox}" --request-timeout=30s \
     get deployments -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')" || return 1
   if grep -q '^scanner' <<<"$deployments"; then
     echo "scanner deployments must not exist in the lean fixture:" >&2

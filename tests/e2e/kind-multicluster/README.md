@@ -78,8 +78,9 @@ env -u DOCKER_CONTEXT DOCKER_HOST="${DOCKER_HOST:?Select the same Docker socket 
 
 Add the `e2e-multicluster-sensor-recovery-kind` label and push to the PR branch. Adding the
 label alone does not start the workflow. The job reuses the compliance suite's reusable
-workflow with `lean-fixture: true` (no Compliance Operator, no Central Scanner V4, no scanner
-image waits), this suite's Bats file, and the `multicluster-sensor-recovery-tests` Go target.
+workflow with `case: sensor-recovery`, which binds the lean fixture (no Compliance Operator,
+no Central Scanner V4, no scanner image waits), this suite's Bats file, and the
+`multicluster-sensor-recovery-tests` Go target.
 It publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Jira
 reporting for Bats and Go failures runs in dry-run mode unless the PR has the
 `ci-test-junit-processing` label.

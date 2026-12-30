@@ -4,6 +4,7 @@ package tests
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -29,9 +30,9 @@ import (
 )
 
 const (
-	// The namespace holds only this test's sleep workloads on both clusters
-	// and is deleted again by the cleanups.
-	sensorRecoveryNamespace = "mc-sensor-recovery"
+	// Prefix of the run-owned namespace: the UUID suffix makes it unique per
+	// run, so the cleanups only ever delete a namespace this run created.
+	sensorRecoveryNamespacePrefix = "mc-sensor-recovery"
 
 	// roxie deploys exactly one SecuredCluster CR of this name in the
 	// stackrox namespace on every secured cluster.
@@ -43,9 +44,12 @@ const (
 	sensorDeploymentName = "sensor"
 	harmlessImage        = "quay.io/rhacs-eng/qa-multi-arch-busybox:latest"
 
+	// The phase budgets below must stay below the go test timeout of the
+	// multicluster-sensor-recovery-tests target plus its cleanup budgets.
 	centralReadTimeout       = 30 * time.Second
 	mirroredIngestionWait    = 10 * time.Minute
 	pauseConfirmedWait       = 2 * time.Minute
+	sensorScaleWait          = 2 * time.Minute
 	sensorPodsGoneWait       = 3 * time.Minute
 	staleUIDRetainedWait     = time.Minute
 	outageCanaryIngestWait   = 5 * time.Minute
@@ -96,17 +100,20 @@ func TestMultiClusterSensorRecovery(t *testing.T) {
 	// The UUID suffix keeps every workload name unique per run so a re-run
 	// against the same fixture cannot match stale Central rows.
 	run := uuid.NewV4().String()
-	ns := sensorRecoveryNamespace
+	ns := sensorRecoveryNamespacePrefix + "-" + run
 	mirrorName := "mirror-" + run
 	outageCanaryName := "canary-outage-" + run
 	recoveredCanaryName := "canary-recovered-" + run
 
-	t.Cleanup(func() { restoreClusterABestEffort(t, aClient, a) })
-	t.Cleanup(func() { deleteNamespaceBestEffort(t, bClient, b, ns) })
-	t.Cleanup(func() { deleteNamespaceBestEffort(t, aClient, a, ns) })
+	var aNS, bNS namespaceOwnership
+	aMutations := &clusterMutations{}
+	// LIFO: cluster A is restored first, then the run-owned namespaces go.
+	t.Cleanup(func() { deleteNamespaceBestEffort(t, aClient, a, ns, &aNS) })
+	t.Cleanup(func() { deleteNamespaceBestEffort(t, bClient, b, ns, &bNS) })
+	t.Cleanup(func() { restoreClusterABestEffort(t, aClient, a, aMutations) })
 
-	createNamespace(ctx, t, aClient, a, ns)
-	createNamespace(ctx, t, bClient, b, ns)
+	createOwnedNamespace(ctx, t, aClient, a, ns, &aNS)
+	createOwnedNamespace(ctx, t, bClient, b, ns, &bNS)
 
 	// The mirrored name+namespace must be visible under each cluster's own
 	// verified Central ID before the outage begins.
@@ -119,10 +126,16 @@ func TestMultiClusterSensorRecovery(t *testing.T) {
 	}, mirroredIngestionWait, 15*time.Second,
 		"Central must ingest the mirrored deployment on both clusters under their verified IDs")
 
-	// Outage on cluster A: with reconciliation paused, scale the Sensor to
-	// zero and wait for its pods to disappear, so the connection is surely
-	// cut before the workload below changes.
+	// Outage on cluster A: it must start from a healthy, unpaused Sensor so
+	// the cleanups below only ever undo this run's own mutations. With
+	// reconciliation paused, scale the Sensor to zero and wait for its pods
+	// to disappear, so the connection is surely cut before the workload
+	// below changes.
+	requireSensorServing(ctx, t, aClient, a)
+	requireNotPaused(ctx, t, aClient, a)
+	aMutations.pauseAttempted = true
 	pauseReconciliation(ctx, t, aClient, a)
+	aMutations.scaleDownAttempted = true
 	scaleSensor(ctx, t, aClient, a, 0)
 	waitForNoSensorPods(ctx, t, aClient, a)
 
@@ -149,24 +162,45 @@ func TestMultiClusterSensorRecovery(t *testing.T) {
 	}, outageCanaryIngestWait, 15*time.Second,
 		"Central must ingest the outage canary from cluster B while cluster A is down")
 
+	// Both cluster-A facts, re-checked in one Central state after B's stream
+	// has proven fresh and while A is still down: the pre-outage UID stays
+	// attributed to A and the replacement stays invisible to Central.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		requireCentralDeployment(c, deploymentsSvc, a, preOutageUID, mirrorName)
+		requireCentralDeploymentNotFound(c, deploymentsSvc, a, replacementUID)
+	}, staleUIDRetainedWait, 5*time.Second,
+		"Central must keep the pre-outage UID and stay blind to the replacement while cluster A is down")
+
 	// Point-in-time proof that A stayed down for the whole outage window.
 	pods, err := listSensorPods(ctx, aClient)
 	require.NoError(t, err)
 	require.Emptyf(t, pods, "cluster %q (%s, context %q) must still have no Sensor pods during the outage",
 		a.name, a.id, a.Context)
 
-	require.NoError(t, restoreClusterA(context.Background(), aClient, a), "restoring cluster A's Sensor")
+	require.NoError(t, restoreClusterA(context.Background(), aClient, a, aMutations), "restoring cluster A's Sensor")
 
-	// The recovered Sensor must reconcile: the pre-outage UID turns into an
-	// explicit NotFound, and the replacement appears under A's original ID.
+	// The recovered Sensor must reconcile Central to one consistent state:
+	// the pre-outage UID turns into an explicit NotFound and the replacement
+	// appears under A's original cluster ID, both observed in the same poll.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		requireCentralDeploymentNotFound(c, deploymentsSvc, a, preOutageUID)
-	}, reconciliationWait, 15*time.Second,
-		"Central must answer NotFound for the pre-outage UID after cluster A's Sensor reconciles")
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		callCtx, cancel := context.WithTimeout(context.Background(), centralReadTimeout)
+		defer cancel()
+		if _, err := deploymentsSvc.GetDeployment(callCtx, &v1.ResourceByID{Id: string(preOutageUID)}); err == nil {
+			t.Logf("cluster %q (%s, context %q): Central still reports the pre-outage UID %s; waiting for the recovered Sensor to reconcile",
+				a.name, a.id, a.Context, preOutageUID)
+			require.Failf(c, "pre-outage UID still present",
+				"Central still reports deployment %q with the pre-outage Kubernetes UID %s for cluster %q (%s)",
+				mirrorName, preOutageUID, a.name, a.id)
+		} else {
+			require.Equalf(c, codes.NotFound, status.Code(err),
+				"Central must answer NotFound for the pre-outage UID %s on cluster %q (%s); got: %v",
+				preOutageUID, a.name, a.id, err)
+			require.Containsf(c, err.Error(), string(preOutageUID),
+				"the NotFound error for the pre-outage UID must name it; cluster %q (%s)", a.name, a.id)
+		}
 		requireCentralDeployment(c, deploymentsSvc, a, replacementUID, mirrorName)
 	}, reconciliationWait, 15*time.Second,
-		"Central must ingest the replacement UID under cluster A's original ID")
+		"Central must forget the pre-outage UID and attribute the replacement UID to cluster A's original ID in the same state")
 
 	// Cluster B's mirrored deployment keeps its original UID in Kubernetes
 	// and in Central, and a second fresh canary is ingested after recovery.
@@ -218,11 +252,28 @@ func requireCentralDeploymentNotFound(t require.TestingT, svc v1.DeploymentServi
 	require.Containsf(t, err.Error(), string(uid), "the NotFound error must name the requested Kubernetes UID")
 }
 
-func createNamespace(ctx context.Context, t *testing.T, client ctrlClient.Client, target multiClusterTarget, name string) {
-	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}
-	if err := client.Create(ctx, ns); err != nil && !apierrors.IsAlreadyExists(err) {
-		require.NoErrorf(t, err, "creating namespace %q on cluster %q (context %q)", name, target.name, target.Context)
-	}
+// namespaceOwnership records whether this run created the namespace, so the
+// cleanup never deletes a namespace it does not own.
+type namespaceOwnership struct {
+	created bool
+}
+
+// clusterMutations records which cluster-A changes this run attempted, set
+// before each attempt because a failed operation may still have applied.
+// The restore cleanup only undoes tracked mutations.
+type clusterMutations struct {
+	pauseAttempted     bool
+	scaleDownAttempted bool
+}
+
+// createOwnedNamespace creates the run-owned namespace. A namespace that
+// already exists must never be adopted, so AlreadyExists fails the run.
+func createOwnedNamespace(ctx context.Context, t *testing.T, client ctrlClient.Client,
+	target multiClusterTarget, name string, owned *namespaceOwnership) {
+	err := client.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}})
+	require.NoErrorf(t, err, "creating the run-owned namespace %q on cluster %q (context %q)",
+		name, target.name, target.Context)
+	owned.created = true
 }
 
 // createHarmlessDeployment creates a single-replica Deployment that only
@@ -285,7 +336,7 @@ func scaleSensor(ctx context.Context, t *testing.T, client ctrlClient.Client, ta
 		}
 		sensor.Spec.Replicas = new(int32(replicas))
 		require.NoError(c, client.Update(ctx, &sensor))
-	}, 2*time.Minute, 5*time.Second, "scaling the Sensor deployment to %d on cluster %q", replicas, target.name)
+	}, sensorScaleWait, 5*time.Second, "scaling the Sensor deployment to %d on cluster %q", replicas, target.name)
 }
 
 func listSensorPods(ctx context.Context, client ctrlClient.Client) ([]corev1.Pod, error) {
@@ -304,6 +355,34 @@ func waitForNoSensorPods(ctx context.Context, t *testing.T, client ctrlClient.Cl
 		require.NoError(c, err)
 		require.Emptyf(c, pods, "cluster %q (context %q) still runs Sensor pods", target.name, target.Context)
 	}, sensorPodsGoneWait, 5*time.Second, "Sensor pods must disappear on cluster %q after scaling to zero", target.name)
+}
+
+// requireSensorServing requires cluster A's Sensor to be serving before the
+// outage starts. A dirty fixture fails here instead of being "restored" by
+// the cleanups, whose mutation tracking is still untouched at this point.
+func requireSensorServing(ctx context.Context, t *testing.T, client ctrlClient.Client, target multiClusterTarget) {
+	var sensor appsv1.Deployment
+	require.NoErrorf(t, client.Get(ctx, ctrlClient.ObjectKey{
+		Namespace: stackroxNamespace, Name: sensorDeploymentName}, &sensor),
+		"getting the Sensor deployment on cluster %q (context %q) before the outage", target.name, target.Context)
+	require.NotNilf(t, sensor.Spec.Replicas, "the Sensor deployment on cluster %q (context %q) has no replica count",
+		target.name, target.Context)
+	require.GreaterOrEqualf(t, *sensor.Spec.Replicas, int32(1),
+		"cluster %q (context %q) runs a scaled-down Sensor; refusing to start the outage from a dirty fixture",
+		target.name, target.Context)
+	require.GreaterOrEqualf(t, sensor.Status.AvailableReplicas, int32(1),
+		"cluster %q (context %q) has no serving Sensor; refusing to start the outage from a dirty fixture",
+		target.name, target.Context)
+}
+
+// requireNotPaused requires cluster A's operator reconciliation to be active
+// before the outage starts, so the cleanups never remove someone else's
+// pause.
+func requireNotPaused(ctx context.Context, t *testing.T, client ctrlClient.Client, target multiClusterTarget) {
+	_, paused := getSecuredClusterCR(ctx, t, client, target).GetAnnotations()[pauseReconcileAnnotation]
+	require.Falsef(t, paused,
+		"cluster %q (context %q) is already paused; refusing to start the outage from a dirty fixture",
+		target.name, target.Context)
 }
 
 func pauseReconciliation(ctx context.Context, t *testing.T, client ctrlClient.Client, target multiClusterTarget) {
@@ -366,24 +445,38 @@ func getSecuredClusterCR(ctx context.Context, t require.TestingT, client ctrlCli
 	return cr
 }
 
-// restoreClusterA resumes the operator's reconciliation on cluster A and
-// scales its Sensor back up. It is idempotent: after a successful restore it
-// returns quickly without issuing changes, so it can back both the explicit
-// restore in the test body and the best-effort cleanup.
-func restoreClusterA(ctx context.Context, client ctrlClient.Client, target multiClusterTarget) error {
-	cr := &unstructured.Unstructured{}
-	cr.SetGroupVersionKind(securedClusterGVK)
-	cr.SetName(securedClusterCRName)
-	cr.SetNamespace(stackroxNamespace)
-	if err := client.Get(ctx, ctrlClient.ObjectKeyFromObject(cr), cr); err != nil {
-		return fmt.Errorf("getting the SecuredCluster CR: %w", err)
+// restoreClusterA undoes this run's cluster-A mutations: it removes the pause
+// annotation and scales the Sensor back up, attempting both rollbacks even
+// when one fails, and then waits for the Sensor to serve again. It is a no-op
+// for a run that never attempted a mutation, so a pre-existing pause or a
+// previously stopped Sensor is never touched.
+func restoreClusterA(ctx context.Context, client ctrlClient.Client,
+	target multiClusterTarget, mut *clusterMutations) error {
+	if !mut.pauseAttempted && !mut.scaleDownAttempted {
+		return nil
 	}
-	if _, paused := cr.GetAnnotations()[pauseReconcileAnnotation]; paused {
+	var errs []error
+	if mut.pauseAttempted {
 		if err := setPauseReconcileAnnotation(ctx, client, false); err != nil {
-			return fmt.Errorf("removing the %q annotation: %w", pauseReconcileAnnotation, err)
+			errs = append(errs, fmt.Errorf("removing the %q annotation: %w", pauseReconcileAnnotation, err))
 		}
 	}
+	if mut.scaleDownAttempted {
+		if err := scaleSensorUp(ctx, client, target); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
+	// Reconciliation of the deployments changed during the outage starts
+	// only once the Sensor serves again.
+	return waitForSensorServing(ctx, client, target, sensorRestoreWait)
+}
 
+// scaleSensorUp restores the Sensor's replica count if this run scaled it
+// down, retrying on conflicts with the operator's status updates.
+func scaleSensorUp(ctx context.Context, client ctrlClient.Client, target multiClusterTarget) error {
 	sensorKey := ctrlClient.ObjectKey{Namespace: stackroxNamespace, Name: sensorDeploymentName}
 	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		var sensor appsv1.Deployment
@@ -396,23 +489,27 @@ func restoreClusterA(ctx context.Context, client ctrlClient.Client, target multi
 		sensor.Spec.Replicas = new(int32(1))
 		return client.Update(ctx, &sensor)
 	}); err != nil {
-		return fmt.Errorf("scaling the Sensor deployment back to 1: %w", err)
+		return fmt.Errorf("scaling the Sensor deployment back to 1 on cluster %q (context %q): %w",
+			target.name, target.Context, err)
 	}
+	return nil
+}
 
-	// Reconciliation of the deployments changed during the outage starts
-	// only once the Sensor serves again.
-	deadline := time.Now().Add(sensorRestoreWait)
+func waitForSensorServing(ctx context.Context, client ctrlClient.Client, target multiClusterTarget, timeout time.Duration) error {
+	sensorKey := ctrlClient.ObjectKey{Namespace: stackroxNamespace, Name: sensorDeploymentName}
+	deadline := time.Now().Add(timeout)
 	for {
 		var sensor appsv1.Deployment
 		if err := client.Get(ctx, sensorKey, &sensor); err != nil {
-			return fmt.Errorf("getting the Sensor deployment: %w", err)
+			return fmt.Errorf("getting the Sensor deployment on cluster %q (context %q): %w",
+				target.name, target.Context, err)
 		}
 		if sensor.Status.AvailableReplicas >= 1 {
 			return nil
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("the Sensor on cluster %q (context %q) did not become available within %s",
-				target.name, target.Context, sensorRestoreWait)
+				target.name, target.Context, timeout)
 		}
 		select {
 		case <-ctx.Done():
@@ -422,15 +519,20 @@ func restoreClusterA(ctx context.Context, client ctrlClient.Client, target multi
 	}
 }
 
-func restoreClusterABestEffort(t *testing.T, client ctrlClient.Client, target multiClusterTarget) {
+func restoreClusterABestEffort(t *testing.T, client ctrlClient.Client,
+	target multiClusterTarget, mut *clusterMutations) {
 	ctx, cancel := context.WithTimeout(context.Background(), sensorRestoreWait+time.Minute)
 	defer cancel()
-	if err := restoreClusterA(ctx, client, target); err != nil {
+	if err := restoreClusterA(ctx, client, target, mut); err != nil {
 		t.Logf("cleanup: restoring cluster %q (context %q, Central ID %s): %v", target.name, target.Context, target.id, err)
 	}
 }
 
-func deleteNamespaceBestEffort(t *testing.T, client ctrlClient.Client, target multiClusterTarget, name string) {
+func deleteNamespaceBestEffort(t *testing.T, client ctrlClient.Client,
+	target multiClusterTarget, name string, owned *namespaceOwnership) {
+	if !owned.created {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), namespaceDeletionTimeout)
 	defer cancel()
 	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name}}

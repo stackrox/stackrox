@@ -1,10 +1,10 @@
 name: e2e-multicluster-compliance-kind
 
-# Reusable two-kind-ocp/one-Central fixture job. The compliance case runs it
-# with the defaults; the sensor-recovery case (e2e-multicluster-sensor-recovery-kind
-# in e2e-dispatch.yaml) runs the lean fixture — no Compliance Operator, no
-# Central Scanner V4 — and swaps the Bats suite and Go target through the
-# inputs below.
+# Reusable two-kind-ocp/one-Central fixture job. A single validated input
+# selects the case: compliance (default) or sensor-recovery. The selection
+# step below binds the Bats suite, Go target, lean-fixture mode, and report
+# names to that case; the dispatch entries in e2e-dispatch.yaml select it per
+# PR label.
 
 on:
   workflow_call:
@@ -16,44 +16,20 @@ on:
         description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
         type: boolean
         required: true
-      test-name:
-        description: Short name distinguishing this invocation in report directories, artifacts, and the job display name.
+      case:
+        description: The multicluster case to run. compliance (default) or sensor-recovery.
         type: string
-        default: multicluster-compliance-kind
-      bats-file:
-        description: Bats verification suite to run, relative to the repository root.
-        type: string
-        default: tests/e2e/kind-compliance/verify.bats
-      go-test-target:
-        description: make -C tests target for the Go case. Set to an empty string to skip the Go step.
-        type: string
-        default: compliance-v2-multicluster-tests
-      lean-fixture:
-        description: Lean fixture. Skip the Compliance Operator install, disable Central Scanner V4, and wait only for the non-scanner images.
-        type: boolean
-        default: false
+        default: compliance
   workflow_dispatch:
     inputs:
       tag:
         description: Image tag to test.
         type: string
         required: true
-      test-name:
-        description: Short name distinguishing this invocation in report directories, artifacts, and the job display name.
+      case:
+        description: The multicluster case to run. compliance (default) or sensor-recovery.
         type: string
-        default: multicluster-compliance-kind
-      bats-file:
-        description: Bats verification suite to run, relative to the repository root.
-        type: string
-        default: tests/e2e/kind-compliance/verify.bats
-      go-test-target:
-        description: make -C tests target for the Go case. Set to an empty string to skip the Go step.
-        type: string
-        default: compliance-v2-multicluster-tests
-      lean-fixture:
-        description: Lean fixture. Skip the Compliance Operator install, disable Central Scanner V4, and wait only for the non-scanner images.
-        type: boolean
-        default: false
+        default: compliance
 
 permissions:
   contents: read
@@ -62,14 +38,12 @@ permissions:
 jobs:
   multicluster-compliance-kind:
     if: github.event_name == 'workflow_dispatch' || inputs.should-run
-    name: ${{ inputs.test-name }}
+    name: multicluster-${{ inputs.case }}-kind
     runs-on: ubuntu-24.04
     # Leave time for diagnostics and teardown after a slow or timed-out test step.
     timeout-minutes: 220
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
-      VERIFY_REPORTS: ${{ inputs.test-name }}-verify-reports
-      GO_TEST_TARGET: ${{ inputs.go-test-target }}
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -78,6 +52,30 @@ jobs:
           fetch-depth: 0
           # Use the PR head so the derived tag matches the image build.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Select the multicluster case
+        env:
+          CASE: ${{ inputs.case }}
+        run: |
+          case "$CASE" in
+            compliance)
+              echo "BATS_FILE=tests/e2e/kind-compliance/verify.bats" >> "$GITHUB_ENV"
+              echo "GO_TEST_TARGET=compliance-v2-multicluster-tests" >> "$GITHUB_ENV"
+              ;;
+            sensor-recovery)
+              echo "BATS_FILE=tests/e2e/kind-multicluster/verify.bats" >> "$GITHUB_ENV"
+              echo "GO_TEST_TARGET=multicluster-sensor-recovery-tests" >> "$GITHUB_ENV"
+              # The lean fixture pulls no scanner images.
+              echo "LEAN_FIXTURE=true" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::unknown multicluster case '$CASE'"
+              exit 1
+              ;;
+          esac
+          test_name="multicluster-$CASE-kind"
+          echo "TEST_NAME=$test_name" >> "$GITHUB_ENV"
+          echo "VERIFY_REPORTS=$test_name-verify-reports" >> "$GITHUB_ENV"
 
       - name: Determine image tags
         run: |
@@ -95,7 +93,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Wait for the kind deployment images
-        if: ${{ !inputs.lean-fixture }}
+        if: ${{ inputs.case == 'compliance' }}
         timeout-minutes: 35
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
@@ -110,8 +108,8 @@ jobs:
             rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
 
       - name: Wait for the lean fixture images
+        if: ${{ inputs.case == 'sensor-recovery' }}
         # The lean fixture disables Central Scanner V4, so it needs no scanner images.
-        if: ${{ inputs.lean-fixture }}
         timeout-minutes: 35
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
@@ -159,8 +157,6 @@ jobs:
 
       - name: Stand up Central + secured clusters
         timeout-minutes: 40
-        env:
-          LEAN_FIXTURE: ${{ inputs.lean-fixture }}
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
 
       - name: Verify the fixture with Bats
@@ -169,13 +165,12 @@ jobs:
         run: |
           mkdir -p "$VERIFY_REPORTS"
           bats --report-formatter junit --output "$VERIFY_REPORTS" \
-            --print-output-on-failure --show-output-of-passing-tests "${{ inputs.bats-file }}"
+            --print-output-on-failure --show-output-of-passing-tests "$BATS_FILE"
 
       - name: Run the multicluster Go case
         id: go
-        if: ${{ inputs.go-test-target != '' }}
-        # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
-        timeout-minutes: 60
+        # The longest Go target caps go test at 60 minutes; leave time for compilation and JUnit reporting.
+        timeout-minutes: 75
         env:
           ROX_USERNAME: admin
         run: |
@@ -191,9 +186,7 @@ jobs:
           mkdir -p /tmp/diag
           cp -f "$VERIFY_REPORTS/report.xml" /tmp/diag/verify-report.xml 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
-          if [[ -n "$GO_TEST_TARGET" ]]; then
-            cp -f "tests/$GO_TEST_TARGET-results/report.xml" "/tmp/diag/$GO_TEST_TARGET-report.xml" 2>/dev/null || true
-          fi
+          cp -f "tests/$GO_TEST_TARGET-results/report.xml" "/tmp/diag/$GO_TEST_TARGET-report.xml" 2>/dev/null || true
           [[ -s "${CLUSTERS_FILE:-}" ]] || exit 0
           [[ ! -f "$WORK/cluster-ids.json" ]] || cp "$WORK/cluster-ids.json" /tmp/diag/
           kctl() { kubectl --request-timeout=30s --kubeconfig "$kc" --context "$ctx" "$@"; }
@@ -216,7 +209,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # ratchet:actions/upload-artifact@v4
         with:
-          name: ${{ inputs.test-name }}-diag-${{ github.run_id }}
+          name: ${{ env.TEST_NAME }}-diag-${{ github.run_id }}
           path: /tmp/diag
           retention-days: 3
 
@@ -242,7 +235,7 @@ jobs:
           prefix: ${{ steps.kindocp.outputs.prefix }}
 
       - name: Report verification failures in Jira
-        if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles(format('{0}-verify-reports/report.xml', inputs.test-name)) != '' }}
+        if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles(format('{0}/report.xml', env.VERIFY_REPORTS)) != '' }}
         uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
           dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
@@ -253,7 +246,7 @@ jobs:
           directory: ${{ env.VERIFY_REPORTS }}
 
       - name: Report Go test failures in Jira
-        if: ${{ !cancelled() && steps.go.outcome == 'failure' && hashFiles(format('tests/{0}-results/report.xml', inputs.go-test-target)) != '' }}
+        if: ${{ !cancelled() && steps.go.outcome == 'failure' && hashFiles(format('tests/{0}-results/report.xml', env.GO_TEST_TARGET)) != '' }}
         uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
           dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
@@ -261,4 +254,4 @@ jobs:
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-metrics: false
-          directory: tests/${{ inputs.go-test-target }}-results
+          directory: tests/${{ env.GO_TEST_TARGET }}-results
