@@ -27,6 +27,7 @@ setup() {
     export ROXIE_CALLS="$BATS_TEST_TMPDIR/roxie-calls"
     export ROXIE_SCANNER_SETS="$BATS_TEST_TMPDIR/scanner-sets"
     export ROXIE_ARG_ORDER="$BATS_TEST_TMPDIR/arg-order"
+    export ROXIE_FAILUREPOLICY="$BATS_TEST_TMPDIR/failurepolicy"
     cat >"$repo/scripts/roxie.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -50,6 +51,7 @@ while (($#)); do
                     printf '%s\n' "${2#*=}" >>"${ROXIE_SCANNER_SETS:?}"
                     printf 'scanner-set\n' >>"${ROXIE_ARG_ORDER:?}"
                     ;;
+                securedCluster.spec.admissionControl.failurePolicy=*) printf '%s\n' "${2#*=}" >>"${ROXIE_FAILUREPOLICY:?}" ;;
             esac
             shift ;;
         --envrc)
@@ -125,7 +127,8 @@ central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | -
 secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
 secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
 EOF
-    [[ ! -e "$ROXIE_SCANNER_SETS" ]]
+    # Compliance keeps the fail-open default for the admission webhooks.
+    [[ ! -e "$ROXIE_SCANNER_SETS" && ! -e "$ROXIE_FAILUREPOLICY" ]]
 }
 
 @test "setup admission mode skips the Compliance Operator and disables the scanner" {
@@ -141,6 +144,22 @@ EOF
     # deploys first, so its two records must lead the file.
     run cat "$ROXIE_ARG_ORDER"
     [[ "${lines[0]}" == config && "${lines[1]}" == scanner-set ]]
+    # Both secured clusters deploy fail-closed admission webhooks.
+    run cat "$ROXIE_FAILUREPOLICY"
+    assert_output - <<'EOF'
+Fail
+Fail
+EOF
+}
+
+@test "setup rejects a kubeconfig whose current context is not the inventory context" {
+    jq '."poc-2".context = "kind-poc-9"' "$CLUSTERS_FILE" >"$BATS_TEST_TMPDIR/mismatch.json"
+    export CLUSTERS_FILE="$BATS_TEST_TMPDIR/mismatch.json"
+    run env MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script"
+    assert_failure
+    assert_output --partial "has current context 'kind-poc-2', expected inventory context 'kind-poc-9'"
+    # Context validation runs before any write.
+    [[ ! -e "$ROXIE_CALLS" && ! -e "$ROXIE_SCANNER_SETS" && ! -e "$ROXIE_FAILUREPOLICY" ]]
 }
 
 @test "setup rejects an unknown suite before deploying anything" {

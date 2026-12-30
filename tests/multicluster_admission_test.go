@@ -19,6 +19,8 @@ import (
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -83,15 +85,23 @@ func TestAdmissionMulticlusterDeploymentCreate(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_, _ = svc.policySvc.DeletePolicy(cleanupCtx, &v1.ResourceByID{Id: created.GetId()})
+		if _, err := svc.policySvc.DeletePolicy(cleanupCtx, &v1.ResourceByID{Id: created.GetId()}); err != nil &&
+			status.Code(err) != codes.NotFound {
+			t.Errorf("cleanup: deleting policy %s: %v", policyName, err)
+		}
 	})
 
+	w1 := "mc-admission-w1-" + suffix
+	w2 := "mc-admission-w2-" + suffix
 	t.Run("phase 1 rejects on A and ingests the identical Deployment on B", func(t *testing.T) {
 		runAdmissionPhase(t, ctx, mcAdmissionPhase{
 			enforcing: a,
 			allowing:  b,
-			workload:  "mc-admission-w1-" + suffix,
+			workload:  w1,
 			probe:     "mc-admission-probe1-" + suffix,
+			exclusivity: []attemptedAlertExpectation{{
+				policy: policyName, workload: w1, namespace: namespace, clusterID: a.id,
+			}},
 		}, svc, namespace, policyName, annotationValue, mcAdmissionTargetsSummary(a, b))
 	})
 
@@ -101,11 +111,16 @@ func TestAdmissionMulticlusterDeploymentCreate(t *testing.T) {
 	require.NoErrorf(t, err, "flipping policy %s scope to cluster %s (%s)", policyName, b.name, b.id)
 
 	t.Run("phase 2 rejects on B and ingests the identical Deployment on A", func(t *testing.T) {
+		// Phase 2's window also rechecks phase 1's workload before cleanup.
 		runAdmissionPhase(t, ctx, mcAdmissionPhase{
 			enforcing: b,
 			allowing:  a,
-			workload:  "mc-admission-w2-" + suffix,
+			workload:  w2,
 			probe:     "mc-admission-probe2-" + suffix,
+			exclusivity: []attemptedAlertExpectation{
+				{policy: policyName, workload: w2, namespace: namespace, clusterID: b.id},
+				{policy: policyName, workload: w1, namespace: namespace, clusterID: a.id},
+			},
 		}, svc, namespace, policyName, annotationValue, mcAdmissionTargetsSummary(a, b))
 	})
 }
@@ -118,10 +133,11 @@ type mcAdmissionClients struct {
 }
 
 type mcAdmissionPhase struct {
-	enforcing multiClusterTarget
-	allowing  multiClusterTarget
-	workload  string
-	probe     string
+	enforcing   multiClusterTarget
+	allowing    multiClusterTarget
+	workload    string
+	probe       string
+	exclusivity []attemptedAlertExpectation
 }
 
 func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase, svc mcAdmissionClients,
@@ -141,6 +157,8 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 		phase.workload, phase.enforcing.name, phase.enforcing.id, targetsSummary)
 
 	created, err := mcAdmissionCreate(ctx, svc.clients[phase.allowing.id], namespace, phase.workload, annotationValue)
+	// The webhooks are fail-closed in this suite, so this acceptance proves the
+	// webhook was up and the policy is out of scope, not that a webhook was missing.
 	require.NoErrorf(t, err, "cluster %s (%s) must accept Deployment %s, which is outside the policy scope (%s)",
 		phase.allowing.name, phase.allowing.id, phase.workload, targetsSummary)
 	allowedUID := string(created.GetUID())
@@ -152,12 +170,12 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 		clusterID: phase.enforcing.id,
 	}, targetsSummary)
 
-	requireIngestedDeployment(ctx, t, svc.deploySvc, phase.workload, namespace, phase.allowing.id, allowedUID, targetsSummary)
+	requireSingleIngestedDeployment(ctx, t, svc.deploySvc, phase.workload, namespace, phase.allowing.id, allowedUID, targetsSummary)
 
-	// The rejection proves nothing was persisted on the enforcing cluster, so
-	// Central must not ingest the workload under that cluster either. Checked
-	// after the ingestion wait, which bounds the settle time.
-	requireNoIngestedDeployment(ctx, t, svc.deploySvc, phase.workload, phase.enforcing.id, targetsSummary)
+	// The positive wait stops at the first correct alert; this bounded window
+	// also observes alerts that arrive late, before the phase (or, in phase 2,
+	// the whole suite) finishes.
+	requireExclusiveCreateAttempts(ctx, t, svc.alertSvc, phase.exclusivity, targetsSummary)
 }
 
 // requireAdmissionConverged dry-run creates the probe Deployment on both
@@ -165,10 +183,12 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 // cluster allows. The webhook declares sideEffects NoneOnDryRun and admission
 // control suppresses attempted alerts for dry-run requests, so the probe
 // proves convergence without persisting workloads or polluting the phase
-// alerts. A denial on the enforcing cluster that does not reference this
-// policy, or a denial on the other cluster by a different policy, fails
-// immediately with that evidence; a stale denial of the scoped-out cluster is
-// retried until Central pushes the flipped settings.
+// alerts. The webhooks are fail-closed in this suite, so an allowed create
+// proves the webhook was up and out of scope; an unavailable webhook fails the
+// create on either side. A denial on the enforcing cluster that does not
+// reference this policy, or a denial on the other cluster by a different
+// policy, fails immediately with that evidence; a stale denial of the
+// scoped-out cluster is retried until Central pushes the flipped settings.
 func requireAdmissionConverged(ctx context.Context, t *testing.T, svc mcAdmissionClients, phase mcAdmissionPhase,
 	namespace, policyName, annotationValue, targetsSummary string) {
 	t.Helper()
@@ -210,14 +230,26 @@ func mcAdmissionCreateNamespace(ctx context.Context, t *testing.T, client *kuber
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		_ = client.CoreV1().Namespaces().Delete(cleanupCtx, name, metav1.DeleteOptions{})
+		if err := client.CoreV1().Namespaces().Delete(cleanupCtx, name, metav1.DeleteOptions{}); err != nil &&
+			!apierrors.IsNotFound(err) {
+			t.Errorf("cleanup: deleting namespace %s: %v", name, err)
+		}
 	})
 }
 
 // mcAdmissionPolicy builds the ephemeral policy: it matches only a Deployment
-// annotation and rejects Deployment creates, so evaluation never needs image
-// data and the two clusters can be scoped independently through Scope.Cluster
-// (a Central cluster ID, not a name).
+// annotation, so evaluation never needs image data and the two clusters can be
+// scoped independently through Scope.Cluster (a Central cluster ID, not a
+// name). Sensor forwards a deploy-time policy to admission control only when
+// it carries a deploy distribution action (isEnforcedDeployTimePolicy); the
+// node constraint is the qualifying action because it never changes replica
+// counts, unlike scale-to-zero. Admission control denies creates for any
+// forwarded policy and stamps the attempted alert with FAIL_DEPLOYMENT_CREATE
+// itself, so the action list needs no FAIL_DEPLOYMENT_CREATE entry. After the
+// scope flip, Sensor attempts this enforcement on the other phase's admitted
+// Deployment; the webhook denies those updates, so the Deployment stays
+// unmodified and the attempts surface as update-stage alerts, which the
+// attribution checks tolerate.
 func mcAdmissionPolicy(name, clusterID, annotationValue string) *storage.Policy {
 	return &storage.Policy{
 		Name:            name,
@@ -228,15 +260,6 @@ func mcAdmissionPolicy(name, clusterID, annotationValue string) *storage.Policy 
 		PolicyVersion:   "1.1",
 		LifecycleStages: []storage.LifecycleStage{storage.LifecycleStage_DEPLOY},
 		EnforcementActions: []storage.EnforcementAction{
-			storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT,
-			// Sensor forwards a deploy-time policy to admission control only
-			// when it carries a deploy distribution action
-			// (isEnforcedDeployTimePolicy), so the create rejection needs one.
-			// The node constraint is preferred over scale-to-zero because it
-			// never changes replicas, and Sensor enforces deploy actions only
-			// on deployment creates, so flipping the scope cannot touch the
-			// other phase's allowed Deployment; the create denial itself keeps
-			// the FAIL_DEPLOYMENT_CREATE action.
 			storage.EnforcementAction_UNSATISFIABLE_NODE_CONSTRAINT_ENFORCEMENT,
 		},
 		Scope: []*storage.Scope{{Cluster: clusterID}},
@@ -314,6 +337,18 @@ type attemptedAlertExpectation struct {
 	clusterID string
 }
 
+// isCreateEnforcementAttempt identifies the alerts this suite attributes per
+// cluster: admission control stamps FAIL_DEPLOYMENT_CREATE_ENFORCEMENT only on
+// denied creates, and detection never emits that action, so the action alone
+// discriminates create attribution from everything else.
+func isCreateEnforcementAttempt(alert *storage.ListAlert) bool {
+	return alert.GetEnforcementAction() == storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT
+}
+
+func isUpdateEnforcementAttempt(alert *storage.ListAlert) bool {
+	return alert.GetEnforcementAction() == storage.EnforcementAction_FAIL_DEPLOYMENT_UPDATE_ENFORCEMENT
+}
+
 // attemptedAlertProblems returns every attribute mismatch that keeps an alert
 // from being the create-enforcement attempt of one policy on one workload.
 func attemptedAlertProblems(alert *storage.ListAlert, exp attemptedAlertExpectation) []string {
@@ -343,18 +378,24 @@ func attemptedAlertProblems(alert *storage.ListAlert, exp attemptedAlertExpectat
 	return problems
 }
 
-// requireAttemptedCreateAlert waits for exactly one attempted alert with the
-// exact policy, workload, namespace, create-enforcement action and enforcing
-// cluster ID. The query is scoped to the policy only, so an alert attributed to
-// the other cluster surfaces here as an attribute mismatch.
+// requireAttemptedCreateAlert waits for exactly one create-enforcement attempt
+// with the exact policy, workload, namespace, create action and enforcing
+// cluster ID. The query is scoped to the policy and the ATTEMPTED state only,
+// so an alert attributed to the other cluster surfaces here as an attribute
+// mismatch. Update attempts and ACTIVE detections are not create attribution
+// and are skipped.
 func requireAttemptedCreateAlert(ctx context.Context, t *testing.T, alertSvc v1.AlertServiceClient,
 	exp attemptedAlertExpectation, targetsSummary string) {
 	t.Helper()
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		alerts := listAlerts(ctx, c, alertSvc, exp.policy)
+		alerts, err := listAttemptedAlerts(ctx, alertSvc, exp.policy)
+		require.NoError(c, err)
 		var matches, mismatches []string
 		for _, alert := range alerts {
 			if alert.GetDeployment().GetName() != exp.workload || alert.GetCommonEntityInfo().GetNamespace() != exp.namespace {
+				continue
+			}
+			if !isCreateEnforcementAttempt(alert) {
 				continue
 			}
 			if problems := attemptedAlertProblems(alert, exp); len(problems) > 0 {
@@ -367,68 +408,86 @@ func requireAttemptedCreateAlert(ctx context.Context, t *testing.T, alertSvc v1.
 			"expected exactly one create-enforcement attempt for Deployment %s in namespace %s attributed to cluster %s; got %d matching alerts and %d mismatches (%s)",
 			exp.workload, exp.namespace, exp.clusterID, len(matches), len(mismatches), targetsSummary)
 		require.Emptyf(c, mismatches,
-			"alerts for Deployment %s carry unexpected attributes (%s)", exp.workload, targetsSummary)
+			"create-enforcement alerts for Deployment %s carry unexpected attributes (%s)", exp.workload, targetsSummary)
 	}, 3*time.Minute, 5*time.Second,
 		"waiting for the attempted alert for Deployment %s attributed to cluster %s (%s)",
 		exp.workload, exp.clusterID, targetsSummary)
 }
 
-func listAlerts(ctx context.Context, c *assert.CollectT, alertSvc v1.AlertServiceClient, policyName string) []*storage.ListAlert {
+// requireExclusiveCreateAttempts watches the policy's ATTEMPTED alerts for a
+// bounded window after the positive wait: every create-enforcement attempt for
+// the given workloads must carry exact attributes, so a late attempt on the
+// wrong cluster fails the suite. Update attempts are expected once the flipped
+// scope makes Sensor enforce on the other phase's admitted Deployment, and are
+// ignored. Query failures fail the check instead of counting as absence.
+func requireExclusiveCreateAttempts(ctx context.Context, t *testing.T, alertSvc v1.AlertServiceClient,
+	exps []attemptedAlertExpectation, targetsSummary string) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		alerts, err := listAttemptedAlerts(ctx, alertSvc, exps[0].policy)
+		require.NoErrorf(t, err, "listing alerts for policy %s during the exclusivity window (%s)", exps[0].policy, targetsSummary)
+		var violations []string
+		for _, alert := range alerts {
+			for _, exp := range exps {
+				if alert.GetDeployment().GetName() != exp.workload ||
+					alert.GetCommonEntityInfo().GetNamespace() != exp.namespace {
+					continue
+				}
+				if !isCreateEnforcementAttempt(alert) {
+					continue
+				}
+				if problems := attemptedAlertProblems(alert, exp); len(problems) > 0 {
+					violations = append(violations,
+						fmt.Sprintf("alert %s for Deployment %s: %s", alert.GetId(), exp.workload, strings.Join(problems, ", ")))
+				}
+			}
+		}
+		require.Emptyf(t, violations,
+			"create-enforcement alerts carry unexpected attributes (%s)", targetsSummary)
+		time.Sleep(5 * time.Second)
+	}
+}
+
+func listAttemptedAlerts(ctx context.Context, alertSvc v1.AlertServiceClient, policyName string) ([]*storage.ListAlert, error) {
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	query := search.NewQueryBuilder().
 		AddExactMatches(search.PolicyName, policyName).
 		AddExactMatches(search.ViolationState, storage.ViolationState_ATTEMPTED.String()).Query()
 	resp, err := alertSvc.ListAlerts(callCtx, &v1.ListAlertsRequest{Query: query})
-	require.NoError(c, err)
-	return resp.GetAlerts()
+	if err != nil {
+		return nil, err
+	}
+	return resp.GetAlerts(), nil
 }
 
-// requireIngestedDeployment requires Central to know the accepted Deployment
-// under the accepting cluster's ID with its live Kubernetes UID.
-func requireIngestedDeployment(ctx context.Context, t *testing.T, deploySvc v1.DeploymentServiceClient,
+// requireSingleIngestedDeployment requires Central to hold exactly one row for
+// the workload name and namespace: the accepted Deployment, under the
+// accepting cluster's ID with its live Kubernetes UID. The rejected create
+// never persisted, so any extra row, or a row with another cluster ID or UID,
+// is a failure.
+func requireSingleIngestedDeployment(ctx context.Context, t *testing.T, deploySvc v1.DeploymentServiceClient,
 	workload, namespace, clusterID, uid, targetsSummary string) {
 	t.Helper()
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		deployments := listDeployments(ctx, c, deploySvc, workload, clusterID)
-		var matches []string
-		for _, deployment := range deployments {
-			if deployment.GetNamespace() == namespace && deployment.GetId() == uid {
-				matches = append(matches, deployment.GetId())
-			}
-		}
-		require.Lenf(c, matches, 1,
-			"Deployment %s must be ingested under cluster %s with its live Kubernetes UID %s; Central returned %d deployments (%s)",
-			workload, clusterID, uid, len(deployments), targetsSummary)
+		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		query := search.NewQueryBuilder().
+			AddExactMatches(search.DeploymentName, workload).
+			AddExactMatches(search.Namespace, namespace).Query()
+		resp, err := deploySvc.ListDeployments(callCtx, &v1.RawQuery{Query: query})
+		require.NoError(c, err)
+		deployments := resp.GetDeployments()
+		require.Lenf(c, deployments, 1,
+			"Central must hold exactly one row for Deployment %s in namespace %s, with UID %s under cluster %s; got %d rows (%s)",
+			workload, namespace, uid, clusterID, len(deployments), targetsSummary)
+		require.Equalf(c, clusterID, deployments[0].GetClusterId(),
+			"ingested Deployment %s is attributed to the wrong cluster (%s)", workload, targetsSummary)
+		require.Equalf(c, uid, deployments[0].GetId(),
+			"ingested Deployment %s must carry its live Kubernetes UID (%s)", workload, targetsSummary)
 	}, 3*time.Minute, 5*time.Second,
 		"waiting for Deployment %s to be ingested under cluster %s (%s)", workload, clusterID, targetsSummary)
-}
-
-func requireNoIngestedDeployment(ctx context.Context, t *testing.T, deploySvc v1.DeploymentServiceClient,
-	workload, clusterID, targetsSummary string) {
-	t.Helper()
-	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	query := search.NewQueryBuilder().
-		AddExactMatches(search.DeploymentName, workload).
-		AddExactMatches(search.ClusterID, clusterID).Query()
-	resp, err := deploySvc.ListDeployments(callCtx, &v1.RawQuery{Query: query})
-	require.NoErrorf(t, err, "listing deployments %s under cluster %s (%s)", workload, clusterID, targetsSummary)
-	require.Emptyf(t, resp.GetDeployments(),
-		"Deployment %s was rejected on cluster %s, so Central must not ingest it there (%s)",
-		workload, clusterID, targetsSummary)
-}
-
-func listDeployments(ctx context.Context, c *assert.CollectT, deploySvc v1.DeploymentServiceClient,
-	workload, clusterID string) []*storage.ListDeployment {
-	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	query := search.NewQueryBuilder().
-		AddExactMatches(search.DeploymentName, workload).
-		AddExactMatches(search.ClusterID, clusterID).Query()
-	resp, err := deploySvc.ListDeployments(callCtx, &v1.RawQuery{Query: query})
-	require.NoError(c, err)
-	return resp.GetDeployments()
 }
 
 func mcAdmissionTargetsSummary(a, b multiClusterTarget) string {
@@ -523,4 +582,31 @@ func TestAttemptedAlertProblems(t *testing.T) {
 			assert.Contains(t, joined, want)
 		}
 	})
+}
+
+// TestCreateEnforcementAttemptClassification pins the discriminator for the
+// attribution checks: only denied creates count, so a wrong-peer create still
+// matches the classifier and fails the attribution, while the update attempts
+// the scope flip produces and ordinary detections do not.
+func TestCreateEnforcementAttemptClassification(t *testing.T) {
+	alertFor := func(action storage.EnforcementAction) *storage.ListAlert {
+		return &storage.ListAlert{EnforcementAction: action}
+	}
+	cases := map[string]struct {
+		action storage.EnforcementAction
+		create bool
+		update bool
+	}{
+		"denied create attempt": {storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT, true, false},
+		"denied update attempt": {storage.EnforcementAction_FAIL_DEPLOYMENT_UPDATE_ENFORCEMENT, false, true},
+		"active detection":      {storage.EnforcementAction_UNSATISFIABLE_NODE_CONSTRAINT_ENFORCEMENT, false, false},
+		"unset action":          {storage.EnforcementAction_UNSET_ENFORCEMENT, false, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			alert := alertFor(tc.action)
+			assert.Equal(t, tc.create, isCreateEnforcementAttempt(alert))
+			assert.Equal(t, tc.update, isUpdateEnforcementAttempt(alert))
+		})
+	}
 }

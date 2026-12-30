@@ -180,8 +180,8 @@ run_suite() {
     run_suite admission
     assert_success
     grep -q 'tests="2" failures="0"' "$WORK/report.xml"
-    assert_output --partial "policyeval webhook intercepts Deployment creates on alpha-east"
-    assert_output --partial "policyeval webhook intercepts Deployment creates on zulu-west"
+    assert_output --partial "fail-closed policyeval webhook intercepts Deployment creates on alpha-east"
+    assert_output --partial "fail-closed policyeval webhook intercepts Deployment creates on zulu-west"
     run jq -cS . "$WORK/cluster-ids.json"
     assert_output '{"alpha-east":"cid-a","zulu-west":"cid-b"}'
     [[ "$(cat "$WORK/central-attempts")" == 1 ]]
@@ -192,9 +192,25 @@ run_suite() {
     run_suite admission
     assert_failure
     assert_output --partial "ok 1 Live clusters are registered in Central"
-    assert_output --partial "not ok 2 Both validating webhooks are active for Deployment creates"
+    assert_output --partial "not ok 2 Both validating webhooks are fail-closed for Deployment creates"
     assert_output --partial "expected exactly one policyeval.stackrox.io webhook, found 0"
     assert_output --partial "webhook diagnostics for 'alpha-east'"
+    grep -q 'tests="2" failures="1"' "$WORK/report.xml"
+}
+
+@test "admission mode fails when a webhook is fail-open" {
+    export STUB_WEBHOOK=failopen
+    run_suite admission
+    assert_failure
+    assert_output --partial "policyeval.stackrox.io is not fail-closed (failurePolicy Ignore)"
+    grep -q 'tests="2" failures="1"' "$WORK/report.xml"
+}
+
+@test "admission mode fails when the selector could exclude test namespaces" {
+    export STUB_WEBHOOK=excludens
+    run_suite admission
+    assert_failure
+    assert_output --partial "policyeval.stackrox.io has an unexpected namespaceSelector shape"
     grep -q 'tests="2" failures="1"' "$WORK/report.xml"
 }
 

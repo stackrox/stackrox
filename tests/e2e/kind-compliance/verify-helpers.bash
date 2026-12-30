@@ -105,9 +105,12 @@ component_serving() {
 }
 
 # One bounded snapshot of one cluster: the operator-rendered policyeval webhook
-# must intercept CREATE on deployments and be served by ready admission-control
-# endpoints. Ready endpoints mean the readiness probe passed, which admission
-# control only passes once it holds the settings (cluster ID) from Sensor.
+# must intercept CREATE on deployments, be served by ready admission-control
+# endpoints, be fail-closed (an unavailable webhook then rejects creates, so an
+# allowed create still proves the webhook is up), and exclude only the system
+# namespaces, so the suite's random test namespace still reaches it. Ready
+# endpoints mean the readiness probe passed, which admission control only
+# passes once it holds the settings (cluster ID) from Sensor.
 webhook_snapshot() {
   local entry="$1" deadline="$2" budget name hook endpoints
   name="$(jq -er '.key' <<<"$entry")" || return 1
@@ -118,6 +121,7 @@ webhook_snapshot() {
   endpoints="$(verify_kubectl "$entry" --request-timeout="${budget}s" -n "${ROX_NS:-stackrox}" \
     get endpoints admission-control -o json)" || return 1
   jq -e --arg ns "${ROX_NS:-stackrox}" '
+    def excluded: ["stackrox", "kube-system", "kube-public", "istio-system"];
     ([.webhooks[]? | select(.name == "policyeval.stackrox.io")]) as $webhook
     | if ($webhook | length) != 1
     then error("expected exactly one policyeval.stackrox.io webhook, found \($webhook | length)")
@@ -127,6 +131,15 @@ webhook_snapshot() {
       then error("policyeval.stackrox.io does not intercept CREATE on deployments")
       elif ($wh.clientConfig.service.namespace != $ns or $wh.clientConfig.service.name != "admission-control")
       then error("policyeval.stackrox.io is not served by admission-control in \($ns)")
+      elif $wh.failurePolicy != "Fail"
+      then error("policyeval.stackrox.io is not fail-closed (failurePolicy \($wh.failurePolicy))")
+      elif (($wh.namespaceSelector.matchExpressions // []) | length) != 1
+        or $wh.namespaceSelector.matchExpressions[0].key != "kubernetes.io/metadata.name"
+        or $wh.namespaceSelector.matchExpressions[0].operator != "NotIn"
+      then error("policyeval.stackrox.io has an unexpected namespaceSelector shape")
+      elif [$wh.namespaceSelector.matchExpressions[0].values[]? as $v
+            | select(["stackrox", "kube-system", "kube-public", "istio-system"] | index($v) | not)] | length > 0
+      then error("policyeval.stackrox.io excludes namespaces beyond the system defaults")
       else true
       end
     end
@@ -137,7 +150,7 @@ webhook_snapshot() {
     else true
     end
   ' <<<"$endpoints" >/dev/null || return 1
-  printf 'policyeval webhook intercepts Deployment creates on %s\n' "$name"
+  printf 'fail-closed policyeval webhook intercepts Deployment creates on %s\n' "$name"
 }
 
 webhooks_snapshot() {

@@ -9,11 +9,14 @@ The Central configuration sets the Scanner V4 CPU requests to 10m each. The defa
 The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Compliance Operator catalog still references mutable operator and content images.
 
 The same fixture also runs an **admission** suite (`suite=admission`): setup skips the Compliance Operator and provisions no scanner, both
-SecuredCluster CRs enable admission enforcement explicitly, and Bats checks that both `policyeval.stackrox.io` validating webhooks intercept
-Deployment creates. The Go test then creates one ephemeral annotation policy scoped to the first cluster's Central ID, submits identical
-Deployments to both clusters, and requires a policy-specific rejection on the scoped cluster plus a persisted Deployment on the other.
-It verifies the ATTEMPTED alert attribution and the ingested Deployment UID in Central, flips the scope to the second cluster, and repeats
-with fresh workload names. Server-side dry-run probes prove policy convergence on both clusters without persisting workloads or raising alerts.
+SecuredCluster CRs enable admission enforcement explicitly and configure the validating webhooks fail-closed, and Bats checks that both
+`policyeval.stackrox.io` validating webhooks intercept Deployment creates for the test namespaces behind ready admission-control endpoints.
+Fail-closed matters for attribution: an unavailable webhook rejects creates instead of silently allowing them, so an accepted create still
+proves the webhook was up and the policy out of scope. The Go test then creates one ephemeral annotation policy scoped to the first cluster's
+Central ID, submits identical Deployments to both clusters, and requires a policy-specific rejection on the scoped cluster plus a persisted
+Deployment on the other. It verifies the ATTEMPTED alert attribution and the ingested Deployment UID in Central, watches a bounded exclusivity
+window for late wrong-cluster alerts, flips the scope to the second cluster, and repeats with fresh workload names. Server-side dry-run probes
+prove policy convergence on both clusters without persisting workloads or raising alerts.
 
 ## Run locally
 

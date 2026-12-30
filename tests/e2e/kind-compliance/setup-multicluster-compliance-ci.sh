@@ -28,8 +28,14 @@ mapfile -t names < <(jq -r 'keys[]' -- "$CLUSTERS_FILE")
 kubeconfigs=()
 for name in "${names[@]}"; do
   kubeconfig="$(jq -r --arg name "$name" '.[$name].kubeconfig' -- "$CLUSTERS_FILE")"
+  context_name="$(jq -r --arg name "$name" '.[$name].context' -- "$CLUSTERS_FILE")"
   [[ -f "$kubeconfig" ]] || die "missing kubeconfig for $name"
-  kubectl --kubeconfig="$kubeconfig" --request-timeout=30s get --raw /readyz >/dev/null
+  # roxie deploys through the kubeconfig's current context, so the inventory
+  # context must match it before any write.
+  current="$(kubectl --kubeconfig="$kubeconfig" config current-context)"
+  [[ "$current" == "$context_name" ]] \
+    || die "kubeconfig for $name has current context '$current', expected inventory context '$context_name'"
+  kubectl --kubeconfig="$kubeconfig" --context "$context_name" --request-timeout=30s get --raw /readyz >/dev/null
   kubeconfigs+=("$kubeconfig")
 done
 
@@ -110,10 +116,19 @@ source "$WORK/roxie.envrc"
 : "${API_ENDPOINT:?roxie did not provide API_ENDPOINT}"
 : "${ROX_ADMIN_PASSWORD:?roxie did not provide ROX_ADMIN_PASSWORD}"
 
+secured_args=()
+if [[ "$suite" == admission ]]; then
+  # Fail-closed: an unavailable webhook rejects creates on both peers, so an
+  # allowed create still proves the webhook was up and the policy is out of
+  # scope instead of silently passing.
+  secured_args+=(--set securedCluster.spec.admissionControl.failurePolicy=Fail)
+fi
+
 for i in "${!names[@]}"; do
   KUBECONFIG="${kubeconfigs[i]}" install_group "Deploying SecuredCluster on ${names[i]}" \
     "$ROXIE" deploy secured-cluster "${roxie_args[@]}" \
     --config "$SUITE_DIR/yaml/roxie-secured-cluster.yaml" \
     --set "securedCluster.spec.clusterName=${names[i]}" \
-    --set "securedCluster.spec.centralEndpoint=$API_ENDPOINT" </dev/null
+    --set "securedCluster.spec.centralEndpoint=$API_ENDPOINT" \
+    "${secured_args[@]}" </dev/null
 done

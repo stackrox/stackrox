@@ -18,14 +18,20 @@ case "$*" in
     'get validatingwebhookconfiguration stackrox -o json')
         case "${STUB_WEBHOOK:-ok}" in
             ok)
-                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"apiGroups":["*"],"apiVersions":["*"],"operations":["CREATE","UPDATE"],"resources":["pods","deployments","deployments/scale"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control","path":"/validate"}}}]}\n'
+                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"apiGroups":["*"],"apiVersions":["*"],"operations":["CREATE","UPDATE"],"resources":["pods","deployments","deployments/scale"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control","path":"/validate"}},"failurePolicy":"Fail","namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["stackrox","kube-system","kube-public","istio-system"]}]}}]}\n'
                 ;;
             missing) exit 1 ;;
             nopolicyeval)
                 printf '{"webhooks":[{"name":"other.stackrox.io"}]}\n'
                 ;;
             nocreate)
-                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"operations":["UPDATE"],"resources":["pods"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control"}}}]}\n'
+                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"operations":["UPDATE"],"resources":["pods"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control"}},"failurePolicy":"Fail","namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["stackrox","kube-system","kube-public","istio-system"]}]}}]}\n'
+                ;;
+            failopen)
+                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"operations":["CREATE","UPDATE"],"resources":["deployments"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control"}},"failurePolicy":"Ignore","namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["stackrox","kube-system","kube-public","istio-system"]}]}}]}\n'
+                ;;
+            excludens)
+                printf '{"webhooks":[{"name":"policyeval.stackrox.io","rules":[{"operations":["CREATE","UPDATE"],"resources":["deployments"]}],"clientConfig":{"service":{"namespace":"stackrox","name":"admission-control"}},"failurePolicy":"Fail","namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"In","values":["stackrox"]}]}}]}\n'
                 ;;
             *) exit 1 ;;
         esac

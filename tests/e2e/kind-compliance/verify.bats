@@ -41,6 +41,6 @@ setup() {
 }
 
 # bats test_tags=admission
-@test "Both validating webhooks are active for Deployment creates" {
+@test "Both validating webhooks are fail-closed for Deployment creates" {
   verify_webhooks "$inventory" "$timeout"
 }
