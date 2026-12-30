@@ -81,6 +81,7 @@ func Command() *cobra.Command {
 	flags.AddNoColor(c)
 	flags.AddPassword(c)
 	flags.AddConnectionFlags(c)
+	flags.AddContext(c)
 	flags.AddAPITokenFile(c)
 
 	c.MarkFlagsMutuallyExclusive("password", "token-file")

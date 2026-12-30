@@ -158,3 +158,53 @@ func TestEnsureRoxctlConfigFilePathExistsPermissionDenied(t *testing.T) {
 	assert.Contains(t, errMsg, "--token-file")
 	assert.Contains(t, errMsg, "roxctl central login")
 }
+
+
+func TestReadExistingConfigAndContextFields(t *testing.T) {
+	t.Run("missing config file does not create file or error", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv(env.ConfigDirEnv.EnvVar(), dir)
+		cfg, exists, err := ReadExistingConfig()
+		require.NoError(t, err)
+		assert.False(t, exists)
+		assert.Nil(t, cfg)
+		_, statErr := os.Stat(filepath.Join(dir, "roxctl-config.yaml"))
+		assert.True(t, os.IsNotExist(statErr))
+	})
+
+	t.Run("reads current-context, ca-cert-file, and access.token-file", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv(env.ConfigDirEnv.EnvVar(), dir)
+		raw := `current-context: prod.example.com:8443
+centrals:
+  prod.example.com:8443:
+    ca-cert-file: /etc/ssl/prod-ca.pem
+    access:
+      token-file: /etc/roxctl/prod.token
+  dev.example.com:8443:
+    access:
+      accessToken: ""
+`
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "roxctl-config.yaml"), []byte(raw), 0600))
+
+		cfg, exists, err := ReadExistingConfig()
+		require.NoError(t, err)
+		require.True(t, exists)
+		assert.Equal(t, "prod.example.com:8443", cfg.GetCurrentContext())
+
+		prod, ok := cfg.LookupCentralConfig("prod.example.com:8443")
+		require.True(t, ok)
+		assert.Equal(t, "/etc/ssl/prod-ca.pem", prod.GetCACertFile())
+		assert.Equal(t, "/etc/roxctl/prod.token", prod.GetAccess().GetTokenFile())
+
+		dev, ok := cfg.LookupCentralConfig("dev.example.com:8443")
+		require.True(t, ok)
+		assert.NotNil(t, dev.GetAccess())
+		assert.Equal(t, "", dev.GetAccess().GetTokenFile())
+
+		missing, ok := cfg.LookupCentralConfig("missing.example.com:8443")
+		assert.False(t, ok)
+		assert.Nil(t, missing)
+		assert.Len(t, cfg.CentralConfigs, 2)
+	})
+}

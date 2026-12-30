@@ -18,6 +18,18 @@ func flagOrSettingValue(flagValue string, flagChanged bool, setting env.Setting)
 	return flagValue
 }
 
+// flagConfigOrSettingValue resolves a value with the precedence:
+// explicit flag, then selected config-file context, then environment setting, then the flag default.
+func flagConfigOrSettingValue(flagValue string, flagChanged bool, configValue string, setting env.Setting) string {
+	if flagChanged {
+		return flagValue
+	}
+	if configValue != "" {
+		return configValue
+	}
+	return flagOrSettingValue(flagValue, false, setting)
+}
+
 // booleanFlagOrSettingValue will either return the following:
 // - the flag value, if the flag value is not the default value (i.e. flagChanged != false).
 // - the setting's boolean value, if the flag value is the default value (i.e. flagChanged == false)

@@ -144,27 +144,47 @@ func (w colorWriter) Write(p []byte) (int, error) {
 }
 
 func determineAuthMethod(cliEnv Environment) (auth.Method, error) {
+	suppressEnvAuth := flags.ContextSelected()
+	passwordEmpty := flags.Password() == ""
+	if suppressEnvAuth && !flags.PasswordChanged() {
+		passwordEmpty = true
+	}
+	tokenEmpty := env.TokenEnv.Setting() == ""
+	if suppressEnvAuth {
+		tokenEmpty = true
+	}
 	if method, err := determineAuthMethodExt(
-		flags.APITokenFileChanged(), flags.PasswordChanged(),
-		flags.APITokenFile() == "", flags.Password() == "", env.TokenEnv.Setting() == ""); method != nil || err != nil {
+		flags.APITokenFileChanged(), flags.PasswordChanged(), flags.APITokenFileFromConfig(),
+		flags.APITokenFile() == "", passwordEmpty, tokenEmpty); method != nil || err != nil {
 		return method, err
 	}
 	return ConfigMethod(cliEnv), nil
 }
 
-func determineAuthMethodExt(tokenFileChanged, passwordChanged, tokenFileNameEmpty, passwordEmpty, tokenEmpty bool) (auth.Method, error) {
-	// Prefer command line arguments over environment variables.
+// determineAuthMethodExt resolves the authentication method across explicit flags,
+// config-file context credentials, and ambient environment credentials.
+// Precedence is: explicit flags, then config-file credentials, then ambient
+// (environment) credentials. In particular, a config token-file beats an ambient
+// ROX_ADMIN_PASSWORD (which otherwise conflicts), while an explicit password
+// flag still beats a config token-file. Supplying both the explicit token-file
+// flag and the explicit password flag remains an error.
+func determineAuthMethodExt(tokenFileChanged, passwordChanged, tokenFileFromConfig, tokenFileNameEmpty, passwordEmpty, tokenEmpty bool) (auth.Method, error) {
+	// Prefer command line arguments over config-file and environment variables.
 	switch {
 	case tokenFileChanged && tokenFileNameEmpty || passwordChanged && passwordEmpty:
 		utils.Should(errox.InvariantViolation)
 		return nil, nil
 	case tokenFileChanged && passwordChanged:
 		return nil, errInvalidCombination
-	case !(tokenFileChanged || passwordChanged || tokenFileNameEmpty || passwordEmpty):
+	case passwordChanged:
+		return auth.BasicAuth(), nil
+	case tokenFileFromConfig && !tokenFileNameEmpty:
+		return auth.TokenAuth(), nil
+	case !(tokenFileChanged || tokenFileNameEmpty || passwordEmpty):
 		return nil, errInvalidCombination
-	case !(tokenFileChanged || passwordChanged || tokenEmpty || passwordEmpty):
+	case !(tokenFileChanged || tokenEmpty || passwordEmpty):
 		return nil, errInvalidCombination
-	case passwordChanged || !(passwordEmpty || tokenFileChanged):
+	case !(passwordEmpty || tokenFileChanged):
 		return auth.BasicAuth(), nil
 	case tokenFileChanged || !tokenFileNameEmpty || !tokenEmpty:
 		return auth.TokenAuth(), nil

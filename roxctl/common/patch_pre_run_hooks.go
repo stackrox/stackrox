@@ -20,13 +20,26 @@ import (
 //
 // This can be removed once Cobra supports this kind of chaining of pre-run hooks out of the box.
 func PatchPersistentPreRunHooks(c *cobra.Command, onEach func(cmd *cobra.Command, args []string)) {
+	PatchPersistentPreRunHooksE(c, func(cmd *cobra.Command, args []string) error {
+		if onEach != nil {
+			onEach(cmd, args)
+		}
+		return nil
+	})
+}
+
+// PatchPersistentPreRunHooksE is like PatchPersistentPreRunHooks, but the hook may
+// return an error to abort command execution before the command's Run/RunE.
+func PatchPersistentPreRunHooksE(c *cobra.Command, onEach func(cmd *cobra.Command, args []string) error) {
 	for _, child := range c.Commands() {
 		thisHook := child.PersistentPreRun
 		thisHookE := child.PersistentPreRunE
 		child.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
 			// Call on each subcommand starting from the last one.
 			if onEach != nil {
-				onEach(cmd, args)
+				if err := onEach(cmd, args); err != nil {
+					return errors.WithStack(err)
+				}
 			}
 			// Call parent's hook first.
 			if c.PersistentPreRunE != nil {
@@ -51,6 +64,6 @@ func PatchPersistentPreRunHooks(c *cobra.Command, onEach func(cmd *cobra.Command
 			return nil
 		}
 
-		PatchPersistentPreRunHooks(child, onEach)
+		PatchPersistentPreRunHooksE(child, onEach)
 	}
 }

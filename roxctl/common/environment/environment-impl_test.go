@@ -5,6 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+	"github.com/stackrox/rox/pkg/env"
+	"github.com/stackrox/rox/roxctl/common/flags"
+
 	"github.com/fatih/color"
 	"github.com/stackrox/rox/pkg/buildinfo"
 	"github.com/stackrox/rox/pkg/errox"
@@ -112,11 +116,11 @@ func Test_determineAuthMethodEx(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if strings.HasSuffix(name, "panic") {
 				assert.Panics(t, func() {
-					_, _ = determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+					_, _ = determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, missing, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
 				})
 				return
 			}
-			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, missing, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
 			require.ErrorIs(t, err, test.expectedError, err)
 			if test.expectedMethod != "" {
 				require.NotNil(t, method)
@@ -128,4 +132,105 @@ func Test_determineAuthMethodEx(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_determineAuthMethodExtWithConfig(t *testing.T) {
+	const missing = false
+	const changed = true
+	const empty = true
+	const value = false
+
+	tests := map[string]struct {
+		tokenFileChanged    bool
+		passwordChanged     bool
+		tokenFileFromConfig bool
+		tokenFileNameEmpty  bool
+		passwordEmpty       bool
+		tokenEmpty          bool
+
+		expectedError  error
+		expectedMethod string
+	}{
+		"config token beats ambient password":           {missing, missing, changed, value, value, empty, nil, "token based auth"},
+		"config token beats ambient password and token": {missing, missing, changed, value, value, value, nil, "token based auth"},
+		"config token without ambient credentials":      {missing, missing, changed, value, empty, empty, nil, "token based auth"},
+		"explicit password beats config token":          {missing, changed, changed, value, value, empty, nil, "basic auth"},
+		"explicit password and token still conflict":    {changed, changed, missing, value, value, empty, errox.InvalidArgs, ""},
+		"no config token keeps ambient conflict":        {missing, missing, missing, value, value, empty, errox.InvalidArgs, ""},
+		"explicit token beats ambient password":         {changed, missing, missing, value, value, empty, nil, "token based auth"},
+		"explicit password beats ambient token":         {missing, changed, missing, value, value, value, nil, "basic auth"},
+	}
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			method, err := determineAuthMethodExt(test.tokenFileChanged, test.passwordChanged, test.tokenFileFromConfig, test.tokenFileNameEmpty, test.passwordEmpty, test.tokenEmpty)
+			require.ErrorIs(t, err, test.expectedError, err)
+			if test.expectedMethod != "" {
+				require.NotNil(t, method)
+				assert.Equal(t, test.expectedMethod, method.Type())
+			} else {
+				assert.Nil(t, method)
+			}
+		})
+	}
+}
+
+
+func Test_determineAuthMethodContextPrecedence(t *testing.T) {
+	resetFlags := func() *cobra.Command {
+		cmd := &cobra.Command{}
+		flags.AddConnectionFlags(cmd)
+		flags.AddContext(cmd)
+		flags.AddAPITokenFile(cmd)
+		flags.AddPassword(cmd)
+		flags.SetEndpoint("")
+		flags.SetCAFile("")
+		flags.SetAPITokenFile("")
+		flags.SetContextSelected(false)
+		return cmd
+	}
+	t.Cleanup(func() {
+		flags.SetEndpoint("")
+		flags.SetCAFile("")
+		flags.SetAPITokenFile("")
+		flags.SetContextSelected(false)
+	})
+
+	t.Run("explicit context with store token-file beats ambient env credentials", func(t *testing.T) {
+		resetFlags()
+		flags.SetContextSelected(true)
+		flags.SetAPITokenFile("/store/prod.token")
+		t.Setenv(env.TokenEnv.EnvVar(), "ambient-token")
+		t.Setenv(env.PasswordEnv.EnvVar(), "ambient-password")
+		t.Setenv(env.TokenFileEnv.EnvVar(), "/ambient/token")
+
+		method, err := determineAuthMethod(nil)
+		require.NoError(t, err)
+		require.NotNil(t, method)
+		assert.Equal(t, "token based auth", method.Type())
+	})
+
+	t.Run("explicit context without token-file suppresses ambient env and falls back to ConfigMethod", func(t *testing.T) {
+		resetFlags()
+		flags.SetContextSelected(true)
+		t.Setenv(env.TokenEnv.EnvVar(), "ambient-token")
+		t.Setenv(env.PasswordEnv.EnvVar(), "ambient-password")
+		t.Setenv(env.TokenFileEnv.EnvVar(), "/ambient/token")
+
+		method, err := determineAuthMethod(nil)
+		require.NoError(t, err)
+		require.NotNil(t, method)
+		assert.Equal(t, "local configuration", method.Type())
+	})
+
+	t.Run("explicit password flag beats store token-file even when context selected", func(t *testing.T) {
+		cmd := resetFlags()
+		flags.SetContextSelected(true)
+		flags.SetAPITokenFile("/store/prod.token")
+		require.NoError(t, cmd.PersistentFlags().Set("password", "explicit-pass"))
+
+		method, err := determineAuthMethod(nil)
+		require.NoError(t, err)
+		require.NotNil(t, method)
+		assert.Equal(t, "basic auth", method.Type())
+	})
 }
