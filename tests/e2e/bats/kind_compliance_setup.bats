@@ -25,6 +25,7 @@ setup() {
     }' >"$CLUSTERS_FILE"
 
     export ROXIE_CALLS="$BATS_TEST_TMPDIR/roxie-calls"
+    export ROXIE_SCANNER_SETS="$BATS_TEST_TMPDIR/scanner-sets"
     cat >"$repo/scripts/roxie.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -43,6 +44,7 @@ while (($#)); do
             case "$2" in
                 roxie.imageRegistry=*) registry=${2#*=} ;;
                 securedCluster.spec.centralEndpoint=*) endpoint=${2#*=} ;;
+                central.spec.scannerV4.scannerComponent=*) printf '%s\n' "${2#*=}" >>"${ROXIE_SCANNER_SETS:?}" ;;
             esac
             shift ;;
         --envrc)
@@ -118,4 +120,22 @@ central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | -
 secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
 secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
 EOF
+    [[ ! -e "$ROXIE_SCANNER_SETS" ]]
+}
+
+@test "setup admission mode skips the Compliance Operator and disables the scanner" {
+    run env GITHUB_ACTION=test MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script" admission
+    assert_success
+    refute_output --partial "Installing Compliance Operator"
+    assert_output --partial "::group::Deploying Central on poc-1"
+    assert_output --partial "::group::Deploying SecuredCluster on poc-2"
+    run cat "$ROXIE_SCANNER_SETS"
+    assert_output Disabled
+}
+
+@test "setup rejects an unknown suite before deploying anything" {
+    run env MAIN_IMAGE_TAG=5.1.x-15-g1234567890 "$setup_script" bogus
+    assert_failure
+    assert_output --partial "unknown suite 'bogus'"
+    [[ ! -e "$ROXIE_CALLS" ]]
 }

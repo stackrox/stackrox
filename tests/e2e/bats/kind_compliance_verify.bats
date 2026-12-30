@@ -44,13 +44,15 @@ sleep() {
 }
 
 run_suite() {
+    local suite="${1:-compliance}"
     export -f sleep
-    run bats --print-output-on-failure --report-formatter junit --output "$WORK" \
-        "$BATS_TEST_DIRNAME/../kind-compliance/verify.bats"
+    run bats --print-output-on-failure --show-output-of-passing-tests \
+        --report-formatter junit --output "$WORK" \
+        --filter-tags "$suite" "$BATS_TEST_DIRNAME/../kind-compliance/verify.bats"
 }
 
 @test "both independent cases pass and publish exact upstream names for Go" {
-    run_suite
+    run_suite compliance
     assert_success
     grep -q 'tests="2" failures="0"' "$WORK/report.xml"
     run jq -cS . "$WORK/cluster-ids.json"
@@ -62,7 +64,7 @@ run_suite() {
     echo '{"old":"cid"}' >"$WORK/cluster-ids.json"
     jq 'del(.["zulu-west"])' "$CLUSTERS_FILE" >"$WORK/one-cluster.json"
     export CLUSTERS_FILE="$WORK/one-cluster.json"
-    run_suite
+    run_suite compliance
     assert_failure
     assert_output --partial "expected two named clusters"
     [[ ! -e "$WORK/cluster-ids.json" ]]
@@ -71,7 +73,7 @@ run_suite() {
 @test "a failed registration leaves no Go handoff but still runs Scanner V4" {
     echo '{"old":"cid"}' >"$WORK/cluster-ids.json"
     STUB_CENTRAL="${STUB_CENTRAL//uid-a/uid-b}"
-    run_suite
+    run_suite compliance
     assert_failure
     assert_output --partial 'reports systemNamespaceId "uid-b", live kube-system UID is "uid-a"'
     assert_output --partial "ok 2 Scanner V4 completes a functional image scan"
@@ -82,7 +84,7 @@ run_suite() {
 @test "scanner failure retains the verified identities for diagnostics" {
     echo '{"old":"cid"}' >"$WORK/cluster-ids.json"
     export STUB_SCAN=missing-matcher
-    run_suite
+    run_suite compliance
     assert_failure
     assert_output --partial "ok 1 Live clusters are registered in Central"
     assert_output --partial "expected a completed scan with indexer and matcher versions"
@@ -172,4 +174,35 @@ run_suite() {
         assert_output --partial "scan of 'quay.io/prometheus/busybox:latest' failed"
         [[ -f "$WORK/scanner-called" ]]
     done
+}
+
+@test "admission mode shares the registration case and checks both webhooks" {
+    run_suite admission
+    assert_success
+    grep -q 'tests="2" failures="0"' "$WORK/report.xml"
+    assert_output --partial "policyeval webhook intercepts Deployment creates on alpha-east"
+    assert_output --partial "policyeval webhook intercepts Deployment creates on zulu-west"
+    run jq -cS . "$WORK/cluster-ids.json"
+    assert_output '{"alpha-east":"cid-a","zulu-west":"cid-b"}'
+    [[ "$(cat "$WORK/central-attempts")" == 1 ]]
+}
+
+@test "admission mode fails when a cluster lacks the policyeval webhook" {
+    export STUB_WEBHOOK=nopolicyeval
+    run_suite admission
+    assert_failure
+    assert_output --partial "ok 1 Live clusters are registered in Central"
+    assert_output --partial "not ok 2 Both validating webhooks are active for Deployment creates"
+    assert_output --partial "expected exactly one policyeval.stackrox.io webhook, found 0"
+    assert_output --partial "webhook diagnostics for 'alpha-east'"
+    grep -q 'tests="2" failures="1"' "$WORK/report.xml"
+}
+
+@test "admission mode fails when a webhook has no ready endpoints" {
+    export STUB_ENDPOINTS=empty
+    run_suite admission
+    assert_failure
+    assert_output --partial "service admission-control has no ready endpoints"
+    assert_output --partial "webhook diagnostics for 'zulu-west'"
+    grep -q 'tests="2" failures="1"' "$WORK/report.xml"
 }

@@ -7,7 +7,12 @@ SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../scripts/lib.sh
 source "$SUITE_DIR/../../../scripts/lib.sh"
 
-[[ $# -eq 0 ]] || die "usage: ${0##*/}"
+[[ $# -le 1 ]] || die "usage: ${0##*/} [compliance|admission]"
+suite="${1:-compliance}"
+case "$suite" in
+  compliance|admission) ;;
+  *) die "unknown suite '$suite' (expected compliance or admission)" ;;
+esac
 : "${CLUSTERS_FILE:?set CLUSTERS_FILE to the kind-ocp inventory}"
 : "${WORK:?set WORK to a fresh private directory}"
 : "${MAIN_IMAGE_TAG:?set MAIN_IMAGE_TAG to the StackRox image tag}"
@@ -78,17 +83,24 @@ install_group() (
   "$@"
 )
 
-# Share the budget across both installs so the setup step still has time for roxie.
-co_deadline=$((SECONDS + 25 * 60))
-for i in "${!names[@]}"; do
-  KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
-done
+if [[ "$suite" == compliance ]]; then
+  # Share the budget across both installs so the setup step still has time for roxie.
+  co_deadline=$((SECONDS + 25 * 60))
+  for i in "${!names[@]}"; do
+    KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
+  done
+fi
 
 roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
+central_args=()
+if [[ "$suite" == admission ]]; then
+  # The admission cases match only deployment metadata, so no scanner is provisioned.
+  central_args+=(--set central.spec.scannerV4.scannerComponent=Disabled)
+fi
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
 KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \
-  "$ROXIE" deploy central "${roxie_args[@]}" \
+  "$ROXIE" deploy central "${roxie_args[@]}" "${central_args[@]}" \
   --config "$SUITE_DIR/yaml/roxie-central.yaml" --envrc "$WORK/roxie.envrc" </dev/null
 # shellcheck source=/dev/null
 source "$WORK/roxie.envrc"
