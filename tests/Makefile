@@ -42,6 +42,13 @@ compliance-v2-multicluster-tests:
 	$(MAKE) report JUNIT_OUT=compliance-v2-multicluster-tests-results || exit 1; \
 	exit $$rc
 
+.PHONY: multicluster-sensor-recovery-tests
+multicluster-sensor-recovery-tests:
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,compliance_multicluster ../scripts/go-test.sh -count=1 -timeout 35m -cover -v -run "^TestMultiClusterSensorRecovery$$" . 2>&1 | tee test.log'; rc=$$?; \
+	if [ $$rc -eq 0 ] && ! grep -q '^--- PASS: TestMultiClusterSensorRecovery' test.log; then echo 'Go exited successfully without passing the sensor recovery test' >&2; rc=1; fi; \
+	$(MAKE) report JUNIT_OUT=multicluster-sensor-recovery-tests-results || exit 1; \
+	exit $$rc
+
 .PHONY: vm-scanning-tests
 vm-scanning-tests:
 	@echo "+ $@"

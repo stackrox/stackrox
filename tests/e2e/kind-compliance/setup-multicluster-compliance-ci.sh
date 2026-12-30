@@ -78,11 +78,17 @@ install_group() (
   "$@"
 )
 
-# Share the budget across both installs so the setup step still has time for roxie.
-co_deadline=$((SECONDS + 25 * 60))
-for i in "${!names[@]}"; do
-  KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
-done
+# Skip the Compliance Operator for suites that do not need it (e.g. the
+# sensor-recovery case), which keeps their fixture free of a CO dependency.
+if [[ "${SKIP_COMPLIANCE_OPERATOR:-}" == "true" ]]; then
+  info "SKIP_COMPLIANCE_OPERATOR=true: skipping the Compliance Operator install"
+else
+  # Share the budget across both installs so the setup step still has time for roxie.
+  co_deadline=$((SECONDS + 25 * 60))
+  for i in "${!names[@]}"; do
+    KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
+  done
+fi
 
 roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
 # Keep roxie's CA with the envrc so both are available to later steps.

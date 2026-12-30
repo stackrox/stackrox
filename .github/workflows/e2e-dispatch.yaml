@@ -177,6 +177,20 @@ jobs:
       group: e2e-multicluster-compliance-kind-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
       cancel-in-progress: true
 
+  e2e-multicluster-sensor-recovery-kind:
+    needs: [ should-dispatch ]
+    uses: ./.github/workflows/e2e-multicluster-compliance-kind.yaml
+    with:
+      should-run: ${{ fromJSON(needs.should-dispatch.outputs.jobs).e2e-multicluster-sensor-recovery-kind }}
+      test-name: multicluster-sensor-recovery-kind
+      bats-file: tests/e2e/kind-multicluster/verify.bats
+      go-test-target: multicluster-sensor-recovery-tests
+      skip-compliance-operator: true
+    secrets: inherit
+    concurrency:
+      group: e2e-multicluster-sensor-recovery-kind-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+      cancel-in-progress: true
+
   e2e-db-backup-restore-tests-gke:
     needs: [ wait-for-images, should-dispatch ]
     uses: ./.github/workflows/e2e-db-backup-restore-tests-gke.yaml

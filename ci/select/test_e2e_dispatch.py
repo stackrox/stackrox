@@ -36,17 +36,21 @@ class E2EDispatchTest(unittest.TestCase):
 
     def test_job_selection(self):
         pilot = 'e2e-multicluster-compliance-kind'
+        sensor_recovery = 'e2e-multicluster-sensor-recovery-kind'
         cases = {
             'master push': (
                 {'event_name': 'push', 'ref_name': 'master'}, (),
-                {pilot: False, 'e2e-byodb-tests': True},
+                {pilot: False, sensor_recovery: False, 'e2e-byodb-tests': True},
             ),
             'nightly push': (
                 {'event_name': 'push', 'ref_name': '3.74.0-x-nightly-1'}, (),
-                {pilot: False},
+                {pilot: False, sensor_recovery: False},
             ),
-            'unlabeled PR': ({}, (), {pilot: False}),
-            'labeled PR': ({}, (pilot,), {pilot: True}),
+            'unlabeled PR': ({}, (), {pilot: False, sensor_recovery: False}),
+            'labeled PR': ({}, (pilot,), {pilot: True, sensor_recovery: False}),
+            'labeled PR with sensor recovery': (
+                {}, (sensor_recovery,), {pilot: False, sensor_recovery: True},
+            ),
             'labeled fork PR': ({'is_fork': 'true'}, (pilot,), {pilot: False}),
         }
         for name, (env, labels, expected_jobs) in cases.items():
