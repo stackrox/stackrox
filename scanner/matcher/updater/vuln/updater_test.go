@@ -485,6 +485,214 @@ func TestMultiBundleUpdate_UnchangedBundleNotReimported(t *testing.T) {
 	assert.Equal(t, 3, importCount, "cycle 2 should only reimport the changed bundle (bundleB), not the unchanged bundleA")
 }
 
+// bundleZipEntry is a source file inside the test vulnerability zip.
+type bundleZipEntry struct {
+	name string
+	// age is how long before the zip was built the source was last refreshed. It
+	// becomes the entry's mtime, which is the per-source update time.
+	age time.Duration
+}
+
+// bundleUpdateFixture runs the multi-bundle updater against an in-memory
+// last_vuln_update table. A test states the zip content and the table content,
+// runs update() one or more times, and then checks which bundles were imported
+// and what the table holds. Compared to scripting every store call with gomock
+// expectations, this keeps multi-cycle tests focused on outcomes.
+type bundleUpdateFixture struct {
+	t       *testing.T
+	updater *Updater
+	// zipTime is the HTTP Last-Modified of the zip, i.e. when it was built.
+	zipTime time.Time
+	// entryTimes holds the mtime of each source file in the zip.
+	entryTimes map[string]time.Time
+	// table is the fake last_vuln_update table: bundle name -> update time. Tests
+	// set its initial content before the first update().
+	table map[string]time.Time
+	// imported lists the bundles imported by the running update() call.
+	imported []string
+}
+
+func newBundleUpdateFixture(t *testing.T, entries []bundleZipEntry) *bundleUpdateFixture {
+	t.Helper()
+	f := &bundleUpdateFixture{
+		t:          t,
+		entryTimes: make(map[string]time.Time),
+		table:      make(map[string]time.Time),
+	}
+
+	// The server serves the zip built below, with Last-Modified = zipTime.
+	var zipBytes []byte
+	srv, zipTime := testHTTPServer(t, func(_ *http.Request) io.ReadSeeker {
+		return bytes.NewReader(zipBytes)
+	})
+	f.zipTime = zipTime
+
+	// Each entry holds its own name as zstd-compressed content, so the fake
+	// import below can tell which bundle it was given.
+	enc, err := zstd.NewWriter(nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = enc.Close() })
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for _, e := range entries {
+		mtime := zipTime.Add(-e.age)
+		f.entryTimes[e.name] = mtime
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: e.name, Method: zip.Store, Modified: mtime})
+		require.NoError(t, err)
+		_, err = w.Write(enc.EncodeAll([]byte(e.name), nil))
+		require.NoError(t, err)
+	}
+	require.NoError(t, zw.Close())
+	zipBytes = buf.Bytes()
+
+	ctrl := gomock.NewController(t)
+	store := mocks.NewMockMatcherStore(ctrl)
+	store.EXPECT().Distributions(gomock.Any()).Return(nil, nil).AnyTimes()
+
+	// The mocked metadata store behaves like the real one, on f.table.
+	metadataStore := mocks.NewMockMatcherMetadataStore(ctrl)
+	// The aggregate update time is the oldest bundle time, zero if there is none.
+	metadataStore.EXPECT().GetLastVulnerabilityUpdate(gomock.Any()).
+		DoAndReturn(func(context.Context) (time.Time, error) {
+			var oldest time.Time
+			found := false
+			for _, ts := range f.table {
+				if !found || ts.Before(oldest) {
+					oldest, found = ts, true
+				}
+			}
+			return oldest, nil
+		}).AnyTimes()
+	// Returns the bundle's time, first setting it to the given one if missing.
+	metadataStore.EXPECT().GetOrSetLastVulnerabilityUpdate(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, bundle string, ts time.Time) (time.Time, error) {
+			if _, ok := f.table[bundle]; !ok {
+				f.table[bundle] = ts
+			}
+			return f.table[bundle], nil
+		}).AnyTimes()
+	metadataStore.EXPECT().SetLastVulnerabilityUpdate(gomock.Any(), gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, bundle string, ts time.Time) error {
+			f.table[bundle] = ts
+			return nil
+		}).AnyTimes()
+	// Clean-up of bundles missing from the zip is not relevant here.
+	metadataStore.EXPECT().GCVulnerabilityUpdates(gomock.Any(), gomock.Any(), gomock.Any()).Return(nil).AnyTimes()
+
+	f.updater = &Updater{
+		locker:        &testLocker{locker: updates.NewLocalLockSource()},
+		store:         store,
+		metadataStore: metadataStore,
+		client:        srv.Client(),
+		urls:          []string{srv.URL},
+		root:          t.TempDir(),
+		skipGC:        true,
+		importFunc: func(_ context.Context, r io.Reader) error {
+			// r is the decompressed entry content: the bundle's name.
+			name, err := io.ReadAll(r)
+			if err != nil {
+				return err
+			}
+			f.imported = append(f.imported, string(name))
+			return nil
+		},
+		retryDelay:  1 * time.Second,
+		retryMax:    1,
+		distManager: newDistManager(store),
+	}
+	return f
+}
+
+// update runs one update cycle and returns the bundles it imported.
+func (f *bundleUpdateFixture) update() []string {
+	f.t.Helper()
+	f.imported = nil
+	require.NoError(f.t, f.updater.Update(test.Logging(f.t)))
+	return f.imported
+}
+
+// assertTable checks the update time of every bundle in the table.
+func (f *bundleUpdateFixture) assertTable(want map[string]time.Time) {
+	f.t.Helper()
+	require.Len(f.t, f.table, len(want))
+	for bundle, wantTime := range want {
+		gotTime, ok := f.table[bundle]
+		require.Truef(f.t, ok, "bundle %s is not in the table", bundle)
+		assert.Truef(f.t, wantTime.Equal(gotTime), "bundle %s: want update time %s, got %s", bundle, wantTime, gotTime)
+	}
+}
+
+// After the matcher migration resets all update times to the epoch, the next
+// update must import every bundle once and record each bundle's own time (its
+// entry mtime), not the time of the zip they came in.
+func TestMultiBundleUpdate_ReimportsAfterTimestampReset(t *testing.T) {
+	const (
+		staleBundle = "nvd.json.zst"      // Has not been refreshed for a week.
+		freshBundle = "rhel-vex.json.zst" // Refreshed an hour before the zip was built.
+	)
+
+	// Given a zip with sources of very different ages...
+	f := newBundleUpdateFixture(t, []bundleZipEntry{
+		{name: staleBundle, age: 7 * 24 * time.Hour},
+		{name: freshBundle, age: time.Hour},
+	})
+	// ...and the table as left by the reset migration: all bundles at the epoch.
+	epoch := time.Unix(0, 0).UTC()
+	f.table[staleBundle] = epoch
+	f.table[freshBundle] = epoch
+
+	// Step 1: the first update imports both bundles. Even the week-old one is
+	// newer than the epoch, so it is imported and gets its row corrected.
+	assert.ElementsMatch(t, []string{staleBundle, freshBundle}, f.update())
+
+	// Step 2: each bundle now records its own entry time. The stale bundle must
+	// report a week-old time, not the (recent) time of the zip.
+	wantTable := map[string]time.Time{
+		staleBundle: f.entryTimes[staleBundle],
+		freshBundle: f.entryTimes[freshBundle],
+	}
+	f.assertTable(wantTable)
+
+	// Step 3: a second update with the same zip imports nothing and changes
+	// nothing. The zip is downloaded again, because the aggregate (the oldest
+	// bundle) is a week old and so predates the zip, but each bundle is
+	// skipped on its own since its stored time equals its entry time.
+	assert.Empty(t, f.update())
+	f.assertTable(wantTable)
+}
+
+// A bundle whose stored update time is newer than its entry in the zip must be
+// skipped, so an older snapshot (e.g. an offline bundle served by Central after
+// newer data was already loaded) cannot roll the vulnerability data or its
+// reported update time back. Only the equal-time case of this skip was covered
+// before; this adds the strictly-newer case.
+func TestMultiBundleUpdate_OlderBundleNotReimported(t *testing.T) {
+	const (
+		freshBundle     = "alpine.json.zst"
+		protectedBundle = "nvd.json.zst" // carries a day-old snapshot in the zip
+	)
+
+	// A zip whose nvd entry is a day old, e.g. an older offline bundle.
+	f := newBundleUpdateFixture(t, []bundleZipEntry{
+		{name: freshBundle, age: time.Hour},
+		{name: protectedBundle, age: 24 * time.Hour},
+	})
+	// alpine: stored just before its entry time, so it is imported normally.
+	f.table[freshBundle] = f.entryTimes[freshBundle].Add(-time.Minute)
+	// nvd: stored after its entry time, e.g. newer data was loaded before the
+	// older bundle started being served.
+	f.table[protectedBundle] = f.entryTimes[protectedBundle].Add(2 * time.Hour)
+
+	// The stale nvd snapshot must not be imported: only alpine is.
+	assert.Equal(t, []string{freshBundle}, f.update())
+
+	// alpine advanced to its entry time; nvd kept the newer stored time.
+	f.assertTable(map[string]time.Time{
+		freshBundle:     f.entryTimes[freshBundle],
+		protectedBundle: f.entryTimes[protectedBundle].Add(2 * time.Hour),
+	})
+}
+
 func TestFetch(t *testing.T) {
 	srv, now := testHTTPServer(t, func(_ *http.Request) io.ReadSeeker {
 		return strings.NewReader("test")
@@ -613,6 +821,23 @@ func TestUpdater_Initialized(t *testing.T) {
 			EXPECT().
 			GetLastVulnerabilityUpdate(gomock.Any()).
 			Return(time.Now(), nil) // Non-zero
+		u := Updater{
+			metadataStore: metaMock,
+		}
+		got := u.Initialized(ctx)
+		assert.True(t, got, `expecting "ready" got "not ready"`)
+	})
+
+	// The matcher migration that resets update timestamps to the epoch relies on
+	// this to keep serving scans while bundles are re-imported.
+	t.Run("when not initialized and get last update is the epoch then return ready", func(t *testing.T) {
+		ctx := test.Logging(t)
+		ctrl := gomock.NewController(t)
+		metaMock := mocks.NewMockMatcherMetadataStore(ctrl)
+		metaMock.
+			EXPECT().
+			GetLastVulnerabilityUpdate(gomock.Any()).
+			Return(time.Unix(0, 0).UTC(), nil)
 		u := Updater{
 			metadataStore: metaMock,
 		}

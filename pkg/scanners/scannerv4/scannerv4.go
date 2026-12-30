@@ -248,13 +248,30 @@ func (s *scannerv4) GetVulnDefinitionsInfo() (*v1.VulnDefinitionsInfo, error) {
 		return nil, fmt.Errorf("pulling metadata from matcher: %w", err)
 	}
 
+	sources := make([]*v1.VulnDefinitionsInfo_Source, 0, len(metadata.GetVulnerabilityBundleUpdates()))
+	for _, update := range metadata.GetVulnerabilityBundleUpdates() {
+		source := &v1.VulnDefinitionsInfo_Source{Name: update.GetName()}
+		// A zero timestamp means the bundle was never loaded, or its update time is
+		// unknown until the next load (e.g. reset by a matcher migration).
+		if !protocompat.IsZeroTimestamp(update.GetLastUpdate()) {
+			source.LastUpdatedTimestamp = update.GetLastUpdate()
+		}
+		sources = append(sources, source)
+	}
+
+	// The aggregate is the oldest source timestamp, so it is zero while any source
+	// time is unknown. Report the sources anyway; only fail if there is nothing to report.
 	lastTms := metadata.GetLastVulnerabilityUpdate()
 	if protocompat.IsZeroTimestamp(lastTms) {
-		return nil, errors.New("no timestamp available")
+		if len(sources) == 0 {
+			return nil, errors.New("no timestamp available")
+		}
+		lastTms = nil
 	}
 
 	return &v1.VulnDefinitionsInfo{
 		LastUpdatedTimestamp: lastTms,
+		Sources:              sources,
 	}, nil
 }
 

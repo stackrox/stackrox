@@ -352,6 +352,11 @@ func (u *Updater) Initialized(ctx context.Context) bool {
 		slog.WarnContext(ctx, "did not get previous vuln update timestamp", "reason", err)
 		return false
 	}
+	// Note: epoch-timestamps in the store do NOT satisfy IsZero() here, which is why
+	// epoch-timestamps in the store do not signal "matcher not ready".
+	// We specifically eploit this behaviour in the matcher/03-reset-last-vuln-update.sql
+	// migration, where we set timestamps to epoch to trigger re-imports without
+	// causing a scanner outage.
 	if ts.IsZero() {
 		return false
 	}
@@ -648,10 +653,16 @@ func isRetryableDialError(err error) bool {
 
 // isBundleAllowed reports whether the named bundle file should be imported.
 // When no allowlist is configured, all bundles are allowed.
-// Bundle filenames may include a directory prefix (e.g. "bundles/alpine.json.zst").
 func (u *Updater) isBundleAllowed(filename string) bool {
 	if u.vulnBundleAllowlist.IsEmpty() {
 		return true
 	}
-	return u.vulnBundleAllowlist.Contains(strings.TrimSuffix(path.Base(filename), ".json.zst"))
+	return u.vulnBundleAllowlist.Contains(BundleName(filename))
+}
+
+// BundleName returns the vulnerability bundle (source) name of the given bundle
+// filename, e.g. "nvd" for "nvd.json.zst". Bundle filenames may include a
+// directory prefix (e.g. "bundles/alpine.json.zst").
+func BundleName(filename string) string {
+	return strings.TrimSuffix(path.Base(filename), ".json.zst")
 }

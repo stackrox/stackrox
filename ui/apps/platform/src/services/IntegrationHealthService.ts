@@ -28,8 +28,14 @@ export const fetchDeclarativeConfigurationsHealth = () =>
 
 export type ScannerComponent = 'SCANNER' | 'SCANNER_V4';
 
+export type VulnerabilityDefinitionsSource = {
+    name: string;
+    lastUpdatedTimestamp?: string; // ISO 8601 timestamp, absent if the source was never loaded
+};
+
 export type VulnerabilityDefinitionsInfo = {
-    lastUpdatedTimestamp: string; // ISO 8601 timestamp
+    lastUpdatedTimestamp?: string; // ISO 8601 timestamp, absent if any source time is unknown
+    sources?: VulnerabilityDefinitionsSource[];
 };
 
 export const fetchVulnerabilityDefinitionsInfo = (component: ScannerComponent) => {
