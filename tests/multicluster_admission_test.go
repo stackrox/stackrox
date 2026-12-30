@@ -152,7 +152,7 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 	t.Helper()
 
 	requireWebhookRegistration(ctx, t, svc.clients, phase, namespace, annotationValue, targetsSummary)
-	requireAdmissionConverged(ctx, t, svc, phase, namespace, policyName, annotationValue, targetsSummary)
+	captured := requireAdmissionConverged(ctx, t, svc, phase, namespace, policyName, annotationValue, targetsSummary)
 
 	_, enforceErr := mcAdmissionCreate(ctx, svc.clients[phase.enforcing.id], namespace, phase.workload, annotationValue)
 	require.Emptyf(t, policySpecificDenialProblems(enforceErr, policyName),
@@ -169,6 +169,7 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 	// webhook was up and the policy is out of scope, not that a webhook was missing.
 	require.NoErrorf(t, err, "cluster %s (%s) must accept Deployment %s, which is outside the policy scope (%s)",
 		phase.allowing.name, phase.allowing.id, phase.workload, targetsSummary)
+	requireSamePolicyWebhook(ctx, t, svc.clients[phase.allowing.id], captured, phase.allowing, targetsSummary)
 	allowedUID := string(created.GetUID())
 
 	requireAttemptedCreateAlert(ctx, t, svc.alertSvc, attemptedAlertExpectation{
@@ -196,42 +197,99 @@ func requireWebhookRegistration(ctx context.Context, t *testing.T, clients map[s
 	t.Helper()
 	deployment := mcAdmissionDeployment(namespace, phase.workload, annotationValue)
 	for _, target := range []multiClusterTarget{phase.enforcing, phase.allowing} {
-		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		config, err := clients[target.id].AdmissionregistrationV1().ValidatingWebhookConfigurations().
-			Get(callCtx, mcAdmissionWebhookConfiguration, metav1.GetOptions{})
-		cancel()
-		require.NoErrorf(t, err, "reading %s on cluster %s (%s) (%s)",
-			mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
-
-		var webhooks []admissionregistrationv1.ValidatingWebhook
-		for _, webhook := range config.Webhooks {
-			if webhook.Name == mcAdmissionWebhook {
-				webhooks = append(webhooks, webhook)
-			}
-		}
-		require.Lenf(t, webhooks, 1, "expected exactly one %s entry in %s on cluster %s (%s) (%s)",
-			mcAdmissionWebhook, mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
-		webhook := webhooks[0]
-		require.NotNilf(t, webhook.FailurePolicy,
-			"%s on cluster %s (%s) has no failurePolicy (%s)", mcAdmissionWebhook, target.name, target.id, targetsSummary)
-		require.Equalf(t, admissionregistrationv1.Fail, *webhook.FailurePolicy,
-			"%s on cluster %s (%s) must be fail-closed (%s)", mcAdmissionWebhook, target.name, target.id, targetsSummary)
-		require.Truef(t, slices.ContainsFunc(webhook.Rules, ruleCoversDeploymentCreate),
-			"%s on cluster %s (%s) does not intercept apps/v1 Deployment creates (%s)",
-			mcAdmissionWebhook, target.name, target.id, targetsSummary)
-
-		nsCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		ns, err := clients[target.id].CoreV1().Namespaces().Get(nsCtx, namespace, metav1.GetOptions{})
-		cancel()
-		require.NoErrorf(t, err, "reading the test namespace %s on cluster %s (%s) (%s)",
-			namespace, target.name, target.id, targetsSummary)
-		require.Truef(t, selectorMatches(webhook.NamespaceSelector, ns.Labels),
-			"%s on cluster %s (%s) excludes the test namespace %s (%s)",
-			mcAdmissionWebhook, target.name, target.id, namespace, targetsSummary)
-		require.Truef(t, selectorMatches(webhook.ObjectSelector, deployment.Labels),
-			"%s on cluster %s (%s) excludes the test Deployment %s (%s)",
-			mcAdmissionWebhook, target.name, target.id, phase.workload, targetsSummary)
+		livePolicyWebhook(ctx, t, clients[target.id], target, namespace, deployment, targetsSummary)
 	}
+}
+
+// livePolicyWebhook reads the stock policy webhook on one cluster, verifies it
+// can still take the Deployment create, and returns the live configuration so
+// a later accepted request can confirm the same registration was in effect.
+func livePolicyWebhook(ctx context.Context, t *testing.T, client *kubernetes.Clientset,
+	target multiClusterTarget, namespace string, deployment *appsv1.Deployment,
+	targetsSummary string) *admissionregistrationv1.ValidatingWebhookConfiguration {
+	t.Helper()
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	config, err := client.AdmissionregistrationV1().ValidatingWebhookConfigurations().
+		Get(callCtx, mcAdmissionWebhookConfiguration, metav1.GetOptions{})
+	cancel()
+	require.NoErrorf(t, err, "reading %s on cluster %s (%s) (%s)",
+		mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
+	entries := webhookEntries(config)
+	require.Lenf(t, entries, 1, "expected exactly one %s entry in %s on cluster %s (%s) (%s)",
+		mcAdmissionWebhook, mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
+	webhook := entries[0]
+
+	nsCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ns, err := client.CoreV1().Namespaces().Get(nsCtx, namespace, metav1.GetOptions{})
+	cancel()
+	require.NoErrorf(t, err, "reading the test namespace %s on cluster %s (%s) (%s)",
+		namespace, target.name, target.id, targetsSummary)
+	require.Emptyf(t, stockWebhookProblems(webhook, namespace, ns.Labels, deployment.Labels),
+		"%s on cluster %s (%s) cannot take the phase's Deployment create (%s)",
+		mcAdmissionWebhook, target.name, target.id, targetsSummary)
+	return config
+}
+
+// requireSamePolicyWebhook fails unless the stock policy webhook configuration
+// still has the identity captured before an accepted request: a registration
+// changed between the allowed dry-run and the real create could have let the
+// create bypass the webhook the probe saw.
+func requireSamePolicyWebhook(ctx context.Context, t *testing.T, client *kubernetes.Clientset,
+	captured *admissionregistrationv1.ValidatingWebhookConfiguration, target multiClusterTarget, targetsSummary string) {
+	t.Helper()
+	capturedMsg := fmt.Sprintf("captured UID %s resourceVersion %s", captured.GetUID(), captured.GetResourceVersion())
+	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	config, err := client.AdmissionregistrationV1().ValidatingWebhookConfigurations().
+		Get(callCtx, mcAdmissionWebhookConfiguration, metav1.GetOptions{})
+	cancel()
+	require.NoErrorf(t, err, "re-reading %s on cluster %s (%s) after the accepted create: %s (%s)",
+		mcAdmissionWebhookConfiguration, target.name, target.id, capturedMsg, targetsSummary)
+	entries := webhookEntries(config)
+	require.Lenf(t, entries, 1,
+		"expected exactly one %s entry in %s on cluster %s (%s) after the accepted create: %s (%s)",
+		mcAdmissionWebhook, mcAdmissionWebhookConfiguration, target.name, target.id, capturedMsg, targetsSummary)
+	require.Equalf(t, captured.GetUID(), config.GetUID(),
+		"%s on cluster %s (%s) was replaced between the allowed dry-run and the real create: %s, live UID %s resourceVersion %s (%s)",
+		mcAdmissionWebhook, target.name, target.id, capturedMsg, config.GetUID(), config.GetResourceVersion(), targetsSummary)
+	require.Equalf(t, captured.GetResourceVersion(), config.GetResourceVersion(),
+		"%s on cluster %s (%s) changed between the allowed dry-run and the real create: %s, live resourceVersion %s (%s)",
+		mcAdmissionWebhook, target.name, target.id, capturedMsg, config.GetResourceVersion(), targetsSummary)
+}
+
+func webhookEntries(config *admissionregistrationv1.ValidatingWebhookConfiguration) []admissionregistrationv1.ValidatingWebhook {
+	var webhooks []admissionregistrationv1.ValidatingWebhook
+	for _, webhook := range config.Webhooks {
+		if webhook.Name == mcAdmissionWebhook {
+			webhooks = append(webhooks, webhook)
+		}
+	}
+	return webhooks
+}
+
+// stockWebhookProblems returns every reason the live webhook entry cannot take
+// the phase's Deployment create: not fail-closed, carrying match conditions,
+// no rule covering an apps/v1 Deployment create, or selectors that exclude the
+// live namespace or the Deployment.
+func stockWebhookProblems(webhook admissionregistrationv1.ValidatingWebhook,
+	namespace string, nsLabels, depLabels map[string]string) []string {
+	var problems []string
+	if ptr.Deref(webhook.FailurePolicy, "") != admissionregistrationv1.Fail {
+		problems = append(problems, fmt.Sprintf("failurePolicy %q is not Fail",
+			ptr.Deref(webhook.FailurePolicy, "")))
+	}
+	if len(webhook.MatchConditions) > 0 {
+		problems = append(problems, "match conditions would gate participation")
+	}
+	if !slices.ContainsFunc(webhook.Rules, ruleCoversDeploymentCreate) {
+		problems = append(problems, "no rule covers an apps/v1 Deployment create")
+	}
+	if !selectorMatches(webhook.NamespaceSelector, nsLabels) {
+		problems = append(problems, fmt.Sprintf("namespace selector excludes namespace %s", namespace))
+	}
+	if !selectorMatches(webhook.ObjectSelector, depLabels) {
+		problems = append(problems, "object selector excludes the Deployment")
+	}
+	return problems
 }
 
 func selectorMatches(selector *metav1.LabelSelector, labelSet map[string]string) bool {
@@ -248,6 +306,10 @@ func selectorMatches(selector *metav1.LabelSelector, labelSet map[string]string)
 func ruleCoversDeploymentCreate(rule admissionregistrationv1.RuleWithOperations) bool {
 	has := func(list []string, want string) bool {
 		return slices.ContainsFunc(list, func(v string) bool { return v == "*" || v == want })
+	}
+	if rule.Scope != nil && *rule.Scope != admissionregistrationv1.NamespacedScope &&
+		*rule.Scope != admissionregistrationv1.AllScopes {
+		return false
 	}
 	if !slices.ContainsFunc(rule.Operations, func(op admissionregistrationv1.OperationType) bool {
 		return op == admissionregistrationv1.OperationAll || op == admissionregistrationv1.Create
@@ -269,9 +331,13 @@ func ruleCoversDeploymentCreate(rule admissionregistrationv1.RuleWithOperations)
 // reference this policy, or a denial on the other cluster by a different
 // policy, fails immediately with that evidence; a stale denial of the
 // scoped-out cluster is retried until Central pushes the flipped settings.
+// It returns the live webhook registration captured on the allowing cluster
+// just before the accepted dry-run, so the real accepted create can confirm
+// the same registration was in effect.
 func requireAdmissionConverged(ctx context.Context, t *testing.T, svc mcAdmissionClients, phase mcAdmissionPhase,
-	namespace, policyName, annotationValue, targetsSummary string) {
+	namespace, policyName, annotationValue, targetsSummary string) *admissionregistrationv1.ValidatingWebhookConfiguration {
 	t.Helper()
+	probeDeployment := mcAdmissionDeployment(namespace, phase.probe, annotationValue)
 	deadline := time.Now().Add(3 * time.Minute)
 	for time.Now().Before(deadline) {
 		enforceErr := mcAdmissionDryRunCreate(ctx, svc.clients[phase.enforcing.id], namespace, phase.probe, annotationValue)
@@ -283,11 +349,13 @@ func requireAdmissionConverged(ctx context.Context, t *testing.T, svc mcAdmissio
 			"cluster %s (%s) denied the dry-run probe without referencing policy %s (%s)",
 			phase.enforcing.name, phase.enforcing.id, policyName, targetsSummary)
 
+		captured := livePolicyWebhook(ctx, t, svc.clients[phase.allowing.id], phase.allowing,
+			namespace, probeDeployment, targetsSummary)
 		otherErr := mcAdmissionDryRunCreate(ctx, svc.clients[phase.allowing.id], namespace, phase.probe, annotationValue)
 		if otherErr == nil {
 			t.Logf("policy %s converged: dry-run probe denied on %s (%s) and allowed on %s (%s)",
 				policyName, phase.enforcing.name, phase.enforcing.id, phase.allowing.name, phase.allowing.id)
-			return
+			return captured
 		}
 		// Anything other than a stale denial by this policy is a hard failure.
 		require.Emptyf(t, policySpecificDenialProblems(otherErr, policyName),
@@ -300,6 +368,7 @@ func requireAdmissionConverged(ctx context.Context, t *testing.T, svc mcAdmissio
 	require.Failf(t, "policy convergence not reached",
 		"cluster %s (%s) did not enforce policy %s within 3m (%s)",
 		phase.enforcing.name, phase.enforcing.id, policyName, targetsSummary)
+	return nil
 }
 
 func mcAdmissionCreateNamespace(ctx context.Context, t *testing.T, client *kubernetes.Clientset, name string) {
@@ -458,37 +527,54 @@ func attemptedAlertProblems(alert *storage.ListAlert, exp attemptedAlertExpectat
 	return problems
 }
 
-// requireAttemptedCreateAlert waits for exactly one create-enforcement attempt
-// with the exact policy, workload, namespace, create action and enforcing
-// cluster ID. The query is scoped to the policy and the ATTEMPTED state only,
-// so an alert attributed to the other cluster surfaces here as an attribute
-// mismatch. Update attempts and ACTIVE detections are not create attribution
-// and are skipped.
-func requireAttemptedCreateAlert(ctx context.Context, t *testing.T, alertSvc v1.AlertServiceClient,
-	exp attemptedAlertExpectation, targetsSummary string) {
-	t.Helper()
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		alerts, err := listAttemptedAlerts(ctx, alertSvc, exp.policy)
-		require.NoError(c, err)
-		var matches, mismatches []string
+// createAttemptViolations is the exact-one oracle shared by the positive wait
+// and the consistency window: each workload must have exactly one
+// create-enforcement attempt, with exact attributes. Update attempts and other
+// alerts are not create attribution and are ignored.
+func createAttemptViolations(alerts []*storage.ListAlert, exps []attemptedAlertExpectation) []string {
+	var violations []string
+	for _, exp := range exps {
+		matches := 0
 		for _, alert := range alerts {
-			if alert.GetDeployment().GetName() != exp.workload || alert.GetCommonEntityInfo().GetNamespace() != exp.namespace {
+			if alert.GetDeployment().GetName() != exp.workload ||
+				alert.GetCommonEntityInfo().GetNamespace() != exp.namespace {
 				continue
 			}
 			if !isCreateEnforcementAttempt(alert) {
 				continue
 			}
 			if problems := attemptedAlertProblems(alert, exp); len(problems) > 0 {
-				mismatches = append(mismatches, fmt.Sprintf("alert %s: %s", alert.GetId(), strings.Join(problems, ", ")))
+				violations = append(violations,
+					fmt.Sprintf("alert %s for Deployment %s: %s", alert.GetId(), exp.workload, strings.Join(problems, ", ")))
 				continue
 			}
-			matches = append(matches, alert.GetId())
+			matches++
 		}
-		require.Lenf(c, matches, 1,
-			"expected exactly one create-enforcement attempt for Deployment %s in namespace %s attributed to cluster %s; got %d matching alerts and %d mismatches (%s)",
-			exp.workload, exp.namespace, exp.clusterID, len(matches), len(mismatches), targetsSummary)
-		require.Emptyf(c, mismatches,
-			"create-enforcement alerts for Deployment %s carry unexpected attributes (%s)", exp.workload, targetsSummary)
+		if matches == 0 {
+			violations = append(violations,
+				fmt.Sprintf("no create-enforcement attempt yet for Deployment %s attributed to cluster %s", exp.workload, exp.clusterID))
+		}
+		if matches > 1 {
+			violations = append(violations,
+				fmt.Sprintf("%d create-enforcement attempts for Deployment %s attributed to cluster %s", matches, exp.workload, exp.clusterID))
+		}
+	}
+	return violations
+}
+
+// requireAttemptedCreateAlert waits for exactly one create-enforcement attempt
+// with the exact policy, workload, namespace, create action and enforcing
+// cluster ID. The query is scoped to the policy and the ATTEMPTED state only,
+// so an alert attributed to the other cluster surfaces here as a violation.
+func requireAttemptedCreateAlert(ctx context.Context, t *testing.T, alertSvc v1.AlertServiceClient,
+	exp attemptedAlertExpectation, targetsSummary string) {
+	t.Helper()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		alerts, err := listAttemptedAlerts(ctx, alertSvc, exp.policy)
+		require.NoError(c, err)
+		require.Emptyf(c, createAttemptViolations(alerts, []attemptedAlertExpectation{exp}),
+			"create-attribution alerts for Deployment %s must match exactly one attempt on cluster %s (%s)",
+			exp.workload, exp.clusterID, targetsSummary)
 	}, 3*time.Minute, 5*time.Second,
 		"waiting for the attempted alert for Deployment %s attributed to cluster %s (%s)",
 		exp.workload, exp.clusterID, targetsSummary)
@@ -499,33 +585,22 @@ func requireAttemptedCreateAlert(ctx context.Context, t *testing.T, alertSvc v1.
 // the given workloads must carry exact attributes, so a late attempt on the
 // wrong cluster fails the suite. Update attempts are expected once the flipped
 // scope makes Sensor enforce on the other phase's admitted Deployment, and are
-// ignored. Query failures fail the check instead of counting as absence.
+// ignored. Query failures fail the check instead of counting as absence. The
+// window keeps sampling until the deadline, so it ends on a fresh sample.
 func requireExclusiveCreateAttempts(ctx context.Context, t *testing.T, alertSvc v1.AlertServiceClient,
 	exps []attemptedAlertExpectation, targetsSummary string) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
+	for {
 		alerts, err := listAttemptedAlerts(ctx, alertSvc, exps[0].policy)
 		require.NoErrorf(t, err, "listing alerts for policy %s during the exclusivity window (%s)", exps[0].policy, targetsSummary)
-		var violations []string
-		for _, alert := range alerts {
-			for _, exp := range exps {
-				if alert.GetDeployment().GetName() != exp.workload ||
-					alert.GetCommonEntityInfo().GetNamespace() != exp.namespace {
-					continue
-				}
-				if !isCreateEnforcementAttempt(alert) {
-					continue
-				}
-				if problems := attemptedAlertProblems(alert, exp); len(problems) > 0 {
-					violations = append(violations,
-						fmt.Sprintf("alert %s for Deployment %s: %s", alert.GetId(), exp.workload, strings.Join(problems, ", ")))
-				}
-			}
+		require.Emptyf(t, createAttemptViolations(alerts, exps),
+			"create-attribution alerts carry unexpected attributes (%s)", targetsSummary)
+		if remaining := time.Until(deadline); remaining > 0 {
+			time.Sleep(min(remaining, 5*time.Second))
+		} else {
+			return
 		}
-		require.Emptyf(t, violations,
-			"create-enforcement alerts carry unexpected attributes (%s)", targetsSummary)
-		time.Sleep(5 * time.Second)
 	}
 }
 
@@ -702,11 +777,20 @@ func TestRuleCoversDeploymentCreate(t *testing.T) {
 			Resources:   []string{"pods", "deployments", "deployments/scale"},
 		},
 	}
+	namespaced := live
+	namespaced.Scope = ptr.To(admissionregistrationv1.NamespacedScope)
+	all := live
+	all.Scope = ptr.To(admissionregistrationv1.AllScopes)
+	cluster := live
+	cluster.Scope = ptr.To(admissionregistrationv1.ClusterScope)
 	cases := map[string]struct {
 		rule admissionregistrationv1.RuleWithOperations
 		want bool
 	}{
-		"live rule": {live, true},
+		"live rule":        {live, true},
+		"namespaced scope": {namespaced, true},
+		"all scopes":       {all, true},
+		"cluster scope":    {cluster, false},
 		"wildcards everywhere": {admissionregistrationv1.RuleWithOperations{
 			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.OperationAll},
 			Rule: admissionregistrationv1.Rule{
@@ -735,4 +819,102 @@ func TestRuleCoversDeploymentCreate(t *testing.T) {
 			assert.Equal(t, tc.want, ruleCoversDeploymentCreate(tc.rule))
 		})
 	}
+}
+
+func TestStockWebhookProblems(t *testing.T) {
+	fail := admissionregistrationv1.Fail
+	ignore := admissionregistrationv1.Ignore
+	stock := func(mutate func(*admissionregistrationv1.ValidatingWebhook)) admissionregistrationv1.ValidatingWebhook {
+		webhook := admissionregistrationv1.ValidatingWebhook{
+			Name:          mcAdmissionWebhook,
+			FailurePolicy: &fail,
+			Rules: []admissionregistrationv1.RuleWithOperations{{
+				Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Create},
+				Rule: admissionregistrationv1.Rule{
+					APIGroups: []string{"*"}, APIVersions: []string{"*"}, Resources: []string{"deployments"},
+				},
+			}},
+			ObjectSelector: &metav1.LabelSelector{},
+		}
+		webhook.NamespaceSelector = &metav1.LabelSelector{
+			MatchExpressions: []metav1.LabelSelectorRequirement{{
+				Key:      "kubernetes.io/metadata.name",
+				Operator: metav1.LabelSelectorOpNotIn,
+				Values:   []string{"stackrox", "kube-system", "kube-public", "istio-system"},
+			}},
+		}
+		mutate(&webhook)
+		return webhook
+	}
+	nsLabels := map[string]string{"kubernetes.io/metadata.name": "mc-admission-test"}
+	cases := map[string]struct {
+		mutate func(*admissionregistrationv1.ValidatingWebhook)
+		want   string
+	}{
+		"stock webhook": {func(*admissionregistrationv1.ValidatingWebhook) {}, ""},
+		"fail-open": {func(w *admissionregistrationv1.ValidatingWebhook) {
+			w.FailurePolicy = &ignore
+		}, "is not Fail"},
+		"match conditions": {func(w *admissionregistrationv1.ValidatingWebhook) {
+			w.MatchConditions = []admissionregistrationv1.MatchCondition{{Name: "cel", Expression: "true"}}
+		}, "match conditions"},
+		"cluster-scoped rule": {func(w *admissionregistrationv1.ValidatingWebhook) {
+			w.Rules[0].Scope = ptr.To(admissionregistrationv1.ClusterScope)
+		}, "no rule covers"},
+		"namespace excluded": {func(w *admissionregistrationv1.ValidatingWebhook) {
+			w.NamespaceSelector.MatchExpressions[0].Operator = metav1.LabelSelectorOpIn
+		}, "namespace selector excludes"},
+		"deployment excluded": {func(w *admissionregistrationv1.ValidatingWebhook) {
+			w.ObjectSelector.MatchLabels = map[string]string{"missing": "label"}
+		}, "object selector excludes"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			problems := stockWebhookProblems(stock(tc.mutate), "mc-admission-test", nsLabels, nil)
+			if tc.want == "" {
+				require.Empty(t, problems)
+				return
+			}
+			require.Len(t, problems, 1)
+			assert.Contains(t, problems[0], tc.want)
+		})
+	}
+}
+
+func TestCreateAttemptViolations(t *testing.T) {
+	exp := attemptedAlertExpectation{policy: "mc-admission-policy", workload: "mc-admission-w1",
+		namespace: "mc-admission-ns", clusterID: "cluster-a"}
+	alert := func(action storage.EnforcementAction, clusterID string) *storage.ListAlert {
+		return &storage.ListAlert{
+			Policy: &storage.ListAlertPolicy{Name: exp.policy},
+			Entity: &storage.ListAlert_Deployment{
+				Deployment: &storage.ListAlertDeployment{Name: exp.workload},
+			},
+			CommonEntityInfo: &storage.ListAlert_CommonEntityInfo{
+				ClusterId: clusterID, Namespace: exp.namespace,
+			},
+			State:             storage.ViolationState_ATTEMPTED,
+			EnforcementAction: action,
+			LifecycleStage:    storage.LifecycleStage_DEPLOY,
+		}
+	}
+	correct := alert(storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT, exp.clusterID)
+	update := alert(storage.EnforcementAction_FAIL_DEPLOYMENT_UPDATE_ENFORCEMENT, "cluster-b")
+	exps := []attemptedAlertExpectation{exp}
+
+	require.Empty(t, createAttemptViolations([]*storage.ListAlert{correct, update}, exps),
+		"one correct create attempt plus an update attempt must not violate")
+
+	violations := createAttemptViolations(nil, exps)
+	require.Len(t, violations, 1)
+	assert.Contains(t, violations[0], "no create-enforcement attempt yet")
+
+	violations = createAttemptViolations([]*storage.ListAlert{correct, correct}, exps)
+	require.Len(t, violations, 1)
+	assert.Contains(t, violations[0], "2 create-enforcement attempts")
+
+	violations = createAttemptViolations(
+		[]*storage.ListAlert{correct, alert(storage.EnforcementAction_FAIL_DEPLOYMENT_CREATE_ENFORCEMENT, "cluster-b")}, exps)
+	require.Len(t, violations, 1)
+	assert.Contains(t, violations[0], `cluster ID is "cluster-b"`)
 }
