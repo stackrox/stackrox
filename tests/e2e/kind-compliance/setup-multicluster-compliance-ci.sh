@@ -79,13 +79,17 @@ install_group() (
 )
 
 roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
+# roxie applies --config and --set in argv order, so the Central overrides
+# must follow the --config flag in the invocation below or the config file's
+# values win.
+central_overrides=()
 
 # Lean fixture for cases that need neither a Compliance Operator nor a
 # scanner (e.g. the sensor-recovery case): skip the CO install and disable
 # Central Scanner V4 so the fixture pulls no scanner images.
 if [[ "${LEAN_FIXTURE:-}" == "true" ]]; then
   info "LEAN_FIXTURE=true: skipping the Compliance Operator install and disabling Central Scanner V4"
-  roxie_args+=(--set "central.spec.scannerV4.scannerComponent=Disabled")
+  central_overrides+=(--set "central.spec.scannerV4.scannerComponent=Disabled")
 else
   # Share the budget across both installs so the setup step still has time for roxie.
   co_deadline=$((SECONDS + 25 * 60))
@@ -97,8 +101,8 @@ fi
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
 KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \
-  "$ROXIE" deploy central "${roxie_args[@]}" \
-  --config "$SUITE_DIR/yaml/roxie-central.yaml" --envrc "$WORK/roxie.envrc" </dev/null
+  "$ROXIE" deploy central --config "$SUITE_DIR/yaml/roxie-central.yaml" \
+  "${roxie_args[@]}" "${central_overrides[@]}" --envrc "$WORK/roxie.envrc" </dev/null
 # shellcheck source=/dev/null
 source "$WORK/roxie.envrc"
 : "${API_ENDPOINT:?roxie did not provide API_ENDPOINT}"

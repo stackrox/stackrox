@@ -34,15 +34,20 @@ if [[ ! /dev/stdin -ef /dev/null ]]; then
     printf '%s did not receive /dev/null on stdin\n' "$component" >&2
     exit 1
 fi
-tag= registry= endpoint=-
+tag= registry= endpoint=- scanner=absent config_seen=0
 shift 2
 while (($#)); do
     case "$1" in
+        --config) config_seen=1 ;;
         --tag) tag=$2; shift ;;
         --set)
             case "$2" in
                 roxie.imageRegistry=*) registry=${2#*=} ;;
                 securedCluster.spec.centralEndpoint=*) endpoint=${2#*=} ;;
+                central.spec.scannerV4.scannerComponent=*)
+                    # roxie applies --config and --set in argv order, so the
+                    # override only wins when it follows --config.
+                    if [[ $config_seen == 1 ]]; then scanner=after-config; else scanner=before-config; fi ;;
             esac
             shift ;;
         --envrc)
@@ -52,8 +57,8 @@ while (($#)); do
     esac
     shift
 done
-printf '%s | %s | %s | %s | %s\n' "$component" "${KUBECONFIG##*/}" \
-    "$tag" "$registry" "$endpoint" >>"$ROXIE_CALLS"
+printf '%s | %s | %s | %s | %s | scanner=%s\n' "$component" "${KUBECONFIG##*/}" \
+    "$tag" "$registry" "$endpoint" "$scanner" >>"$ROXIE_CALLS"
 EOF
     cat >"$repo/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
@@ -114,8 +119,22 @@ EOF
     assert_success
     run cat "$ROXIE_CALLS"
     assert_output - <<'EOF'
-central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | -
-secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
-secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
+central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | - | scanner=absent
+secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=absent
+secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=absent
+EOF
+}
+
+@test "lean setup passes the scanner override after the Central config" {
+    run env MAIN_IMAGE_TAG=5.1.x-15-g1234567890 LEAN_FIXTURE=true "$setup_script"
+    assert_success
+    run cat "$ROXIE_CALLS"
+    # roxie applies --config and --set in argv order: roxie-central.yaml sets
+    # scannerV4.scannerComponent: Enabled, so the lean override must come
+    # after --config and must not leak into the secured-cluster invocations.
+    assert_output - <<'EOF'
+central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | - | scanner=after-config
+secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=absent
+secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=absent
 EOF
 }
