@@ -275,7 +275,8 @@ class IntegrationsTest extends BaseSpecification {
         and:
         "check notifier is scrubbed"
         NotifierService.getNotifiers().notifiersList.each {
-            it.getNotifierSecret() == "******"
+            def secretScrubbed = it.getNotifierSecret() in ["", "******"]
+            assert secretScrubbed
         }
 
         cleanup:
