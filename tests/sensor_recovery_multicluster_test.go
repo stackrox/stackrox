@@ -183,21 +183,7 @@ func TestMultiClusterSensorRecovery(t *testing.T) {
 	// the pre-outage UID turns into an explicit NotFound and the replacement
 	// appears under A's original cluster ID, both observed in the same poll.
 	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		callCtx, cancel := context.WithTimeout(context.Background(), centralReadTimeout)
-		defer cancel()
-		if _, err := deploymentsSvc.GetDeployment(callCtx, &v1.ResourceByID{Id: string(preOutageUID)}); err == nil {
-			t.Logf("cluster %q (%s, context %q): Central still reports the pre-outage UID %s; waiting for the recovered Sensor to reconcile",
-				a.name, a.id, a.Context, preOutageUID)
-			require.Failf(c, "pre-outage UID still present",
-				"Central still reports deployment %q with the pre-outage Kubernetes UID %s for cluster %q (%s)",
-				mirrorName, preOutageUID, a.name, a.id)
-		} else {
-			require.Equalf(c, codes.NotFound, status.Code(err),
-				"Central must answer NotFound for the pre-outage UID %s on cluster %q (%s); got: %v",
-				preOutageUID, a.name, a.id, err)
-			require.Containsf(c, err.Error(), string(preOutageUID),
-				"the NotFound error for the pre-outage UID must name it; cluster %q (%s)", a.name, a.id)
-		}
+		requireCentralDeploymentNotFound(c, deploymentsSvc, a, preOutageUID)
 		requireCentralDeployment(c, deploymentsSvc, a, replacementUID, mirrorName)
 	}, reconciliationWait, 15*time.Second,
 		"Central must forget the pre-outage UID and attribute the replacement UID to cluster A's original ID in the same state")
@@ -357,9 +343,11 @@ func waitForNoSensorPods(ctx context.Context, t *testing.T, client ctrlClient.Cl
 	}, sensorPodsGoneWait, 5*time.Second, "Sensor pods must disappear on cluster %q after scaling to zero", target.name)
 }
 
-// requireSensorServing requires cluster A's Sensor to be serving before the
-// outage starts. A dirty fixture fails here instead of being "restored" by
-// the cleanups, whose mutation tracking is still untouched at this point.
+// requireSensorServing requires cluster A's Sensor to be this fixture's
+// single-replica, serving deployment before the outage starts. The exact
+// replica count matters because the rollback restores exactly one; a dirty
+// fixture fails here instead of being "restored" by the cleanups, whose
+// mutation tracking is still untouched at this point.
 func requireSensorServing(ctx context.Context, t *testing.T, client ctrlClient.Client, target multiClusterTarget) {
 	var sensor appsv1.Deployment
 	require.NoErrorf(t, client.Get(ctx, ctrlClient.ObjectKey{
@@ -367,8 +355,8 @@ func requireSensorServing(ctx context.Context, t *testing.T, client ctrlClient.C
 		"getting the Sensor deployment on cluster %q (context %q) before the outage", target.name, target.Context)
 	require.NotNilf(t, sensor.Spec.Replicas, "the Sensor deployment on cluster %q (context %q) has no replica count",
 		target.name, target.Context)
-	require.GreaterOrEqualf(t, *sensor.Spec.Replicas, int32(1),
-		"cluster %q (context %q) runs a scaled-down Sensor; refusing to start the outage from a dirty fixture",
+	require.Equalf(t, int32(1), *sensor.Spec.Replicas,
+		"cluster %q (context %q) does not run the fixture's single-replica Sensor; refusing to start the outage from a dirty fixture",
 		target.name, target.Context)
 	require.GreaterOrEqualf(t, sensor.Status.AvailableReplicas, int32(1),
 		"cluster %q (context %q) has no serving Sensor; refusing to start the outage from a dirty fixture",

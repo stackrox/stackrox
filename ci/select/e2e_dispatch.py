@@ -107,8 +107,14 @@ def main():
         )
         write('wait-for-gha-images', str(wait_for_gha_images).lower())
 
-        # Waiting for konflux-built images in PR request context requires the 'konflux-build' PR label.
-        wait_for_konflux_images = inputs.event_name != 'pull_request' or ('konflux-build' in inputs.pr_labels and any(jobs.values()))
+        # Waiting for konflux-built images in PR request context requires the
+        # 'konflux-build' PR label plus a selected job that actually consumes
+        # the Konflux preflight output.
+        wait_for_konflux_images = (
+            inputs.event_name != 'pull_request'
+            or ('konflux-build' in inputs.pr_labels
+                and any(job.should_run(inputs) for job in jobs_registry if job.require_konflux_build))
+        )
         write('wait-for-konflux-images', str(wait_for_konflux_images).lower())
 
 
