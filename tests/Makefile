@@ -46,7 +46,7 @@ compliance-v2-multicluster-tests:
 # webhooks, so they need no Compliance Operator, Collector or scanner.
 .PHONY: admission-multicluster-tests
 admission-multicluster-tests:
-	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,admission_multicluster ../scripts/go-test.sh -count=1 -timeout 45m -cover -v -run "^(TestLoadMultiClusterTargets|TestPolicySpecificDenialProblems|TestAttemptedAlertProblems|TestCreateEnforcementAttemptClassification|TestAdmissionMulticlusterDeploymentCreate)$$" . 2>&1 | tee test.log'; rc=$$?; \
+	@bash -o pipefail -c 'GOTAGS=$(GOTAGS),test,compliance,admission_multicluster ../scripts/go-test.sh -count=1 -timeout 45m -cover -v -run "^(TestLoadMultiClusterTargets|TestPolicySpecificDenialProblems|TestAttemptedAlertProblems|TestCreateEnforcementAttemptClassification|TestRuleCoversDeploymentCreate|TestAdmissionMulticlusterDeploymentCreate)$$" . 2>&1 | tee test.log'; rc=$$?; \
 	if [ $$rc -eq 0 ] && ! grep -q '^--- PASS: TestAdmissionMulticlusterDeploymentCreate' test.log; then echo 'Go exited successfully without passing the admission test' >&2; rc=1; fi; \
 	$(MAKE) report JUNIT_OUT=admission-multicluster-tests-results || exit 1; \
 	exit $$rc

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +22,12 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/utils/ptr"
 )
@@ -35,6 +38,10 @@ const (
 	mcAdmissionAnnotationKey = "admission.multicluster.e2e.stackrox.io/test"
 
 	mcAdmissionWebhookDenial = `admission webhook "policyeval.stackrox.io" denied the request`
+
+	mcAdmissionWebhookConfiguration = "stackrox"
+
+	mcAdmissionWebhook = "policyeval.stackrox.io"
 
 	mcAdmissionNamespacePrefix = "mc-admission-"
 )
@@ -144,6 +151,7 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 	namespace, policyName, annotationValue, targetsSummary string) {
 	t.Helper()
 
+	requireWebhookRegistration(ctx, t, svc.clients, phase, namespace, annotationValue, targetsSummary)
 	requireAdmissionConverged(ctx, t, svc, phase, namespace, policyName, annotationValue, targetsSummary)
 
 	_, enforceErr := mcAdmissionCreate(ctx, svc.clients[phase.enforcing.id], namespace, phase.workload, annotationValue)
@@ -176,6 +184,78 @@ func runAdmissionPhase(t *testing.T, ctx context.Context, phase mcAdmissionPhase
 	// also observes alerts that arrive late, before the phase (or, in phase 2,
 	// the whole suite) finishes.
 	requireExclusiveCreateAttempts(ctx, t, svc.alertSvc, phase.exclusivity, targetsSummary)
+}
+
+// requireWebhookRegistration re-checks the live registration at each phase, on
+// both peers, because Bats verified it only once: the policy webhook must
+// still match a Deployment create in the live test namespace and be
+// fail-closed. Without this, a webhook changed or removed after Bats makes the
+// allowed peer look correct.
+func requireWebhookRegistration(ctx context.Context, t *testing.T, clients map[string]*kubernetes.Clientset,
+	phase mcAdmissionPhase, namespace, annotationValue, targetsSummary string) {
+	t.Helper()
+	deployment := mcAdmissionDeployment(namespace, phase.workload, annotationValue)
+	for _, target := range []multiClusterTarget{phase.enforcing, phase.allowing} {
+		callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		config, err := clients[target.id].AdmissionregistrationV1().ValidatingWebhookConfigurations().
+			Get(callCtx, mcAdmissionWebhookConfiguration, metav1.GetOptions{})
+		cancel()
+		require.NoErrorf(t, err, "reading %s on cluster %s (%s) (%s)",
+			mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
+
+		var webhooks []admissionregistrationv1.ValidatingWebhook
+		for _, webhook := range config.Webhooks {
+			if webhook.Name == mcAdmissionWebhook {
+				webhooks = append(webhooks, webhook)
+			}
+		}
+		require.Lenf(t, webhooks, 1, "expected exactly one %s entry in %s on cluster %s (%s) (%s)",
+			mcAdmissionWebhook, mcAdmissionWebhookConfiguration, target.name, target.id, targetsSummary)
+		webhook := webhooks[0]
+		require.NotNilf(t, webhook.FailurePolicy,
+			"%s on cluster %s (%s) has no failurePolicy (%s)", mcAdmissionWebhook, target.name, target.id, targetsSummary)
+		require.Equalf(t, admissionregistrationv1.Fail, *webhook.FailurePolicy,
+			"%s on cluster %s (%s) must be fail-closed (%s)", mcAdmissionWebhook, target.name, target.id, targetsSummary)
+		require.Truef(t, slices.ContainsFunc(webhook.Rules, ruleCoversDeploymentCreate),
+			"%s on cluster %s (%s) does not intercept apps/v1 Deployment creates (%s)",
+			mcAdmissionWebhook, target.name, target.id, targetsSummary)
+
+		nsCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		ns, err := clients[target.id].CoreV1().Namespaces().Get(nsCtx, namespace, metav1.GetOptions{})
+		cancel()
+		require.NoErrorf(t, err, "reading the test namespace %s on cluster %s (%s) (%s)",
+			namespace, target.name, target.id, targetsSummary)
+		require.Truef(t, selectorMatches(webhook.NamespaceSelector, ns.Labels),
+			"%s on cluster %s (%s) excludes the test namespace %s (%s)",
+			mcAdmissionWebhook, target.name, target.id, namespace, targetsSummary)
+		require.Truef(t, selectorMatches(webhook.ObjectSelector, deployment.Labels),
+			"%s on cluster %s (%s) excludes the test Deployment %s (%s)",
+			mcAdmissionWebhook, target.name, target.id, phase.workload, targetsSummary)
+	}
+}
+
+func selectorMatches(selector *metav1.LabelSelector, labelSet map[string]string) bool {
+	if selector == nil {
+		return true
+	}
+	parsed, err := metav1.LabelSelectorAsSelector(selector)
+	return err == nil && parsed.Matches(labels.Set(labelSet))
+}
+
+// ruleCoversDeploymentCreate reports whether one webhook rule intercepts the
+// apps/v1 Deployment creates this suite submits. It is a narrow check, not a
+// general webhook matcher.
+func ruleCoversDeploymentCreate(rule admissionregistrationv1.RuleWithOperations) bool {
+	has := func(list []string, want string) bool {
+		return slices.ContainsFunc(list, func(v string) bool { return v == "*" || v == want })
+	}
+	if !slices.ContainsFunc(rule.Operations, func(op admissionregistrationv1.OperationType) bool {
+		return op == admissionregistrationv1.OperationAll || op == admissionregistrationv1.Create
+	}) {
+		return false
+	}
+	return has(rule.APIGroups, "apps") && has(rule.APIVersions, "v1") &&
+		(slices.Contains(rule.Resources, "deployments") || slices.Contains(rule.Resources, "*"))
 }
 
 // requireAdmissionConverged dry-run creates the probe Deployment on both
@@ -607,6 +687,52 @@ func TestCreateEnforcementAttemptClassification(t *testing.T) {
 			alert := alertFor(tc.action)
 			assert.Equal(t, tc.create, isCreateEnforcementAttempt(alert))
 			assert.Equal(t, tc.update, isUpdateEnforcementAttempt(alert))
+		})
+	}
+}
+
+func TestRuleCoversDeploymentCreate(t *testing.T) {
+	live := admissionregistrationv1.RuleWithOperations{
+		Operations: []admissionregistrationv1.OperationType{
+			admissionregistrationv1.Create, admissionregistrationv1.Update,
+		},
+		Rule: admissionregistrationv1.Rule{
+			APIGroups:   []string{"*"},
+			APIVersions: []string{"*"},
+			Resources:   []string{"pods", "deployments", "deployments/scale"},
+		},
+	}
+	cases := map[string]struct {
+		rule admissionregistrationv1.RuleWithOperations
+		want bool
+	}{
+		"live rule": {live, true},
+		"wildcards everywhere": {admissionregistrationv1.RuleWithOperations{
+			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.OperationAll},
+			Rule: admissionregistrationv1.Rule{
+				APIGroups: []string{"apps"}, APIVersions: []string{"v1"}, Resources: []string{"*"},
+			},
+		}, true},
+		"no create": {admissionregistrationv1.RuleWithOperations{
+			Operations: []admissionregistrationv1.OperationType{admissionregistrationv1.Update},
+			Rule:       live.Rule,
+		}, false},
+		"subresource only": {admissionregistrationv1.RuleWithOperations{
+			Operations: live.Operations,
+			Rule: admissionregistrationv1.Rule{
+				APIGroups: []string{"*"}, APIVersions: []string{"*"}, Resources: []string{"deployments/scale"},
+			},
+		}, false},
+		"other group": {admissionregistrationv1.RuleWithOperations{
+			Operations: live.Operations,
+			Rule: admissionregistrationv1.Rule{
+				APIGroups: []string{"batch"}, APIVersions: []string{"*"}, Resources: []string{"deployments"},
+			},
+		}, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ruleCoversDeploymentCreate(tc.rule))
 		})
 	}
 }
