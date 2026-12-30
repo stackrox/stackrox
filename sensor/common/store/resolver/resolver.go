@@ -43,12 +43,7 @@ func ResolveDeploymentLabels(namespace string, sel selector.Selector) Deployment
 // ResolveAllDeployments returns a function that generates a list of a all deployment ids in the system
 func ResolveAllDeployments() DeploymentResolution {
 	return func(store store.DeploymentStore) []string {
-		allDeployments := store.GetAll()
-		ids := make([]string, len(allDeployments))
-		for i, dp := range allDeployments {
-			ids[i] = dp.GetId()
-		}
-		return ids
+		return store.GetAllIDs()
 	}
 }
 

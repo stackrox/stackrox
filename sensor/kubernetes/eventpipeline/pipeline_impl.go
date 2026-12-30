@@ -204,6 +204,13 @@ func (p *eventPipeline) processReprocessDeployments(reprocessMsg *central.Reproc
 	return nil
 }
 
+func (p *eventPipeline) ReprocessAllDeployments() {
+	msg := component.NewEventWithTopicAndLane(pubsubDispatcher.FromCentralResolverEventTopic, pubsubDispatcher.FromCentralResolverEventLane)
+	msg.AddDeploymentReference(resolver.ResolveAllDeployments())
+	msg.Context = p.getCurrentContext()
+	p.sendEvent(msg)
+}
+
 func (p *eventPipeline) processUpdatedImage(image *storage.Image) error {
 	log.Debugf("UpdatedImage message received from central: image name: %s, number of components: %d", image.GetName().GetFullName(), image.GetComponents())
 	if err := p.detector.ProcessUpdatedImage(image); err != nil {
