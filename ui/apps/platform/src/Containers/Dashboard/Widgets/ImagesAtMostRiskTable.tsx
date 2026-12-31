@@ -5,7 +5,6 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { CriticalSeverityIcon, ImportantSeverityIcon } from 'Components/PatternFly/SeverityIcons';
 import { noViolationsColor } from 'constants/severityColors';
 import type { ImageName } from 'types/image.proto';
-import { vulnManagementPath } from 'routePaths';
 
 type VulnCounts = {
     total: number;
@@ -49,15 +48,33 @@ function countImportant(
 export type ImagesAtMostRiskTableProps = {
     imageData: ImageData;
     cveStatusOption: CveStatusOption;
+    getImageLink?: (id: string) => string;
 };
 
-function linkToImage(id: string) {
-    return `${vulnManagementPath}/image/${id}#image-findings`;
+function scrollToLegacyFindings(element: HTMLElement) {
+    // Wait for asynchronously loaded content on the legacy detail page to settle.
+    setTimeout(() => element.scrollIntoView({ behavior: 'smooth' }), 500);
+}
+
+function renderImageName(name: Partial<ImageName>, link?: string) {
+    const imageName = (
+        <Tooltip content={<div>{name.fullName}</div>}>
+            <Truncate content={name.remote ?? ''} position="middle" trailingNumChars={13} />
+        </Tooltip>
+    );
+    return link ? (
+        <Link to={link} scroll={scrollToLegacyFindings}>
+            {imageName}
+        </Link>
+    ) : (
+        imageName
+    );
 }
 
 function ImagesAtMostRiskTable({
     imageData: { images },
     cveStatusOption,
+    getImageLink,
 }: ImagesAtMostRiskTableProps) {
     return (
         <Table variant="compact" borders={false}>
@@ -75,23 +92,7 @@ function ImagesAtMostRiskTable({
                 {images.map(({ id, name, priority, imageVulnerabilityCounter }) => (
                     <Tr key={id}>
                         <Td className="pf-v6-u-pl-0" dataLabel="Image">
-                            <Link
-                                to={linkToImage(id)}
-                                scroll={(el: HTMLElement) =>
-                                    // TODO This is a heavy handed way to scroll to the CVE section which is loaded on
-                                    // the target image page asynchronously. Without a delay, following data loads
-                                    // scroll the target element back off the screen.
-                                    setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 500)
-                                }
-                            >
-                                <Tooltip content={<div>{name.fullName}</div>}>
-                                    <Truncate
-                                        content={name.remote ?? ''}
-                                        position="middle"
-                                        trailingNumChars={13}
-                                    />
-                                </Tooltip>
-                            </Link>
+                            {renderImageName(name, getImageLink?.(id))}
                         </Td>
                         <Td className="pf-v6-u-text-align-center-on-md" dataLabel="Risk priority">
                             {priority}
