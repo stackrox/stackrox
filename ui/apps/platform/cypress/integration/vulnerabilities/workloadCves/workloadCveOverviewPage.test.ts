@@ -159,7 +159,7 @@ describe('Workload CVE overview page tests', () => {
             waitAndYieldRequestBodyVariables(['getImageCVEList']).then(({ query }) => {
                 const requestQuery = query.toLowerCase();
                 expect(requestQuery).to.contain('vulnerability state:observed');
-                expect(requestQuery).to.contain('platform component:-');
+                expect(requestQuery).to.contain('inactive image:true');
                 expect(requestQuery).not.to.contain('image cve count');
             });
 

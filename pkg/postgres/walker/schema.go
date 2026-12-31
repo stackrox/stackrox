@@ -131,6 +131,10 @@ type Schema struct {
 	// referencesResolved in an internal bool to ensure ResolveReferences is called exactly once.
 	referencesResolved bool
 
+	// UnreferencedFilters are filter-only booleans. A row matches true when
+	// no row on the other side of the named relationship references it.
+	UnreferencedFilters map[string]SchemaRelationship
+
 	OptionsMap search.OptionsMap
 
 	// SearchScope represents the search categories searchable from this schema. This can be used to limit search to only
@@ -171,6 +175,21 @@ func (s *Schema) ShallowCopyWithoutChildren() *Schema {
 	cp := *s
 	cp.Children = nil
 	return &cp
+}
+
+// AddUnreferencedFilter registers a boolean search filter on a reverse foreign
+// key relationship. Call after ResolveReferences on the referencing schema.
+func (s *Schema) AddUnreferencedFilter(label search.FieldLabel, referencingTable string) {
+	for _, ref := range s.ReferencedBy {
+		if ref.OtherSchema.Table == referencingTable {
+			if s.UnreferencedFilters == nil {
+				s.UnreferencedFilters = make(map[string]SchemaRelationship)
+			}
+			s.UnreferencedFilters[strings.ToLower(label.String())] = ref
+			return
+		}
+	}
+	log.Panicf("Table %s has no reference from %s for search filter %s", s.Table, referencingTable, label)
 }
 
 // SetOptionsMap sets options map for the schema.

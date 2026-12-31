@@ -81,6 +81,7 @@ export const searchFieldLabels = [
     'Image User',
     'Image Command',
     'Image CVE Count',
+    'Inactive Image',
     'Image Entrypoint',
     'Image Label',
     'Image Volumes',

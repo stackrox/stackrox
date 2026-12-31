@@ -13,6 +13,7 @@ import (
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
 	"github.com/stackrox/rox/pkg/postgres/walker"
+	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/set"
 	"gorm.io/gorm"
 )
@@ -27,6 +28,11 @@ type registeredTable struct {
 	Schema             *walker.Schema
 	CreateStmt         *postgres.CreateStmts
 	FeatureEnabledFunc func() bool
+}
+
+func init() {
+	ImagesV2Schema.AddUnreferencedFilter(search.InactiveImage, DeploymentsContainersTableName)
+	ImagesSchema.AddUnreferencedFilter(search.InactiveImage, DeploymentsContainersTableName)
 }
 
 // RegisterTable maps a table to an object type for the purposes of metrics gathering

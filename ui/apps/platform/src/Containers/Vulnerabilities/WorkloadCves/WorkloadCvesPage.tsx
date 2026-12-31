@@ -131,7 +131,9 @@ function getWorkloadCveContextFromView(
             pageTitle = 'Inactive images only';
             pageTitleDescription =
                 'Findings for watched images and images not currently deployed as workloads based on your image retention settings';
-            baseSearchFilter = { 'Platform Component': ['-'] };
+            baseSearchFilter = { 'Inactive Image': ['true'] };
+            // Inactive images have no deployments to count or namespaces to reach through them.
+            // Shared pages use these tabs to skip those queries and drill-downs.
             overviewEntityTabs = ['CVE', 'Image'];
             viewContext = 'Inactive images';
             break;
@@ -164,23 +166,30 @@ export type WorkloadCvesPageProps = {
 function WorkloadCvesPage({ view }: WorkloadCvesPageProps) {
     const { isFeatureFlagEnabled } = useFeatureFlags();
     const { hasReadAccess } = usePermissions();
-    const hasReadAccessForNamespaces = hasReadAccess('Namespace');
 
     const context = useMemo(
         () => getWorkloadCveContextFromView(view, isFeatureFlagEnabled),
         [view, isFeatureFlagEnabled]
     );
 
+    const includesDeployments = context.overviewEntityTabs.includes('Deployment');
+    const canViewNamespaces = includesDeployments && hasReadAccess('Namespace');
+
     return (
         <WorkloadCveViewContext.Provider value={context}>
             <Routes>
-                {hasReadAccessForNamespaces && (
+                {canViewNamespaces && (
                     <Route path={'namespace-view'} element={<NamespaceViewPage />} />
                 )}
                 <Route path={'cves/:cveId'} element={<ImageCvePageRoute />} />
                 <Route path={'images/:imageId'} element={<ImagePageRoute />} />
-                <Route path={'deployments/:deploymentId'} element={<DeploymentPageRoute />} />
-                <Route index element={<WorkloadCvesOverviewPage />} />
+                {includesDeployments && (
+                    <Route path={'deployments/:deploymentId'} element={<DeploymentPageRoute />} />
+                )}
+                <Route
+                    index
+                    element={<WorkloadCvesOverviewPage canViewNamespaces={canViewNamespaces} />}
+                />
                 <Route
                     path="*"
                     element={

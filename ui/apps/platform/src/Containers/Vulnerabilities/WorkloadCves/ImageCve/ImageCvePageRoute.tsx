@@ -11,20 +11,24 @@ import {
     namespaceSearchFilterConfig,
 } from '../../searchFilterConfig';
 import ImageCvePage from './ImageCvePage';
+import useWorkloadCveViewContext from '../hooks/useWorkloadCveViewContext';
 import useVulnerabilityState from '../hooks/useVulnerabilityState';
 
 function ImageCvePageRoute() {
     const { isFeatureFlagEnabled } = useFeatureFlags();
 
+    const { overviewEntityTabs } = useWorkloadCveViewContext();
     const searchFilterConfig = getSearchFilterConfigWithFeatureFlagDependency(
         isFeatureFlagEnabled,
-        [
-            clusterSearchFilterConfig,
-            deploymentSearchFilterConfig,
-            imageSearchFilterConfig,
-            imageComponentSearchFilterConfig,
-            namespaceSearchFilterConfig,
-        ]
+        overviewEntityTabs.includes('Deployment')
+            ? [
+                  clusterSearchFilterConfig,
+                  deploymentSearchFilterConfig,
+                  imageSearchFilterConfig,
+                  imageComponentSearchFilterConfig,
+                  namespaceSearchFilterConfig,
+              ]
+            : [imageSearchFilterConfig, imageComponentSearchFilterConfig]
     );
 
     const vulnerabilityState = useVulnerabilityState();

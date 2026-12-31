@@ -118,6 +118,7 @@ var (
 	ImageTopCVSS                   = newFieldLabel("Image Top CVSS")
 	NodeTopCVSS                    = newFieldLabel("Node Top CVSS")
 	ImageID                        = newFieldLabel("Image ID")
+	InactiveImage                  = newFieldLabel("Inactive Image")
 	UnknownCVECount                = newFieldLabel("Unknown CVE Count")
 	FixableUnknownCVECount         = newFieldLabel("Fixable Unknown CVE Count")
 	CriticalCVECount               = newFieldLabel("Critical CVE Count")

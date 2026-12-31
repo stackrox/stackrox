@@ -39,9 +39,9 @@ function getSearchFilterEntityByTab(entityTab: WorkloadEntityTab): 'CVE' | 'Imag
 }
 
 export const entityTypeCountsQuery = gql`
-    query getEntityTypeCounts($query: String) {
+    query getEntityTypeCounts($query: String, $includeDeployments: Boolean!) {
         imageCount(query: $query)
-        deploymentCount(query: $query)
+        deploymentCount(query: $query) @include(if: $includeDeployments)
         imageCVECount(query: $query)
     }
 `;
@@ -106,10 +106,11 @@ function VulnerabilitiesOverview({
     const { data } = useQuery<{
         imageCount: number;
         imageCVECount: number;
-        deploymentCount: number;
+        deploymentCount?: number;
     }>(entityTypeCountsQuery, {
         variables: {
             query: workloadCvesScopedQueryString,
+            includeDeployments: overviewEntityTabs.includes('Deployment'),
         },
     });
 
