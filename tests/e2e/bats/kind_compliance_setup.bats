@@ -25,6 +25,7 @@ setup() {
     }' >"$CLUSTERS_FILE"
 
     export ROXIE_CALLS="$BATS_TEST_TMPDIR/roxie-calls"
+    export CO_CALLS="$BATS_TEST_TMPDIR/co-calls"
     cat >"$repo/scripts/roxie.sh" <<'EOF'
 #!/usr/bin/env bash
 set -eu
@@ -34,15 +35,22 @@ if [[ ! /dev/stdin -ef /dev/null ]]; then
     printf '%s did not receive /dev/null on stdin\n' "$component" >&2
     exit 1
 fi
-tag= registry= endpoint=-
+tag= registry= endpoint=- scanner=none config_seen=0
 shift 2
 while (($#)); do
     case "$1" in
+        --config) config_seen=1 ;;
         --tag) tag=$2; shift ;;
         --set)
             case "$2" in
                 roxie.imageRegistry=*) registry=${2#*=} ;;
                 securedCluster.spec.centralEndpoint=*) endpoint=${2#*=} ;;
+                central.spec.scannerV4.scannerComponent=*)
+                    # roxie applies --config and --set in argv order, so the
+                    # override only wins when it follows --config; record the
+                    # exact value together with that position.
+                    value=${2#*=}
+                    if [[ $config_seen == 1 ]]; then scanner="$value@after-config"; else scanner="$value@before-config"; fi ;;
             esac
             shift ;;
         --envrc)
@@ -52,11 +60,15 @@ while (($#)); do
     esac
     shift
 done
-printf '%s | %s | %s | %s | %s\n' "$component" "${KUBECONFIG##*/}" \
-    "$tag" "$registry" "$endpoint" >>"$ROXIE_CALLS"
+printf '%s | %s | %s | %s | %s | scanner=%s\n' "$component" "${KUBECONFIG##*/}" \
+    "$tag" "$registry" "$endpoint" "$scanner" >>"$ROXIE_CALLS"
 EOF
     cat >"$repo/bin/kubectl" <<'EOF'
 #!/usr/bin/env bash
+case " $* " in
+    *openshift-compliance*|*' subscription '*|*' csv '*|*' profilebundle '*)
+        printf '%s\n' "$*" >>"$CO_CALLS" ;;
+esac
 case " $* " in
     *' config current-context '*) for arg; do
         [[ $arg == --kubeconfig=* ]] && exec cat -- "${arg#*=}"
@@ -114,8 +126,25 @@ EOF
     assert_success
     run cat "$ROXIE_CALLS"
     assert_output - <<'EOF'
-central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | -
-secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
-secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443
+central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | - | scanner=none
+secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=none
+secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=none
+EOF
+    [[ -e "$CO_CALLS" ]]
+}
+
+@test "lean setup disables Central Scanner V4 without touching the Compliance Operator" {
+    run env MAIN_IMAGE_TAG=5.1.x-15-g1234567890 LEAN_FIXTURE=true "$setup_script"
+    assert_success
+    # The lean fixture must not attempt a Compliance Operator install.
+    [[ ! -e "$CO_CALLS" ]]
+    run cat "$ROXIE_CALLS"
+    # roxie applies --config and --set in argv order: roxie-central.yaml sets
+    # scannerV4.scannerComponent: Enabled, so the exact Disabled override must
+    # come after --config and must not leak into the secured-cluster calls.
+    assert_output - <<'EOF'
+central | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | - | scanner=Disabled@after-config
+secured-cluster | first cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=none
+secured-cluster | second cluster | 5.1.x-15-g1234567890 | quay.io/stackrox-io | central.example.test:443 | scanner=none
 EOF
 }

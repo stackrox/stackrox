@@ -1,5 +1,11 @@
 name: e2e-multicluster-compliance-kind
 
+# Reusable two-kind-ocp/one-Central fixture job. A single validated input
+# selects the case: compliance (default) or sensor-recovery. The selection
+# step below binds the Bats suite, Go target, lean-fixture mode, and report
+# names to that case; the dispatch entries in e2e-dispatch.yaml select it per
+# PR label.
+
 on:
   workflow_call:
     inputs:
@@ -10,12 +16,20 @@ on:
         description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
         type: boolean
         required: true
+      case:
+        description: The multicluster case to run. compliance (default) or sensor-recovery.
+        type: string
+        default: compliance
   workflow_dispatch:
     inputs:
       tag:
         description: Image tag to test.
         type: string
         required: true
+      case:
+        description: The multicluster case to run. compliance (default) or sensor-recovery.
+        type: string
+        default: compliance
 
 permissions:
   contents: read
@@ -24,6 +38,7 @@ permissions:
 jobs:
   multicluster-compliance-kind:
     if: github.event_name == 'workflow_dispatch' || inputs.should-run
+    name: multicluster-${{ inputs.case }}-kind
     runs-on: ubuntu-24.04
     # Leave time for diagnostics and teardown after a slow or timed-out test step.
     timeout-minutes: 220
@@ -37,6 +52,30 @@ jobs:
           fetch-depth: 0
           # Use the PR head so the derived tag matches the image build.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Select the multicluster case
+        env:
+          CASE: ${{ inputs.case }}
+        run: |
+          case "$CASE" in
+            compliance)
+              echo "BATS_FILE=tests/e2e/kind-compliance/verify.bats" >> "$GITHUB_ENV"
+              echo "GO_TEST_TARGET=compliance-v2-multicluster-tests" >> "$GITHUB_ENV"
+              ;;
+            sensor-recovery)
+              echo "BATS_FILE=tests/e2e/kind-multicluster/verify.bats" >> "$GITHUB_ENV"
+              echo "GO_TEST_TARGET=multicluster-sensor-recovery-tests" >> "$GITHUB_ENV"
+              # The lean fixture pulls no scanner images.
+              echo "LEAN_FIXTURE=true" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "::error::unknown multicluster case '$CASE'"
+              exit 1
+              ;;
+          esac
+          test_name="multicluster-$CASE-kind"
+          echo "TEST_NAME=$test_name" >> "$GITHUB_ENV"
+          echo "VERIFY_REPORTS=$test_name-verify-reports" >> "$GITHUB_ENV"
 
       - name: Determine image tags
         run: |
@@ -54,6 +93,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Wait for the kind deployment images
+        if: ${{ inputs.case == 'compliance' }}
         timeout-minutes: 35
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
@@ -64,6 +104,19 @@ jobs:
             stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/scanner-v4:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/scanner-v4-db:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
+            rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
+
+      - name: Wait for the lean fixture images
+        if: ${{ inputs.case == 'sensor-recovery' }}
+        # The lean fixture disables Central Scanner V4, so it needs no scanner images.
+        timeout-minutes: 35
+        uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
+        with:
+          limit: 1800
+          image: |
+            stackrox-io/main:${{ env.MAIN_IMAGE_TAG }}
+            stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
             stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
             rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
 
@@ -102,27 +155,27 @@ jobs:
           echo "CLUSTERS_FILE=$CLUSTERS_FILE" >> "$GITHUB_ENV"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Stand up Central + secured clusters with Compliance Operator
+      - name: Stand up Central + secured clusters
         timeout-minutes: 40
         run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
 
-      - name: Verify cluster registration and Scanner V4
+      - name: Verify the fixture with Bats
         id: verify
         timeout-minutes: 20
         run: |
-          mkdir -p multicluster-verify-reports
-          bats --report-formatter junit --output multicluster-verify-reports \
-            --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
+          mkdir -p "$VERIFY_REPORTS"
+          bats --report-formatter junit --output "$VERIFY_REPORTS" \
+            --print-output-on-failure --show-output-of-passing-tests "$BATS_FILE"
 
-      - name: Run multi-cluster compliance Go tests
-        id: compliance
-        # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
-        timeout-minutes: 60
+      - name: Run the multicluster Go case
+        id: go
+        # The longest Go target caps go test at 60 minutes; leave time for compilation and JUnit reporting.
+        timeout-minutes: 75
         env:
           ROX_USERNAME: admin
         run: |
           source "$WORK/roxie.envrc"
-          make -C tests compliance-v2-multicluster-tests
+          make -C tests "$GO_TEST_TARGET"
 
       - name: Collect diagnostics
         if: always()
@@ -131,9 +184,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/diag
-          cp -f multicluster-verify-reports/report.xml /tmp/diag/verify-report.xml 2>/dev/null || true
-          cp -f tests/report.xml /tmp/diag/compliance-report.xml 2>/dev/null || true
+          cp -f "$VERIFY_REPORTS/report.xml" /tmp/diag/verify-report.xml 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
+          cp -f "tests/$GO_TEST_TARGET-results/report.xml" "/tmp/diag/$GO_TEST_TARGET-report.xml" 2>/dev/null || true
           [[ -s "${CLUSTERS_FILE:-}" ]] || exit 0
           [[ ! -f "$WORK/cluster-ids.json" ]] || cp "$WORK/cluster-ids.json" /tmp/diag/
           kctl() { kubectl --request-timeout=30s --kubeconfig "$kc" --context "$ctx" "$@"; }
@@ -156,7 +209,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # ratchet:actions/upload-artifact@v4
         with:
-          name: multicluster-compliance-diag-${{ github.run_id }}
+          name: ${{ env.TEST_NAME }}-diag-${{ github.run_id }}
           path: /tmp/diag
           retention-days: 3
 
@@ -165,7 +218,7 @@ jobs:
         uses: test-summary/action@31493c76ec9e7aa675f1585d3ed6f1da69269a86 # ratchet:test-summary/action@v2
         with:
           paths: |
-            multicluster-verify-reports/*.xml
+            ${{ env.VERIFY_REPORTS }}/*.xml
             tests/report*.xml
 
       - name: Stop the load balancer provider
@@ -182,7 +235,7 @@ jobs:
           prefix: ${{ steps.kindocp.outputs.prefix }}
 
       - name: Report verification failures in Jira
-        if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles('multicluster-verify-reports/report.xml') != '' }}
+        if: ${{ !cancelled() && steps.verify.outcome == 'failure' && hashFiles(format('{0}/report.xml', env.VERIFY_REPORTS)) != '' }}
         uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
           dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
@@ -190,10 +243,10 @@ jobs:
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-metrics: false
-          directory: multicluster-verify-reports
+          directory: ${{ env.VERIFY_REPORTS }}
 
-      - name: Report compliance Go test failures in Jira
-        if: ${{ !cancelled() && steps.compliance.outcome == 'failure' && hashFiles('tests/compliance-v2-multicluster-tests-results/report.xml') != '' }}
+      - name: Report Go test failures in Jira
+        if: ${{ !cancelled() && steps.go.outcome == 'failure' && hashFiles(format('tests/{0}-results/report.xml', env.GO_TEST_TARGET)) != '' }}
         uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
           dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
@@ -201,4 +254,4 @@ jobs:
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-metrics: false
-          directory: tests/compliance-v2-multicluster-tests-results
+          directory: tests/${{ env.GO_TEST_TARGET }}-results

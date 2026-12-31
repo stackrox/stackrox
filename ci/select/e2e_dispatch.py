@@ -12,6 +12,9 @@ class Job:
     is_ui_test: bool = False
     require_nightly: bool = False
     pr_only: bool = False
+    # True for jobs that preflight their own image set inside their workflow
+    # and therefore must not gate the shared wait-for-images job.
+    own_image_preflight: bool = False
 
     def should_run(self, inputs):
         """Return whether the job is eligible for the workflow inputs.
@@ -68,7 +71,8 @@ def main():
 
     jobs_registry = [
         Job(name='e2e-byodb-tests', require_pr_label=True),
-        Job(name='e2e-multicluster-compliance-kind', require_pr_label=True, pr_only=True),
+        Job(name='e2e-multicluster-compliance-kind', require_pr_label=True, pr_only=True, own_image_preflight=True),
+        Job(name='e2e-multicluster-sensor-recovery-kind', require_pr_label=True, pr_only=True, own_image_preflight=True),
         Job(name='e2e-db-backup-restore-tests-gke'),
         Job(name='e2e-db-backup-restore-tests-gke-konflux', require_konflux_build=True),
         Job(name='e2e-gke-upgrade-tests'),
@@ -93,12 +97,24 @@ def main():
 
         write('jobs', json.dumps(jobs))
 
-        # Find out when we can complete the workflow early by not even waiting for GHA-built images.
-        wait_for_gha_images = inputs.event_name != 'pull_request' or inputs.is_draft != 'true' or any(jobs.values())
+        # The kind-ocp multicluster jobs preflight their own image sets inside
+        # their reusable workflow; a selection of only those jobs must not
+        # gate the shared wait on images they never pull.
+        wait_for_gha_images = (
+            inputs.event_name != 'pull_request'
+            or inputs.is_draft != 'true'
+            or any(job.should_run(inputs) for job in jobs_registry if not job.own_image_preflight)
+        )
         write('wait-for-gha-images', str(wait_for_gha_images).lower())
 
-        # Waiting for konflux-built images in PR request context requires the 'konflux-build' PR label.
-        wait_for_konflux_images = inputs.event_name != 'pull_request' or ('konflux-build' in inputs.pr_labels and any(jobs.values()))
+        # Waiting for konflux-built images in PR request context requires the
+        # 'konflux-build' PR label plus a selected job that actually consumes
+        # the Konflux preflight output.
+        wait_for_konflux_images = (
+            inputs.event_name != 'pull_request'
+            or ('konflux-build' in inputs.pr_labels
+                and any(job.should_run(inputs) for job in jobs_registry if job.require_konflux_build))
+        )
         write('wait-for-konflux-images', str(wait_for_konflux_images).lower())
 
 
