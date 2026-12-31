@@ -30,17 +30,18 @@ import {
     aggregateByCreatedTime,
     aggregateByDistinctCount,
     getScoreVersionsForTopCVSS,
-    getSeveritySortOptions,
     getWorkloadCveOverviewDefaultSortOption,
     getWorkloadCveOverviewSortFields,
     sortCveDistroList,
 } from '../../utils/sortUtils';
-import { cveListQuery } from '../../WorkloadCves/Tables/WorkloadCVEOverviewTable';
+import {
+    cveListQuery,
+    getHighestSeverityWithCount,
+} from '../../WorkloadCves/Tables/WorkloadCVEOverviewTable';
 import type { CVEListQueryResult } from '../../WorkloadCves/Tables/WorkloadCVEOverviewTable';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import { DEFAULT_VM_PAGE_SIZE } from '../../constants';
 import { getWorkloadEntityPagePath } from '../../utils/searchUtils';
-import SeverityCountLabels from '../../components/SeverityCountLabels';
+import VulnerabilitySeverityIconText from 'Components/PatternFly/IconText/VulnerabilitySeverityIconText';
 
 import { getImageScopeSearchValue } from '../utils';
 
@@ -122,14 +123,7 @@ function RequestCVEsTable({
                         <Tr>
                             <Th screenReaderText="Row expansion" />
                             <Th sort={getSortParams('CVE')}>CVE</Th>
-                            <Th
-                                sort={getSortParams(
-                                    'Images By Severity',
-                                    getSeveritySortOptions([])
-                                )}
-                            >
-                                Images by severity
-                            </Th>
+                            <Th sort={getSortParams('Severity')}>Top severity</Th>
                             <Th sort={getSortParams('CVSS', aggregateByCVSS)}>CVSS</Th>
                             <Th sort={getSortParams('Image Sha', aggregateByDistinctCount)}>
                                 Affected images
@@ -163,13 +157,13 @@ function RequestCVEsTable({
                                 const moderateCount = affectedImageCountBySeverity.moderate.total;
                                 const lowCount = affectedImageCountBySeverity.low.total;
                                 const unknownCount = affectedImageCountBySeverity.unknown.total;
-                                const filteredSeverities: VulnerabilitySeverityLabel[] = [
-                                    'Critical',
-                                    'Important',
-                                    'Moderate',
-                                    'Low',
-                                    'Unknown',
-                                ];
+                                const highestSeverity = getHighestSeverityWithCount({
+                                    criticalCount,
+                                    importantCount,
+                                    moderateCount,
+                                    lowCount,
+                                    unknownCount,
+                                });
                                 const prioritizedDistros = sortCveDistroList(distroTuples);
                                 const scoreVersions = getScoreVersionsForTopCVSS(
                                     topCVSS,
@@ -206,14 +200,9 @@ function RequestCVEsTable({
                                             <Td dataLabel="CVE">
                                                 <Link to={cveURL}>{cve}</Link>
                                             </Td>
-                                            <Td dataLabel="Images by severity">
-                                                <SeverityCountLabels
-                                                    criticalCount={criticalCount}
-                                                    importantCount={importantCount}
-                                                    moderateCount={moderateCount}
-                                                    lowCount={lowCount}
-                                                    unknownCount={unknownCount}
-                                                    filteredSeverities={filteredSeverities}
+                                            <Td dataLabel="Top severity">
+                                                <VulnerabilitySeverityIconText
+                                                    severity={highestSeverity}
                                                 />
                                             </Td>
                                             <Td dataLabel="CVSS">

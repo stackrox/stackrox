@@ -39,33 +39,10 @@ export function getWorkloadCveOverviewSortFields(
 ): (string | string[])[] {
     switch (entityTab) {
         case 'CVE':
-            return [
-                'CVE',
-                [
-                    'Critical Severity Count',
-                    'Important Severity Count',
-                    'Moderate Severity Count',
-                    'Low Severity Count',
-                    'Unknown Severity Count',
-                ],
-                'CVSS',
-                'Image Sha',
-                'CVE Created Time',
-            ];
+            return ['CVE', 'Severity', 'CVSS', 'Image Sha', 'CVE Created Time'];
         case 'Image':
-            return [
-                'Image',
-                [
-                    'Critical Severity Count',
-                    'Important Severity Count',
-                    'Moderate Severity Count',
-                    'Low Severity Count',
-                    'Unknown Severity Count',
-                ],
-                'Image OS',
-                'Image Created Time',
-                'Image Scan Time',
-            ];
+            // 'Severity Rank' is a virtual sort the backend expands into the stored per-severity CVE counts
+            return ['Image', 'Severity Rank', 'Image OS', 'Image Created Time', 'Image Scan Time'];
         case 'Deployment':
             return [
                 'Deployment',
@@ -92,23 +69,15 @@ export function getWorkloadCveOverviewSortFields(
  * @returns The default sort option
  */
 export function getWorkloadCveOverviewDefaultSortOption(
-    entityTab: WorkloadEntityTab,
-    searchFilter?: SearchFilter
+    entityTab: WorkloadEntityTab
 ): SortOption | NonEmptyArray<SortOption> {
-    // Array.prototype.map does not currently retain the arity of an input tuple, so
-    // we need to cast the return value to a NonEmptyArray<SortOption>. This may be fixed
-    // soon in a future version of TypeScript https://github.com/microsoft/TypeScript/issues/29841
-    const appliedSeveritySortOptions = getSeveritySortOptions(
-        getAppliedSeverities(searchFilter ?? {})
-    ).map((o) => ({ ...o, direction: 'desc' })) as NonEmptyArray<SortOption>;
-
     switch (entityTab) {
         case 'CVE':
-            return appliedSeveritySortOptions;
+            return { field: 'Severity', direction: 'desc' };
         case 'Deployment':
             return { field: 'Deployment', direction: 'asc' };
         case 'Image':
-            return appliedSeveritySortOptions;
+            return { field: 'Severity Rank', direction: 'desc' };
         default:
             return ensureExhaustive(entityTab);
     }

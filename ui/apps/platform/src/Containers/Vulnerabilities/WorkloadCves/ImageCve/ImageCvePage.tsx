@@ -470,10 +470,6 @@ function ImageCvePage({
                         <Flex alignItems={{ default: 'alignItemsCenter' }}>
                             <EntityTypeToggleGroup
                                 entityTabs={imageCveEntities}
-                                entityCounts={{
-                                    Image: imageCount,
-                                    Deployment: deploymentCount,
-                                }}
                                 onChange={onEntityTypeChange}
                             />
                             {isFiltered && <DynamicTableLabel />}

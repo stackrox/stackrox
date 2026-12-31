@@ -11,7 +11,6 @@ import ColumnManagementButton from 'Components/ColumnManagementButton';
 import DeploymentsTable, { defaultColumns, tableId } from '../Tables/DeploymentOverviewTable';
 import TableEntityToolbar from '../../components/TableEntityToolbar';
 import type { TableEntityToolbarProps } from '../../components/TableEntityToolbar';
-import type { VulnerabilitySeverityLabel } from '../../types';
 import { useDeployments } from './useDeployments';
 
 type DeploymentsTableContainerProps = {
@@ -20,6 +19,7 @@ type DeploymentsTableContainerProps = {
     filterToolbar: TableEntityToolbarProps['filterToolbar'];
     entityToggleGroup: TableEntityToolbarProps['entityToggleGroup'];
     rowCount: number;
+    rowCountPending?: boolean;
     pagination: ReturnType<typeof useURLPagination>;
     sort: ReturnType<typeof useURLSort>;
     workloadCvesScopedQueryString: string;
@@ -33,6 +33,7 @@ function DeploymentsTableContainer({
     filterToolbar,
     entityToggleGroup,
     rowCount,
+    rowCountPending,
     pagination,
     sort,
     workloadCvesScopedQueryString,
@@ -68,6 +69,8 @@ function DeploymentsTableContainer({
                 entityToggleGroup={entityToggleGroup}
                 pagination={pagination}
                 tableRowCount={rowCount}
+                isRowCountPending={rowCountPending}
+                currentPageItemCount={data?.deployments?.length ?? 0}
                 isFiltered={isFiltered}
             >
                 <ToolbarItem align={{ default: 'alignEnd' }}>
@@ -86,7 +89,6 @@ function DeploymentsTableContainer({
                     tableState={tableState}
                     getSortParams={getSortParams}
                     isFiltered={isFiltered}
-                    filteredSeverities={searchFilter.Severity as VulnerabilitySeverityLabel[]}
                     onClearFilters={() => {
                         onFilterChange({});
                         pagination.setPage(1);

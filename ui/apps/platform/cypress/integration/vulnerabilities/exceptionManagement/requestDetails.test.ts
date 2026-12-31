@@ -35,39 +35,30 @@ describe('Exception Management Request Details Page', () => {
         cy.get(selectors.tableSortColumn('CVE')).should('have.attr', 'aria-sort', 'ascending');
     });
 
-    it('should be able to sort on the "Images by severity" column', () => {
+    it('should be able to sort on the "Top severity" column', () => {
         deferAndVisitRequestDetails(deferralProps);
-        cy.get(selectors.tableSortColumn('Images by severity')).should(
+        cy.get(selectors.tableSortColumn('Top severity')).should(
             'have.attr',
             'aria-sort',
             'descending'
         );
-        const severityFields = [
-            'Critical Severity Count',
-            'Important Severity Count',
-            'Moderate Severity Count',
-            'Low Severity Count',
-        ].map((field) => encodeURIComponent(field));
-        cy.get(selectors.tableColumnSortButton('Images by severity')).click();
-        severityFields.forEach((field, index) => {
-            cy.location('search').should(
-                'contain',
-                `sortOption[${index}][field]=${field}&sortOption[${index}][direction]=asc`
-            );
-        });
-        cy.get(selectors.tableSortColumn('Images by severity')).should(
+        const severityField = encodeURIComponent('Severity');
+        cy.get(selectors.tableColumnSortButton('Top severity')).click();
+        cy.location('search').should(
+            'contain',
+            `sortOption[field]=${severityField}&sortOption[direction]=asc`
+        );
+        cy.get(selectors.tableSortColumn('Top severity')).should(
             'have.attr',
             'aria-sort',
             'ascending'
         );
-        cy.get(selectors.tableColumnSortButton('Images by severity')).click();
-        severityFields.forEach((field, index) => {
-            cy.location('search').should(
-                'contain',
-                `sortOption[${index}][field]=${field}&sortOption[${index}][direction]=desc`
-            );
-        });
-        cy.get(selectors.tableSortColumn('Images by severity')).should(
+        cy.get(selectors.tableColumnSortButton('Top severity')).click();
+        cy.location('search').should(
+            'contain',
+            `sortOption[field]=${severityField}&sortOption[direction]=desc`
+        );
+        cy.get(selectors.tableSortColumn('Top severity')).should(
             'have.attr',
             'aria-sort',
             'descending'
