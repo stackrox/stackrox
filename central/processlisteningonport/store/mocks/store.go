@@ -130,6 +130,21 @@ func (mr *MockStoreMockRecorder) Exists(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Exists", reflect.TypeOf((*MockStore)(nil).Exists), ctx, id)
 }
 
+// ExistsByQuery mocks base method.
+func (m *MockStore) ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ExistsByQuery", ctx, q)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ExistsByQuery indicates an expected call of ExistsByQuery.
+func (mr *MockStoreMockRecorder) ExistsByQuery(ctx, q any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ExistsByQuery", reflect.TypeOf((*MockStore)(nil).ExistsByQuery), ctx, q)
+}
+
 // Get mocks base method.
 func (m *MockStore) Get(ctx context.Context, id string) (*storage.ProcessListeningOnPortStorage, bool, error) {
 	m.ctrl.T.Helper()

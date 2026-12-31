@@ -62,6 +62,10 @@ func doNothingDurationTimeSetter(_ time.Time, _ ops.Op) {}
 // Store is the interface to interact with the storage for the generic type T.
 type Store[T any, PT pgutils.Unmarshaler[T]] interface {
 	Exists(ctx context.Context, id string) (bool, error)
+	// ExistsByQuery tells whether any object matches the query. It applies the
+	// same SAC read filtering as Search and Count. It answers existence for rows matching the
+	// query's WHERE clause; pagination and ordering in the query are ignored.
+	ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error)
 	Count(ctx context.Context, q *v1.Query) (int, error)
 	Search(ctx context.Context, q *v1.Query) ([]search.Result, error)
 	Walk(ctx context.Context, fn func(obj PT) error) error
@@ -182,6 +186,14 @@ func (s *genericStore[T, PT]) Exists(ctx context.Context, id string) (bool, erro
 	defer s.setPostgresOperationDurationTime(time.Now(), ops.Exists)
 
 	q := search.NewQueryBuilder().AddDocIDs(id).ProtoQuery()
+	return RunExistsRequestForSchema(ctx, s.schema, q, s.db)
+}
+
+// ExistsByQuery tells whether any object in the store matches the query. It
+// applies the same SAC read filtering as Search and Count. It answers existence for rows matching the query's WHERE clause; pagination and ordering in the query are ignored.
+func (s *genericStore[T, PT]) ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error) {
+	defer s.setPostgresOperationDurationTime(time.Now(), ops.ExistsByQuery)
+
 	return RunExistsRequestForSchema(ctx, s.schema, q, s.db)
 }
 

@@ -710,6 +710,10 @@ func (s *blockingRepositoryStore) Exists(context.Context, string) (bool, error) 
 	panic("unexpected call")
 }
 
+func (s *blockingRepositoryStore) ExistsByQuery(context.Context, *v1.Query) (bool, error) {
+	panic("unexpected call")
+}
+
 func (s *blockingRepositoryStore) Search(context.Context, *v1.Query) ([]search.Result, error) {
 	panic("unexpected call")
 }

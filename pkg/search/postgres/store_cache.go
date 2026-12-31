@@ -251,6 +251,14 @@ func (c *cachedStore[T, PT]) Exists(ctx context.Context, id string) (bool, error
 	return c.isReadAllowed(ctx, obj), nil
 }
 
+// ExistsByQuery tells whether any object matches the query. It applies the
+// same SAC read filtering as Search and Count. It answers existence for rows matching the query's WHERE clause; pagination and ordering in the query are ignored. The cache cannot answer
+// arbitrary queries, so this bypasses the cache entirely.
+func (c *cachedStore[T, PT]) ExistsByQuery(ctx context.Context, q *v1.Query) (bool, error) {
+	cacheBypassTotal.With(prometheus.Labels{"Type": c.schema.TypeName, "Operation": "ExistsByQuery"}).Inc()
+	return c.underlyingStore.ExistsByQuery(ctx, q)
+}
+
 // Count returns the number of objects in the store matching the query.
 func (c *cachedStore[T, PT]) Count(ctx context.Context, q *v1.Query) (int, error) {
 	if checkScopeQueries(ctx, q) {
