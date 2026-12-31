@@ -809,7 +809,7 @@ func TestNewInternalRoleFromPermissionsAndScope(t *testing.T) {
 
 			if tc.expectedError != "" {
 				assert.Error(it, err)
-				assert.Contains(it, err.Error(), tc.expectedError)
+				assert.ErrorContains(it, err, tc.expectedError)
 				return
 			}
 

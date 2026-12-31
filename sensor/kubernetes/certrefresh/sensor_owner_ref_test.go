@@ -150,7 +150,7 @@ func TestFetchSensorDeploymentOwnerRef(t *testing.T) {
 			if tt.expectedErr {
 				assert.Error(t, err)
 				if tt.expectedErrMsg != "" {
-					assert.Contains(t, err.Error(), tt.expectedErrMsg)
+					assert.ErrorContains(t, err, tt.expectedErrMsg)
 				}
 				assert.Nil(t, ownerRef)
 			} else {

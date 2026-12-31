@@ -164,7 +164,7 @@ func TestFetchCertificates(t *testing.T) {
 				}
 			} else {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "failed to fetch certificates from any source")
+				assert.ErrorContains(t, err, "failed to fetch certificates from any source")
 			}
 		})
 	}
@@ -261,7 +261,7 @@ func TestFetchCertificates_CustomConfig(t *testing.T) {
 				assert.NoError(t, err)
 			} else {
 				require.Error(t, err)
-				assert.Contains(t, err.Error(), "failed to fetch certificates from any source")
+				assert.ErrorContains(t, err, "failed to fetch certificates from any source")
 			}
 		})
 	}
@@ -304,7 +304,7 @@ func TestFetchCertificates_MissingCertificateFile(t *testing.T) {
 
 			err := fetcher.FetchCertificatesAndSetEnvironment()
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "not found in the secret")
+			assert.ErrorContains(t, err, "not found in the secret")
 		})
 	}
 }

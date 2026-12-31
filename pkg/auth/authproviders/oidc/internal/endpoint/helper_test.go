@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestHelper_AdjustAuthURL(t *testing.T) {
@@ -49,9 +51,7 @@ func TestHelper_AdjustAuthURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, err := NewHelper(tt.issuer)
-			if err != nil {
-				t.Error(err)
-			}
+			assert.NoError(t, err)
 			got, err := h.AdjustAuthURL(tt.authEndpoint)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("AdjustAuthURL() error = %v, wantErr %v", err, tt.wantErr)
@@ -183,9 +183,7 @@ func TestHelper_URLsForDiscovery(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h, err := NewHelper(tt.supplied)
-			if err != nil {
-				t.Error(err)
-			}
+			assert.NoError(t, err)
 			if got := h.URLsForDiscovery(); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("URLsForDiscovery() = %v, want %v", got, tt.want)
 			}

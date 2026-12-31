@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stackrox/rox/tests/vmhelpers"
+	"github.com/stretchr/testify/require"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -29,9 +30,7 @@ const (
 func mustVerifyClusterKVMReady(t testing.TB, ctx context.Context, k8s kubernetes.Interface) {
 	t.Helper()
 	result, err := vmhelpers.InspectClusterKVMReadiness(ctx, k8s)
-	if err != nil {
-		t.Fatalf("KVM preflight: could not inspect cluster nodes: %v", err)
-	}
+	require.NoError(t, err, "KVM preflight: could not inspect cluster nodes")
 	if !result.IsUsable() {
 		t.Fatalf("KVM preflight: no nodes suitable for KubeVirt VM scheduling.\n%s\nRemediation: ensure at least one schedulable worker advertises devices.kubevirt.io/kvm > 0 and nested virtualization is enabled.", result.Diagnostic())
 	}

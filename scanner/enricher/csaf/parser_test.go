@@ -13,13 +13,13 @@ import (
 	"github.com/klauspost/compress/snappy"
 	"github.com/quay/claircore/test"
 	"github.com/stackrox/rox/pkg/scannerv4/enricher/csaf"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseEnrichment(t *testing.T) {
 	url, err := url.Parse(baseURL)
-	if err != nil {
-		t.Error(err)
-	}
+	assert.NoError(t, err)
 
 	testcases := []struct {
 		name                string
@@ -65,23 +65,17 @@ func TestParseEnrichment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := test.Logging(t)
 			f, err := os.Open(tc.filename)
-			if err != nil {
-				t.Fatalf("failed to open test data file %s: %v", tc.filename, err)
-			}
+			require.NoErrorf(t, err, "failed to open test data file %s", tc.filename)
 
 			// Ideally, you'd just use snappy.Encode() but apparently
 			// the stream format and the block format are not interchangeable:
 			// https://pkg.go.dev/github.com/klauspost/compress/snappy#Writer.
 			b, err := io.ReadAll(f)
-			if err != nil {
-				t.Fatalf("failed to read file bytes: %v", err)
-			}
+			require.NoError(t, err, "failed to read file bytes")
 			var buf bytes.Buffer
 			sw := snappy.NewBufferedWriter(&buf)
 			bLen, err := sw.Write(b)
-			if err != nil {
-				t.Fatalf("error writing snappy data to buffer: %v", err)
-			}
+			require.NoError(t, err, "error writing snappy data to buffer")
 			if bLen != len(b) {
 				t.Error("didn't write the correct # of bytes")
 			}
@@ -90,9 +84,7 @@ func TestParseEnrichment(t *testing.T) {
 			}
 
 			enrichments, err := e.ParseEnrichment(ctx, io.NopCloser(&buf))
-			if err != nil {
-				t.Fatalf("failed to parse CSAF JSON: %v", err)
-			}
+			require.NoError(t, err, "failed to parse CSAF JSON")
 			if len(enrichments) != 1 {
 				t.Errorf("expected %d vulns but got %d", 1, len(enrichments))
 			}
@@ -100,9 +92,7 @@ func TestParseEnrichment(t *testing.T) {
 
 			var record csaf.Advisory
 			err = json.Unmarshal(enrichment.Enrichment, &record)
-			if err != nil {
-				t.Fatalf("failed to unmarshal record: %v", err)
-			}
+			require.NoError(t, err, "failed to unmarshal record")
 
 			if record.Name != tc.expectedName {
 				t.Errorf("expected %s but got %s", tc.expectedName, record.Name)

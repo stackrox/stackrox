@@ -772,8 +772,8 @@ func TestCheckGracePeriodForReconnect(t *testing.T) {
 		err := checkGracePeriodForReconnect(cluster, newDeploymentID, storage.ManagerType_MANAGER_TYPE_HELM_CHART)
 
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "registering Helm-managed cluster is not allowed")
-		assert.Contains(t, err.Error(), "please wait")
+		assert.ErrorContains(t, err, "registering Helm-managed cluster is not allowed")
+		assert.ErrorContains(t, err, "please wait")
 	})
 
 	t.Run("returns error during grace period for operator-managed cluster", func(t *testing.T) {
@@ -801,8 +801,8 @@ func TestCheckGracePeriodForReconnect(t *testing.T) {
 		err := checkGracePeriodForReconnect(cluster, newDeploymentID, storage.ManagerType_MANAGER_TYPE_KUBERNETES_OPERATOR)
 
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "registering Operator-managed cluster is not allowed")
-		assert.Contains(t, err.Error(), "please wait")
+		assert.ErrorContains(t, err, "registering Operator-managed cluster is not allowed")
+		assert.ErrorContains(t, err, "please wait")
 	})
 }
 

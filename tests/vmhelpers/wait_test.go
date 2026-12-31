@@ -37,8 +37,8 @@ func TestPollUntil_TimesOutWithDetail(t *testing.T) {
 		return false, "still waiting", nil
 	})
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "timeout")
-	require.Contains(t, err.Error(), "still waiting")
+	require.ErrorContains(t, err, "timeout")
+	require.ErrorContains(t, err, "still waiting")
 }
 
 func TestPollUntil_RetriesTransientThenSucceeds(t *testing.T) {
@@ -70,7 +70,7 @@ func TestPollUntil_UnimplementedIsTerminal(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.Equal(t, 1, polls)
-	require.Contains(t, err.Error(), "Unimplemented")
+	require.ErrorContains(t, err, "Unimplemented")
 }
 
 func TestPollUntil_RejectsInvalidOptions(t *testing.T) {
@@ -78,11 +78,11 @@ func TestPollUntil_RejectsInvalidOptions(t *testing.T) {
 
 	err := pollUntil(ctx, WaitOptions{Timeout: -1, PollInterval: 1 * time.Millisecond}, "bad", nil)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "Timeout must be positive")
+	require.ErrorContains(t, err, "Timeout must be positive")
 
 	err = pollUntil(ctx, WaitOptions{Timeout: 1 * time.Second, PollInterval: -1}, "bad", nil)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "PollInterval must be positive")
+	require.ErrorContains(t, err, "PollInterval must be positive")
 }
 
 func TestIsAuthenticationExpired(t *testing.T) {

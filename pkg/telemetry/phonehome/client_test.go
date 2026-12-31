@@ -250,7 +250,7 @@ func TestClient_Reconfigure(t *testing.T) {
 		c := newInactiveClient("some-key", ":bad url:")
 		assert.True(t, c.IsEnabled())
 		err := c.Reconfigure()
-		assert.Contains(t, err.Error(), "missing protocol scheme")
+		assert.ErrorContains(t, err, "missing protocol scheme")
 		assert.True(t, c.IsEnabled(), "failed reconfigure shouldn't change the client")
 		assert.False(t, c.IsActive(), "Reconfigure shouldn't enable the client")
 	})
@@ -261,7 +261,7 @@ func TestClient_Reconfigure(t *testing.T) {
 		c := newInactiveClient("some-key", server.URL)
 		assert.True(t, c.IsEnabled())
 		err := c.Reconfigure()
-		assert.Contains(t, err.Error(), "invalid character")
+		assert.ErrorContains(t, err, "invalid character")
 		assert.True(t, c.IsEnabled(), "failed reconfigure shouldn't change the client")
 		assert.False(t, c.IsActive(), "Reconfigure shouldn't activate the client")
 

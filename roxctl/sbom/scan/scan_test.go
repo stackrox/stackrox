@@ -278,7 +278,7 @@ func (s *sbomScanTestSuite) TestScanSBOM_FileNotFound() {
 
 	err := cmd.ScanSBOM()
 	s.Require().Error(err)
-	s.Assert().Contains(err.Error(), "opening SBOM file")
+	s.Assert().ErrorContains(err, "opening SBOM file")
 }
 
 func (s *sbomScanTestSuite) TestScanSBOM_NonOKStatusCode() {
@@ -308,8 +308,8 @@ func (s *sbomScanTestSuite) TestScanSBOM_NonOKStatusCode() {
 
 	err := cmd.ScanSBOM()
 	s.Require().Error(err)
-	s.Assert().Contains(err.Error(), "400")
-	s.Assert().Contains(err.Error(), "Bad request")
+	s.Assert().ErrorContains(err, "400")
+	s.Assert().ErrorContains(err, "Bad request")
 }
 
 func (s *sbomScanTestSuite) TestScanSBOM_HTMLContentType() {
@@ -342,8 +342,8 @@ func (s *sbomScanTestSuite) TestScanSBOM_HTMLContentType() {
 
 	err := cmd.ScanSBOM()
 	s.Require().Error(err)
-	s.Assert().Contains(err.Error(), "text/html")
-	s.Assert().Contains(err.Error(), "confirm Central version supports SBOM scanning")
+	s.Assert().ErrorContains(err, "text/html")
+	s.Assert().ErrorContains(err, "confirm Central version supports SBOM scanning")
 }
 
 func (s *sbomScanTestSuite) TestScanSBOM_WithContentTypeFlag() {
@@ -516,7 +516,7 @@ func (s *sbomScanTestSuite) TestGuessMediaType() {
 			if c.shouldFail {
 				s.Require().Error(err)
 				if c.errorContains != "" {
-					s.Assert().Contains(err.Error(), c.errorContains)
+					s.Assert().ErrorContains(err, c.errorContains)
 				}
 			} else {
 				s.Require().NoError(err)
@@ -637,7 +637,7 @@ func (s *sbomScanTestSuite) TestPrintSBOMScanResults_InvalidJSON() {
 
 	err = cmd.printSBOMScanResults(strings.NewReader("invalid json"))
 	s.Require().Error(err)
-	s.Assert().Contains(err.Error(), "unmarshalling response")
+	s.Assert().ErrorContains(err, "unmarshalling response")
 }
 
 // mockHTTPClient is a mock implementation of RoxctlHTTPClient interface.

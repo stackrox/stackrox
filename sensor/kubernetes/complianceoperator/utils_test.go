@@ -71,7 +71,7 @@ func TestValidateScanSettingBindingProfileRefsFailsOnUnspecified(t *testing.T) {
 
 	err := validateScanSettingBindingProfiles(req)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "bad")
+	assert.ErrorContains(t, err, "bad")
 }
 
 // TestValidateScanSettingBindingProfileRefsFailsOnUnknown ensures a truly unknown kind is rejected.
@@ -86,7 +86,7 @@ func TestValidateScanSettingBindingProfileRefsFailsOnUnknown(t *testing.T) {
 
 	err := validateScanSettingBindingProfiles(req)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "unknown")
+	assert.ErrorContains(t, err, "unknown")
 }
 
 // TestBuildScanSettingBindingProfileRefsLegacyFallback verifies backwards compatibility: when

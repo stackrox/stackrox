@@ -75,7 +75,7 @@ func TestScannerUploadDbCommand(t *testing.T) {
 		_, _, err := executeUpdateDBCommand(t, server.URL)
 
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), expectedErrorStr)
+		assert.ErrorContains(t, err, expectedErrorStr)
 	})
 
 	t.Run("body read error", func(t *testing.T) {

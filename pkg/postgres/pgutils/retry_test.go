@@ -45,7 +45,7 @@ func TestRetry_NonTransientErrorFailsFast(t *testing.T) {
 	})
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "non-retryable error")
+	assert.ErrorContains(t, err, "non-retryable error")
 	assert.Equal(t, 1, attempts, "should not retry non-transient errors")
 }
 
@@ -86,7 +86,7 @@ func TestRetry_TransientErrorTimeout(t *testing.T) {
 	elapsed := time.Since(start)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "retry timer is expired")
+	assert.ErrorContains(t, err, "retry timer is expired")
 	assert.Greater(t, attempts, 1, "should retry at least once before timeout")
 	assert.GreaterOrEqual(t, elapsed, 200*time.Millisecond, "should respect timeout")
 }
@@ -130,7 +130,7 @@ func TestRetry_ContextCancellation(t *testing.T) {
 	})
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "retry context is done")
+	assert.ErrorContains(t, err, "retry context is done")
 }
 
 func TestRetryIfPostgres_DelegatesToRetry(t *testing.T) {

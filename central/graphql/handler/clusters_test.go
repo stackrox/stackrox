@@ -11,6 +11,7 @@ import (
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
@@ -46,7 +47,5 @@ func TestGetCluster(t *testing.T) {
 	assertJSONMatches(t, response.Body, ".data.cluster.id", fakeClusterID)
 	j := map[string]*json.RawMessage{}
 	err := json.Unmarshal(response.Body.Bytes(), &j)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }

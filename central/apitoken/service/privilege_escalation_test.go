@@ -61,8 +61,8 @@ func TestVerifyNoPrivilegeEscalation(t *testing.T) {
 	// 1. User roles are empty.
 	err = verifyNoPrivilegeEscalation(make([]permissions.ResolvedRole, 0), []permissions.ResolvedRole{writeRole})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
 
 	// 2. Requested roles are empty.
 	err = verifyNoPrivilegeEscalation([]permissions.ResolvedRole{writeRole}, make([]permissions.ResolvedRole, 0))
@@ -105,18 +105,18 @@ func TestVerifyNoPrivilegeEscalation(t *testing.T) {
 	// 8. User has read permissions in "Dev" scope, requested are write permissions in "Dev" scope.
 	err = verifyNoPrivilegeEscalation([]permissions.ResolvedRole{devReadRole}, []permissions.ResolvedRole{devWriteRole})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Image", "Dev", storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Deployment", "Dev", storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Image", "Dev", storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Deployment", "Dev", storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
 
 	// 9. User has read permissions, requested are write permissions.
 	err = verifyNoPrivilegeEscalation([]permissions.ResolvedRole{readRole}, []permissions.ResolvedRole{writeRole})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_READ_ACCESS).Error())
 
 	// 10. User has "dev" write permissions, requested are unrestricted write permissions.
 	err = verifyNoPrivilegeEscalation([]permissions.ResolvedRole{devWriteRole}, []permissions.ResolvedRole{writeRole})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
-	assert.Contains(t, err.Error(), newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Image", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
+	assert.ErrorContains(t, err, newPrivilegeEscalationError("Deployment", role.AccessScopeIncludeAll.GetName(), storage.Access_READ_WRITE_ACCESS, storage.Access_NO_ACCESS).Error())
 }

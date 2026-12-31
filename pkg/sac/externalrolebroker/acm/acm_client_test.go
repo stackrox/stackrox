@@ -233,5 +233,5 @@ func TestClient_WithFakeServer_NotFound(t *testing.T) {
 
 	_, err = client.GetUserPermission(context.Background(), "nonexistent", metav1.GetOptions{})
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "failed to get user permission")
+	assert.ErrorContains(t, err, "failed to get user permission")
 }

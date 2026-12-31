@@ -170,7 +170,7 @@ func TestSC_MissingClusterName(t *testing.T) {
 	src.clusterNamePresent = false
 	_, _, err := TransformToSecuredCluster(src)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "not found")
+	assert.ErrorContains(t, err, "not found")
 }
 
 func TestSC_EmptyClusterNameInSecret(t *testing.T) {
@@ -179,7 +179,7 @@ func TestSC_EmptyClusterNameInSecret(t *testing.T) {
 	src.clusterNamePresent = true
 	_, _, err := TransformToSecuredCluster(src)
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "cluster name is empty")
+	assert.ErrorContains(t, err, "cluster name is empty")
 }
 
 func TestSC_ClusterNameFromData(t *testing.T) {

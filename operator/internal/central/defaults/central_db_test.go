@@ -69,7 +69,7 @@ func TestCentralDBDefaulting(t *testing.T) {
 			},
 			expectedError: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "if a connection string is provided, no persistence settings must be supplied")
+				require.ErrorContains(t, err, "if a connection string is provided, no persistence settings must be supplied")
 			},
 		},
 	}

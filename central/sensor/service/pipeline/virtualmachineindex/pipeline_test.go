@@ -133,7 +133,7 @@ func (suite *PipelineTestSuite) TestRun_NilVirtualMachine() {
 
 	err := suite.pipeline.Run(ctx, testClusterID, msg, nil)
 	suite.Error(err)
-	suite.Contains(err.Error(), "unexpected resource type")
+	suite.ErrorContains(err, "unexpected resource type")
 }
 
 func (suite *PipelineTestSuite) TestRun_UpdateScanError() {
@@ -156,8 +156,8 @@ func (suite *PipelineTestSuite) TestRun_UpdateScanError() {
 
 	err := suite.pipeline.Run(ctx, testClusterID, msg, nil)
 	suite.Error(err)
-	suite.Contains(err.Error(), "failed to upsert VM vm-1 to datastore: datastore error")
-	suite.Contains(err.Error(), "datastore error")
+	suite.ErrorContains(err, "failed to upsert VM vm-1 to datastore: datastore error")
+	suite.ErrorContains(err, "datastore error")
 }
 
 func (suite *PipelineTestSuite) TestCapabilities() {
@@ -289,7 +289,7 @@ func TestPipelineRun_DifferentActions(t *testing.T) {
 			if tt.expectError {
 				assert.Error(t, err)
 				if tt.errorContains != "" {
-					assert.Contains(t, err.Error(), tt.errorContains)
+					assert.ErrorContains(t, err, tt.errorContains)
 				}
 			} else {
 				assert.NoError(t, err)
@@ -353,7 +353,7 @@ func TestPipelineEdgeCases(t *testing.T) {
 		}
 		err := pipeline.Run(ctx, testClusterID, msg, nil)
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "unexpected resource type")
+		assert.ErrorContains(t, err, "unexpected resource type")
 	})
 }
 
@@ -812,7 +812,7 @@ func TestPipelineRunV2_NACKOnEnsureError(t *testing.T) {
 
 	err := pipeline.Run(ctx, testClusterID, msg, injector)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "ensure failed")
+	assert.ErrorContains(t, err, "ensure failed")
 
 	assert.Len(t, injector.messages, 1)
 	ack := injector.messages[0].GetSensorAck()
@@ -908,7 +908,7 @@ func TestPipelineRunV2_NACKOnUpsertScanError(t *testing.T) {
 
 	err := pipeline.Run(ctx, testClusterID, msg, injector)
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), "upsert scan failed")
+	assert.ErrorContains(t, err, "upsert scan failed")
 
 	assert.Len(t, injector.messages, 1)
 	ack := injector.messages[0].GetSensorAck()

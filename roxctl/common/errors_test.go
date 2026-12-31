@@ -155,11 +155,11 @@ func TestEnhanceConnectionError(t *testing.T) {
 
 			if tc.expectEnhancement {
 				// Should contain the hint message
-				assert.Contains(t, result.Error(), "Could not connect to Central at default endpoint")
-				assert.Contains(t, result.Error(), "HINT: Configure the Central endpoint")
-				assert.Contains(t, result.Error(), "Example: roxctl -e central.example.com:443")
+				assert.ErrorContains(t, result, "Could not connect to Central at default endpoint")
+				assert.ErrorContains(t, result, "HINT: Configure the Central endpoint")
+				assert.ErrorContains(t, result, "Example: roxctl -e central.example.com:443")
 				// Original error should still be present
-				assert.Contains(t, result.Error(), originalErr.Error())
+				assert.ErrorContains(t, result, originalErr.Error())
 			} else {
 				// Should be unchanged
 				assert.Equal(t, originalErr, result)

@@ -782,7 +782,7 @@ func (s *PolicyServiceTestSuite) TestNoConvertableFields() {
 	}
 	_, err := s.tested.PolicyFromSearch(ctx, request)
 	s.Error(err)
-	s.Contains(err.Error(), "no valid policy groups or scopes")
+	s.ErrorContains(err, "no valid policy groups or scopes")
 }
 
 func (s *PolicyServiceTestSuite) TestMakePolicyWithCombinations() {
@@ -950,7 +950,7 @@ func (s *PolicyServiceTestSuite) TestDeletingDeclarativePolicyIsBlocked() {
 	s.Require().Error(err)
 	s.True(errors.Is(err, errox.NotAuthorized))
 	s.Require().Nil(resp)
-	s.Contains(err.Error(), "externally managed policy")
+	s.ErrorContains(err, "externally managed policy")
 }
 
 func (s *PolicyServiceTestSuite) TestDeletingDeclarativePolicyByConfigControllerSucceeds() {

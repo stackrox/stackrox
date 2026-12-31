@@ -591,7 +591,7 @@ func (s *datastorePostgresTestSuite) TestUpsertTokenExchangerFailureRollsBackTra
 	result, err := authDataStore.UpsertAuthM2MConfig(s.ctx, config)
 	s.Error(err, "UpsertAuthM2MConfig should return an error when UpsertTokenExchanger fails")
 	s.Nil(result, "Result should be nil when upsert fails")
-	s.Contains(err.Error(), "NoSuchBucket", "Error should contain the original error message")
+	s.ErrorContains(err, "NoSuchBucket", "Error should contain the original error message")
 
 	// Verify NO config was persisted (transaction was rolled back)
 	// Use a fresh datastore with a permissive mock to read from the database

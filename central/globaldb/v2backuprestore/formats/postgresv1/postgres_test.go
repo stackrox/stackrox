@@ -88,7 +88,7 @@ func TestCheckMigrationVersion(t *testing.T) {
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.errContains != "" {
-					assert.Contains(t, err.Error(), tt.errContains)
+					assert.ErrorContains(t, err, tt.errContains)
 				}
 			} else {
 				assert.NoError(t, err)
@@ -174,7 +174,7 @@ func TestCheckMigrationVersion_InvalidYAML(t *testing.T) {
 	err := checkMigrationVersion(nil, reader, size)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "yaml")
+	assert.ErrorContains(t, err, "yaml")
 }
 
 func TestCheckMigrationVersion_ReadError(t *testing.T) {
@@ -185,7 +185,7 @@ func TestCheckMigrationVersion_ReadError(t *testing.T) {
 	err := checkMigrationVersion(nil, errReader, size)
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "read error")
+	assert.ErrorContains(t, err, "read error")
 }
 
 // errorReader is a helper type that always returns an error when Read is called

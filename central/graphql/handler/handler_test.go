@@ -27,6 +27,7 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/grpc/authz/allow"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
@@ -119,22 +120,19 @@ func assertJSONMatches(t *testing.T, buffer *bytes.Buffer, path string, expected
 		path = path[indices[1]:]
 		if segment[0] == '[' {
 			index, err := strconv.ParseInt(segment[1:len(segment)-1], 10, 32)
-			if err != nil {
-				t.Errorf("Invalid array index: %q", segment)
+			if !assert.NoErrorf(t, err, "Invalid array index: %q", segment) {
 				return
 			}
 			array := make([]*json.RawMessage, 0)
 			err = json.Unmarshal([]byte(*msg), &array)
-			if err != nil {
-				t.Error(err)
+			if !assert.NoError(t, err) {
 				return
 			}
 			msg = array[index]
 		} else {
 			m := make(map[string]*json.RawMessage)
 			err := json.Unmarshal([]byte(*msg), &m)
-			if err != nil {
-				t.Error(err)
+			if !assert.NoError(t, err) {
 				return
 			}
 			msg, ok = m[segment[1:]]
@@ -151,8 +149,7 @@ func assertJSONMatches(t *testing.T, buffer *bytes.Buffer, path string, expected
 	actual := ""
 	err := json.Unmarshal([]byte(*msg), &actual)
 	ok = err == nil && expected == actual
-	if err != nil {
-		t.Error(err)
+	if !assert.NoError(t, err) {
 		return
 	}
 	if expected != actual {
@@ -188,18 +185,14 @@ func executeTestQuery(t *testing.T, mocks mocks, query string) *httptest.Respons
 
 func executeTestQueryWithVariables(t *testing.T, mocks mocks, query string, variables map[string]string) *httptest.ResponseRecorder {
 	ourSchema, err := graphql.ParseSchema(resolvers.Schema(), mocks.resolver)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	h := &relay.Handler{Schema: ourSchema}
 	vals := map[string]interface{}{"query": query}
 	if variables != nil {
 		vals["variables"] = variables
 	}
 	b, err := json.Marshal(vals)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodPost, "/api/graphql", bytes.NewReader(b)).WithContext(
 		loaders.WithLoaderContext(resolvers.SetAuthorizerOverride(context.Background(), allow.Anonymous())))
 	rec := httptest.NewRecorder()

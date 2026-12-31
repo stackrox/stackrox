@@ -33,8 +33,8 @@ func TestRunE(t *testing.T) {
 		panic("oh noes")
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "caught panic")
-	assert.Contains(t, err.Error(), "oh noes")
+	assert.ErrorContains(t, err, "caught panic")
+	assert.ErrorContains(t, err, "oh noes")
 	assert.Equal(t, 3, called)
 
 	// Panic with an error
@@ -43,7 +43,7 @@ func TestRunE(t *testing.T) {
 		panic(someErr)
 	})
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "caught panic")
+	assert.ErrorContains(t, err, "caught panic")
 	assert.True(t, errors.Is(err, someErr))
 	assert.Equal(t, 4, called)
 }

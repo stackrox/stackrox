@@ -169,7 +169,7 @@ func (s *PipelineTestSuite) TestRunCreateRuleMissingAnnotationFails() {
 
 			err := s.pipeline.Run(ctx, fixtureconsts.Cluster1, msg, nil)
 			s.Error(err)
-			s.Contains(err.Error(), v1alpha1.RuleIDAnnotationKey)
+			s.ErrorContains(err, v1alpha1.RuleIDAnnotationKey)
 		})
 	}
 }

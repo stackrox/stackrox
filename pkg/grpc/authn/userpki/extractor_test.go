@@ -44,9 +44,7 @@ f51IDnm9EwnPPJH42AIPiTrsHnLg
 func TestExtractAttributes(t *testing.T) {
 	a := assert.New(t)
 	userA, err := helpers.ParseCertificatePEM(userA)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	ci := requestinfo.ExtractCertInfo(userA)
 	values := ExtractAttributes(ci)
 	a.ElementsMatch(values[authproviders.EmailAttribute], []string{"usera@stackrox.io"})

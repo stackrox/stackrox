@@ -315,6 +315,6 @@ func assertBuildError(t *testing.T, b *ValuesBuilder, messageParts ...string) {
 	assert.Nil(t, val)
 	require.Error(t, err)
 	for _, m := range messageParts {
-		assert.Contains(t, err.Error(), m)
+		assert.ErrorContains(t, err, m)
 	}
 }

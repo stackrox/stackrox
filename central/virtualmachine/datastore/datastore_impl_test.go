@@ -110,7 +110,7 @@ func (s *VirtualMachineDataStoreTestSuite) TestGetVirtualMachine() {
 	s.Error(err)
 	s.False(found)
 	s.Nil(retrievedVM)
-	s.Contains(err.Error(), "ERROR: invalid input syntax for type uuid: \"\"")
+	s.ErrorContains(err, "ERROR: invalid input syntax for type uuid: \"\"")
 
 	// Test SAC denied
 	// Namespace-scoped resource:
@@ -143,7 +143,7 @@ func (s *VirtualMachineDataStoreTestSuite) TestUpsertVirtualMachine() {
 	vmNoId := &storage.VirtualMachine{Name: "test-vm-no-id"}
 	err = s.datastore.UpsertVirtualMachine(s.sacCtx, vmNoId)
 	s.Error(err)
-	s.Contains(err.Error(), "cannot upsert a virtualMachine without an id")
+	s.ErrorContains(err, "cannot upsert a virtualMachine without an id")
 
 	// Test SAC denied
 	// Namespace-scoped resource
@@ -336,7 +336,7 @@ func (s *VirtualMachineDataStoreTestSuite) TestExists() {
 	exists, err = s.datastore.Exists(s.sacCtx, "")
 	s.Error(err)
 	s.False(exists)
-	s.Contains(err.Error(), "ERROR: invalid input syntax for type uuid: \"\"")
+	s.ErrorContains(err, "ERROR: invalid input syntax for type uuid: \"\"")
 
 	// Test SAC denied:
 	// Namespace-scoped resource, therefore access attempt to not authorized object
@@ -447,13 +447,13 @@ func (s *VirtualMachineDataStoreTestSuite) TestErrorHandling() {
 	exists, err := s.datastore.Exists(s.sacCtx, "")
 	s.Error(err)
 	s.False(exists)
-	s.Contains(err.Error(), "ERROR: invalid input syntax for type uuid: \"\"")
+	s.ErrorContains(err, "ERROR: invalid input syntax for type uuid: \"\"")
 
 	// Test Upsert with empty ID
 	vmNoId := &storage.VirtualMachine{Name: "test-vm-no-id"}
 	err = s.datastore.UpsertVirtualMachine(s.sacCtx, vmNoId)
 	s.Error(err)
-	s.Contains(err.Error(), "cannot upsert a virtualMachine without an id")
+	s.ErrorContains(err, "cannot upsert a virtualMachine without an id")
 }
 
 func (s *VirtualMachineDataStoreTestSuite) TestSearchRawVirtualMachines() {

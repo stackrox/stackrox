@@ -133,7 +133,7 @@ func TestPipelineWithEmptyIndex(t *testing.T) {
 
 	err := p.Run(t.Context(), "", nil, nil)
 
-	assert.Contains(t, err.Error(), expectedError)
+	assert.ErrorContains(t, err, expectedError)
 }
 
 func TestPipelineWithIncorrectAction(t *testing.T) {

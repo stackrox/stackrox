@@ -169,7 +169,7 @@ func TestPublish(t *testing.T) {
 		lane.Stop()
 		err := lane.Publish(&concurrentTestEvent{})
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "publishing on stopped lane")
+		assert.ErrorContains(t, err, "publishing on stopped lane")
 	})
 	t.Run("multiple consumers receive same event", func(t *testing.T) {
 		lane := NewConcurrentLane(pubsub.DefaultLane).NewLane()

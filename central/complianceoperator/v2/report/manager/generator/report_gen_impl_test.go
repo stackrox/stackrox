@@ -109,7 +109,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			Return(nil, false, errors.New("some error"))
 		err := s.reportGen.ProcessReportRequest(request)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToRetrieveSnapshotStr)
+		s.Assert().ErrorContains(err, errUnableToRetrieveSnapshotStr)
 	})
 
 	s.Run("Snapshot not found", func() {
@@ -117,7 +117,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			Return(nil, false, nil)
 		err := s.reportGen.ProcessReportRequest(request)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToFindSnapshotStr)
+		s.Assert().ErrorContains(err, errUnableToFindSnapshotStr)
 	})
 
 	s.Run("FormatCSVReport error", func() {
@@ -133,7 +133,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			})).Times(1).Return(nil)
 		err := s.reportGen.ProcessReportRequest(request)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), fmt.Sprintf(errUnableToGenerateReportFmt, scanConfigName))
+		s.Assert().ErrorContains(err, fmt.Sprintf(errUnableToGenerateReportFmt, scanConfigName))
 	})
 
 	s.Run("FormatCSVReport error and upsert snapshot error", func() {
@@ -149,7 +149,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			})).Times(1).Return(errors.New("some error"))
 		err := s.reportGen.ProcessReportRequest(request)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnGenerationFailureStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnGenerationFailureStr)
 	})
 
 	s.Run("Fail to upsert Snapshot (generated)", func() {
@@ -165,7 +165,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			})).Times(1).Return(errors.New("some error"))
 		err := s.reportGen.ProcessReportRequest(request)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnGenerationSuccessStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnGenerationSuccessStr)
 	})
 
 	s.Run("Fail to upsert Snapshot (partial error for email)", func() {
@@ -181,7 +181,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 			})).Times(1).Return(errors.New("some error"))
 		err := s.reportGen.ProcessReportRequest(newFakeRequestWithFailedCluster())
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnGenerationSuccessStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnGenerationSuccessStr)
 	})
 
 	s.Run("Fail to upsert Snapshot (partial error for download)", func() {
@@ -204,7 +204,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		req.NumFailedClusters = 1
 		err := s.reportGen.ProcessReportRequest(req)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnGenerationSuccessStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnGenerationSuccessStr)
 	})
 
 	s.Run("Fail to upsert Snapshot (all clusters failed)", func() {
@@ -225,7 +225,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		req.NumFailedClusters = 2
 		err := s.reportGen.ProcessReportRequest(req)
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnGenerationSuccessStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnGenerationSuccessStr)
 	})
 
 	s.Run("Fail saving report data (nil data)", func() {
@@ -247,7 +247,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		)
 		err := s.reportGen.ProcessReportRequest(newFakeDownloadRequest())
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToSaveTheReportBlobStr)
+		s.Assert().ErrorContains(err, errUnableToSaveTheReportBlobStr)
 	})
 
 	s.Run("Fail saving report data (blob upsert error)", func() {
@@ -272,7 +272,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		)
 		err := s.reportGen.ProcessReportRequest(newFakeDownloadRequest())
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToSaveTheReportBlobStr)
+		s.Assert().ErrorContains(err, errUnableToSaveTheReportBlobStr)
 	})
 
 	s.Run("Fail saving report data (blob and snapshot upsert error)", func() {
@@ -297,7 +297,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		)
 		err := s.reportGen.ProcessReportRequest(newFakeDownloadRequest())
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnBlobFailureStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnBlobFailureStr)
 	})
 
 	s.Run("Saving report data success (snapshot upsert error)", func() {
@@ -323,7 +323,7 @@ func (s *ComplainceReportingTestSuite) TestProcessReportRequest() {
 		)
 		err := s.reportGen.ProcessReportRequest(newFakeDownloadRequest())
 		s.Require().Error(err)
-		s.Assert().Contains(err.Error(), errUnableToUpdateSnapshotOnBlobSuccessStr)
+		s.Assert().ErrorContains(err, errUnableToUpdateSnapshotOnBlobSuccessStr)
 	})
 
 	s.Run("Saving report data success", func() {

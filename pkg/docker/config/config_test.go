@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestDockerConfigJsonJSONDecode(t *testing.T) {
@@ -28,9 +30,7 @@ func TestDockerConfigJsonJSONDecode(t *testing.T) {
 
 	var output DockerConfigJSON
 	err := json.Unmarshal(input, &output)
-	if err != nil {
-		t.Errorf("Received unexpected error: %v", err)
-	}
+	assert.NoError(t, err, "Received unexpected error")
 
 	if !reflect.DeepEqual(expect, output) {
 		t.Errorf("Received unexpected output. Expected %#v, got %#v", expect, output)
@@ -56,9 +56,7 @@ func TestDockerConfigJSONDecode(t *testing.T) {
 
 	var output DockerConfig
 	err := json.Unmarshal(input, &output)
-	if err != nil {
-		t.Errorf("Received unexpected error: %v", err)
-	}
+	assert.NoError(t, err, "Received unexpected error")
 
 	if !reflect.DeepEqual(expect, output) {
 		t.Errorf("Received unexpected output. Expected %#v, got %#v", expect, output)
@@ -245,9 +243,7 @@ func TestDockerConfigEntryJSONCompatibleEncode(t *testing.T) {
 
 	for i, tt := range tests {
 		actual, err := json.Marshal(tt.input)
-		if err != nil {
-			t.Errorf("case %d: unexpected error: %v", i, err)
-		}
+		assert.NoErrorf(t, err, "case %d: unexpected error", i)
 
 		if string(tt.expect) != string(actual) {
 			t.Errorf("case %d: expected %v, got %v", i, string(tt.expect), string(actual))

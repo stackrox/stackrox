@@ -100,7 +100,7 @@ func TestValidateRequest(t *testing.T) {
 				httpErr, ok := err.(pkghttputil.HTTPError)
 				require.True(t, ok, "error should be an HTTPError")
 				assert.Equal(t, tt.wantStatusCode, httpErr.HTTPStatusCode())
-				assert.Contains(t, err.Error(), tt.wantError)
+				assert.ErrorContains(t, err, tt.wantError)
 			}
 		})
 	}
@@ -361,7 +361,7 @@ func TestExtractBearerToken(t *testing.T) {
 
 			if tt.wantErr {
 				assert.Error(t, err)
-				assert.Contains(t, err.Error(), tt.errContains)
+				assert.ErrorContains(t, err, tt.errContains)
 			} else {
 				assert.NoError(t, err)
 				assert.Equal(t, tt.wantToken, token)

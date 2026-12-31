@@ -267,7 +267,7 @@ func testWithFakeJira(t *testing.T, cloud bool) {
 
 	// Test with invalid password
 	_, err := newJira(fakeJiraConfig, metadataGetter, mitreStore, cryptocodec.Singleton(), "stackrox")
-	assert.Contains(t, err.Error(), "Status code: 401")
+	assert.ErrorContains(t, err, "Status code: 401")
 
 	// Test with valid username/password combo
 	fakeJiraStorageConfig.Password = password
