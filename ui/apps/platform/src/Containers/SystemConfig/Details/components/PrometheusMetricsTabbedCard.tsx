@@ -4,6 +4,7 @@ import {
     Badge,
     Card,
     CardBody,
+    Content,
     DescriptionList,
     DescriptionListDescription,
     DescriptionListGroup,
@@ -28,17 +29,29 @@ import type {
     PrometheusMetricsLabels,
 } from 'types/config.proto';
 
-export const metricPrefixes = {
+// Metrics that Central always collects with a fixed configuration, in addition
+// to the categories configurable through the private config.
+export type AlwaysOnMetricsCategory = 'clusterHealth' | 'policies' | 'certificateExpiry';
+
+export type MetricsCategory = PrometheusMetricsCategory | AlwaysOnMetricsCategory;
+
+const alwaysOnCategories = new Set<string>(['clusterHealth', 'policies', 'certificateExpiry']);
+
+export function isAlwaysOnCategory(category: MetricsCategory): category is AlwaysOnMetricsCategory {
+    return alwaysOnCategories.has(category);
+}
+
+export const metricPrefixes: Record<MetricsCategory, string> = {
     imageVulnerabilities: 'rox_central_image_vuln_',
     nodeVulnerabilities: 'rox_central_node_vuln_',
     policyViolations: 'rox_central_policy_violation_',
     administrativeEvents: 'rox_central_admin_event_',
+    clusterHealth: 'rox_central_health_',
+    policies: 'rox_central_cfg_',
+    certificateExpiry: 'rox_central_cert_exp_',
 };
 
-export const predefinedMetrics: Record<
-    PrometheusMetricsCategory,
-    Record<string, PrometheusMetricsLabels>
-> = {
+export const predefinedMetrics: Record<MetricsCategory, Record<string, PrometheusMetricsLabels>> = {
     imageVulnerabilities: {
         namespace_severity: {
             labels: ['Cluster', 'Namespace', 'IsPlatformWorkload', 'IsFixable', 'Severity'],
@@ -93,7 +106,43 @@ export const predefinedMetrics: Record<
             labels: ['Type', 'Level', 'Domain', 'ResourceType', 'ResourceName'],
         },
     },
+    clusterHealth: {
+        cluster_info: {
+            labels: ['Cluster', 'Type', 'Status'],
+        },
+    },
+    policies: {
+        total_policies: {
+            labels: ['Enabled'],
+        },
+    },
+    certificateExpiry: {
+        hours: {
+            labels: ['Component'],
+        },
+    },
 };
+
+// Central collects always-on metrics with a fixed gathering period.
+export const alwaysOnGatheringPeriodMinutes = 60;
+
+// Read access the client scraping /metrics needs for a category's metrics to be
+// collected: each tracker walks its underlying datastores with that client's
+// permissions. Cluster and namespace scoping comes from the client's access
+// scope, not from resource permissions.
+export const requiredReadAccess: Record<MetricsCategory, string[]> = {
+    imageVulnerabilities: ['Deployment', 'Image'],
+    nodeVulnerabilities: ['Node'],
+    policyViolations: ['Alert'],
+    administrativeEvents: ['Administration'],
+    clusterHealth: ['Cluster'],
+    policies: ['WorkflowAdministration'],
+    certificateExpiry: ['Administration'],
+};
+
+// Global resources are not restricted by access scopes, so the permission set
+// must grant them directly.
+const globalScopeResources = new Set(['Administration', 'WorkflowAdministration']);
 
 function PrometheusMetricsLabelGroup({
     labels,
@@ -144,6 +193,40 @@ function PrometheusMetricsFilterGroup({
     );
 }
 
+export function PrometheusMetricsRequiredAccessHint({
+    category,
+}: {
+    category: MetricsCategory;
+}): ReactElement {
+    const resources = requiredReadAccess[category];
+    const hasGlobalResource = resources.some((resource) => globalScopeResources.has(resource));
+    return (
+        <Content
+            component="p"
+            style={{
+                // Rendered outside of the tab's CardBody, so the border spans
+                // the full card width. Padding re-applies the card body inset
+                // to keep the text aligned with the tab content.
+                paddingInline: 'var(--pf-v6-c-card--child--PaddingInlineStart)',
+                paddingBlockStart: 'var(--pf-v6-c-card--first-child--PaddingBlockStart)',
+                paddingBlockEnd: 'var(--pf-t--global--spacer--md)',
+                marginBlockEnd: 'var(--pf-t--global--spacer--md)',
+                borderBottom:
+                    'var(--pf-t--global--border--width--divider--default) solid var(--pf-t--global--border--color--default)',
+            }}
+        >
+            Grant the metrics scraping client read access to the following resources:{' '}
+            {resources.join(', ')}.
+            {hasGlobalResource ? (
+                <>
+                    <br />
+                    (Includes global resources.)
+                </>
+            ) : null}
+        </Content>
+    );
+}
+
 function recordsMatch(a: Record<string, string>, b: Record<string, string>): boolean {
     return (
         Object.keys(a).length === Object.keys(b).length &&
@@ -186,7 +269,7 @@ function hasFiltersInLabels(labels: PrometheusMetricsLabels): boolean {
 
 function metricsHaveFilters(
     descriptors: Record<string, PrometheusMetricsLabels> | undefined,
-    category: PrometheusMetricsCategory,
+    category: MetricsCategory,
     editMode: boolean
 ): boolean {
     const hasFiltersInPredefined = editMode
@@ -200,12 +283,13 @@ function metricsHaveFilters(
 }
 
 type PrometheusMetricsPredefinedMetricTableRowProps = {
-    category: PrometheusMetricsCategory;
+    category: MetricsCategory;
     enabled: boolean;
     metric: string;
     onCustomChange:
         | ((value: unknown, id: string) => Promise<void> | Promise<FormikErrors<FormikValues>>)
         | undefined;
+    origin: 'Predefined' | 'Always-on';
     rowIndex: number;
     showFilters: boolean;
 };
@@ -216,6 +300,7 @@ function PrometheusMetricsPredefinedMetricTableRow({
     category,
     metric,
     onCustomChange,
+    origin,
     showFilters,
 }: PrometheusMetricsPredefinedMetricTableRowProps): ReactElement {
     return (
@@ -244,7 +329,7 @@ function PrometheusMetricsPredefinedMetricTableRow({
                     <strong>{metric}</strong>
                 </label>
             </Td>
-            <Td key={`${category}-${metric}-predefined`}>Predefined</Td>
+            <Td key={`${category}-${metric}-predefined`}>{origin}</Td>
             <Td key={`${category}-${metric}-descriptors`}>
                 <PrometheusMetricsLabelGroup labels={predefinedMetrics[category][metric]} />
             </Td>
@@ -259,7 +344,7 @@ function PrometheusMetricsPredefinedMetricTableRow({
 
 export type PrometheusMetricsTableProps = {
     descriptors: Record<string, PrometheusMetricsLabels> | undefined;
-    category: PrometheusMetricsCategory;
+    category: MetricsCategory;
     onCustomChange:
         | ((value: unknown, id: string) => Promise<void> | Promise<FormikErrors<FormikValues>>)
         | undefined;
@@ -271,6 +356,7 @@ export function PrometheusMetricsTable({
     onCustomChange,
 }: PrometheusMetricsTableProps): ReactElement {
     const showFilters = metricsHaveFilters(descriptors, category, onCustomChange !== undefined);
+    const origin = isAlwaysOnCategory(category) ? 'Always-on' : 'Predefined';
 
     return (
         <Table aria-label={`${category}-metrics-descriptors`} variant="compact">
@@ -301,6 +387,7 @@ export function PrometheusMetricsTable({
                                     category={category}
                                     metric={predefinedMetric}
                                     onCustomChange={onCustomChange}
+                                    origin={origin}
                                     showFilters={showFilters}
                                 />
                             );
@@ -344,11 +431,14 @@ export function PrometheusMetricsTable({
     );
 }
 
-export const categoryTitles: Record<PrometheusMetricsCategory, string> = {
+export const categoryTitles: Record<MetricsCategory, string> = {
     imageVulnerabilities: 'Image vulnerabilities',
     nodeVulnerabilities: 'Node vulnerabilities',
     policyViolations: 'Policy violations',
     administrativeEvents: 'Administrative events',
+    clusterHealth: 'Cluster health',
+    policies: 'Policies',
+    certificateExpiry: 'Certificate expiry',
 };
 
 export function getMetricCount(
@@ -368,19 +458,24 @@ export type PrometheusMetricsTabbedCardProps = {
 export default function PrometheusMetricsTabbedCard({
     privateConfig,
 }: PrometheusMetricsTabbedCardProps): ReactElement {
-    const categories = Object.keys(categoryTitles) as PrometheusMetricsCategory[];
-    const [activeTab, setActiveTab] = useState<PrometheusMetricsCategory>(categories[0]);
+    const categories = Object.keys(categoryTitles) as MetricsCategory[];
+    const [activeTab, setActiveTab] = useState<MetricsCategory>(categories[0]);
 
     return (
         <Card data-testid="prometheus-metrics-config">
             <Tabs
                 activeKey={activeTab}
-                onSelect={(_event, tabKey) => setActiveTab(tabKey as PrometheusMetricsCategory)}
+                onSelect={(_event, tabKey) => setActiveTab(tabKey as MetricsCategory)}
             >
                 {categories.map((category) => {
-                    const config = privateConfig?.metrics?.[category];
-                    const descriptors = config?.descriptors;
-                    const period = config?.gatheringPeriodMinutes || 0;
+                    const alwaysOn = isAlwaysOnCategory(category);
+                    const config = alwaysOn ? undefined : privateConfig?.metrics?.[category];
+                    const descriptors = alwaysOn
+                        ? predefinedMetrics[category]
+                        : config?.descriptors;
+                    const period = alwaysOn
+                        ? alwaysOnGatheringPeriodMinutes
+                        : config?.gatheringPeriodMinutes || 0;
                     const metricCount = getMetricCount(descriptors);
                     const hasMetrics = metricCount > 0;
 
@@ -397,6 +492,9 @@ export default function PrometheusMetricsTabbedCard({
                                 </TabTitleText>
                             }
                         >
+                            {hasMetrics ? (
+                                <PrometheusMetricsRequiredAccessHint category={category} />
+                            ) : null}
                             <CardBody>
                                 {hasMetrics ? (
                                     <>
@@ -410,17 +508,21 @@ export default function PrometheusMetricsTabbedCard({
                                                 default: '1Col',
                                             }}
                                         >
-                                            {period ? (
-                                                <DescriptionListGroup>
-                                                    <DescriptionListTerm>
-                                                        Gathering period
-                                                    </DescriptionListTerm>
-                                                    <DescriptionListDescription>
-                                                        {period}&nbsp;
-                                                        {pluralize('minute', period)}
-                                                    </DescriptionListDescription>
-                                                </DescriptionListGroup>
-                                            ) : null}
+                                            <DescriptionListGroup>
+                                                <DescriptionListTerm>
+                                                    Gathering period
+                                                </DescriptionListTerm>
+                                                <DescriptionListDescription>
+                                                    {period ? (
+                                                        <>
+                                                            {period}&nbsp;
+                                                            {pluralize('minute', period)}
+                                                        </>
+                                                    ) : (
+                                                        '0 minutes (disabled)'
+                                                    )}
+                                                </DescriptionListDescription>
+                                            </DescriptionListGroup>
                                         </DescriptionList>
                                         <PrometheusMetricsTable
                                             descriptors={descriptors}
