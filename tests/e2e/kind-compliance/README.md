@@ -8,6 +8,16 @@ It checks that each cluster used the requested profile, finished the scan, and r
 The Central configuration sets the Scanner V4 CPU requests to 10m each. The default requests left Sensor pending on the four-vCPU runner.
 The matcher uses the small `ci-minimal` vulnerability bundle. The pinned Compliance Operator catalog still references mutable operator and content images.
 
+The same fixture also runs an **admission** suite (`suite=admission`): setup skips the Compliance Operator and provisions no scanner, both
+SecuredCluster CRs enable admission enforcement explicitly and configure the validating webhooks fail-closed, and Bats checks that both
+`policyeval.stackrox.io` validating webhooks intercept Deployment creates for the test namespaces behind ready admission-control endpoints.
+Fail-closed matters for attribution: an unavailable webhook rejects creates instead of silently allowing them, so an accepted create still
+proves the webhook was up and the policy out of scope. The Go test then creates one ephemeral annotation policy scoped to the first cluster's
+Central ID, submits identical Deployments to both clusters, and requires a policy-specific rejection on the scoped cluster plus a persisted
+Deployment on the other. It verifies the ATTEMPTED alert attribution and the ingested Deployment UID in Central, watches a bounded exclusivity
+window for late wrong-cluster alerts, flips the scope to the second cluster, and repeats with fresh workload names. Server-side dry-run probes
+prove policy convergence on both clusters without persisting workloads or raising alerts.
+
 ## Run locally
 
 Use an already provisioned, exclusive Docker daemon on your Linux host. `cloud-provider-kind` watches all kind clusters on the selected daemon.
@@ -49,14 +59,18 @@ suite=tests/e2e/kind-compliance
   provider_pid=$!
   trap 'kill "$provider_pid" 2>/dev/null || true; wait "$provider_pid" || true' EXIT
 
-  "$suite/setup-multicluster-compliance-ci.sh"
-  bats --print-output-on-failure --report-formatter junit --output "$WORK" "$suite/verify.bats"
+  "$suite/setup-multicluster-compliance-ci.sh" admission
+  bats --print-output-on-failure --report-formatter junit --output "$WORK" \
+    --filter-tags admission "$suite/verify.bats"
   source "$WORK/roxie.envrc"
   export ROX_USERNAME=admin
   export PATH="$(go env GOPATH)/bin:$PATH"
-  make -C tests compliance-v2-multicluster-tests
+  make -C tests admission-multicluster-tests
 )
 ```
+
+For the compliance suite, call the setup script without an argument, filter Bats by `--filter-tags compliance`, and run
+`make -C tests compliance-v2-multicluster-tests` instead.
 
 The block stops its provider on exit. Keep the clusters and private workspace if you want to inspect them or repeat the run.
 When finished, delete the clusters from the same shell. If you opened a new shell, repeat the selection above with the **same socket** before deleting.
@@ -71,3 +85,15 @@ env -u DOCKER_CONTEXT DOCKER_HOST="${DOCKER_HOST:?Select the same Docker socket 
 
 Add the `e2e-multicluster-compliance-kind` label and push to the PR branch. Adding the label alone does not start the workflow.
 The job publishes the Bats and Go JUnit reports and collects per-cluster diagnostics. Jira reporting for Bats and Go failures runs in dry-run mode unless the PR has the `ci-test-junit-processing` label.
+
+The admission suite is selected independently of that label, without any new PR label: run the workflow directly with
+
+```bash
+branch=mc-admission                # branch that contains the suite
+tag="$(make --quiet --no-print-directory tag)"  # or any published quay.io/stackrox-io tag, e.g. 4.12.x-350-gc76d76b0fb
+gh workflow run e2e-multicluster-compliance-kind --ref "$branch" -f tag="$tag" -f suite=admission
+gh run watch                       # then pick the run just triggered
+```
+
+The `suite` input must exist in the workflow definition of the dispatched ref, so the branch needs this change landed; the local recipe above works from the checkout alone.
+Both modes share the `multicluster-compliance-kind` job; the `suite` input picks the setup path, the Bats tag filter, the Go make target, and the waited-for images (admission waits for no scanner images).

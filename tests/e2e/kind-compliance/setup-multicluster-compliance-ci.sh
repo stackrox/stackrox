@@ -7,7 +7,12 @@ SUITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../../../scripts/lib.sh
 source "$SUITE_DIR/../../../scripts/lib.sh"
 
-[[ $# -eq 0 ]] || die "usage: ${0##*/}"
+[[ $# -le 1 ]] || die "usage: ${0##*/} [compliance|admission]"
+suite="${1:-compliance}"
+case "$suite" in
+  compliance|admission) ;;
+  *) die "unknown suite '$suite' (expected compliance or admission)" ;;
+esac
 : "${CLUSTERS_FILE:?set CLUSTERS_FILE to the kind-ocp inventory}"
 : "${WORK:?set WORK to a fresh private directory}"
 : "${MAIN_IMAGE_TAG:?set MAIN_IMAGE_TAG to the StackRox image tag}"
@@ -23,8 +28,14 @@ mapfile -t names < <(jq -r 'keys[]' -- "$CLUSTERS_FILE")
 kubeconfigs=()
 for name in "${names[@]}"; do
   kubeconfig="$(jq -r --arg name "$name" '.[$name].kubeconfig' -- "$CLUSTERS_FILE")"
+  context_name="$(jq -r --arg name "$name" '.[$name].context' -- "$CLUSTERS_FILE")"
   [[ -f "$kubeconfig" ]] || die "missing kubeconfig for $name"
-  kubectl --kubeconfig="$kubeconfig" --request-timeout=30s get --raw /readyz >/dev/null
+  # roxie deploys through the kubeconfig's current context, so the inventory
+  # context must match it before any write.
+  current="$(kubectl --kubeconfig="$kubeconfig" config current-context)"
+  [[ "$current" == "$context_name" ]] \
+    || die "kubeconfig for $name has current context '$current', expected inventory context '$context_name'"
+  kubectl --kubeconfig="$kubeconfig" --context "$context_name" --request-timeout=30s get --raw /readyz >/dev/null
   kubeconfigs+=("$kubeconfig")
 done
 
@@ -78,27 +89,46 @@ install_group() (
   "$@"
 )
 
-# Share the budget across both installs so the setup step still has time for roxie.
-co_deadline=$((SECONDS + 25 * 60))
-for i in "${!names[@]}"; do
-  KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
-done
+if [[ "$suite" == compliance ]]; then
+  # Share the budget across both installs so the setup step still has time for roxie.
+  co_deadline=$((SECONDS + 25 * 60))
+  for i in "${!names[@]}"; do
+    KUBECONFIG="${kubeconfigs[i]}" install_group "Installing Compliance Operator on ${names[i]}" install_co
+  done
+fi
 
 roxie_args=(--skip-user-config --tag "$MAIN_IMAGE_TAG" --set roxie.imageRegistry=quay.io/stackrox-io)
+central_args=()
+if [[ "$suite" == admission ]]; then
+  # The admission cases match only deployment metadata, so no scanner is provisioned.
+  central_args+=(--set central.spec.scannerV4.scannerComponent=Disabled)
+fi
 # Keep roxie's CA with the envrc so both are available to later steps.
 # Disconnect stdin so roxie does not print the password in a local terminal.
+# The scanner opt-out must follow --config: roxie merges --config and --set in
+# command-line order, so an earlier --set would be overridden by the file.
 KUBECONFIG="${kubeconfigs[0]}" TMPDIR="$WORK" install_group "Deploying Central on ${names[0]}" \
   "$ROXIE" deploy central "${roxie_args[@]}" \
-  --config "$SUITE_DIR/yaml/roxie-central.yaml" --envrc "$WORK/roxie.envrc" </dev/null
+  --config "$SUITE_DIR/yaml/roxie-central.yaml" "${central_args[@]}" \
+  --envrc "$WORK/roxie.envrc" </dev/null
 # shellcheck source=/dev/null
 source "$WORK/roxie.envrc"
 : "${API_ENDPOINT:?roxie did not provide API_ENDPOINT}"
 : "${ROX_ADMIN_PASSWORD:?roxie did not provide ROX_ADMIN_PASSWORD}"
+
+secured_args=()
+if [[ "$suite" == admission ]]; then
+  # Fail-closed: an unavailable webhook rejects creates on both peers, so an
+  # allowed create still proves the webhook was up and the policy is out of
+  # scope instead of silently passing.
+  secured_args+=(--set securedCluster.spec.admissionControl.failurePolicy=Fail)
+fi
 
 for i in "${!names[@]}"; do
   KUBECONFIG="${kubeconfigs[i]}" install_group "Deploying SecuredCluster on ${names[i]}" \
     "$ROXIE" deploy secured-cluster "${roxie_args[@]}" \
     --config "$SUITE_DIR/yaml/roxie-secured-cluster.yaml" \
     --set "securedCluster.spec.clusterName=${names[i]}" \
-    --set "securedCluster.spec.centralEndpoint=$API_ENDPOINT" </dev/null
+    --set "securedCluster.spec.centralEndpoint=$API_ENDPOINT" \
+    "${secured_args[@]}" </dev/null
 done

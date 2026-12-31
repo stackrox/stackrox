@@ -2,6 +2,8 @@
 
 setup_file() {
   : "${WORK:?set WORK to the private suite workspace}"
+  # The suite selects cases per mode via bats --filter-tags, added in 1.8.0.
+  bats_require_minimum_version 1.8.0
   umask 077
   rm -f -- "$WORK/cluster-ids.json"
 }
@@ -22,6 +24,7 @@ setup() {
     || die "roxie.envrc must supply API_ENDPOINT and ROX_ADMIN_PASSWORD"
 }
 
+# bats test_tags=compliance,admission
 @test "Live clusters are registered in Central" {
   local ids
   ids="$(verify_clusters "$inventory" "$timeout")"
@@ -30,8 +33,14 @@ setup() {
   mv -- "$WORK/cluster-ids.json.tmp" "$WORK/cluster-ids.json"
 }
 
+# bats test_tags=compliance
 @test "Scanner V4 completes a functional image scan" {
   local central
   central="$(jq -c '.[0]' <<<"$inventory")"
   verify_scanning "$central" quay.io/prometheus/busybox:latest "$timeout"
+}
+
+# bats test_tags=admission
+@test "Both validating webhooks are fail-closed for Deployment creates" {
+  verify_webhooks "$inventory" "$timeout"
 }

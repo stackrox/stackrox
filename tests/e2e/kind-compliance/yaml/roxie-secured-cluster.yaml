@@ -10,6 +10,8 @@ securedCluster:
       scannerComponent: Disabled
     admissionControl:
       replicas: 1
+      # Explicit so the policy-evaluation webhook does not depend on defaults.
+      enforcement: Enabled
     sensor:
       resources:
         requests:

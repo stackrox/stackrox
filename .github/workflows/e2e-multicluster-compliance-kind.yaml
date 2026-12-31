@@ -6,6 +6,10 @@ on:
       tag:
         description: Image tag to test. If unset, derive it from the checked-out commit.
         type: string
+      suite:
+        description: Suite to run on the two clusters, compliance or admission.
+        type: string
+        default: compliance
       should-run:
         description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
         type: boolean
@@ -16,6 +20,10 @@ on:
         description: Image tag to test.
         type: string
         required: true
+      suite:
+        description: Suite to run on the two clusters, compliance or admission.
+        type: string
+        default: compliance
 
 permissions:
   contents: read
@@ -29,6 +37,7 @@ jobs:
     timeout-minutes: 220
     env:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
+      SUITE: ${{ inputs.suite || 'compliance' }}
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -52,20 +61,29 @@ jobs:
             echo "MAIN_IMAGE_TAG=$tag"
             echo "OPERATOR_IMAGE_TAG=$operator_tag"
           } >> "$GITHUB_ENV"
+          # Roxie falls back to rhacs-eng because CI publishes the bundle only there.
+          images="stackrox-io/main:$tag
+          stackrox-io/central-db:$tag
+          stackrox-io/stackrox-operator:$operator_tag
+          rhacs-eng/stackrox-operator-bundle:v$operator_tag"
+          if [[ "$SUITE" != admission ]]; then
+            # Only the compliance suite provisions Scanner V4.
+            images="stackrox-io/scanner-v4:$tag
+          stackrox-io/scanner-v4-db:$tag
+          $images"
+          fi
+          {
+            echo "SUITE_IMAGES<<EOF"
+            echo "$images"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
 
       - name: Wait for the kind deployment images
         timeout-minutes: 35
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
           limit: 1800
-          # Roxie falls back to rhacs-eng because CI publishes the bundle only there.
-          image: |
-            stackrox-io/main:${{ env.MAIN_IMAGE_TAG }}
-            stackrox-io/central-db:${{ env.MAIN_IMAGE_TAG }}
-            stackrox-io/scanner-v4:${{ env.MAIN_IMAGE_TAG }}
-            stackrox-io/scanner-v4-db:${{ env.MAIN_IMAGE_TAG }}
-            stackrox-io/stackrox-operator:${{ env.OPERATOR_IMAGE_TAG }}
-            rhacs-eng/stackrox-operator-bundle:v${{ env.OPERATOR_IMAGE_TAG }}
+          image: ${{ env.SUITE_IMAGES }}
 
       - uses: ./.github/actions/job-preamble
         with:
@@ -102,27 +120,31 @@ jobs:
           echo "CLUSTERS_FILE=$CLUSTERS_FILE" >> "$GITHUB_ENV"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      - name: Stand up Central + secured clusters with Compliance Operator
+      - name: Stand up Central and secured clusters
         timeout-minutes: 40
-        run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh
+        run: tests/e2e/kind-compliance/setup-multicluster-compliance-ci.sh "$SUITE"
 
-      - name: Verify cluster registration and Scanner V4
+      - name: Verify cluster registration and suite readiness
         id: verify
         timeout-minutes: 20
         run: |
           mkdir -p multicluster-verify-reports
           bats --report-formatter junit --output multicluster-verify-reports \
-            --print-output-on-failure --show-output-of-passing-tests tests/e2e/kind-compliance/verify.bats
+            --print-output-on-failure --show-output-of-passing-tests \
+            --filter-tags "$SUITE" tests/e2e/kind-compliance/verify.bats
 
-      - name: Run multi-cluster compliance Go tests
-        id: compliance
+      - name: Run multi-cluster suite Go tests
+        id: gotests
         # go test has a 45-minute timeout. Leave time for compilation and JUnit reporting.
         timeout-minutes: 60
         env:
           ROX_USERNAME: admin
         run: |
           source "$WORK/roxie.envrc"
-          make -C tests compliance-v2-multicluster-tests
+          case "$SUITE" in
+            admission) make -C tests admission-multicluster-tests ;;
+            *) make -C tests compliance-v2-multicluster-tests ;;
+          esac
 
       - name: Collect diagnostics
         if: always()
@@ -132,7 +154,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/diag
           cp -f multicluster-verify-reports/report.xml /tmp/diag/verify-report.xml 2>/dev/null || true
-          cp -f tests/report.xml /tmp/diag/compliance-report.xml 2>/dev/null || true
+          cp -f tests/report.xml "/tmp/diag/${SUITE}-report.xml" 2>/dev/null || true
           cp -f tests/test.log /tmp/diag/ 2>/dev/null || true
           [[ -s "${CLUSTERS_FILE:-}" ]] || exit 0
           [[ ! -f "$WORK/cluster-ids.json" ]] || cp "$WORK/cluster-ids.json" /tmp/diag/
@@ -192,8 +214,8 @@ jobs:
           gcp-metrics: false
           directory: multicluster-verify-reports
 
-      - name: Report compliance Go test failures in Jira
-        if: ${{ !cancelled() && steps.compliance.outcome == 'failure' && hashFiles('tests/compliance-v2-multicluster-tests-results/report.xml') != '' }}
+      - name: Report Go test failures in Jira
+        if: ${{ !cancelled() && steps.gotests.outcome == 'failure' && ((inputs.suite == 'admission' && hashFiles('tests/admission-multicluster-tests-results/report.xml') != '') || hashFiles('tests/compliance-v2-multicluster-tests-results/report.xml') != '') }}
         uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
         with:
           dry-run: ${{ !contains(github.event.pull_request.labels.*.name, 'ci-test-junit-processing') }}
@@ -201,4 +223,4 @@ jobs:
           jira-user: ${{ secrets.JIRA_USER }}
           jira-token: ${{ secrets.JIRA_TOKEN }}
           gcp-metrics: false
-          directory: tests/compliance-v2-multicluster-tests-results
+          directory: ${{ inputs.suite == 'admission' && 'tests/admission-multicluster-tests-results' || 'tests/compliance-v2-multicluster-tests-results' }}

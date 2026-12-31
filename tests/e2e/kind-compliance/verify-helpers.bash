@@ -104,6 +104,100 @@ component_serving() {
   ' <<<"$state" >/dev/null
 }
 
+# One bounded snapshot of one cluster: the operator-rendered policyeval webhook
+# must intercept CREATE on deployments, be served by ready admission-control
+# endpoints, be fail-closed (an unavailable webhook then rejects creates, so an
+# allowed create still proves the webhook is up), and exclude only the system
+# namespaces, so the suite's random test namespace still reaches it. Ready
+# endpoints mean the readiness probe passed, which admission control only
+# passes once it holds the settings (cluster ID) from Sensor.
+webhook_snapshot() {
+  local entry="$1" deadline="$2" budget name hook endpoints
+  name="$(jq -er '.key' <<<"$entry")" || return 1
+  budget="$(verification_budget "$deadline" 30)" || return 1
+  hook="$(verify_kubectl "$entry" --request-timeout="${budget}s" \
+    get validatingwebhookconfiguration stackrox -o json)" || return 1
+  budget="$(verification_budget "$deadline" 30)" || return 1
+  endpoints="$(verify_kubectl "$entry" --request-timeout="${budget}s" -n "${ROX_NS:-stackrox}" \
+    get endpoints admission-control -o json)" || return 1
+  jq -e --arg ns "${ROX_NS:-stackrox}" '
+    def excluded: ["stackrox", "kube-system", "kube-public", "istio-system"];
+    ([.webhooks[]? | select(.name == "policyeval.stackrox.io")]) as $webhook
+    | if ($webhook | length) != 1
+    then error("expected exactly one policyeval.stackrox.io webhook, found \($webhook | length)")
+    else $webhook[0] as $wh
+    | if ([$wh.rules[]? | select(((.operations // []) | index("CREATE")) != null
+          and ((.resources // []) | index("deployments")) != null)] | length) == 0
+      then error("policyeval.stackrox.io does not intercept CREATE on deployments")
+      elif ($wh.clientConfig.service.namespace != $ns or $wh.clientConfig.service.name != "admission-control")
+      then error("policyeval.stackrox.io is not served by admission-control in \($ns)")
+      elif $wh.failurePolicy != "Fail"
+      then error("policyeval.stackrox.io is not fail-closed (failurePolicy \($wh.failurePolicy))")
+      elif (($wh.namespaceSelector.matchExpressions // []) | length) != 1
+        or $wh.namespaceSelector.matchExpressions[0].key != "kubernetes.io/metadata.name"
+        or $wh.namespaceSelector.matchExpressions[0].operator != "NotIn"
+      then error("policyeval.stackrox.io has an unexpected namespaceSelector shape")
+      elif [$wh.namespaceSelector.matchExpressions[0].values[]? as $v
+            | select(["stackrox", "kube-system", "kube-public", "istio-system"] | index($v) | not)] | length > 0
+      then error("policyeval.stackrox.io excludes namespaces beyond the system defaults")
+      else true
+      end
+    end
+  ' <<<"$hook" >/dev/null || return 1
+  jq -e '
+    if ([.subsets[]? | select((.addresses | length) > 0)] | length) == 0
+    then error("service admission-control has no ready endpoints")
+    else true
+    end
+  ' <<<"$endpoints" >/dev/null || return 1
+  printf 'fail-closed policyeval webhook intercepts Deployment creates on %s\n' "$name"
+}
+
+webhooks_snapshot() {
+  local inventory="$1" deadline="$2" entry
+  while IFS= read -r entry; do
+    webhook_snapshot "$entry" "$deadline" || return 1
+  done < <(jq -c '.[]' <<<"$inventory")
+}
+
+# Both kubeconfig contexts and the verified Central IDs on stderr, so a failure
+# names the exact cluster it happened on.
+webhook_diagnostics() {
+  local inventory="$1" entry name
+  if [[ -f "$WORK/cluster-ids.json" ]]; then
+    echo "verified Central cluster IDs:"
+    cat "$WORK/cluster-ids.json"
+  fi
+  while IFS= read -r entry; do
+    name="$(jq -er '.key' <<<"$entry")" || continue
+    echo "webhook diagnostics for '$name':"
+    verify_kubectl "$entry" --request-timeout=10s get validatingwebhookconfiguration stackrox -o wide || true
+    verify_kubectl "$entry" --request-timeout=10s -n "${ROX_NS:-stackrox}" \
+      get deployment admission-control -o wide || true
+    verify_kubectl "$entry" --request-timeout=10s -n "${ROX_NS:-stackrox}" \
+      get pods -l app=admission-control -o wide || true
+    verify_kubectl "$entry" --request-timeout=10s -n "${ROX_NS:-stackrox}" \
+      logs deployment/admission-control --tail=30 || true
+  done < <(jq -c '.[]' <<<"$inventory")
+}
+
+verify_webhooks() {
+  local inventory="$1" deadline=$(( SECONDS + $2 )) result delay last
+  while (( SECONDS < deadline )); do
+    if result="$(webhooks_snapshot "$inventory" "$deadline" 2>&1)"; then
+      printf '%s\n' "$result"
+      return 0
+    fi
+    last="$result"
+    delay="$(verification_budget "$deadline" 10)" || break
+    sleep "$delay"
+  done
+
+  echo "Validating webhooks not active on both clusters within ${2}s: ${last:-no complete snapshot}" >&2
+  webhook_diagnostics "$inventory" >&2
+  return 1
+}
+
 scan_probe() {
   local image="$1" deadline="$2" budget request response
   budget="$(verification_budget "$deadline" 240)" || return 1
