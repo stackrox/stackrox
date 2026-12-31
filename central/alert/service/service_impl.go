@@ -29,7 +29,6 @@ import (
 	"github.com/stackrox/rox/pkg/sac/resources"
 	"github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
-	"github.com/stackrox/rox/pkg/sync"
 	"google.golang.org/grpc"
 )
 
@@ -350,26 +349,16 @@ func (s *serviceImpl) ResolveAlerts(ctx context.Context, req *v1.ResolveAlertsRe
 	return &v1.Empty{}, nil
 }
 
-func (s *serviceImpl) checkAlertSAC(ctx context.Context, alert *storage.Alert, c chan error, waitGroup *sync.WaitGroup) {
-	if ok, err := alertSAC.WriteAllowed(ctx, sac.KeyForNSScopedObj(alert.GetDeployment())...); err != nil || !ok {
-		c <- errors.Wrapf(sac.ErrResourceAccessDenied, "alert id %q", alert.GetId())
-	}
-	waitGroup.Done()
-}
-
 func (s *serviceImpl) checkAlertsSAC(ctx context.Context, alerts []*storage.Alert) error {
-	var waitGroup sync.WaitGroup
-	c := make(chan error, len(alerts))
+	var errs []error
 	for _, alert := range alerts {
-		waitGroup.Add(1)
-		go s.checkAlertSAC(ctx, alert, c, &waitGroup)
-	}
-	waitGroup.Wait()
-	if len(c) > 0 {
-		errorList := errorhelpers.NewErrorList(fmt.Sprintf("found %d sac permission denials while resolving alerts", len(c)))
-		for err := range c {
-			errorList.AddError(err)
+		if ok, err := alertSAC.WriteAllowed(ctx, sac.KeyForNSScopedObj(alert.GetDeployment())...); err != nil || !ok {
+			errs = append(errs, errors.Wrapf(sac.ErrResourceAccessDenied, "alert id %q", alert.GetId()))
 		}
+	}
+	if len(errs) > 0 {
+		errorList := errorhelpers.NewErrorList(fmt.Sprintf("found %d sac permission denials while resolving alerts", len(errs)))
+		errorList.AddErrors(errs...)
 		return errorList.ToError()
 	}
 	return nil
