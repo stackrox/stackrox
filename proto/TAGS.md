@@ -100,6 +100,11 @@ Controls how proto fields map to SQL columns in the generated schema.
 
 > **Warning:** Multiple primary keys are highly discouraged. Use composite primary keys via `postgres.IDFromPks(...)` (`pkg/search/postgres/utils.go`) instead.
 
+> **Note:** The generator skips a single-column B-tree index on a table's only
+> primary key, because the primary key already has an index. Keep the tag when
+> an embedding table needs it with `ignore_pk`, for example `Policy.id` for
+> `alerts_policy_id`.
+
 > **Warning:** `sql:"-"` is incompatible with `--no-serialized`. Without a serialized blob, excluded fields would be silently lost on read. The walker panics if it encounters `sql:"-"` in a no-serialized schema. Use `sql:"strategy(bytea)"` for repeated messages you want to keep in the parent table.
 
 **Examples:**
