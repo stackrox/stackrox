@@ -130,24 +130,15 @@ jobs:
           cluster_name="${CLUSTER_NAME_PREFIX}-${hash_truncated}"
           echo "CLUSTER_NAME=${cluster_name}" >> "$GITHUB_ENV"
 
-      - name: Prepare infra args
-        if: inputs.cluster-provisioning-method == 'infra'
-        id: prepare-infra-args
-        env:
-          INFRA_ARGS: ${{ inputs.infra-args }}
-        run: |
-          args=$(echo "$INFRA_ARGS" | grep -v '^$' | paste -sd ',' -)
-          echo "args=$args" >> "$GITHUB_OUTPUT"
-
       - name: Trigger cluster creation via infra
         if: inputs.cluster-provisioning-method == 'infra'
-        uses: stackrox/actions/infra/create-cluster@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/create-cluster@v1
+        uses: stackrox/actions/infra/create-cluster@217d887d08a2884b510fca7cced430234a7fd456
         with:
           token: ${{ secrets.INFRA_TOKEN }}
           flavor: ${{ inputs.infra-flavor }}
           name: ${{ env.CLUSTER_NAME }}
           lifespan: ${{ inputs.infra-lifespan }}
-          args: ${{ steps.prepare-infra-args.outputs.args }}
+          args-multiline: ${{ inputs.infra-args }}
           wait: false
 
       - name: Set up GCloud SDK
