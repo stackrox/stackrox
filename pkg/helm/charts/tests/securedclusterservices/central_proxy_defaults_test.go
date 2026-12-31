@@ -17,6 +17,15 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
+// kubernetes132RenderOpts renders with Kubernetes 1.32, the oldest version the
+// console plugin is deployed on. The proxy defaults follow the plugin's
+// enablement conditions, while Helm's default capabilities are v1.20.
+func kubernetes132RenderOpts() helmUtil.Options {
+	opts := installOpts
+	opts.KubeVersion = "1.32"
+	return opts
+}
+
 // TestCentralProxyDefaults guards the clients.json the chart renders against
 // the permission-set and route constants the Sensor proxy itself uses, so that
 // the two cannot drift apart. The chart is rendered as the operator embeds it,
@@ -82,7 +91,7 @@ monitoring:
 `))
 	require.NoError(t, err)
 
-	rendered, err := helmUtil.Render(ch, values, installOpts)
+	rendered, err := helmUtil.Render(ch, values, kubernetes132RenderOpts())
 	require.NoError(t, err)
 
 	manifest := strings.TrimSpace(rendered["stackrox-secured-cluster-services/templates/sensor-central-proxy-defaults.yaml"])

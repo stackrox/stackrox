@@ -22,3 +22,14 @@ tests:
     env.openshift: false
   expect: |
     .configmaps["sensor-central-proxy-defaults"] | assertThat(. == null)
+- name: "Central proxy defaults are not rendered on Kubernetes below 1.32, matching the console plugin"
+  set:
+    env.openshift: 4
+  capabilities:
+    kubeVersion:
+      version: v1.20.0
+      major: "1"
+      minor: "20"
+  expect: |
+    .configmaps["sensor-central-proxy-defaults"] | assertThat(. == null)
+    .consoleplugins["advanced-cluster-security"] | assertThat(. == null)
