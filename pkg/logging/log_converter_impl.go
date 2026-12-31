@@ -82,6 +82,8 @@ func (z *zapLogConverter) Convert(msg string, level string, module string, conte
 	}
 	if resourceNameKey != "" {
 		event.ResourceName = enc.m[resourceNameKey]
+	} else if resourceIDKey == clusterIDField {
+		event.ResourceName = enc.m[clusterNameField]
 	}
 
 	event.Domain = events.GetDomainFromModule(module)

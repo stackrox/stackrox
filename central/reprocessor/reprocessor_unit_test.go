@@ -84,6 +84,7 @@ func newConnWithCapability(ctrl *gomock.Controller) (*connectionMocks.MockSensor
 	conn := connectionMocks.NewMockSensorConnection(ctrl)
 	mgr := connectionMocks.NewMockManager(ctrl)
 	conn.EXPECT().ClusterID().AnyTimes().Return("a")
+	conn.EXPECT().ClusterName().AnyTimes().Return("cluster-a")
 	conn.EXPECT().HasCapability(centralsensor.TargetedImageCacheInvalidation).AnyTimes().Return(true)
 	mgr.EXPECT().GetConnection("a").AnyTimes().Return(conn)
 	mgr.EXPECT().GetActiveConnections().Return([]connection.SensorConnection{conn})
@@ -562,7 +563,9 @@ func TestReprocessImagesAndResyncDeployments_SkipBrokenSensor(t *testing.T) {
 		riskManager := riskManagerMocks.NewMockManager(ctrl)
 
 		connA.EXPECT().ClusterID().AnyTimes().Return("a")
+		connA.EXPECT().ClusterName().AnyTimes().Return("cluster-a")
 		connB.EXPECT().ClusterID().AnyTimes().Return("b")
+		connB.EXPECT().ClusterName().AnyTimes().Return("cluster-b")
 
 		connManager.EXPECT().GetConnection("a").AnyTimes().Return(connA)
 		connManager.EXPECT().GetConnection("b").AnyTimes().Return(connB)
@@ -646,7 +649,9 @@ func TestReprocessImagesV2AndResyncDeployments_SkipBrokenSensor(t *testing.T) {
 		riskManager := riskManagerMocks.NewMockManager(ctrl)
 
 		connA.EXPECT().ClusterID().AnyTimes().Return("a")
+		connA.EXPECT().ClusterName().AnyTimes().Return("cluster-a")
 		connB.EXPECT().ClusterID().AnyTimes().Return("b")
+		connB.EXPECT().ClusterName().AnyTimes().Return("cluster-b")
 
 		connManager.EXPECT().GetConnection("a").AnyTimes().Return(connA)
 		connManager.EXPECT().GetConnection("b").AnyTimes().Return(connB)

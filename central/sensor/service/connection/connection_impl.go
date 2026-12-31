@@ -55,6 +55,7 @@ var (
 
 type sensorConnection struct {
 	clusterID           string
+	clusterName         string
 	stopSig, stoppedSig concurrency.ErrorSignal
 
 	sendC chan *central.MsgToSensor
@@ -119,6 +120,7 @@ func newConnection(ctx context.Context,
 		queues:        make(map[string]*dedupingqueue.DedupingQueue[string]),
 
 		clusterID:                  cluster.GetId(),
+		clusterName:                cluster.GetName(),
 		clusterMgr:                 clusterMgr,
 		policyMgr:                  policyMgr,
 		networkEntityMgr:           networkEntityMgr,
@@ -183,7 +185,7 @@ func (c *sensorConnection) multiplexedPush(ctx context.Context, msg *central.Msg
 			event.GetEventTypeWithoutPrefix(msg.GetEvent().GetResource()),
 			reason,
 		)
-		c.emitRateLimitedAdminEvent(c.clusterID, reason)
+		c.emitRateLimitedAdminEvent(reason)
 		if vmReport := msg.GetEvent().GetVirtualMachineIndexReport(); vmReport != nil {
 			resourceID := common.VMIndexACKResourceID(vmReport.GetId(), vmReport.GetIndex().GetVsockCid())
 			common.SendSensorACK(ctx, central.SensorACK_NACK, central.SensorACK_VM_INDEX_REPORT, resourceID, centralsensor.SensorACKReasonRateLimited, c)
@@ -211,7 +213,7 @@ func (c *sensorConnection) multiplexedPush(ctx context.Context, msg *central.Msg
 	queue.Push(msg)
 }
 
-func (c *sensorConnection) emitRateLimitedAdminEvent(clusterID, reason string) {
+func (c *sensorConnection) emitRateLimitedAdminEvent(reason string) {
 	if c.adminEventsStream == nil {
 		return
 	}
@@ -220,13 +222,18 @@ func (c *sensorConnection) emitRateLimitedAdminEvent(clusterID, reason string) {
 		return
 	}
 
+	cluster := c.clusterID
+	if c.clusterName != "" {
+		cluster = fmt.Sprintf("%q (%s)", c.clusterName, c.clusterID)
+	}
 	c.adminEventsStream.Produce(&events.AdministrationEvent{
 		Type:         storage.AdministrationEventType_ADMINISTRATION_EVENT_TYPE_GENERIC,
 		Level:        storage.AdministrationEventLevel_ADMINISTRATION_EVENT_LEVEL_WARNING,
 		Domain:       events.DefaultDomain,
-		Message:      fmt.Sprintf("VM index reports from cluster %s are being rate limited: %s", clusterID, reason),
+		Message:      fmt.Sprintf("VM index reports from cluster %s are being rate limited: %s", cluster, reason),
 		ResourceType: adminResources.Cluster,
-		ResourceID:   clusterID,
+		ResourceID:   c.clusterID,
+		ResourceName: c.clusterName,
 		Hint: fmt.Sprintf("VM index reports are being rate limited to avoid overwhelming the system. "+
 			"Consider either: (1) scaling up the Scanner V4 deployments and increasing values of %s or %s, "+
 			"or (2) reducing the index-report frequency in roxagents running in the Virtual Machines.",
@@ -913,6 +920,10 @@ func (c *sensorConnection) Run(ctx context.Context, server central.SensorService
 
 func (c *sensorConnection) ClusterID() string {
 	return c.clusterID
+}
+
+func (c *sensorConnection) ClusterName() string {
+	return c.clusterName
 }
 
 func (c *sensorConnection) HasCapability(capability centralsensor.SensorCapability) bool {
