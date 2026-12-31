@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/httputil/proxy"
-	"github.com/stackrox/rox/pkg/satoken"
 	"github.com/stackrox/rox/pkg/tlsutils"
 	"github.com/stackrox/rox/pkg/utils"
 )
@@ -60,14 +60,25 @@ type Client interface {
 	TestConnectivity() error
 }
 
-// NewClient creates a Client that authenticates with the OLS API using the
-// pod's Kubernetes service account token and trusts the service CA.
+// loadLightspeedToken loads the Lightspeed service account token from its standard Kubernetes mount path.
+func loadLightspeedToken() (string, error) {
+	// Standard Kubernetes mount path for the Lightspeed service account token.
+	const tokenPath = "/var/run/secrets/lightspeed/token"
+	token, err := os.ReadFile(tokenPath)
+	if err != nil {
+		return "", errors.Wrapf(err, "reading Lightspeed token")
+	}
+	return string(token), nil
+}
+
+// NewClient creates a Client that authenticates with the OLS API using a dedicated
+// Lightspeed service account token specified via ROX_LIGHTSPEED_TOKEN_PATH.
 func NewClient() Client {
 	transport := tlsutils.TransportWithServiceCA()
 	transport.Proxy = proxy.FromConfig()
 
 	return &clientImpl{
-		loadToken: satoken.LoadTokenFromFile,
+		loadToken: loadLightspeedToken,
 		endpoint:  LightspeedEndpoint.Setting(),
 		httpClient: &http.Client{
 			Transport: transport,
