@@ -459,8 +459,8 @@ jobs:
     - name: Check scanner-v4-install test case count
       run: |
         actual=$(bats --count tests/e2e/run-scanner-v4-install.bats)
-        if [[ "$actual" != 3 ]]; then
-          echo "Expected 3 scanner-v4-install tests, found $actual. Add new cases to operator e2e (ROX-33131)." >&2
+        if [[ "$actual" != 2 ]]; then
+          echo "Expected 2 scanner-v4-install tests, found $actual. Add new cases to operator e2e (ROX-33131)." >&2
           exit 1
         fi
 

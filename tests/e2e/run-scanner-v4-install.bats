@@ -332,33 +332,6 @@ collect_analysis_data() {
 }
 export -f collect_analysis_data
 
-@test "[Operator] Fresh installation with Scanner V4 enabled" {
-    init
-
-    # shellcheck disable=SC2030,SC2031
-    export ROX_SCANNER_V4="" # Scanner V4 enabled by default.
-    # shellcheck disable=SC2030,SC2031
-    export DEPLOY_STACKROX_VIA_OPERATOR="true"
-
-    _begin "deploy-stackrox"
-
-    VERSION="${OPERATOR_VERSION_TAG}" deploy_stackrox_operator
-    _deploy_stackrox
-
-    _begin "verify"
-
-    verify_scannerV4_deployed "stackrox"
-    verify_deployment_scannerV4_env_var_set "stackrox" "central"
-    verify_deployment_scannerV4_env_var_set "stackrox" "sensor"
-
-    _begin "verify-cert-watchers"
-
-    verify_cert_watcher_running "stackrox" "central-db"
-    verify_cert_watcher_running "stackrox" "scanner-v4-db"
-
-    _end
-}
-
 @test "[Operator] Fresh multi-namespace installation with Scanner V4 enabled" {
     init
 
