@@ -1,0 +1,10 @@
+name: write-all-upper
+on: push
+
+permissions: WRITE-ALL
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok

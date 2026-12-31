@@ -1,0 +1,11 @@
+name: runner-flow-list
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: [self-hosted, ubuntu-latest]
+    steps:
+      - run: echo ok

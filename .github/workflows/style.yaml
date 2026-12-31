@@ -12,6 +12,11 @@ on:
     - opened
     - reopened
     - synchronize
+
+permissions:
+  contents: read
+  pull-requests: read
+
 env:
   ROX_PRODUCT_BRANDING: RHACS_BRANDING
 
@@ -128,6 +133,10 @@ jobs:
           yq --version
           xmlstarlet --version
           pycodestyle --version
+
+      - name: Check workflow hygiene
+        # This job checks out the PR head, which does not have the script if the branch is older than it.
+        run: if [ -s scripts/ci/check-workflow-hygiene.sh ]; then scripts/ci/check-workflow-hygiene.sh; fi
 
       - name: Cache Go dependencies
         uses: ./.github/actions/cache-go-dependencies
