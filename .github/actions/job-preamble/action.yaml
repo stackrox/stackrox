@@ -6,8 +6,24 @@ inputs:
     required: false
     default: 25
   gcp-account:
-    description: 'Account to be used to upload tests data'
-    required: true
+    description: CI service account key. Omit to record metrics separately.
+    required: false
+outputs:
+  started-at:
+    description: Job start time in Unix seconds
+    value: ${{ steps.record_job_info.outputs.started_at }}
+  runner-image:
+    description: Runner image
+    value: ${{ steps.runner-info.outputs.runner_image }}
+  cpu-model:
+    description: CPU model
+    value: ${{ steps.runner-info.outputs.cpu_model }}
+  runner-resources:
+    description: Runner memory and disk capacity
+    value: ${{ steps.runner-info.outputs.runner_resources }}
+  container-runtime:
+    description: Container runtime
+    value: ${{ steps.runner-info.outputs.container_runtime }}
 runs:
   using: composite
   steps:
@@ -185,14 +201,16 @@ runs:
         run: >
           echo "started_at=${EPOCHSECONDS:-$(date -u +%s)}" >> "$GITHUB_OUTPUT"
         post: >
-          source scripts/ci/lib.sh || true;
-          save_job_record "${{ github.job }}" "gha" \
-            outcome "${{ job.status }}" \
-            started_at "${{ steps.record_job_info.outputs.started_at }}" \
-            cut_os_image "${{ steps.runner-info.outputs.runner_image }}" \
-            build "${{ steps.runner-info.outputs.cpu_model }}" \
-            test_target "${{ steps.runner-info.outputs.runner_resources }}" \
-            cut_container_runtime_version "${{ steps.runner-info.outputs.container_runtime }}" || true;
+          if [[ -n "$GCP_SERVICE_ACCOUNT_STACKROX_CI" ]]; then
+            source scripts/ci/lib.sh || true;
+            save_job_record "${{ github.job }}" "gha" \
+              outcome "${{ job.status }}" \
+              started_at "${{ steps.record_job_info.outputs.started_at }}" \
+              cut_os_image "${{ steps.runner-info.outputs.runner_image }}" \
+              build "${{ steps.runner-info.outputs.cpu_model }}" \
+              test_target "${{ steps.runner-info.outputs.runner_resources }}" \
+              cut_container_runtime_version "${{ steps.runner-info.outputs.container_runtime }}" || true;
+          fi;
           free=$(df -BGB --output=avail / | tail -1);
           echo "Free disk space before: ${{ steps.disk-check-cleaned.outputs.free }} [${{ steps.disk-check.outputs.free }} before cleanup], and after: ${free}.";
           if [[ ${free%GB} -lt 5 ]]; then\

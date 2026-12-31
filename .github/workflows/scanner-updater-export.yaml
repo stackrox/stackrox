@@ -29,8 +29,6 @@ on:
         type: boolean
         default: false
     secrets:
-      GCP_SERVICE_ACCOUNT_STACKROX_CI:
-        required: true
       SLACK_ONCALL_SCANNER_WEBHOOK:
         required: true
 
@@ -119,9 +117,9 @@ jobs:
         persist-credentials: false
 
     - uses: ./.github/actions/job-preamble
+      id: preamble
       with:
         free-disk-space: 50
-        gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
     - name: Preserve source validator
       run: cp .github/workflows/scripts/scanner-updater-validate-source.sh "$RUNNER_TEMP/scanner-updater-validate-source.sh"
@@ -212,11 +210,43 @@ jobs:
         echo "Uploaded $src -> $GCS_OBJECT (digest=$digest)"
 
     - name: Checkout repository (cleanup)
+      id: cleanup-checkout
       uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
       if: always()
       with:
         fetch-depth: 0
         persist-credentials: false
+
+    # Authenticate after the last checkout so the credentials survive until the insert.
+    - name: Authenticate for CI metrics
+      id: metrics-auth
+      if: always() && steps.preamble.outputs.started-at != '' && steps.cleanup-checkout.outcome == 'success'
+      continue-on-error: true
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project_id: acs-san-stackroxci
+
+    - name: Record CI metrics
+      if: always() && steps.metrics-auth.outcome == 'success'
+      continue-on-error: true
+      env:
+        JOB_STATUS: ${{ job.status }}
+        STARTED_AT: ${{ steps.preamble.outputs.started-at }}
+        RUNNER_IMAGE: ${{ steps.preamble.outputs.runner-image }}
+        CPU_MODEL: ${{ steps.preamble.outputs.cpu-model }}
+        RUNNER_RESOURCES: ${{ steps.preamble.outputs.runner-resources }}
+        CONTAINER_RUNTIME: ${{ steps.preamble.outputs.container-runtime }}
+      shell: bash
+      run: |
+        source scripts/ci/lib.sh
+        save_job_record "$GITHUB_JOB" gha \
+          outcome "$JOB_STATUS" \
+          started_at "$STARTED_AT" \
+          cut_os_image "$RUNNER_IMAGE" \
+          build "$CPU_MODEL" \
+          test_target "$RUNNER_RESOURCES" \
+          cut_container_runtime_version "$CONTAINER_RUNTIME"
 
   notify:
     needs: [recheck, update]
