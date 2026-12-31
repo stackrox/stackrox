@@ -506,7 +506,7 @@ const rules = {
     },
 };
 
-const pluginKey = 'accessibility'; // key of pluginAccessibility in eslint.config.js file
+const pluginKey = 'accessibility'; // key of pluginAccessibility in eslint configuration file
 
 const pluginAccessibility = {
     meta: {
@@ -514,7 +514,7 @@ const pluginAccessibility = {
         version: '0.0.1',
     },
     rules,
-    // ...pluginAccessibility.configs.recommended.rules means all rules in eslint.config.js file.
+    // ...pluginAccessibility.configs.recommended.rules means all rules in eslint configuration file.
     configs: {
         recommended: {
             rules: Object.fromEntries(

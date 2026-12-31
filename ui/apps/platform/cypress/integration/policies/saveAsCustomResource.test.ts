@@ -56,7 +56,10 @@ describe('Save policies as Custom Resource', () => {
                         cy.get('button:contains("Yes")').click();
                         return waitForRequests();
                     })
-                    .then(({ request, response }) => {
+                    .then((interceptions) => {
+                        const { request, response } = Array.isArray(interceptions)
+                            ? interceptions[0]
+                            : interceptions;
                         expect(request.body).to.deep.equal({ ids: [policyId] });
                         expect(response.headers).to.have.property(
                             'content-type',
@@ -103,7 +106,10 @@ describe('Save policies as Custom Resource', () => {
                     cy.get('button:contains("Yes")').click();
                     return waitForRequests();
                 })
-                .then(({ request, response }) => {
+                .then((interceptions) => {
+                    const { request, response } = Array.isArray(interceptions)
+                        ? interceptions[0]
+                        : interceptions;
                     // Request has policy ids.
                     expect(request.body.ids).to.have.length(2);
                     expect(response.headers).to.have.property('content-type', 'application/zip');
@@ -147,7 +153,10 @@ describe('Save policies as Custom Resource', () => {
                         cy.get('button:contains("Yes")').click();
                         return waitForRequests();
                     })
-                    .then(({ request, response }) => {
+                    .then((interceptions) => {
+                        const { request, response } = Array.isArray(interceptions)
+                            ? interceptions[0]
+                            : interceptions;
                         // Request has expected policy id.
                         expect(request.body).to.deep.equal({ ids: [policyId] });
                         expect(response.headers).to.have.property(

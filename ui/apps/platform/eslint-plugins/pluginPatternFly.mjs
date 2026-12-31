@@ -762,7 +762,7 @@ const rules = {
     },
 };
 
-const pluginKey = 'patternfly'; // key of pluginPatternFly in eslint.config.js file
+const pluginKey = 'patternfly'; // key of pluginPatternFly in eslint configuration file
 
 const pluginPatternFly = {
     meta: {
@@ -770,7 +770,7 @@ const pluginPatternFly = {
         version: '0.0.1',
     },
     rules,
-    // ...pluginPatternFly.configs.recommended.rules means all rules in eslint.config.js file.
+    // ...pluginPatternFly.configs.recommended.rules means all rules in eslint configuration file.
     configs: {
         recommended: {
             rules: Object.fromEntries(
