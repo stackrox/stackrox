@@ -1,3 +1,5 @@
+//go:build !version_bump_check
+
 package versioncompatibility
 
 import (

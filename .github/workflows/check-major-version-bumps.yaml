@@ -1,0 +1,87 @@
+name: Check major version bumps consistency
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    if: github.repository == 'stackrox/stackrox'
+    name: Check bump history covers the build version
+    runs-on: ubuntu-24.04
+    steps:
+      # fetch-depth: 0 is required so that `make tag` (git describe) sees
+      # all tags reachable from the checked-out commit and reports the real
+      # build version.
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+
+      # Avoids re-downloading the module graph on every run; the cache is
+      # saved on master pushes (this workflow runs there) and restored on
+      # PR runs, same as the unit-tests workflow.
+      - uses: ./.github/actions/cache-go-dependencies
+
+      - name: Show build version
+        run: make --quiet --no-print-directory tag
+
+      # Runs the version_bump_check-tagged tests with the real version
+      # injected via ldflags (scripts/go-test.sh -> scripts/go-tool.sh ->
+      # status.sh -> `make tag`). Unlike unit-tests.yaml, BUILD_TAG is NOT
+      # pinned here, so the tests do not skip. They fail if the version
+      # builds are stamped with is not covered by
+      # pkg/version/productstreams/major_version_bumps.yaml (an unrecorded
+      # major version bump) or is a phantom version (a Y-stream past a
+      # recorded bump point).
+      #
+      # The version_bump_check build tag selects
+      # pkg/version/versioncompatibility/version_bump_check_test.go, which
+      # is not compiled anywhere else: the unit-tests workflow pins
+      # BUILD_TAG=0.0.0 (for Go test caching) and does not use the tag.
+      #
+      # The job is intentionally not part of any required check context: it
+      # never blocks PR merges, its failure surfaces as a red non-required
+      # check on every subsequent PR and master push until the bump file is
+      # fixed.
+      - name: Run the bump history check test
+        env:
+          GOTAGS: version_bump_check
+        # tee feeds make generate-junit-reports (expecting test-output/test.log);
+        # the job's bash uses -o pipefail, so the tee pipeline still fails the step.
+        run: |
+          mkdir -p test-output
+          scripts/go-test.sh -v -timeout 5m ./pkg/version/versioncompatibility 2>&1 | tee test-output/test.log
+
+      # junit2jira deduplicates: while master is broken every PR fails this
+      # check, but the failures accumulate as comments on a single ticket
+      # instead of filing duplicates. Following unit-tests.yaml, Jira issues
+      # are only created from master pushes; PR runs stay dry-run (a PR
+      # failure is never caused by the PR itself, as PRs cannot create
+      # tags, and the master push after merge files the ticket anyway).
+      - name: Generate junit report
+        if: failure()
+        run: make generate-junit-reports
+
+      - name: Report test failures to Jira
+        if: failure()
+        uses: stackrox/actions/test/junit2jira@55ceecfe93bd353dbca4682b12842ceca6301fa2 # ratchet:stackrox/actions/test/junit2jira@v1.0.50
+        with:
+          dry-run: ${{ github.event_name != 'push' }}
+          enable-auto-priority: true
+          jira-user: ${{ secrets.JIRA_USER }}
+          jira-token: ${{ secrets.JIRA_TOKEN }}
+          gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
+          directory: 'junit-reports'
