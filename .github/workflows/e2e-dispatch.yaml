@@ -221,6 +221,21 @@ jobs:
       group: e2e-nongroovy-tests-gke-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
       cancel-in-progress: true
 
+  e2e-nongroovy-tests-kind-ocp:
+    needs: [ detect-changes, wait-for-images, should-dispatch ]
+    if: >-
+      github.event_name == 'pull_request'
+      && !github.event.pull_request.draft
+      && !github.event.pull_request.head.repo.fork
+      && needs.detect-changes.outputs.ui_only != 'true'
+    uses: ./.github/workflows/e2e-nongroovy-tests-kind-ocp.yaml
+    with:
+      tag: ${{ needs.wait-for-images.outputs.tag }}
+    secrets: inherit
+    concurrency:
+      group: e2e-nongroovy-tests-kind-ocp-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+      cancel-in-progress: true
+
   e2e-nongroovy-tests-gke-konflux:
     needs: [ wait-for-konflux-images, should-dispatch ]
     uses: ./.github/workflows/e2e-nongroovy-tests-gke-konflux.yaml
