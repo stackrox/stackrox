@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # The central CR and its operands are gone in the previous step.
 # Scanner V2 - including the secured-cluster "local scanner" that the reconciler used to
 # create on OpenShift once the central scanner was gone - has been removed, so the
@@ -11,8 +12,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: scanner-v4-matcher
+  namespace: {{ $sc_namespace }}

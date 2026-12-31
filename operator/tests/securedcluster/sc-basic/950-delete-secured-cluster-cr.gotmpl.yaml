@@ -1,6 +1,8 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: kuttl.dev/v1beta1
 kind: TestStep
 delete:
 - apiVersion: platform.stackrox.io/v1alpha1
   kind: SecuredCluster
   name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}

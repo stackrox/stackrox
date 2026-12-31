@@ -58,7 +58,6 @@ render_template() {
     fi
     (cd "$KUTTL_TEMPLATE_DIR" && go run . \
         --namespace kuttl-validate \
-        --var operator_ns=stackrox-operator-system \
         "${var_args[@]}" \
         "$abs_file")
 }

@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -57,3 +58,42 @@ kind: Pod
 metadata:
   labels:
     app: sensor
+{{ if ne $sc_namespace .Namespace }}
+---
+# In "separate" mode, SecuredCluster pods live in the kuttl-sc namespace, so
+# their absence must be asserted there as well.
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: kuttl-sc
+  labels:
+    app: admission-control
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: kuttl-sc
+  labels:
+    app: collector
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: kuttl-sc
+  labels:
+    app: sensor
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: kuttl-sc
+  labels:
+    app: scanner-v4-db
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  namespace: kuttl-sc
+  labels:
+    app: scanner-v4-indexer
+{{ end }}

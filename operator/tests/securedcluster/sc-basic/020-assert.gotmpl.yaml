@@ -1,11 +1,13 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: kuttl.dev/v1beta1
 kind: TestAssert
 collectors:
-- command: retry-kubectl.sh describe securedcluster.platform.stackrox.io -n $NAMESPACE stackrox-secured-cluster-services
+- command: retry-kubectl.sh describe securedcluster.platform.stackrox.io -n {{ $sc_namespace }} stackrox-secured-cluster-services
 resourceRefs:
 - apiVersion: platform.stackrox.io/v1alpha1
   kind: SecuredCluster
   name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}
   ref: securedcluster_cr
 assertAll:
 - celExpr: "securedcluster_cr.status.clusterName == 'testing-cluster'"

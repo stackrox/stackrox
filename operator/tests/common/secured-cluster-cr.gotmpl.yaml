@@ -1,8 +1,17 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: platform.stackrox.io/v1alpha1
 kind: SecuredCluster
 metadata:
   name: stackrox-secured-cluster-services
+  {{- if ne $sc_namespace .Namespace }}
+  namespace: kuttl-sc
+  {{- end }}
 spec:
+  {{- if ne $sc_namespace .Namespace }}
+  # Central runs in the kuttl-generated test namespace, so it must be addressed
+  # across namespace boundaries.
+  centralEndpoint: central.{{ .Namespace }}.svc:443
+  {{- end }}
   clusterName: testing-cluster
   imagePullSecrets:
   - name: e2e-test-pull-secret
@@ -16,6 +25,16 @@ spec:
       requests:
         memory: 100Mi
         cpu: 100m
+  # Pin the delegated indexer to a single replica: the chart default is 2
+  # replicas with autoscaling, but the test assertions expect exactly 1.
+  # (In "same" mode the SC-side indexer is not deployed at all, because
+  # Central runs in the same namespace, so this is inert there.)
+  scannerV4:
+    indexer:
+      scaling:
+        autoScaling: Disabled
+        minReplicas: 1
+        replicas: 1
   perNode:
     collector:
       resources:

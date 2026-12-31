@@ -39,3 +39,4 @@ tests/*/*/init-bundle.yaml
 
 # Backups for what we've edited with sed
 *.bak
+tests/*/*/crs.yaml

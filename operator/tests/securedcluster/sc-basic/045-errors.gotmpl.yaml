@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # Make kuttl ignore this file unless running against openshift.
 apiVersion: kuttl.dev/v1beta1
 kind: TestFile
@@ -9,6 +10,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: sensor
+  namespace: {{ $sc_namespace }}
 spec:
   template:
     spec:
@@ -20,6 +22,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: admission-control
+  namespace: {{ $sc_namespace }}
 spec:
   template:
     spec:
@@ -31,6 +34,7 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: collector
+  namespace: {{ $sc_namespace }}
 spec:
   template:
     spec:

@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # Make kuttl ignore this file unless running against openshift.
 apiVersion: kuttl.dev/v1beta1
 kind: TestFile
@@ -85,48 +86,58 @@ apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: admission-control-use-scc
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: admission-control-watch-config
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: collector-use-scc
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: manage-namespace
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: stackrox-admission-control-psp
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: stackrox-collector-psp
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: RoleBinding
 metadata:
   name: stackrox-sensor-psp
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: Role
 metadata:
   name: edit
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: Role
 metadata:
   name: use-privileged-scc
+  namespace: {{ $sc_namespace }}
 ---
 apiVersion: authorization.openshift.io/v1
 kind: Role
 metadata:
   name: watch-config
+  namespace: {{ $sc_namespace }}

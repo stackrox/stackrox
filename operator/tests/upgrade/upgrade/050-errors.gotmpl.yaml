@@ -1,0 +1,36 @@
+# Make kuttl ignore this file unless running in "separate" SecuredCluster namespace mode.
+apiVersion: kuttl.dev/v1beta1
+kind: TestFile
+testRunSelector:
+  matchLabels:
+    sc_ns_mode: separate
+---
+# All Scanner V4 operands must be gone after Scanner V4 was disabled: the
+# indexer, matcher and db on the Central side, and the delegated indexer and db
+# on the SecuredCluster side.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-indexer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-matcher
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-db
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-indexer
+  namespace: kuttl-sc
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-v4-db
+  namespace: kuttl-sc

@@ -1,3 +1,4 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 # Make kuttl ignore this file unless running against openshift.
 apiVersion: kuttl.dev/v1beta1
 kind: TestFile
@@ -9,6 +10,7 @@ apiVersion: platform.stackrox.io/v1alpha1
 kind: SecuredCluster
 metadata:
   name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}
 spec:
   admissionControl:
     hostAliases: []

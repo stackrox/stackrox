@@ -1,6 +1,8 @@
+{{ $sc_namespace := .Vars.sc_namespace | default .Namespace }}
 apiVersion: platform.stackrox.io/v1alpha1
 kind: SecuredCluster
 metadata:
   name: stackrox-secured-cluster-services
+  namespace: {{ $sc_namespace }}
 spec:
   clusterName: testing-cluster-newname
