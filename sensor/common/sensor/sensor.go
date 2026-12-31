@@ -63,11 +63,12 @@ var (
 type Sensor struct {
 	centralEndpoint string
 
-	configHandler config.Handler
-	detector      detector.Detector
-	imageService  image.Service
-	components    []common.SensorComponent
-	apiServices   []pkgGRPC.APIService
+	configHandler   config.Handler
+	detector        detector.Detector
+	imageService    image.Service
+	components      []common.SensorComponent
+	apiServices     []pkgGRPC.APIService
+	apiServiceStops []func()
 
 	server          pkgGRPC.API
 	webhookServer   pkgGRPC.API
@@ -141,6 +142,16 @@ func NewSensor(
 // AddAPIServices adds the api services to the sensor. It should be called PRIOR to Start()
 func (s *Sensor) AddAPIServices(services ...pkgGRPC.APIService) {
 	s.apiServices = append(s.apiServices, services...)
+}
+
+// AddStoppableAPIService registers a service that Sensor stops before its components and gRPC server.
+// It must be called before Start.
+func (s *Sensor) AddStoppableAPIService(service interface {
+	pkgGRPC.APIService
+	Stop()
+}) {
+	s.AddAPIServices(service)
+	s.apiServiceStops = append(s.apiServiceStops, service.Stop)
 }
 
 // AddNotifiable adds a common.Notifiable component to the list of components that will be notified of any connectivity
@@ -417,6 +428,10 @@ func (s *Sensor) Stop() {
 	})
 	if cc != nil {
 		cc.Stop()
+	}
+
+	for _, stop := range s.apiServiceStops {
+		stop()
 	}
 
 	for _, c := range s.components {

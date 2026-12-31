@@ -306,7 +306,7 @@ func CreateSensor(cfg *CreateOptions) (*sensor.Sensor, error) {
 	activityChan := make(chan *sensorInternal.FileActivity)
 	fileSystemPipeline := filesystemPipeline.NewFileSystemPipeline(policyDetector, storeProvider.Entities(), activityChan, internalMessageDispatcher)
 	fileSystemService := filesystemService.NewService(fileSystemPipeline, activityChan)
-	apiServices = append(apiServices, fileSystemService)
+	s.AddStoppableAPIService(fileSystemService)
 
 	if admCtrlSettingsMgr != nil {
 		apiServices = append(apiServices, admissioncontroller.NewManagementService(admCtrlSettingsMgr, admissioncontroller.AlertHandlerSingleton()))
