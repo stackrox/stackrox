@@ -561,6 +561,62 @@ func TestSearchListDeployments(t *testing.T) {
 	}
 }
 
+func TestSearchListDeploymentsByImage(t *testing.T) {
+	ctx := sac.WithAllAccess(t.Context())
+	testDB := pgtest.ForT(t)
+	deploymentDS, err := GetTestPostgresDataStore(t, testDB.DB)
+	require.NoError(t, err)
+
+	imageID := uuid.NewV4().String()
+	deploymentIDs := []string{
+		"00000000-0000-4000-8000-000000000001",
+		"00000000-0000-4000-8000-000000000002",
+	}
+	for i, id := range deploymentIDs {
+		namespace := fmt.Sprintf("namespace-%d", i)
+		image := &storage.ContainerImage{IdV2: imageID}
+		require.NoError(t, deploymentDS.UpsertDeployment(ctx, &storage.Deployment{
+			Id:          id,
+			Name:        "deployment",
+			ClusterId:   testconsts.Cluster1,
+			ClusterName: "cluster-1",
+			Namespace:   namespace,
+			NamespaceId: testconsts.Cluster1 + namespace,
+			Containers: []*storage.Container{
+				{Name: "first", Image: image},
+				{Name: "second", Image: image},
+			},
+		}))
+	}
+
+	query, err := pkgSearch.ParseQuery(fmt.Sprintf(`Image ID:"%s"`, imageID))
+	require.NoError(t, err)
+	count, err := deploymentDS.Count(ctx, query)
+	require.NoError(t, err)
+	require.Equal(t, len(deploymentIDs), count)
+
+	query.Pagination = &v1.QueryPagination{
+		SortOptions: []*v1.QuerySortOption{
+			{Field: pkgSearch.DeploymentName.String()},
+			{Field: pkgSearch.DeploymentID.String()},
+		},
+		Limit: 10,
+	}
+	list, err := deploymentDS.SearchListDeployments(ctx, query)
+	require.NoError(t, err)
+	require.Len(t, list, count)
+	for i, id := range deploymentIDs {
+		assert.Equal(t, id, list[i].GetId())
+	}
+
+	query.Pagination.Limit = 1
+	query.Pagination.Offset = 1
+	list, err = deploymentDS.SearchListDeployments(ctx, query)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, deploymentIDs[1], list[0].GetId())
+}
+
 func TestContainerImagesView(t *testing.T) {
 	testutils.MustUpdateFeature(t, features.FlattenImageData, true)
 	ctx := sac.WithAllAccess(context.Background())
