@@ -375,4 +375,27 @@ message ScannerHealthInfo {
 
   // Collection of errors that occurred while trying to obtain scanner health info.
   repeated string status_errors = 5;
+
+  ScannerV4DatabaseStatus database_status = 6;
+}
+
+// ScannerV4DatabaseStatus reports the state of the PostgreSQL server backing a Scanner V4
+// deployment.
+message ScannerV4DatabaseStatus {
+  enum Mode {
+    // Not reported.
+    MODE_INVALID = 0;
+    // Running the PostgreSQL major version expected.
+    MODE_NORMAL = 1;
+    // Running a different major version than expected version.
+    MODE_FALLBACK = 2;
+  }
+
+  Mode mode = 1;
+
+  // PostgreSQL version the server reports, e.g. "15.17".
+  string running_postgres_version = 2;
+  // PostgreSQL major Scanner V4 expects, e.g. "16".
+  string expected_postgres_version = 3;
+  google.protobuf.Timestamp last_updated = 4;
 }

@@ -27,6 +27,7 @@ var (
 		},
 		user.With(permissions.View(resources.Administration)): {
 			v1.IntegrationHealthService_GetVulnDefinitionsInfo_FullMethodName,
+			v1.IntegrationHealthService_GetScannerV4DatabaseStatus_FullMethodName,
 		},
 	})
 )
@@ -36,6 +37,7 @@ type serviceImpl struct {
 
 	datastore            datastore.DataStore
 	vulnDefsInfoProvider scanners.VulnDefsInfoProvider
+	dbStatusProvider     scanners.DatabaseStatusProvider
 }
 
 // RegisterServiceServer registers this service with the given gRPC Server.
@@ -106,4 +108,17 @@ func (s *serviceImpl) GetVulnDefinitionsInfo(_ context.Context, req *v1.VulnDefi
 		return nil, errors.Errorf("failed to obtain vulnerability definitions information: %v", err)
 	}
 	return info, nil
+}
+
+// GetScannerV4DatabaseStatus returns the state of the PostgreSQL server backing Scanner
+// V4 in Central cluster. An empty response means Scanner V4 is not deployed.
+func (s *serviceImpl) GetScannerV4DatabaseStatus(ctx context.Context, _ *v1.Empty) (*v1.GetScannerV4DatabaseStatusResponse, error) {
+	status, err := s.dbStatusProvider.GetDatabaseStatus(ctx)
+	if errors.Is(err, scanners.ErrNoScannerV4) {
+		return &v1.GetScannerV4DatabaseStatusResponse{}, nil
+	}
+	if err != nil {
+		return nil, errors.Wrap(err, "retrieving the Scanner V4 database status")
+	}
+	return &v1.GetScannerV4DatabaseStatusResponse{Status: status}, nil
 }

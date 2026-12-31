@@ -2051,6 +2051,22 @@
                 "integer": 4
               }
             ]
+          },
+          {
+            "name": "ScannerV4DatabaseStatus.Mode",
+            "enum_fields": [
+              {
+                "name": "MODE_INVALID"
+              },
+              {
+                "name": "MODE_NORMAL",
+                "integer": 1
+              },
+              {
+                "name": "MODE_FALLBACK",
+                "integer": 2
+              }
+            ]
           }
         ],
         "messages": [
@@ -2798,6 +2814,36 @@
                 "name": "status_errors",
                 "type": "string",
                 "is_repeated": true
+              },
+              {
+                "id": 6,
+                "name": "database_status",
+                "type": "ScannerV4DatabaseStatus"
+              }
+            ]
+          },
+          {
+            "name": "ScannerV4DatabaseStatus",
+            "fields": [
+              {
+                "id": 1,
+                "name": "mode",
+                "type": "Mode"
+              },
+              {
+                "id": 2,
+                "name": "running_postgres_version",
+                "type": "string"
+              },
+              {
+                "id": 3,
+                "name": "expected_postgres_version",
+                "type": "string"
+              },
+              {
+                "id": 4,
+                "name": "last_updated",
+                "type": "google.protobuf.Timestamp"
               }
             ]
           }

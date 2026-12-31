@@ -14,6 +14,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/generated/storage"
+	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/scannerv4/client"
 	s4ClientMocks "github.com/stackrox/rox/pkg/scannerv4/client/mocks"
@@ -662,5 +663,61 @@ func createVulnerabilityReportFromIndexReport(indexReport *v4.IndexReport, vulnC
 		PackageVulnerabilities: packageVulns,
 		Vulnerabilities:        vulns,
 		Notes:                  []v4.VulnerabilityReport_Note{},
+	}
+}
+
+func TestGetDatabaseStatus(t *testing.T) {
+	cases := map[string]struct {
+		metadata    *v4.IndexerMetadata
+		clientErr   error
+		expected    *storage.ScannerV4DatabaseStatus
+		expectedErr string
+	}{
+		"reports the versions the indexer sends": {
+			metadata: &v4.IndexerMetadata{
+				DatabaseStatus: &v4.DatabaseStatus{RunningVersion: "15.17", ExpectedVersion: "16"},
+			},
+			expected: &storage.ScannerV4DatabaseStatus{
+				Mode:                    storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
+				RunningPostgresVersion:  "15.17",
+				ExpectedPostgresVersion: "16",
+			},
+		},
+		"an indexer too old to answer leaves the state unknown": {
+			clientErr: client.ErrMetadataUnsupported,
+			expected:  &storage.ScannerV4DatabaseStatus{Mode: storage.ScannerV4DatabaseStatus_MODE_INVALID},
+		},
+		"an indexer that reports no database status is not a verdict": {
+			metadata: &v4.IndexerMetadata{},
+		},
+		"any other failure is an error": {
+			clientErr:   errors.New("connection refused"),
+			expectedErr: "pulling metadata from indexer",
+		},
+	}
+
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			scannerClient := s4ClientMocks.NewMockScanner(ctrl)
+			scannerClient.EXPECT().GetIndexerMetadata(gomock.Any()).Return(c.metadata, c.clientErr)
+			s := scannerv4{scannerClient: scannerClient}
+
+			actual, err := s.GetDatabaseStatus(context.Background())
+
+			if c.expectedErr != "" {
+				assert.ErrorContains(t, err, c.expectedErr)
+				assert.Nil(t, actual)
+				return
+			}
+			require.NoError(t, err)
+			if c.expected == nil {
+				assert.Nil(t, actual)
+				return
+			}
+			assert.NotNil(t, actual.GetLastUpdated(), "every reported status records when it was read")
+			actual.LastUpdated = nil
+			protoassert.Equal(t, c.expected, actual)
+		})
 	}
 }

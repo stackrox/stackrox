@@ -13,7 +13,7 @@ var (
 )
 
 func initialize() {
-	as = New(datastore.Singleton(), imageintegration.VulnDefsInfoProvider())
+	as = New(datastore.Singleton(), imageintegration.VulnDefsInfoProvider(), imageintegration.DatabaseStatusProvider())
 }
 
 // Singleton provides the instance of the Service interface to register.

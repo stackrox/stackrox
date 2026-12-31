@@ -146,6 +146,18 @@ func PopulateLocalScannerStatus(localScannerHealthInfo *storage.ScannerHealthInf
 	if fraction < degradedLocalScannerThreshold {
 		return storage.ClusterHealthStatus_UNHEALTHY
 	}
+
+	// Nil when the scanner reports no database status at all, which is not a verdict.
+	if dbStatus := localScannerHealthInfo.GetDatabaseStatus(); dbStatus != nil {
+		if dbStatus.GetMode() == storage.ScannerV4DatabaseStatus_MODE_INVALID {
+			return storage.ClusterHealthStatus_UNHEALTHY
+		}
+		// A database on the previous major still serves scans, so a fallback only degrades.
+		if dbStatus.GetMode() == storage.ScannerV4DatabaseStatus_MODE_FALLBACK {
+			return storage.ClusterHealthStatus_DEGRADED
+		}
+	}
+
 	if fraction < healthyLocalScannerThreshold {
 		return storage.ClusterHealthStatus_DEGRADED
 	}
