@@ -43,8 +43,9 @@ class JiraClient:
         # - duedate: "defines internal deadline for releasing a version with the fix"
         # - customfield_10001: Team field
         # - customfield_10840: Severity field - "contains the CVE severity rating which affects urgency"
+        # - labels: Used by the CI-failure backporter to detect the CI_Failure label
         # TODO: Add SLA Date field once discovered - "informs about the legally binding deadline for Red Hat"
-        fields = "fixVersions,versions,summary,status,assignee,components,customfield_10001,priority,duedate,customfield_10840"
+        fields = "fixVersions,versions,summary,status,assignee,components,labels,customfield_10001,priority,duedate,customfield_10840"
         url = f"https://{self.base_url}/rest/api/3/issue/{issue_key}?fields={fields}"
 
         req = Request(url)
@@ -112,6 +113,7 @@ class JiraClient:
             assignee=assignee,
             team=team,
             component=component,
+            labels=fields.get("labels") or [],
             status=status,
             priority=priority,
             severity=severity,
