@@ -369,15 +369,19 @@ func (c *sensorConnection) handleMessage(ctx context.Context, msg *central.MsgFr
 }
 
 func shallDedupe(msg *central.MsgFromSensor) bool {
+	ev := msg.GetEvent()
+	if ev.GetAction() == central.ResourceAction_REMOVE_RESOURCE {
+		// A late deploy-time scan result can replace a queued alert removal
+		// but cannot mark the deployment inactive on runtime alerts.
+		return ev.GetAlertResults() == nil
+	}
+
 	// Special handling of node inventory and node indexes for Sensor version 4.6 and earlier.
 	// NodeInventory and NodeIndex should never be deduped. Despite the packages/images to scan may be the same,
 	// the vulnerabilities database in scanner may get updated and new vulnerabilities may affect those packages.
-	ev := msg.GetEvent()
-	if ev.GetAction() != central.ResourceAction_REMOVE_RESOURCE {
-		if ev.GetNodeInventory() != nil || ev.GetIndexReport() != nil ||
-			ev.GetVirtualMachine() != nil || ev.GetVirtualMachineIndexReport() != nil {
-			return false
-		}
+	if ev.GetNodeInventory() != nil || ev.GetIndexReport() != nil ||
+		ev.GetVirtualMachine() != nil || ev.GetVirtualMachineIndexReport() != nil {
+		return false
 	}
 	return ev.GetAction() != central.ResourceAction_CREATE_RESOURCE
 }

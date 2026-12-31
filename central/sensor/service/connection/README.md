@@ -106,10 +106,11 @@ For the vast majority of traffic — regular Sensor Events arriving from the gRP
 The `DedupeKey` is assigned later, in `handleMessage()`, via `shallDedupe()`, which means it
 only takes effect at Layer 4. The rules are:
 
-- **No dedup** (key = empty): `CREATE` actions; and for non-`REMOVE` actions:
-  `NodeInventory`, `IndexReport`, `VirtualMachine`, `VirtualMachineIndexReport`.
-- **Dedup on entity ID**: `UPDATE` and `REMOVE` actions for all other resource types
-  (Pod, Deployment, Namespace, etc.).
+1. **No dedup** applies to `CREATE` actions and `AlertResults` removals. A late deploy-time
+   scan result must leave the removal queued so Central can mark the deployment inactive
+   on its runtime alerts. Non-removal events for `NodeInventory`, `IndexReport`,
+   `VirtualMachine`, and `VirtualMachineIndexReport` also skip this deduplication.
+2. **Dedup on entity ID** applies to the remaining updates, syncs, and removals.
 
 `shallDedupe()` in [`connection_impl.go`](connection_impl.go) controls this logic.
 
