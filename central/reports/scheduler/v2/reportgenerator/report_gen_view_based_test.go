@@ -116,7 +116,7 @@ func (s *ViewBasedReportingTestSuite) TestReportIdentifiesContainersSharingAnIma
 	secondContainer := deployment.GetContainers()[0].CloneVT()
 	secondContainer.Name = "sidecar"
 	deployment.Containers = append(deployment.Containers, secondContainer)
-	s.upsertManyImages([]*storage.Image{image})
+	s.upsertManyImages([]*storage.Image{image, testImage("inactive", nil, "quay.io")})
 	s.upsertManyDeployments([]*storage.Deployment{deployment})
 
 	reportData, err := s.reportGenerator.getReportDataViewBased(s.ctx, testViewBasedReportSnapshot("", nil))
@@ -132,6 +132,34 @@ func (s *ViewBasedReportingTestSuite) TestReportIdentifiesContainersSharingAnIma
 	for _, names := range containersByCVE {
 		s.ElementsMatch([]string{"shared-deployment_container", "sidecar"}, names)
 	}
+}
+
+func (s *ViewBasedReportingTestSuite) TestReportIncludesInactiveImageCVEs() {
+	clusters := []*storage.Cluster{{Id: uuid.NewV4().String(), Name: "c1"}}
+	namespaces := testNamespaces(clusters, 1)
+	s.clusterDatastore.EXPECT().GetClusters(gomock.Any()).Return(clusters, nil).AnyTimes()
+	s.namespaceDatastore.EXPECT().GetAllNamespaces(gomock.Any()).Return(namespaces, nil).AnyTimes()
+
+	image := testImage("inactive", nil, "quay.io")
+	s.upsertManyImages([]*storage.Image{image})
+
+	reportData, err := s.reportGenerator.getReportDataViewBased(s.ctx, testViewBasedReportSnapshot("Deployment:-", nil))
+	s.Require().NoError(err)
+	s.Require().Len(reportData.CVEResponses, 2)
+	s.Equal(2, reportData.NumDeployedImageResults)
+	s.Zero(reportData.NumWatchedImageResults)
+
+	cves := make([]string, 0, len(reportData.CVEResponses))
+	for _, row := range reportData.CVEResponses {
+		s.Equal(image.GetName().GetFullName(), row.GetImage())
+		s.Empty(row.GetDeployment())
+		s.Empty(row.GetContainerName())
+		cves = append(cves, row.GetCVE())
+	}
+	s.ElementsMatch([]string{
+		"CVE-fixable_critical-inactive_img_comp",
+		"CVE-nonFixable_low-inactive_img_comp",
+	}, cves)
 }
 
 func (s *ViewBasedReportingTestSuite) TestGetReportDataViewBased() {

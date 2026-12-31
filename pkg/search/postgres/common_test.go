@@ -821,6 +821,44 @@ func TestImageCVESelectDeploymentContainerName(t *testing.T) {
 	assert.Contains(t, sql, "join deployments_containers")
 }
 
+func TestImageCVESelectDeploymentContainerNameForRegularReport(t *testing.T) {
+	q := search.ConjunctionQuery(search.EmptyQuery(), search.NewQueryBuilder().
+		AddStrings(search.DeploymentContainerName, search.WildcardString, search.NullString).ProtoQuery())
+	q.Selects = []*v1.QuerySelect{
+		search.NewQuerySelect(search.CVE).Proto(),
+		search.NewQuerySelect(search.ImageName).Proto(),
+		search.NewQuerySelect(search.DeploymentName).Proto(),
+		search.NewQuerySelect(search.DeploymentContainerName).Proto(),
+	}
+	built, err := standardizeSelectQueryAndPopulatePath(sac.WithAllAccess(t.Context()), q, imageCVEV2Schema, SELECT, nil)
+	require.NoError(t, err)
+
+	sql := built.AsSQL()
+	assert.Contains(t, sql, "inner join deployments_containers on")
+	assert.Contains(t, sql, "inner join deployments on")
+}
+
+func TestImageCVESelectDeploymentContainerNameForInactiveImage(t *testing.T) {
+	q := search.ConjunctionQuery(
+		search.NewQueryBuilder().AddNullField(search.DeploymentName).ProtoQuery(),
+		search.NewQueryBuilder().AddStrings(search.DeploymentContainerName,
+			search.WildcardString, search.NullString).ProtoQuery(),
+	)
+	q.Selects = []*v1.QuerySelect{
+		search.NewQuerySelect(search.CVE).Proto(),
+		search.NewQuerySelect(search.ImageName).Proto(),
+		search.NewQuerySelect(search.DeploymentName).Proto(),
+		search.NewQuerySelect(search.DeploymentContainerName).Proto(),
+	}
+	built, err := standardizeSelectQueryAndPopulatePath(sac.WithAllAccess(t.Context()), q, imageCVEV2Schema, SELECT, nil)
+	require.NoError(t, err)
+
+	sql := built.AsSQL()
+	assert.Contains(t, sql, "left join deployments_containers on")
+	assert.Contains(t, sql, "left join deployments on")
+	assert.Contains(t, sql, "(deployments_containers.Name is not null or deployments_containers.Name is null)")
+}
+
 func TestDeleteQueries(t *testing.T) {
 
 	for _, c := range []struct {

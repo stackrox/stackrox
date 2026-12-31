@@ -270,6 +270,16 @@ type querySpec struct {
 	query  *v1.Query
 }
 
+func prepareDeployedImageReportQuery(q *v1.Query) *v1.Query {
+	// Matching both present and absent names leaves the result set unchanged, but
+	// keeps the container join optional for reports that include inactive images.
+	q = search.ConjunctionQuery(q, search.NewQueryBuilder().
+		AddStrings(search.DeploymentContainerName, search.WildcardString, search.NullString).ProtoQuery())
+	q.Pagination = deployedImagesQueryParts.Pagination
+	q.Selects = deployedImagesQueryParts.Selects
+	return q
+}
+
 // buildReportQueries constructs the cursor queries for a report request.
 func (rg *reportGeneratorImpl) buildReportQueries(ctx context.Context, req *ReportRequest) ([]querySpec, error) {
 	var queries []querySpec
@@ -285,9 +295,7 @@ func (rg *reportGeneratorImpl) buildReportQueries(ctx context.Context, req *Repo
 			return nil, err
 		}
 		if slices.Contains(snap.GetVulnReportFilters().GetImageTypes(), storage.VulnerabilityReportFilters_DEPLOYED) {
-			q := search.ConjunctionQuery(rQuery.DeploymentsQuery, cveFilterQuery)
-			q.Pagination = deployedImagesQueryParts.Pagination
-			q.Selects = deployedImagesQueryParts.Selects
+			q := prepareDeployedImageReportQuery(search.ConjunctionQuery(rQuery.DeploymentsQuery, cveFilterQuery))
 			queries = append(queries, querySpec{schema: deployedImagesQueryParts.Schema, query: q})
 		}
 		if slices.Contains(snap.GetVulnReportFilters().GetImageTypes(), storage.VulnerabilityReportFilters_WATCHED) {
@@ -314,9 +322,8 @@ func (rg *reportGeneratorImpl) buildReportQueries(ctx context.Context, req *Repo
 		if err != nil {
 			return nil, err
 		}
-		vbQuery.DeployedImagesQuery.Pagination = deployedImagesQueryParts.Pagination
-		vbQuery.DeployedImagesQuery.Selects = deployedImagesQueryParts.Selects
-		queries = append(queries, querySpec{schema: deployedImagesQueryParts.Schema, query: vbQuery.DeployedImagesQuery})
+		queries = append(queries, querySpec{schema: deployedImagesQueryParts.Schema,
+			query: prepareDeployedImageReportQuery(vbQuery.DeployedImagesQuery)})
 
 		if len(watchedImages) != 0 {
 			vbQuery.WatchedImagesQuery.Pagination = watchedImagesQueryParts.Pagination
@@ -499,9 +506,7 @@ func (rg *reportGeneratorImpl) getReportDataSQF(ctx context.Context, snap *stora
 	numDeployedImageResults := 0
 	var cveResponses []*ImageCVEQueryResponse
 	if slices.Contains(snap.GetVulnReportFilters().GetImageTypes(), storage.VulnerabilityReportFilters_DEPLOYED) {
-		query := search.ConjunctionQuery(rQuery.DeploymentsQuery, cveFilterQuery)
-		query.Pagination = deployedImagesQueryParts.Pagination
-		query.Selects = deployedImagesQueryParts.Selects
+		query := prepareDeployedImageReportQuery(search.ConjunctionQuery(rQuery.DeploymentsQuery, cveFilterQuery))
 		err = pgSearch.RunSelectRequestForSchemaFn[ImageCVEQueryResponse](ctx, rg.db,
 			deployedImagesQueryParts.Schema, query, func(r *ImageCVEQueryResponse) error {
 				cveResponses = append(cveResponses, r)
@@ -566,8 +571,7 @@ func (rg *reportGeneratorImpl) getReportDataViewBased(ctx context.Context, snap 
 	numDeployedImageResults := 0
 	var cveResponses []*ImageCVEQueryResponse
 
-	query.DeployedImagesQuery.Pagination = deployedImagesQueryParts.Pagination
-	query.DeployedImagesQuery.Selects = deployedImagesQueryParts.Selects
+	query.DeployedImagesQuery = prepareDeployedImageReportQuery(query.DeployedImagesQuery)
 	err = pgSearch.RunSelectRequestForSchemaFn[ImageCVEQueryResponse](ctx, rg.db,
 		deployedImagesQueryParts.Schema, query.DeployedImagesQuery, func(r *ImageCVEQueryResponse) error {
 			cveResponses = append(cveResponses, r)
