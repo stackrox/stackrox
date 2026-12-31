@@ -1,0 +1,35 @@
+name: Authenticate for direct GKE provisioning
+description: Keep the federated GKE identity separate from CI reporting credentials
+inputs:
+  workload-identity-provider:
+    description: GitHub workload identity provider
+    required: true
+  project-id:
+    description: Project hosting the test clusters
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Exchange GitHub OIDC token for GKE access
+      id: auth
+      uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # ratchet:google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ inputs.workload-identity-provider }}
+        project_id: ${{ inputs.project-id }}
+        export_environment_variables: false
+
+    - name: Configure gcloud for the cluster lifecycle
+      shell: bash
+      env:
+        CREDENTIALS_FILE: ${{ steps.auth.outputs.credentials_file_path }}
+        PROJECT_ID: ${{ inputs.project-id }}
+      run: |
+        set -euo pipefail
+        : "${PROJECT_ID:?Missing direct GKE provisioning project}"
+        CLOUDSDK_CONFIG="$(mktemp -d "$RUNNER_TEMP/gke.XXXXXXXX")"
+        export CLOUDSDK_CONFIG
+        unset CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE CLOUDSDK_CORE_PROJECT GOOGLE_APPLICATION_CREDENTIALS
+        gcloud auth login --quiet --cred-file="$CREDENTIALS_FILE"
+        gcloud config set project "$PROJECT_ID"
+        gcloud config set compute/region us-central1
+        echo "GKE_CLOUDSDK_CONFIG=$CLOUDSDK_CONFIG" >> "$GITHUB_ENV"

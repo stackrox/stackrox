@@ -25,6 +25,7 @@ on:
         default: e2e-dbbr
 
 permissions:
+  id-token: write
   contents: read
   pull-requests: read
 
@@ -76,6 +77,11 @@ jobs:
       uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # ratchet:google-github-actions/setup-gcloud@v3
       with:
         install_components: "gke-gcloud-auth-plugin,beta"
+
+    - uses: ./.github/actions/direct-gke-auth
+      with:
+        workload-identity-provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+        project-id: ${{ vars.DIRECT_GKE_PROVISIONING_GCP_PROJECT_ID }}
 
     - name: Create GKE cluster
       env:

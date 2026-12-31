@@ -10,12 +10,33 @@ source "$SCRIPTS_ROOT/scripts/ci/gcp.sh"
 
 set -euo pipefail
 
+setup_gke_auth() {
+    if ! is_GITHUB_ACTIONS; then
+        setup_gcp
+        return
+    fi
+
+    # Keep the reporting credentials from job-preamble out of cluster operations.
+    require_environment GKE_CLOUDSDK_CONFIG
+    unset CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE CLOUDSDK_CORE_PROJECT GOOGLE_APPLICATION_CREDENTIALS
+    export CLOUDSDK_CONFIG="$GKE_CLOUDSDK_CONFIG"
+    export CLOUDSDK_CORE_DISABLE_PROMPTS=true
+}
+
 provision_gke_cluster() {
     info "Provisioning a GKE cluster"
 
-    setup_gcp
+    setup_gke_auth
     assign_env_variables "$@"
     create_cluster
+
+    if is_GITHUB_ACTIONS; then
+        # Later test steps run with the reporting identity. Pin the GKE auth plugin
+        # to the same gcloud configuration that created the cluster.
+        local user
+        user="$(kubectl config view --minify -o jsonpath='{.contexts[0].context.user}')"
+        kubectl config set-credentials "$user" --exec-env="CLOUDSDK_CONFIG=$GKE_CLOUDSDK_CONFIG"
+    fi
 }
 
 assign_env_variables() {
@@ -326,7 +347,7 @@ teardown_gke_cluster() {
 
     info "Tearing down the GKE cluster: ${CLUSTER_NAME:-}, canceled: ${canceled}"
 
-    setup_gcp
+    setup_gke_auth
 
     require_environment "CLUSTER_NAME"
     require_executable "gcloud"
