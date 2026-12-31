@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/migrator/lock"
 	migVer "github.com/stackrox/rox/migrator/version"
@@ -93,9 +94,11 @@ func (s *UpgradeSuite) TestLockNotAcquired_OldPodProceeds() {
 	s.Require().Equal(currSeqNum+5, ver.SeqNum)
 }
 
-func (s *UpgradeSuite) TestLockAcquired_OldPodOverwritesSeqNum() {
-	// DB is ahead of this binary, lock can be acquired.
-	// Old version should overwrite SeqNum to its current SeqNum.
+func (s *UpgradeSuite) TestLockAcquired_OldPodKeepsNewerMetadata() {
+	// DB is ahead of this binary and the lock is free. The old pod applies its
+	// schema but must leave the newer metadata alone: Central tolerates a
+	// stored seqnum above its own, and republishing would hide from the next
+	// pod that the database was already migrated further.
 	curSeqNum := pkgMigrations.CurrentDBVersionSeqNum()
 	futureSeqNum := curSeqNum + 10
 	s.setDBVersion(futureSeqNum, "99.5.0")
@@ -105,7 +108,9 @@ func (s *UpgradeSuite) TestLockAcquired_OldPodOverwritesSeqNum() {
 
 	afterUpgrade, err := migVer.ReadVersionGormDB(s.ctx, s.gormDB)
 	s.Require().NoError(err)
-	s.Require().Equal(curSeqNum, afterUpgrade.SeqNum)
+	s.Require().Equal(futureSeqNum, afterUpgrade.SeqNum)
+	s.Require().Equal("99.5.0", afterUpgrade.MainVersion)
+	s.Require().True(s.tableExists(pkgSchema.ClustersTableName), "old pod must still apply its schema")
 }
 
 func (s *UpgradeSuite) TestFreshInstall() {
@@ -184,6 +189,124 @@ func (s *UpgradeSuite) TestFreshInstallWaitsForWorkerLock() {
 	ver, err := migVer.ReadVersionGormDB(s.ctx, s.gormDB)
 	s.Require().NoError(err)
 	s.Equal(pkgMigrations.CurrentDBVersionSeqNum(), ver.SeqNum)
+}
+
+func (s *UpgradeSuite) TestLockHeld_MatchingSeqNumWaitsForSchema() {
+	// DB is at this binary's seqnum, and the lock is held by an older pod at
+	// the same seqnum (possible when column additions don't bump it). The
+	// migrator must wait for the lock instead of skipping schema application.
+	currSeqNum := pkgMigrations.CurrentDBVersionSeqNum()
+	s.setDBVersion(currSeqNum, "99.1.0")
+
+	acquired, release, err := lock.TryAcquireMigrationLock(s.ctx, s.pool)
+	s.Require().NoError(err)
+	s.Require().True(acquired)
+	defer release()
+
+	// Reaching the blocking acquire at all is the assertion; failing it here
+	// keeps the test from depending on how long a wait lasts.
+	waited := false
+	err = upgradeAcquireLockWith(s.ctx, s.pool, s.gormDB, s.source,
+		func(context.Context, postgres.DB) (func(), error) {
+			waited = true
+			return nil, errors.New("lock unavailable")
+		})
+	s.Require().Error(err)
+	s.Require().Contains(err.Error(), "could not acquire migration lock")
+	s.Require().True(waited)
+}
+
+func (s *UpgradeSuite) TestWaiterOvertakenByNewerPeer() {
+	// The holder turns out to be a peer newer than this binary. After the wait,
+	// the migrator must re-read and leave the peer's metadata alone instead of
+	// publishing its own, older version.
+	currSeqNum := pkgMigrations.CurrentDBVersionSeqNum()
+	for name, peer := range map[string]struct {
+		seqNum  int
+		version string
+	}{
+		"peer migrated further":            {seqNum: currSeqNum + 1, version: "99.5.0"},
+		"peer published the same sequence": {seqNum: currSeqNum, version: "99.5.0"},
+	} {
+		s.Run(name, func() {
+			s.setDBVersion(currSeqNum, "99.1.0")
+
+			acquired, release, err := lock.TryAcquireMigrationLock(s.ctx, s.pool)
+			s.Require().NoError(err)
+			s.Require().True(acquired)
+
+			// Publishing the peer's metadata only once the migrator is inside
+			// the acquire makes it reach the post-wait re-read, rather than
+			// seeing the peer already in its first read.
+			waiting := make(chan struct{})
+			result := make(chan error, 1)
+			go func() {
+				result <- upgradeAcquireLockWith(s.ctx, s.pool, s.gormDB, s.source,
+					func(ctx context.Context, pool postgres.DB) (func(), error) {
+						close(waiting)
+						return lock.AcquireMigrationLock(ctx, pool)
+					})
+			}()
+
+			select {
+			case <-waiting:
+			case err := <-result:
+				s.FailNow("migrator returned without waiting for the lock", "%v", err)
+			}
+			s.setDBVersion(peer.seqNum, peer.version)
+			release()
+			s.Require().NoError(<-result)
+
+			ver, err := migVer.ReadVersionGormDB(s.ctx, s.gormDB)
+			s.Require().NoError(err)
+			s.Require().Equal(peer.seqNum, ver.SeqNum)
+			s.Require().Equal(peer.version, ver.MainVersion)
+		})
+	}
+}
+
+func (s *UpgradeSuite) TestWaiterAppliesSchemasAfterPeerCheckpoint() {
+	// Migrations checkpoint the sequence number under the main version they
+	// started from, so a peer that fails mid-run leaves a higher seqnum behind
+	// with its schema pass unfinished. The waiter must still apply schemas.
+	currSeqNum := pkgMigrations.CurrentDBVersionSeqNum()
+	s.setDBVersion(currSeqNum, "99.1.0")
+	s.Require().False(s.tableExists(pkgSchema.ClustersTableName))
+
+	acquired, release, err := lock.TryAcquireMigrationLock(s.ctx, s.pool)
+	s.Require().NoError(err)
+	s.Require().True(acquired)
+
+	waiting := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		result <- upgradeAcquireLockWith(s.ctx, s.pool, s.gormDB, s.source,
+			func(ctx context.Context, pool postgres.DB) (func(), error) {
+				close(waiting)
+				return lock.AcquireMigrationLock(ctx, pool)
+			})
+	}()
+
+	select {
+	case <-waiting:
+	case err := <-result:
+		s.FailNow("migrator returned without waiting for the lock", "%v", err)
+	}
+	s.setDBVersion(currSeqNum+1, "99.1.0")
+	release()
+	s.Require().NoError(<-result)
+
+	s.Require().True(s.tableExists(pkgSchema.ClustersTableName), "waiter must apply schemas")
+	ver, err := migVer.ReadVersionGormDB(s.ctx, s.gormDB)
+	s.Require().NoError(err)
+	s.Require().Equal(currSeqNum+1, ver.SeqNum, "waiter must not lower the stored seqnum")
+	s.Require().Equal("99.1.0", ver.MainVersion)
+}
+
+func (s *UpgradeSuite) tableExists(table string) bool {
+	var exists bool
+	s.Require().NoError(s.gormDB.WithContext(s.ctx).Raw("SELECT to_regclass(?) IS NOT NULL", table).Scan(&exists).Error)
+	return exists
 }
 
 func (s *UpgradeSuite) TestCompatibilityGate() {
@@ -285,8 +408,8 @@ func (s *UpgradeSuite) TestRollbackPreservesMinimumSequence() {
 	s.Require().NoError(upgradeAcquireLock(s.ctx, s.pool, s.gormDB, s.source))
 	ver, err := migVer.ReadVersionGormDB(s.ctx, s.gormDB)
 	s.Require().NoError(err)
-	s.Equal(pkgMigrations.CurrentDBVersionSeqNum(), ver.SeqNum)
-	s.Equal("99.4.0", ver.MainVersion)
+	s.Equal(pkgMigrations.CurrentDBVersionSeqNum()+1, ver.SeqNum)
+	s.Equal("99.5.0", ver.MainVersion)
 	s.Equal(225, ver.MinimumSeqNum, "rollback must not reopen an unsafe older rollback path")
 }
 

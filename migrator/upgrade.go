@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -16,8 +17,14 @@ import (
 	"github.com/stackrox/rox/pkg/postgres/pgconfig"
 	pkgSchema "github.com/stackrox/rox/pkg/postgres/schema"
 	"github.com/stackrox/rox/pkg/sac"
+	"github.com/stackrox/rox/pkg/version"
 	"gorm.io/gorm"
 )
+
+// lockAcquireTimeout bounds waiting for the lock, not holding it. A holder
+// that never releases must fail this pod visibly rather than hang startup;
+// the pod restarts and waits again.
+const lockAcquireTimeout = 30 * time.Second
 
 func upgrade(dbClone string) error {
 	var gormDB *gorm.DB
@@ -40,6 +47,11 @@ func upgrade(dbClone string) error {
 // upgradeAcquireLock runs the logic to acquire the migration lock
 // and run the upgrade if successfully locked
 func upgradeAcquireLock(ctx context.Context, pgPool postgres.DB, gormDB *gorm.DB, dbClone string) error {
+	return upgradeAcquireLockWith(ctx, pgPool, gormDB, dbClone, lock.AcquireMigrationLock)
+}
+
+func upgradeAcquireLockWith(ctx context.Context, pgPool postgres.DB, gormDB *gorm.DB, dbClone string,
+	acquireLock func(context.Context, postgres.DB) (func(), error)) error {
 	ctx = sac.WithAllAccess(ctx)
 	ver, err := migVer.ReadVersionGormDB(ctx, gormDB)
 	if err != nil {
@@ -62,34 +74,54 @@ func upgradeAcquireLock(ctx context.Context, pgPool postgres.DB, gormDB *gorm.DB
 		return upgradeWithLock(ctx, pgPool, gormDB, dbClone)
 	}
 
-	// At this point another instance holds the lock (likely running migrations).
 	log.WriteToStderrf(
 		"Migration lock held by another instance. DB seqnum = %d, binary seqnum %d.",
 		ver.SeqNum, currSeqNum,
 	)
 
-	switch {
-	case currSeqNum > ver.SeqNum:
-		// Worker briefly takes this lock to check the DB version. Retry that
-		// contention without restarting Central. Only acquisition is bounded;
-		// migrations run with the original context, even if they take hours.
-		lockCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		release, err := lock.AcquireMigrationLock(lockCtx, pgPool)
-		if err != nil {
-			return errors.Wrapf(err, "failed to upgrade DB from %d to %d, could not acquire migration lock", ver.SeqNum, currSeqNum)
-		}
-		defer release()
-		return upgradeWithLock(ctx, pgPool, gormDB, dbClone)
-	case currSeqNum < ver.SeqNum:
-		// This is the old pod during a rolling upgrade. It is backward compatible,
-		// so it can proceed without running migrations.
-		log.WriteToStderrf("Old version pod proceeding without migrations (DB seqnum %d > binary seqnum %d).", ver.SeqNum, currSeqNum)
-	default:
-		log.WriteToStderrf("DB version matches current version, skipping migrations.")
+	if compareDBToBinary(ver, currSeqNum) >= 0 {
+		log.WriteToStderrf("Database already carries this binary's schema (DB %s seqnum %d, binary %s seqnum %d); proceeding without migrations.",
+			ver.MainVersion, ver.SeqNum, version.GetMainVersion(), currSeqNum)
+		return nil
 	}
 
-	return nil
+	// Wait rather than let Central serve writes against columns nobody created
+	// yet. Only the acquisition is bounded; migrations then run with the
+	// original context, even if they take hours.
+	lockCtx, cancel := context.WithTimeout(ctx, lockAcquireTimeout)
+	defer cancel()
+	release, err = acquireLock(lockCtx, pgPool)
+	if err != nil {
+		return errors.Wrapf(err, "failed to upgrade DB from %d to %d, could not acquire migration lock", ver.SeqNum, currSeqNum)
+	}
+	defer release()
+
+	// A peer may have finished while this call waited, including a peer that
+	// failed mid-run and left a checkpointed seqnum with its schema pass
+	// unfinished. upgradeWithLock re-reads, re-checks compatibility, applies
+	// schemas and publishes only when this binary is not behind.
+	return upgradeWithLock(ctx, pgPool, gormDB, dbClone)
+}
+
+// compareDBToBinary reports whether the database is ahead of (>0), level with
+// (0) or behind (<0) this binary. The sequence number alone cannot decide it:
+// schema-only column additions bump the main version but not the sequence
+// number, so the stored main version breaks the tie. Equality is an exact
+// string match, and anything else that is not strictly newer counts as behind:
+// CompareVersions reports 0 both for versions it cannot order and for dev
+// builds differing only in commit hash, so schemas get applied rather than
+// assumed.
+func compareDBToBinary(ver *pkgMigrations.MigrationVersion, currSeqNum int) int {
+	if ver.SeqNum != currSeqNum {
+		return cmp.Compare(ver.SeqNum, currSeqNum)
+	}
+	if ver.MainVersion == version.GetMainVersion() {
+		return 0
+	}
+	if version.CompareVersions(ver.MainVersion, version.GetMainVersion()) > 0 {
+		return 1
+	}
+	return -1
 }
 
 // upgradeWithLock runs migrations and schema application while holding the
@@ -133,5 +165,15 @@ func upgradeWithLockAndSchema(ctx context.Context, pgPool postgres.DB, gormDB *g
 	}
 
 	applySchemas(ctx, gormDB)
+
+	// Schemas are applied either way: a peer that failed mid-run leaves its
+	// checkpointed seqnum above this binary's with its schema pass unfinished.
+	// Publishing is what must be skipped, since it would move the stored
+	// metadata back to this older binary.
+	if compareDBToBinary(ver, pkgMigrations.CurrentDBVersionSeqNum()) > 0 {
+		log.WriteToStderrf("Database %s seqnum %d is ahead of binary %s seqnum %d; leaving the stored version in place.",
+			ver.MainVersion, ver.SeqNum, version.GetMainVersion(), pkgMigrations.CurrentDBVersionSeqNum())
+		return nil
+	}
 	return errors.Wrap(runner.UpdateToCurrentVersion(databases), "publishing completed migration version")
 }
