@@ -1,7 +1,35 @@
 name: Scanner functional tests
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: StackRox image tag to test.
+        type: string
+        required: true
+      should-run:
+        description: Whether to run this workflow.
+        type: boolean
+        required: true
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: string
+        default: minikube
   workflow_dispatch:
+    inputs:
+      tag:
+        description: StackRox image tag to test. Empty uses the checkout tag.
+        type: string
+        default: ""
+        required: false
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: choice
+        options:
+          - minikube
+          - kind-ocp
+        default: minikube
+        required: false
   pull_request:
     types:
     - opened
@@ -11,26 +39,35 @@ on:
 jobs:
   scanner-ft-images:
     name: Wait for images
+    outputs:
+      tag: ${{ steps.resolve-tag.outputs.tag }}
     if: >
-      github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'scanner-functional-tests')
+      github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'scanner-functional-tests'))
+      || inputs.should-run
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repo
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
         with:
           fetch-depth: 0
-          ref: "${{ github.event.pull_request.head.sha }}"
-      - name: Get tag
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Resolve and validate tag
+        id: resolve-tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          echo "tag=$(make --quiet --no-print-directory tag)" >> "$GITHUB_ENV"
+          set -euo pipefail
+          tag="${INPUT_TAG:-$(make --quiet --no-print-directory tag)}"
+          scripts/ci/lib.sh validate_image_tag "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Wait for images
         uses: stackrox/actions/release/wait-for-image@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/release/wait-for-image@v1
         with:
           token: ${{ secrets.QUAY_RHACS_ENG_BEARER_TOKEN }}
           image: |
-            rhacs-eng/scanner-v4:${{ env.tag }}
-            rhacs-eng/scanner-v4-db:${{ env.tag }}
+            stackrox-io/scanner-v4:${{ steps.resolve-tag.outputs.tag }}
+            stackrox-io/scanner-v4-db:${{ steps.resolve-tag.outputs.tag }}
 
   scanner-ft-run:
     name: Deploy and run
@@ -38,8 +75,12 @@ jobs:
       - scanner-ft-images
     runs-on: ubuntu-24.04
     env:
+      MAIN_IMAGE_TAG: ${{ needs.scanner-ft-images.outputs.tag }}
+      BUILD_TAG: ${{ needs.scanner-ft-images.outputs.tag }}
       SCANNER_E2E_QUAY_USERNAME: ${{ secrets.QUAY_RHACS_ENG_RO_USERNAME }}
       SCANNER_E2E_QUAY_PASSWORD: ${{ secrets.QUAY_RHACS_ENG_RO_PASSWORD }}
+      SCANNER_E2E_SCANNER_IMAGE_TAG: ${{ needs.scanner-ft-images.outputs.tag }}
+      SCANNER_E2E_DB_IMAGE_TAG: ${{ needs.scanner-ft-images.outputs.tag }}
       # TODO Add registry.redhat.io secrets.
       SCANNER_E2E_REDHAT_USERNAME: ${{ secrets.REDHAT_USERNAME }}
       SCANNER_E2E_REDHAT_PASSWORD: ${{ secrets.REDHAT_PASSWORD }}
@@ -48,13 +89,23 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
         with:
           fetch-depth: 0
-          ref: "${{ github.event.pull_request.head.sha }}"
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Validate cluster provisioner
+        env:
+          PROVISIONER: ${{ inputs.cluster-provisioning-method }}
+        run: |
+          case "${PROVISIONER:-minikube}" in
+            minikube|kind-ocp) ;;
+            *) echo "::error::Unknown cluster provisioner"; exit 1 ;;
+          esac
 
       - uses: ./.github/actions/job-preamble
         with:
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
       - name: Create cluster (minikube)
+        if: inputs.cluster-provisioning-method != 'kind-ocp'
         uses: medyagh/setup-minikube@e9e035a86bbc3caea26a450bd4dbf9d0c453682e # ratchet:medyagh/setup-minikube@latest
         with:
           driver: docker
@@ -63,12 +114,24 @@ jobs:
           mount-path: ${{ runner.temp }}:/runner
           container-runtime: cri-o
 
+      - name: Create kind-ocp cluster
+        if: inputs.cluster-provisioning-method == 'kind-ocp'
+        id: kind-ocp
+        uses: ./.github/actions/create-kind-ocp
+        with:
+          prefix: ke-${{ github.run_id }}-${{ github.run_attempt }}-scanner
+
       - name: Deploy scanner
+        env:
+          CLUSTER_PROVISIONING_METHOD: ${{ inputs.cluster-provisioning-method }}
         run: |
-          mkdir -m 777 "${{ runner.temp }}"/pgdata
-          # TODO(ROX-28174) Rename the targets and charts to "scanner functional
-          # tests".
-          make -C scanner e2e-deploy db-host-path="/runner/pgdata"
+          # TODO(ROX-28174) Rename the targets and charts to "scanner functional tests".
+          if [[ "$CLUSTER_PROVISIONING_METHOD" == "kind-ocp" ]]; then
+            make -C scanner e2e-deploy
+          else
+            mkdir -m 777 "${{ runner.temp }}"/pgdata
+            make -C scanner e2e-deploy db-host-path="/runner/pgdata"
+          fi
 
       - name: Wait for deployments
         run: |
@@ -129,3 +192,11 @@ jobs:
               info "Showing deployment logs ($app):"
               kubectl -n stackrox logs -l app="$app" --all-containers=true
           done
+
+      - name: Delete kind-ocp cluster
+        if: always() && steps.kind-ocp.outputs.prefix != ''
+        uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
+        with:
+          prefix: ${{ steps.kind-ocp.outputs.prefix }}
+          state_root: ${{ steps.kind-ocp.outputs.state_root }}
+          kind_ocp_version: v0.4.4

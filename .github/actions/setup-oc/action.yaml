@@ -1,0 +1,18 @@
+name: Install pinned OpenShift client
+description: Download oc 5.0.4 and verify its pinned archive digest.
+
+runs:
+  using: composite
+  steps:
+    - name: Download and verify oc
+      shell: bash
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/openshift-client-linux.tar.gz"
+        sha256=c7a79ec95aacd02d78b0fa4fca447a8907c5f550cefd24d532ee4e54348a0bf7
+        curl -fsSL --retry 5 --retry-all-errors \
+          -o "$archive" \
+          https://mirror.openshift.com/pub/openshift-v5/clients/ocp/5.0.4/openshift-client-linux.tar.gz
+        echo "$sha256  $archive" | sha256sum -c -
+        tar xzf "$archive" -C /usr/local/bin oc
+        oc version --client

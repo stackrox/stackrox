@@ -49,8 +49,7 @@ ensure_CI() {
     fi
 }
 
-# validate_image_tag rejects empty tags and tags that contain whitespace.
-# Docker and Kubernetes reject image references with leading or trailing whitespace.
+# validate_image_tag enforces Docker's tag syntax before a value reaches Make or image references.
 validate_image_tag() {
     local tag="${1:-}"
     if [[ -z "$tag" ]]; then
@@ -58,6 +57,9 @@ validate_image_tag() {
     fi
     if [[ "$tag" =~ [[:space:]] ]]; then
         die "image tag '$(printf %q "$tag")' contains whitespace; image tags must not include spaces, tabs, or newlines"
+    fi
+    if [[ ! "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+        die "image tag is not valid Docker tag syntax"
     fi
 }
 
@@ -757,7 +759,7 @@ _image_prefetcher_prebuilt_start() {
 # On GKE, we worked this around with kubelet credential plugin integration in the image
 # prefetcher, so in this case we can use `Never` to enforce that the prefetch list stays
 # complete — any image missing from prefetch list fails loudly.
-# On providers (OCP, EKS, AKS) that do not have credential plugin integration (yet),
+# On providers (OCP, EKS, AKS, kind) that do not have credential plugin integration (yet),
 # use IfNotPresent instead.
 # TODO(ROX-35031): set this unconditionally to Never when a proper fix is available in all supported OCP versions
 _set_quay_pull_policy() {
@@ -810,7 +812,7 @@ image_prefetcher_start_set() {
         flavor=vanilla
         kubelet_image_creds=GKE
         ;;
-    eks|aks)
+    eks|aks|kind)
         flavor=vanilla
         kubelet_image_creds="" # i.e. disabled
         ;;

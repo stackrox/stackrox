@@ -11,12 +11,21 @@ on:
         description: true if should really run the job. false - otherwise, i.e. the job should be skipped.
         type: boolean
         required: true
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: string
+        default: direct-gke
   workflow_dispatch:
     inputs:
       tag:
         description: Image tag to test.
         type: string
         required: true
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: string
+        default: direct-gke
+        required: false
 
 permissions:
   contents: read
@@ -34,12 +43,12 @@ jobs:
       MAIN_IMAGE_TAG: ${{ inputs.tag }}
       BUILD_TAG: ${{ inputs.tag }}
       GCP_SERVICE_ACCOUNT_STACKROX_CI: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
-      CI_JOB_NAME: gke-byodb-qa-e2e-tests
+      CI_JOB_NAME: ${{ inputs.cluster-provisioning-method == 'kind-ocp' && 'kind-ocp-byodb-qa-e2e-tests' || 'gke-byodb-qa-e2e-tests' }}
       ARTIFACT_DIR: ./junit-reports
       LOAD_BALANCER: lb
       ORCHESTRATOR_FLAVOR: k8s
-      KUBERNETES_PROVIDER: gke
-      SCANNER_V4_DB_STORAGE_CLASS: stackrox-gke-ssd
+      KUBERNETES_PROVIDER: ${{ inputs.cluster-provisioning-method == 'kind-ocp' && 'kind' || 'gke' }}
+      SCANNER_V4_DB_STORAGE_CLASS: ${{ inputs.cluster-provisioning-method == 'kind-ocp' && 'standard' || 'stackrox-gke-ssd' }}
       POSTGRES_VERSION: "17"
       BYODB_TEST: "true"
       # Secured cluster install values pin scannerV4.disable=true unless this is set.
@@ -62,6 +71,15 @@ jobs:
         TAG: ${{ inputs.tag }}
       run: scripts/ci/lib.sh validate_image_tag "$TAG"
 
+    - name: Validate cluster provisioner
+      env:
+        PROVISIONER: ${{ inputs.cluster-provisioning-method }}
+      run: |
+        case "$PROVISIONER" in
+          direct-gke|kind-ocp) ;;
+          *) echo "::error::Unknown cluster provisioner: $PROVISIONER"; exit 1 ;;
+        esac
+
     - uses: ./.github/actions/job-preamble
       with:
         gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
@@ -78,6 +96,7 @@ jobs:
         install_components: "gke-gcloud-auth-plugin,beta"
 
     - name: Create GKE cluster
+      if: inputs.cluster-provisioning-method == 'direct-gke'
       env:
         MACHINE_TYPE: e2-standard-8
         NUM_NODES: "1"
@@ -86,6 +105,13 @@ jobs:
       run: |
         scripts/ci/gke.sh provision_gke_cluster byodb
         echo "KUBECONFIG=${HOME}/.kube/config" >> "$GITHUB_ENV"
+
+    - name: Create kind-ocp cluster
+      if: inputs.cluster-provisioning-method == 'kind-ocp'
+      id: kind-ocp
+      uses: ./.github/actions/create-kind-ocp
+      with:
+        prefix: ke-${{ github.run_id }}-${{ github.run_attempt }}-byodb
 
     - name: Build roxctl
       run: |
@@ -98,7 +124,11 @@ jobs:
       run: |
         kubectl cluster-info
         kubectl get nodes
-        scripts/ci/gke.sh wait_for_cluster
+        if [[ "${KUBERNETES_PROVIDER}" == "gke" ]]; then
+          scripts/ci/gke.sh wait_for_cluster
+        else
+          kubectl wait --for=condition=Ready nodes --all --timeout=5m
+        fi
 
     - name: Create artifact directory
       run: mkdir -p "$ARTIFACT_DIR"
@@ -127,6 +157,7 @@ jobs:
 
     - name: Start node monitor
       id: start-node-monitor
+      if: inputs.cluster-provisioning-method == 'direct-gke'
       continue-on-error: true
       timeout-minutes: 1
       run: python3 .openshift-ci/node_disruption.py start
@@ -207,7 +238,7 @@ jobs:
         FinalPost(store_qa_tests_data=False).run()
 
     - name: Teardown GKE cluster
-      if: always()
+      if: always() && inputs.cluster-provisioning-method == 'direct-gke'
       continue-on-error: true
       run: |
         if [[ -z "${CLUSTER_NAME:-}" ]]; then
@@ -218,6 +249,14 @@ jobs:
           echo "::warning::WARNING: Could not tear down cluster ${CLUSTER_NAME}. See Teardown step logs for details."
           exit 6
         fi
+
+    - name: Delete kind-ocp cluster
+      if: always() && steps.kind-ocp.outputs.prefix != ''
+      uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
+      with:
+        prefix: ${{ steps.kind-ocp.outputs.prefix }}
+        state_root: ${{ steps.kind-ocp.outputs.state_root }}
+        kind_ocp_version: v0.4.4
 
     - name: Publish summary for failed tests
       uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # ratchet:test-summary/action@v2

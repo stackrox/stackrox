@@ -15,6 +15,10 @@ on:
         description: true if should really run the job.
         type: boolean
         required: true
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: string
+        default: infra
   workflow_dispatch:
     inputs:
       tag:
@@ -25,9 +29,14 @@ on:
         description: Use Konflux images instead of upstream images.
         type: boolean
         default: true
+      cluster-provisioning-method:
+        description: Cluster provisioner to use.
+        type: string
+        default: infra
+        required: false
 
 concurrency:
-  group: e2e-tls-compliance-${{ inputs.use-konflux-images && 'konflux' || 'upstream' }}-${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  group: e2e-tls-compliance-${{ inputs.cluster-provisioning-method }}-${{ inputs.use-konflux-images && 'konflux' || 'upstream' }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -36,6 +45,7 @@ env:
   CI_JOB_NAME: ${{ inputs.use-konflux-images && 'ocp-tls-compliance-e2e-tests' || 'ocp-tls-compliance-e2e-tests-upstream' }}
   ARTIFACT_DIR: ./junit-reports/
   ORCHESTRATOR_FLAVOR: openshift
+  KUBERNETES_PROVIDER: ${{ inputs.cluster-provisioning-method == 'kind-ocp' && 'kind' || 'ocp' }}
   LOAD_BALANCER: lb
   CLUSTER_NAME_PREFIX: ${{ inputs.use-konflux-images && 'e2e-tls-compl' || 'e2e-tls-compl-up' }}
   CLUSTER_NAME_PREFIX_MAX: "20"
@@ -64,11 +74,21 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: scripts/ci/lib.sh validate_image_tag "$TAG"
 
+      - name: Validate cluster provisioner
+        env:
+          PROVISIONER: ${{ inputs.cluster-provisioning-method }}
+        run: |
+          case "$PROVISIONER" in
+            infra|kind-ocp) ;;
+            *) echo "::error::Unknown cluster provisioner: $PROVISIONER"; exit 1 ;;
+          esac
+
       - uses: ./.github/actions/job-preamble
         with:
           gcp-account: ${{ secrets.GCP_SERVICE_ACCOUNT_STACKROX_CI }}
 
       - name: Compute cluster name
+        if: inputs.cluster-provisioning-method == 'infra'
         run: |
           hash_length=$(( 28 - 1 - CLUSTER_NAME_PREFIX_MAX ))
           hash_input="${{ github.run_id }}-${{ github.run_attempt }}"
@@ -77,6 +97,7 @@ jobs:
           echo "CLUSTER_NAME=${CLUSTER_NAME_PREFIX}-${hash_truncated}" >> "$GITHUB_ENV"
 
       - name: Trigger cluster creation
+        if: inputs.cluster-provisioning-method == 'infra'
         uses: stackrox/actions/infra/create-cluster@3462c838ec9882349ee5464a184f7596e3793248
         with:
           token: ${{ secrets.INFRA_TOKEN }}
@@ -86,6 +107,13 @@ jobs:
           args: openshift-version=${{ env.OPENSHIFT_VERSION }},master-node-type=e2-standard-4,master-node-count=3,worker-node-type=e2-standard-8,worker-node-count=3,ssd-storage-class=true
           openshift-feature-gates: '["TLSGroupPreferences=true","TLSAdherence=true"]'
           wait: false
+
+      - name: Create kind-ocp cluster
+        if: inputs.cluster-provisioning-method == 'kind-ocp'
+        id: kind-ocp
+        uses: ./.github/actions/create-kind-ocp
+        with:
+          prefix: ke-${{ github.run_id }}-${{ github.run_attempt }}-tls
 
       - name: Checkout tls-scanner
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
@@ -118,14 +146,13 @@ jobs:
           gh-token: ${{ github.token }}
 
       - name: Install oc
-        run: |
-          curl -fsSL --retry 5 --retry-all-errors https://mirror.openshift.com/pub/openshift-v5/clients/ocp/stable/openshift-client-linux.tar.gz \
-            | tar xz -C /usr/local/bin oc
-          oc version --client
+        uses: ./.github/actions/setup-oc
 
       - uses: stackrox/actions/infra/install-infractl@5f4863a601c6de23bfafd42ce1912ad498a75c25 # ratchet:stackrox/actions/infra/install-infractl@v1
+        if: inputs.cluster-provisioning-method == 'infra'
 
       - name: Wait for cluster and get kubeconfig
+        if: inputs.cluster-provisioning-method == 'infra'
         env:
           INFRA_TOKEN: ${{ secrets.INFRA_TOKEN }}
         timeout-minutes: 60
@@ -133,6 +160,12 @@ jobs:
           infractl wait "${CLUSTER_NAME}"
           infractl artifacts "${CLUSTER_NAME}" --download-dir artifacts > /dev/null
           echo "KUBECONFIG=${PWD}/artifacts/kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Verify kind-ocp cluster
+        if: inputs.cluster-provisioning-method == 'kind-ocp'
+        run: |
+          kubectl cluster-info
+          kubectl get nodes
 
       - name: Wait for cluster to stabilize
         timeout-minutes: 5
@@ -170,8 +203,16 @@ jobs:
           scripts/ci/store-artifacts.sh store_artifacts "${ARTIFACT_DIR}" tls-compliance/junit-reports
 
       - name: Delete cluster
-        if: always()
+        if: always() && inputs.cluster-provisioning-method == 'infra'
         continue-on-error: true
         env:
           INFRA_TOKEN: ${{ secrets.INFRA_TOKEN }}
         run: infractl delete "${CLUSTER_NAME}"
+
+      - name: Delete kind-ocp cluster
+        if: always() && steps.kind-ocp.outputs.prefix != ''
+        uses: stackrox/kind-ocp/.github/actions/delete@6ed9e5982637f33a2647f6d8ddc7118d0affef2e # ratchet:stackrox/kind-ocp/.github/actions/delete@v0.4.4
+        with:
+          prefix: ${{ steps.kind-ocp.outputs.prefix }}
+          state_root: ${{ steps.kind-ocp.outputs.state_root }}
+          kind_ocp_version: v0.4.4

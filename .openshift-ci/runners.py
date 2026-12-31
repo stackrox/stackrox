@@ -4,6 +4,7 @@
 Common test run patterns
 """
 
+import os
 from datetime import datetime
 
 import node_disruption
@@ -89,8 +90,13 @@ class ClusterTestSetsRunner:
     def run(self):
         exception = self.cluster_provision()
         if exception is None:
-            with node_disruption.monitor():
+            # KUBERNETES_PROVIDER=kind marks local kind (kind-ocp) clusters,
+            # where node-disruption monitoring of cloud nodes does not apply.
+            if os.environ.get("KUBERNETES_PROVIDER") == "kind":
                 exception = self.run_test_sets()
+            else:
+                with node_disruption.monitor():
+                    exception = self.run_test_sets()
 
         try:
             log_event("About to teardown")
