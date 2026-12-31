@@ -110,6 +110,10 @@ type datastoreImpl struct {
 	nameToIDCache            simplecache.Cache
 
 	lock sync.Mutex
+
+	// clusterConfigPublishMu serializes the GetConnection + InjectMessage phase of UpdateCluster
+	// per cluster, so a concurrent update cannot deliver a superseded DynamicConfig after a newer one.
+	clusterConfigPublishMu sync.Map
 }
 
 func (ds *datastoreImpl) UpdateClusterCertExpiryStatus(ctx context.Context, id string, clusterCertExpiryStatus *storage.ClusterCertExpiryStatus) error {
@@ -479,39 +483,62 @@ func (ds *datastoreImpl) UpdateCluster(ctx context.Context, cluster *storage.Clu
 		return err
 	}
 
-	ds.lock.Lock()
-	defer ds.lock.Unlock()
+	updateLocked := func() error {
+		ds.lock.Lock()
+		defer ds.lock.Unlock()
 
-	existingCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
-	if err != nil {
+		existingCluster, exists, err := ds.clusterStorage.Get(ctx, cluster.GetId())
+		if err != nil {
+			return err
+		}
+		if exists {
+			if cluster.GetName() != existingCluster.GetName() {
+				return errors.Errorf("cannot update cluster. Cluster name change from %s not permitted", existingCluster.GetName())
+			}
+			if cluster.GetManagedBy() != existingCluster.GetManagedBy() {
+				return errors.Errorf("Cannot update cluster. Cluster manager type change from %s not permitted.", existingCluster.GetManagedBy())
+			}
+			cluster.Status = existingCluster.GetStatus()
+		}
+		return ds.updateClusterNoLock(ctx, cluster)
+	}
+	if err := updateLocked(); err != nil {
 		return err
 	}
-	if exists {
-		if cluster.GetName() != existingCluster.GetName() {
-			return errors.Errorf("cannot update cluster. Cluster name change from %s not permitted", existingCluster.GetName())
-		}
-		if cluster.GetManagedBy() != existingCluster.GetManagedBy() {
-			return errors.Errorf("Cannot update cluster. Cluster manager type change from %s not permitted.", existingCluster.GetManagedBy())
-		}
-		cluster.Status = existingCluster.GetStatus()
-	}
 
-	if err := ds.updateClusterNoLock(ctx, cluster); err != nil {
-		return err
-	}
+	// GetConnection and InjectMessage are called outside ds.lock to prevent an ABBA deadlock with
+	// replaceConnection, which holds connectionsByClusterIDMutex while calling
+	// UpdateSensorDeploymentIdentification (which needs ds.lock).
+	//
+	// clusterConfigPublishMu serializes this phase per cluster so that two concurrent updates cannot
+	// deliver configs out of persistence order. The latest stored config is re-read under the publish
+	// lock so the last writer always wins.
+	publishMu, _ := ds.clusterConfigPublishMu.LoadOrStore(cluster.GetId(), &sync.Mutex{})
+	publishMu.(*sync.Mutex).Lock()
+	defer publishMu.(*sync.Mutex).Unlock()
 
 	conn := ds.cm.GetConnection(cluster.GetId())
 	if conn == nil {
 		return nil
 	}
-	err = conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
+	// Use a detached context for the re-read: the caller's context may have been cancelled
+	// while waiting for publishMu, but the config has already been committed and must be sent.
+	readCtx := sac.WithAllAccess(context.Background())
+	latestCluster, exists, err := ds.clusterStorage.Get(readCtx, cluster.GetId())
+	if err != nil {
+		log.Errorf("failed to re-read cluster %s for config push after commit: %v", cluster.GetId(), err)
+		return nil
+	}
+	if !exists {
+		return nil
+	}
+	if err := conn.InjectMessage(concurrency.Never(), &central.MsgToSensor{
 		Msg: &central.MsgToSensor_ClusterConfig{
 			ClusterConfig: &central.ClusterConfig{
-				Config: cluster.GetDynamicConfig(),
+				Config: latestCluster.GetDynamicConfig(),
 			},
 		},
-	})
-	if err != nil {
+	}); err != nil {
 		// This is just logged because the connection could have been broken during the config send and we should handle it gracefully
 		log.Error(err)
 	}
