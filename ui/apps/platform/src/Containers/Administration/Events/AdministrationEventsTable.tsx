@@ -17,6 +17,7 @@ import { getLevelIcon, getLevelText } from './AdministrationEvent';
 import AdministrationEventHintMessage from './AdministrationEventHintMessage';
 
 import AdministrationEventsEmptyState from './AdministrationEventsEmptyState';
+import RelatedDeployments from './RelatedDeployments';
 
 const colSpan = 5;
 
@@ -78,6 +79,12 @@ function AdministrationEventsTable({
                                 <Td colSpan={colSpan}>
                                     <ExpandableRowContent>
                                         <AdministrationEventHintMessage event={event} />
+                                        {resourceType === 'Image' && resource.id && (
+                                            <RelatedDeployments
+                                                imageId={resource.id}
+                                                loadOnExpand
+                                            />
+                                        )}
                                     </ExpandableRowContent>
                                 </Td>
                             </Tr>

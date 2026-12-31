@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom-v5-compat';
-import { ExpandableSection, Pagination } from '@patternfly/react-core';
+import { Content, ExpandableSection, Pagination, Title } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import DateDistance from 'Components/DateDistance';
@@ -16,9 +16,12 @@ const sortOption = { field: 'Deployment', reversed: false };
 
 export type RelatedDeploymentsProps = {
     imageId: string;
+    loadOnExpand?: boolean;
 };
 
-function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
+function RelatedDeployments({ imageId, loadOnExpand = false }: RelatedDeploymentsProps) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [shouldLoad, setShouldLoad] = useState(!loadOnExpand);
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(DEFAULT_PER_PAGE);
     const fetchPage = useCallback(async () => {
@@ -29,7 +32,7 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
         ]);
         return { deployments, count };
     }, [imageId, page, perPage]);
-    const { data, isLoading, error } = useRestQuery(fetchPage);
+    const { data, isLoading, error } = useRestQuery(fetchPage, { enabled: shouldLoad });
     const count = data?.count;
     const tableState = getTableUIState({
         isLoading,
@@ -38,12 +41,21 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
         searchFilter: {},
     });
 
-    return (
-        <ExpandableSection
-            toggleText={
-                count === undefined ? 'Related deployments' : `Related deployments (${count})`
-            }
-        >
+    if (tableState.type === 'EMPTY' && count === 0) {
+        return (
+            <div>
+                <Title headingLevel="h3" size="md">
+                    No deployments currently use this image
+                </Title>
+                <Content component="p">
+                    Deployments that previously used this image may have been deleted or updated.
+                </Content>
+            </div>
+        );
+    }
+
+    const content = isExpanded && (
+        <>
             {count !== undefined && count > 0 && (
                 <Pagination
                     itemCount={count}
@@ -70,18 +82,10 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
                     tableState={tableState}
                     colSpan={4}
                     errorProps={{ title: 'Unable to load related deployments' }}
-                    emptyProps={
-                        count
-                            ? {
-                                  title: 'No deployments on this page',
-                                  message: 'Select an earlier page to see related deployments.',
-                              }
-                            : {
-                                  title: 'No deployments currently use this image',
-                                  message:
-                                      'Deployments that previously used this image may have been deleted or updated.',
-                              }
-                    }
+                    emptyProps={{
+                        title: 'No deployments on this page',
+                        message: 'Select an earlier page to see related deployments.',
+                    }}
                     renderer={({ data: deployments }) => (
                         <Tbody>
                             {deployments.map(
@@ -118,6 +122,21 @@ function RelatedDeployments({ imageId }: RelatedDeploymentsProps) {
                     )}
                 />
             </Table>
+        </>
+    );
+
+    return (
+        <ExpandableSection
+            isExpanded={isExpanded}
+            onToggle={(_event, expanded) => {
+                setIsExpanded(expanded);
+                setShouldLoad(true);
+            }}
+            toggleText={
+                count === undefined ? 'Related deployments' : `Related deployments (${count})`
+            }
+        >
+            {content}
         </ExpandableSection>
     );
 }
