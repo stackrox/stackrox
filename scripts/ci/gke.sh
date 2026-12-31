@@ -336,6 +336,19 @@ teardown_gke_cluster() {
     then
         # (prefix output to avoid triggering prow log focus)
         "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 | sed -e 's/^/out: /' || true
+    elif [[ "${canceled}" == "false" ]] &&
+         [[ "${byodb}" == "true" ]]
+    then
+        local cleanup_status=0
+        # BYODB cleanup used to be skipped because it could exceed the teardown timeout.
+        # Keep cleanup bounded so cluster deletion still has time to run. See ROX-29816 and
+        # https://github.com/stackrox/stackrox/pull/15824.
+        local cleanup_timeout="${GKE_DEPLOYMENT_CLEANUP_TIMEOUT_SECONDS:-120}"
+        timeout "${cleanup_timeout}" "$SCRIPTS_ROOT/scripts/ci/cleanup-deployment.sh" 2>&1 |
+            sed -e 's/^/out: /' || cleanup_status="${PIPESTATUS[0]}"
+        if [[ "${cleanup_status}" != 0 ]]; then
+            info "Deployment cleanup failed with status ${cleanup_status}; continuing with cluster deletion"
+        fi
     fi
 
     for i in {1..10}; do
