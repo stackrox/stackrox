@@ -9,6 +9,9 @@ metadata:
     build.appstudio.redhat.com/target_branch: '{{target_branch}}'
     pipelinesascode.tekton.dev/max-keep-runs: "500"
     pipelinesascode.tekton.dev/on-comment: "/konflux-retest checks"
+    # Runs for pushes to master, release-* branches and tags, and for every pull request event
+    # except ready_for_review. Label events never trigger: the expression references neither
+    # event_type nor labels, so PAC's labeled-event guard skips it.
     pipelinesascode.tekton.dev/on-cel-expression: |
       (event == "push" && target_branch.matches("^(master|release-.*|refs/tags/.*)$")) ||
       (event == "pull_request" && body.action != "ready_for_review")
