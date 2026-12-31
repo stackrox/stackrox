@@ -204,6 +204,108 @@ func TestRejectUnsafeRBAC(t *testing.T) {
 	}
 }
 
+func TestClearTaint(t *testing.T) {
+	taintedCond := func() map[string]interface{} {
+		return map[string]interface{}{
+			"type":   taintedConditionType,
+			"status": string(metav1.ConditionTrue),
+			"reason": taintedConditionReason,
+		}
+	}
+	deployedCond := func() map[string]interface{} {
+		return map[string]interface{}{
+			"type":   "Deployed",
+			"status": string(metav1.ConditionTrue),
+		}
+	}
+	otherReasonCond := func() map[string]interface{} {
+		return map[string]interface{}{
+			"type":   taintedConditionType,
+			"status": string(metav1.ConditionTrue),
+			"reason": "Other",
+		}
+	}
+	statusWith := func(conds ...func() map[string]interface{}) map[string]interface{} {
+		list := make([]interface{}, 0, len(conds))
+		for _, cond := range conds {
+			list = append(list, cond())
+		}
+		return map[string]interface{}{"conditions": list}
+	}
+
+	tests := map[string]struct {
+		conds     []func() map[string]interface{}
+		deleting  bool
+		wantClear bool     // whether the extension removes the Tainted condition
+		wantTypes []string // condition types remaining after the extension runs
+	}{
+		"tainted resource": {
+			conds:     []func() map[string]interface{}{taintedCond},
+			wantClear: true,
+		},
+		"tainted resource with other conditions": {
+			conds:     []func() map[string]interface{}{deployedCond, taintedCond},
+			wantClear: true,
+			wantTypes: []string{"Deployed"},
+		},
+		"deleting tainted resource": {
+			conds:     []func() map[string]interface{}{taintedCond},
+			deleting:  true,
+			wantTypes: []string{taintedConditionType},
+		},
+		"resource without status": {},
+		"untainted resource": {
+			conds:     []func() map[string]interface{}{deployedCond},
+			wantTypes: []string{"Deployed"},
+		},
+		"taint with another reason": {
+			conds:     []func() map[string]interface{}{otherReasonCond},
+			wantTypes: []string{taintedConditionType},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(envIgnoreUnsafeRBAC, "true")
+
+			u := &unstructured.Unstructured{Object: map[string]interface{}{}}
+			if tt.conds != nil {
+				u.Object["status"] = statusWith(tt.conds...)
+			}
+			if tt.deleting {
+				u.SetDeletionTimestamp(&metav1.Time{Time: time.Now()})
+			}
+
+			status := &unstructured.Unstructured{Object: map[string]interface{}{}}
+			if tt.conds != nil {
+				status.Object = statusWith(tt.conds...)
+			}
+			statusUpdater := func(f extensions.UpdateStatusFunc) { f(status) }
+
+			recorder := events.NewFakeRecorder(1)
+			ext := RejectUnsafeRBAC(nil, recorder, "securedclusters")
+			assert.NoError(t, ext(t.Context(), u, statusUpdater, logr.Discard()))
+
+			var gotTypes []string
+			conds, found, err := unstructured.NestedSlice(status.Object, "conditions")
+			require.NoError(t, err)
+			if found {
+				for _, cond := range conds {
+					condObj, ok := cond.(map[string]interface{})
+					require.True(t, ok)
+					gotTypes = append(gotTypes, condObj["type"].(string))
+				}
+			}
+			assert.Equal(t, tt.wantTypes, gotTypes, "condition types after run")
+			if tt.wantClear {
+				require.Len(t, recorder.Events, 1)
+				assert.Equal(t, "Normal UnsafeRBACIgnored "+unsafeRBACIgnoredMessage, <-recorder.Events)
+			} else {
+				assert.Empty(t, recorder.Events)
+			}
+		})
+	}
+}
+
 func Test_isTainted(t *testing.T) {
 	tests := map[string]struct {
 		u       *unstructured.Unstructured

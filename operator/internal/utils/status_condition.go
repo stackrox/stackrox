@@ -14,6 +14,13 @@ func UpdateStatusCondition(conditionType string, status metav1.ConditionStatus, 
 	}
 }
 
+// RemoveStatusCondition returns an UpdateStatusFunc that removes the condition of the given type.
+func RemoveStatusCondition(conditionType string) extensions.UpdateStatusFunc {
+	return func(uSt *unstructured.Unstructured) bool {
+		return removeStatusCondition(uSt, conditionType)
+	}
+}
+
 func updateStatusCondition(uSt *unstructured.Unstructured, conditionType string, status metav1.ConditionStatus, reason string, message string) bool {
 	newCond := metav1.Condition{
 		Type:               conditionType,
@@ -74,6 +81,38 @@ func updateStatusCondition(uSt *unstructured.Unstructured, conditionType string,
 	}
 
 	if err := unstructured.SetNestedSlice(uSt.Object, conds, "conditions"); err != nil {
+		return false
+	}
+
+	return true
+}
+
+func removeStatusCondition(uSt *unstructured.Unstructured, conditionType string) bool {
+	condsObj, _, err := unstructured.NestedFieldNoCopy(uSt.Object, "conditions")
+	if err != nil {
+		return false
+	}
+
+	conds, ok := condsObj.([]interface{})
+	if !ok && condsObj != nil {
+		return false // unexpected: conditions found, but is not a slice and not nil
+	}
+
+	kept := make([]interface{}, 0, len(conds))
+	removed := false
+	for _, cond := range conds {
+		condObj, _ := cond.(map[string]interface{})
+		if condObj != nil && condObj["type"] == conditionType {
+			removed = true
+			continue
+		}
+		kept = append(kept, cond)
+	}
+	if !removed {
+		return false
+	}
+
+	if err := unstructured.SetNestedSlice(uSt.Object, kept, "conditions"); err != nil {
 		return false
 	}
 

@@ -12,6 +12,70 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+func TestRemoveStatusCondition(t *testing.T) {
+	tests := map[string]struct {
+		conditions  *platform.CentralStatus
+		removeType  platform.ConditionType
+		wantUpdated bool
+		wantTypes   []platform.ConditionType
+	}{
+		"no conditions": {
+			conditions: &platform.CentralStatus{},
+			removeType: platform.ConditionDeployed,
+		},
+		"condition of another type": {
+			conditions: &platform.CentralStatus{
+				Conditions: []platform.StackRoxCondition{
+					{Type: platform.ConditionDeployed, Status: platform.StatusTrue},
+				},
+			},
+			removeType: platform.ConditionIrreconcilable,
+			wantTypes:  []platform.ConditionType{platform.ConditionDeployed},
+		},
+		"condition removed": {
+			conditions: &platform.CentralStatus{
+				Conditions: []platform.StackRoxCondition{
+					{Type: platform.ConditionDeployed, Status: platform.StatusFalse},
+					{Type: platform.ConditionIrreconcilable, Status: platform.StatusTrue},
+				},
+			},
+			removeType:  platform.ConditionDeployed,
+			wantUpdated: true,
+			wantTypes:   []platform.ConditionType{platform.ConditionIrreconcilable},
+		},
+		"all conditions removed": {
+			conditions: &platform.CentralStatus{
+				Conditions: []platform.StackRoxCondition{
+					{Type: platform.ConditionIrreconcilable, Status: platform.StatusTrue},
+				},
+			},
+			removeType:  platform.ConditionIrreconcilable,
+			wantUpdated: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var uSt unstructured.Unstructured
+			if tt.conditions != nil {
+				var err error
+				uSt.Object, err = runtime.DefaultUnstructuredConverter.ToUnstructured(tt.conditions)
+				require.NoError(t, err)
+			}
+
+			updated := removeStatusCondition(&uSt, string(tt.removeType))
+
+			assert.Equal(t, tt.wantUpdated, updated, "status updated")
+			var postStatus platform.CentralStatus
+			require.NoError(t, runtime.DefaultUnstructuredConverter.FromUnstructured(uSt.Object, &postStatus))
+			var gotTypes []platform.ConditionType
+			for _, cond := range postStatus.Conditions {
+				gotTypes = append(gotTypes, cond.Type)
+			}
+			assert.Equal(t, tt.wantTypes, gotTypes, "remaining condition types")
+		})
+	}
+}
+
 func TestUpdateStatusCondition_AddCondition(t *testing.T) {
 	var status platform.CentralStatus
 

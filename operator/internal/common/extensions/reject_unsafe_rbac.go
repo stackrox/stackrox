@@ -30,6 +30,10 @@ const (
 	unsafeRBACRecoveryInstructions = "Review this resource and correct unsafe RBAC before deleting and recreating it from a trusted manifest. " +
 		"For background on the vulnerability, see https://access.redhat.com/security/vulnerabilities/RHSB-2026-022. " + rhacsRecoveryGuidance
 	rhacsRecoveryGuidance = "For RHACS-specific instructions, see https://access.redhat.com/kb/7151037."
+
+	// Event values for a taint condition cleared at the operator's administrator request.
+	unsafeRBACIgnoredReason  = "UnsafeRBACIgnored"
+	unsafeRBACIgnoredMessage = "The operator removed the Tainted condition because " + envIgnoreUnsafeRBAC + " is set to true, skipping the unsafe RBAC check."
 )
 
 var (
@@ -38,13 +42,33 @@ var (
 
 func RejectUnsafeRBAC(client ctrlClient.Reader, recorder events.EventRecorder, resource string) extensions.ReconcileExtension {
 	if ignoreUnsafeRBAC.BooleanSetting() {
-		return func(ctx context.Context, u *unstructured.Unstructured, f func(extensions.UpdateStatusFunc), logger logr.Logger) error {
-			return nil
+		return func(ctx context.Context, u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc), l logr.Logger) error {
+			return clearTaint(recorder, u, l, statusUpdater)
 		}
 	}
 	return func(ctx context.Context, u *unstructured.Unstructured, statusUpdater func(extensions.UpdateStatusFunc), l logr.Logger) error {
 		return rejectUnsafeRBAC(ctx, client, recorder, u, l, resource, statusUpdater)
 	}
+}
+
+// clearTaint removes a Tainted condition set by an earlier unsafe RBAC check,
+// letting reconciliation of the resource resume.
+func clearTaint(recorder events.EventRecorder, u *unstructured.Unstructured, logger logr.Logger, statusUpdater func(extensions.UpdateStatusFunc)) error {
+	logger = logger.WithName("extension-clear-taint")
+
+	// Let deletion proceed without a status update, mirroring the tainting flow.
+	if u.GetDeletionTimestamp() != nil {
+		return nil
+	}
+
+	if tainted, _ := isTainted(u); !tainted {
+		return nil
+	}
+
+	logger.Info("Clearing Tainted condition")
+	statusUpdater(utils.RemoveStatusCondition(taintedConditionType))
+	recorder.Eventf(u, nil, corev1.EventTypeNormal, unsafeRBACIgnoredReason, "Reconcile", "%s", unsafeRBACIgnoredMessage)
+	return nil
 }
 
 func rejectUnsafeRBAC(ctx context.Context, client ctrlClient.Reader, recorder events.EventRecorder, u *unstructured.Unstructured, logger logr.Logger, resource string, statusUpdater func(extensions.UpdateStatusFunc)) error {
