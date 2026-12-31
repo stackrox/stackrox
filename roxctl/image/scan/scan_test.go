@@ -16,6 +16,7 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errox"
+	"github.com/stackrox/rox/pkg/jsonutil"
 	"github.com/stackrox/rox/pkg/utils"
 	"github.com/stackrox/rox/roxctl/common/environment"
 	"github.com/stackrox/rox/roxctl/common/environment/mocks"
@@ -656,6 +657,34 @@ func (s *imageScanTestSuite) TestScan_LegacyJSONOutput() {
 	}
 
 	s.runLegacyOutputTests(cases, "json")
+}
+
+func (s *imageScanTestSuite) TestScan_LegacyJSONOutputWithPercentSign() {
+	imageResult := &storage.Image{
+		Scan: &storage.ImageScan{
+			Components: []*storage.EmbeddedImageScanComponent{
+				{
+					Name:    "openssl",
+					Version: "1.1.1k",
+					Vulns: []*storage.EmbeddedVulnerability{
+						{
+							Cve:      "CVE-2021-PERCENT",
+							Cvss:     7.5,
+							Summary:  "Heap buffer overflow in SafeBuffer#% handler",
+							Severity: storage.VulnerabilitySeverity_IMPORTANT_VULNERABILITY_SEVERITY,
+						},
+					},
+				},
+			},
+		},
+	}
+	testIO, _, out, _ := io.TestIO()
+	env := environment.NewTestCLIEnvironment(s.T(), testIO, printer.NoColorPrinter())
+	expectedOutput, err := jsonutil.MarshalToString(imageResult)
+	s.Require().NoError(err)
+
+	s.Require().NoError(legacyPrintFormat(imageResult, "json", out, env.Logger()))
+	s.Assert().Equal(expectedOutput+"\n", out.String())
 }
 
 // helpers to run output formats tests either for legacy formats or printer.ObjectPrinter supported formats

@@ -65,7 +65,7 @@ func (cmd *diffNetpolCommand) outputConnsDiff(connsDiffStr string) error {
 		}
 	}
 
-	cmd.env.Logger().PrintfLn(connsDiffStr)
+	cmd.env.Logger().PrintfLn("%s", connsDiffStr)
 	return nil
 }
 

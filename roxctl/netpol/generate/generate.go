@@ -212,7 +212,7 @@ func (cmd *netpolGenerateCmd) ouputNetpols(recommendedNetpols []*v1.NetworkPolic
 }
 
 func (cmd *netpolGenerateCmd) printNetpols(combinedNetpols string) {
-	cmd.env.Logger().PrintfLn(combinedNetpols)
+	cmd.env.Logger().PrintfLn("%s", combinedNetpols)
 }
 
 func (cmd *netpolGenerateCmd) saveNetpolsToMergedFile(combinedNetpols string) error {

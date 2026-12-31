@@ -50,7 +50,7 @@ func versionCommand(cliEnvironment environment.Environment) *cobra.Command {
 				}
 				return errors.Wrap(enc.Encode(v), "could not encode version")
 			}
-			cliEnvironment.Logger().PrintfLn(version.GetMainVersion())
+			cliEnvironment.Logger().PrintfLn("%s", version.GetMainVersion())
 			return nil
 		},
 	}
