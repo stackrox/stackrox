@@ -245,9 +245,6 @@ func (e *enricherImpl) updateImageWithExistingImage(image *storage.Image, existi
 }
 
 func (e *enricherImpl) enrichWithBaseImage(ctx context.Context, image *storage.Image) {
-	if !features.BaseImageDetection.Enabled() {
-		return
-	}
 	if image.GetMetadata() == nil {
 		log.Warnw("Matching image with base images failed as there's no image metadata",
 			logging.ImageID(image.GetId()),
