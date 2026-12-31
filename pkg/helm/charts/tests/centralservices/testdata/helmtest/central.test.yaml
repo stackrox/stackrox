@@ -42,6 +42,8 @@ tests:
   expect: |
     .networkpolicys["central-db"] | assertThat(. != null)
     .configmaps["central-external-db"].data.["central-external-db.yaml"] | assertThat(. != null)
+    .configmaps["central-db-config"].data.["postgresql.conf"] | split("\n") | map(select(length > 0)) | last | assertThat(. == "include_if_exists 'postgresql-extra.conf'")
+    .configmaps["central-db-config"].data | assertThat(has("postgresql-extra.conf") | not)
 
 - name: "central with deprecated PodSecurityPolicies enabled"
   values:
