@@ -19,8 +19,25 @@ import (
 type (
 	// Mapping is one parsed rules file; Jobs is the inventory.
 	Mapping struct {
-		Jobs  []string `json:"jobs"`
-		Rules []*Rule  `json:"rules"`
+		Jobs   []string `json:"jobs"`
+		RunAll *RunAll  `json:"run_all"`
+		Rules  []*Rule  `json:"rules"`
+	}
+
+	// RunAll is the global override section: when any trigger fires, every
+	// job runs regardless of the per-job rules.
+	RunAll struct {
+		Triggers []*Trigger `json:"triggers"`
+	}
+
+	// Trigger fires on a PR label or a changed file. Unlike a rule clause,
+	// labels and if_changed are OR-ed: either one fires the trigger.
+	Trigger struct {
+		Name      string   `json:"name"`
+		Labels    []string `json:"labels"`
+		IfChanged []string `json:"if_changed"`
+
+		patterns []*matcher
 	}
 
 	// Rule governs one job group and declares exactly one of RunIfChanged,
@@ -76,17 +93,45 @@ func Parse(data []byte) (Mapping, error) {
 
 // Compile must run before any matching; an uncompiled rule matches nothing.
 func (r *Rule) Compile() error {
-	run, err := compilePatterns(r.Name, r.RunIfChanged)
+	run, err := compilePatterns("rule "+r.Name, r.RunIfChanged)
 	if err != nil {
 		return err
 	}
-	skip, err := compilePatterns(r.Name, r.SkipIfOnlyChanged)
+	skip, err := compilePatterns("rule "+r.Name, r.SkipIfOnlyChanged)
 	if err != nil {
 		return err
 	}
 	r.runPatterns = run
 	r.skipPatterns = skip
 	return nil
+}
+
+// Compile must run before any matching; an uncompiled trigger matches nothing.
+func (t *Trigger) Compile() error {
+	patterns, err := compilePatterns("trigger "+t.Name, t.IfChanged)
+	if err != nil {
+		return err
+	}
+	t.patterns = patterns
+	return nil
+}
+
+// Match reports whether a PR label or a changed file fires the trigger, and a
+// human-readable reason naming what fired.
+func (t *Trigger) Match(labels []string, files []string) (bool, string) {
+	for _, label := range t.Labels {
+		if slices.Contains(labels, label) {
+			return true, fmt.Sprintf("label %q", label)
+		}
+	}
+	if len(t.patterns) > 0 {
+		for _, path := range files {
+			if matches(t.patterns, path) {
+				return true, fmt.Sprintf("changed file %q matches if_changed", path)
+			}
+		}
+	}
+	return false, ""
 }
 
 // RunMatchesAny reports whether any changed file matches run_if_changed.

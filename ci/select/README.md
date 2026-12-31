@@ -30,6 +30,16 @@ no two rules can disagree about it — there is nothing to resolve across rules,
 and no cross-rule contradiction to detect. Validation only checks structure.
 
 ```yaml
+# Global override (optional): when any trigger fires, every job runs,
+# regardless of the rules below. Labels are GitHub PR labels; if_changed
+# uses the same patterns as rule clauses and either one fires the trigger.
+run_all:
+  triggers:
+    - name: force-all
+      labels: [ci-run-all-tests]
+    - name: critical-paths
+      if_changed: ['^go\.(mod|sum)$', '^Makefile$']
+
 # The inventory of jobs these rules decide for. Each must be decided by
 # exactly one rule below.
 jobs: [go, go-postgres, sensor-integration-tests, e2e-ui-tests-gke, lint]
@@ -59,12 +69,22 @@ rules:
 
 | Field | Meaning |
 | --- | --- |
+| `run_all` | Optional global override section; see below. |
 | `jobs` | Inventory of job names the rules decide for. Listing a name does not create a workflow job. |
 | `name` | Unique, nonempty rule name, used in the trace. |
 | `jobs` (rule) | The jobs this rule decides. Each inventory job appears in exactly one rule. |
 | `run_if_changed` | Positive patterns. Default skip; the rule's jobs run when any changed file matches. |
 | `skip_if_only_changed` | Negative patterns. Default run; the rule's jobs skip when every changed file matches. |
 | `always_run` | `true` to run the rule's jobs on every pull request. |
+
+### `run_all` triggers
+
+`run_all.triggers` is a list of named global overrides. A trigger fires when
+the pull request carries one of its `labels` **or** a changed file matches its
+`if_changed` (same anchored-regex patterns and `!` exclusions as rule
+clauses). When any trigger fires, every inventory job runs and the trace names
+the trigger and what matched. Without the section — or when no trigger fires —
+the rules decide as usual.
 
 A rule must declare **exactly one** of `run_if_changed`, `skip_if_only_changed`,
 or `always_run`. The one clause it declares sets the baseline, so there is no
@@ -123,7 +143,7 @@ make -C ci/select        # builds ci/select/bin/ci-select
 ci/select/bin/ci-select validate --rules ci/test-selection-rules.yaml
 
 git diff --name-only origin/master...HEAD > changed.txt
-ci/select/bin/ci-select plan --rules ci/test-selection-rules.yaml --files-file changed.txt
+ci/select/bin/ci-select plan --rules ci/test-selection-rules.yaml --files-file changed.txt --labels ci-run-all-tests
 ```
 
 `validate` lints the rules file and reports every structural problem at once.

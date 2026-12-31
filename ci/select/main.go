@@ -59,10 +59,11 @@ func newPlanCommand(eng ruleengine.Engine) *cobra.Command {
 	var (
 		rulesPath string
 		filesPath string
+		labels    string
 	)
 	command := &cobra.Command{
 		Use:   "plan",
-		Short: "Print the run/skip plan for the rules file and changed paths",
+		Short: "Print the run/skip plan for the rules file, changed paths, and PR labels",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data, err := os.ReadFile(rulesPath)
@@ -73,7 +74,10 @@ func newPlanCommand(eng ruleengine.Engine) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			decision, err := eng.Plan(data, changed)
+			decision, err := eng.Plan(data, ruleengine.PlanInput{
+				Changed: changed,
+				Labels:  splitLabels(labels),
+			})
 			if err != nil {
 				return errors.Wrap(err, "plan selection")
 			}
@@ -88,7 +92,19 @@ func newPlanCommand(eng ruleengine.Engine) *cobra.Command {
 	}
 	command.Flags().StringVar(&rulesPath, "rules", "ci/test-selection-rules.yaml", "YAML rules file")
 	command.Flags().StringVar(&filesPath, "files-file", "", "Changed paths, one per line (e.g. from detect-changes)")
+	command.Flags().StringVar(&labels, "labels", "", "Comma-separated PR labels (e.g. from the pull_request event)")
 	return command
+}
+
+// splitLabels parses the comma-separated --labels flag; empty entries drop out.
+func splitLabels(value string) []string {
+	var labels []string
+	for label := range strings.SplitSeq(value, ",") {
+		if label = strings.TrimSpace(label); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	return labels
 }
 
 func newValidateCommand() *cobra.Command {

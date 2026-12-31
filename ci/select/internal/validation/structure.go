@@ -18,8 +18,38 @@ func checkStructure(m rules.Mapping) []string {
 		findings = append(findings, "jobs inventory must not be empty")
 	}
 
+	findings = append(findings, checkTriggerShape(m)...)
 	findings = append(findings, checkRuleShape(m)...)
 	findings = append(findings, checkJobCoverage(m)...)
+	return findings
+}
+
+// checkTriggerShape mirrors checkRuleShape for run_all triggers. Unlike a
+// rule, a trigger may declare both labels and if_changed (they are OR-ed);
+// only declaring neither is a problem.
+func checkTriggerShape(m rules.Mapping) []string {
+	if m.RunAll == nil {
+		return nil
+	}
+	var findings []string
+	seen := set.NewStringSet()
+	for i, t := range m.RunAll.Triggers {
+		label := t.Name
+		if label == "" {
+			label = fmt.Sprintf("trigger #%d", i+1)
+			findings = append(findings, fmt.Sprintf("%s has an empty name", label))
+		} else if !seen.Add(t.Name) {
+			findings = append(findings, fmt.Sprintf("duplicate trigger name %q", t.Name))
+		}
+		if len(t.Labels) == 0 && len(t.IfChanged) == 0 {
+			findings = append(findings, fmt.Sprintf("trigger %q declares neither labels nor if_changed", label))
+		}
+		for _, l := range t.Labels {
+			if l == "" {
+				findings = append(findings, fmt.Sprintf("trigger %q lists an empty label", label))
+			}
+		}
+	}
 	return findings
 }
 
