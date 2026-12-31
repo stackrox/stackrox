@@ -1,0 +1,58 @@
+name: Monitor Red Hat signing keys
+
+on:
+  schedule:
+  - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  published-keys:
+    if: github.repository == 'stackrox/stackrox'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - name: Compare Red Hat's published key material with the bundle
+      run: bash .github/workflows/scripts/check-redhat-key-downloads.sh pkg/signatures/bundle.json
+    - name: Compare Red Hat's publication with the reviewed inventory
+      if: ${{ !cancelled() }}
+      run: |
+        curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 30 \
+          https://access.redhat.com/security/team/key -o "$RUNNER_TEMP/keys.html"
+        python3 .github/workflows/scripts/redhat-key-inventory.py \
+          < "$RUNNER_TEMP/keys.html" > "$RUNNER_TEMP/inventory.txt"
+        if ! diff -u .github/static/redhat-key-inventory.txt "$RUNNER_TEMP/inventory.txt"; then
+          echo "::error::Red Hat's Product Signing Keys page differs from our reviewed inventory. See the diff and the signing key runbook in .github/workflows/README.md."
+          exit 1
+        fi
+
+  image-signature:
+    if: github.repository == 'stackrox/stackrox'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - name: Verify the current UBI image with the bundled keys
+      working-directory: ${{ runner.temp }}
+      run: bash "$GITHUB_WORKSPACE/.github/workflows/scripts/verify-redhat-image-signature.sh" "$GITHUB_WORKSPACE/pkg/signatures/bundle.json"
+
+  send-notification:
+    needs: [published-keys, image-signature]
+    if: failure() && (github.event_name == 'schedule' || github.ref == 'refs/heads/master')
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+      with:
+        persist-credentials: false
+    - uses: ./.github/actions/notify-slack-on-failure
+      with:
+        slack-webhook: ${{ secrets.SLACK_ONCALL_SCANNER_WEBHOOK }}
+        mention: "<!subteam^S04S96AAVND|acs-scanner-primary>"
+        message: "Red Hat signing key check failed. Inspect the <${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|key download, inventory diff, or UBI verification log> before changing the bundle."
