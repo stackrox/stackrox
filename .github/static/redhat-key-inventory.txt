@@ -1,0 +1,78 @@
+Product Signing Keys
+We use a number of keys to sign our software packages. The necessary public keys are included in the relevant products and are used to automatically verify software updates. You can also verify the packages manually using the keys on this page.
+RPM-based products
+Products based on RPM use GPG signing keys. Run the following command to verify an RPM package:
+rpm --checksig -v <filename>.rpm
+The output of this command shows whether the package is signed and which key signed it.
+Release Package Signing
+Please do not use package-signing keys to encrypt email messages. Refer to the </security/team/contact/> Security Contacts and Procedures page for secure communication information.
+4096R/199e2f91fd431d51 (2009-10-22): Red Hat, Inc. (release key 2) <security@redhat.com>
+This key is used for signing Red Hat products released after October 2010 and their updates.
+Location (Red Hat Enterprise Linux 6, 7, 8, 9, 10): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Download: <https://security.access.redhat.com/data/fd431d51.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x199E2F91FD431D51> pgp.mit.edu
+Fingerprint: 567E 347A D004 4ADE 55BA 8A5F 199E 2F91 FD43 1D51
+4096R/E60D446E63405576 (2024-09-20): Red Hat, Inc. (release key 3) <security@redhat.com>
+As of October 2024, all of our containers are signed using sigstore and release3 key in addition to release2 gpg signature.
+Location (Red Hat Enterprise Linux 10): /etc/pki/sigstore/SIGSTORE-redhat-release3
+Download: <https://security.access.redhat.com/data/63405576.txt> Red Hat
+SHA 256 Fingerprint: BA:9D:26:35:0D:78:89:3A:20:F3:37:E2:15:3A:11:31:08:BF:CF:06:40:85:AF:AE:E6:0D:44:6E:63:40:55:76
+ML-DSA-87+Ed448/D246D6276AFEDF8F(2025-10-08): Red Hat, Inc. (release key 4) <security@redhat.com>
+This post-quantum safe key is used for signing Red Hat products released after October 2025 and their updates.
+Location (Red Hat Enterprise Linux 9.7 and 10.1): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Download: <https://security.access.redhat.com/data/6afedf8f.txt> Red Hat
+Fingerprint: FCD355B305707A62DA143AB6E422397E50FE8467A2A95343D246D6276AFEDF8F
+4096R/5054E4A45A6340B3 (2022-03-09): Red Hat, Inc. (auxiliary key 3) <security@redhat.com>
+This is our disaster recovery key. In the unlikely event we lose the ability to sign with our master hardware keys, we would switch to using this key.
+Location (Red Hat Enterprise Linux 9 and 10): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Download: <https://security.access.redhat.com/data/5a6340b3.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x5054E4A45A6340B3> pgp.mit.edu
+SHA 256 Fingerprint: 7E46 2425 8C40 6535 D56D 6F13 5054 E4A4 5A63 40B3
+4096R/E1A4BD708A828AAD: Red Hat, Inc. (Ansible Collection Key 1) <secalert@redhat.com>
+This key is used for signing of Ansible certified collections made available via the Ansible Automation Platform in Ansible Hub. Verification of collections signed with this key is handled automatically by ansible-galaxy CLI.
+Download: <https://security.access.redhat.com/data/8a828aad.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0xE1A4BD708A828AAD> pgp.mit.edu
+SHA 256 Fingerprint: 39:B5:D7:59:36:1A:97:46:4C:56:4A:8F:E1:A4:BD:70:8A:82:8A:AD
+4096R/F76F66C3D4082792 (2018-06-27): Red Hat, Inc. (auxiliary key 2) <security@redhat.com>
+This is our disaster recovery key. In the unlikely event we lose the ability to sign with our master hardware keys, we would switch to using this key.
+Location (Red Hat Enterprise Linux 8): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Download: <https://security.access.redhat.com/data/d4082792.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0xF76F66C3D4082792> pgp.mit.edu
+Fingerprint: 6A6A A7C9 7C88 90AE C6AE BFE2 F76F 66C3 D408 2792
+1024D/5326810137017186 (2006-12-06): Red Hat, Inc. (release key) <security@redhat.com>
+This key is used for signing all Red Hat products released after January 2007 and their updates.
+Location (Red Hat Enterprise Linux 5): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Location (Red Hat Enterprise Linux 6, 7): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-legacy-release
+Download: <https://security.access.redhat.com/data/37017186.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x5326810137017186> pgp.mit.edu
+Fingerprint: 47DB 2877 89B2 1722 B6D9 5DDE 5326 8101 3701 7186
+1024D/45689c882fa658e0 (2006-12-01): Red Hat, Inc. (auxiliary key) <security@redhat.com>
+This is our disaster recovery key. In the unlikely event we lose the ability to sign with our master hardware keys, we would switch to using this key.
+Location (Red Hat Enterprise Linux 6, 7): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Location (Red Hat Enterprise Linux 5): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-release
+Download: <https://security.access.redhat.com/data/2fa658e0.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x45689C882FA658E0> pgp.mit.edu
+Fingerprint: 43A6 E49C 4A38 F4BE 9ABF 2A53 4568 9C88 2FA6 58E0
+1024D/219180cddb42a60e (1999-09-23): Red Hat, Inc. <security@redhat.com>
+This key was used for signing all Red Hat products released prior to January 2007 as well as signing all past and future updates for those products.
+Location (Red Hat Enterprise Linux 2.1, 3, and 4): /usr/share/rhn/RPM-GPG-KEY
+Location (Red Hat Enterprise Linux 5): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-former
+Location (Red Hat Enterprise Linux 6, 7): /etc/pki/rpm-gpg/RPM-GPG-KEY-redhat-legacy-former
+Download: <https://security.access.redhat.com/data/db42a60e.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x219180CDDB42A60E> pgp.mit.edu
+Fingerprint: CA20 8686 2BD6 9DFC 65F6 ECC4 2191 80CD DB42 A60E
+4096R/7514f77d8366b0d9 (2015-02-16): Red Hat, Inc. (tools key) <secalert@redhat.com>
+This key is used for signing Customer Portal tools.
+Download: <https://security.access.redhat.com/data/8366b0d9.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x7514F77D8366B0D9> pgp.mit.edu
+Fingerprint: 8B12 20FC 564E 9583 2002 05FF 7514 F77D 8366 B0D9
+4096R/08DD962C1C711042 (2020-12-15): Red Hat, Inc. (Container Ready Key 1) <secalert@redhat.com>
+This key is used for automated signing of container RPM packages that have not been previously released to a public repository at container build time. This key is made available to customers for transparency purposes. Customers may use this key for manual package verification but it should NOT be enabled for YUM/DNF usage. Containers that include RPM packages signed with this key should themselves be signed with the Red Hat release key (4096R/199e2f91fd431d51).
+Download: <https://security.access.redhat.com/data/1c711042.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dget%26search%3D0x08DD962C1C711042> pgp.mit.edu
+Fingerprint: EEFE 4B79 4D2E 96AA 2961 E441 08DD 962C 1C71 1042
+4096R/1AC4971355A34A82 (2019-08-30): Red Hat, Inc. (ISV Container Signing Key) <secalert@redhat.com>
+This key is used to sign third-party containers which are certified by Red Hat.
+Download: <https://security.access.redhat.com/data/55a34a82.txt> Red Hat
+Download: <https://access.redhat.com/bounce/?externalURL=https%3A%2F%2Fpgp.mit.edu%2Fpks%2Flookup%3Fop%3Dindex%26search%3D0x1AC4971355A34A82> pgp.mit.edu
+Fingerprint: DC1F EDE4 C5BD 3225 F7E9 1275 1AC4 9713 55A3 4A82
