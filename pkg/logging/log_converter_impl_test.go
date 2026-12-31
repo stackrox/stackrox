@@ -2,6 +2,7 @@ package logging
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -101,6 +102,21 @@ func TestConvert(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImageEventOmitsRequestID(t *testing.T) {
+	zc := &zapLogConverter{consoleEncoder: zapcore.NewConsoleEncoder(config.EncoderConfig)}
+	eventForRequest := func(requestID string) *events.AdministrationEvent {
+		return zc.Convert("scan failed", "warn", "central/image/service",
+			ImageName("image:v1"), String("request_id", requestID), Err(errors.New("unauthorized")))
+	}
+
+	first := eventForRequest("first-request")
+	retry := eventForRequest("second-request")
+	require.NoError(t, first.Validate())
+	require.NoError(t, retry.Validate())
+	assert.Equal(t, `scan failed {"image": "image:v1", "error": "unauthorized"}`, first.Message)
+	assert.Equal(t, events.GenerateEventID(first), events.GenerateEventID(retry))
 }
 
 type testClusterNames map[string]string
