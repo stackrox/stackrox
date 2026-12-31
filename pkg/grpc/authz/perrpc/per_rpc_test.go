@@ -1,6 +1,7 @@
 package perrpc
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stackrox/rox/pkg/errox"
@@ -87,6 +88,70 @@ func TestPerRPC_Authorized_ForwardsRPCName(t *testing.T) {
 		err := pr.Authorized(it.Context(), methodB)
 		assert.Equal(it, []string{methodB}, rec.CallMethods())
 		assert.NoError(it, err)
+	})
+}
+
+// TestPerRPC_EnrichContext verifies EnrichContext is delegated to the
+// authorizer matching the RPC name: the mapped one for known RPCs, the
+// default otherwise.
+func TestPerRPC_EnrichContext(t *testing.T) {
+	t.Run("known RPC enriches via mapped authorizer only", func(it *testing.T) {
+		ctx := context.WithValue(it.Context(), struct{ key string }{"k"}, "v")
+		mapped := testutils.NewRecordingAuthorizer(it)
+		def := testutils.NewRecordingAuthorizer(it)
+		pr := &perRPC{
+			Default:     def,
+			Authorizers: map[string]authz.Authorizer{methodA: mapped},
+		}
+
+		enriched := pr.EnrichContext(ctx, methodA)
+
+		assert.Equal(it, 1, mapped.EnrichmentCallCount(), "mapped authorizer must be called exactly once")
+		assert.Equal(it, []context.Context{ctx}, mapped.EnrichmentCallContexts())
+		assert.Equal(it, []string{methodA}, mapped.EnrichmentCallMethods())
+		assert.Equal(it, ctx, enriched)
+		assert.Zero(it, def.EnrichmentCallCount(), "default authorizer must not be called for a known RPC")
+	})
+
+	t.Run("unknown RPC enriches via default authorizer only", func(it *testing.T) {
+		ctx := context.WithValue(it.Context(), struct{ key string }{"k"}, "v")
+		mapped := testutils.NewRecordingAuthorizer(it)
+		def := testutils.NewRecordingAuthorizer(it)
+		pr := &perRPC{
+			Default:     def,
+			Authorizers: map[string]authz.Authorizer{methodA: mapped},
+		}
+
+		enriched := pr.EnrichContext(ctx, methodB)
+
+		assert.Equal(it, 1, def.EnrichmentCallCount(), "default authorizer must be called exactly once")
+		assert.Equal(it, []context.Context{ctx}, def.EnrichmentCallContexts())
+		assert.Equal(it, []string{methodB}, def.EnrichmentCallMethods())
+		assert.Equal(it, ctx, enriched)
+		assert.Zero(it, mapped.EnrichmentCallCount(), "mapped authorizer must not be called for an unknown RPC")
+	})
+
+	t.Run("empty authorizers map falls through to default", func(it *testing.T) {
+		def := testutils.NewRecordingAuthorizer(it)
+		pr := &perRPC{
+			Default:     def,
+			Authorizers: map[string]authz.Authorizer{},
+		}
+
+		pr.EnrichContext(it.Context(), methodA)
+
+		assert.Equal(it, 1, def.EnrichmentCallCount())
+	})
+
+	t.Run("FromMap routes enrichment to the mapped authorizer", func(it *testing.T) {
+		rec := testutils.NewRecordingAuthorizer(it)
+		a := FromMap(map[authz.Authorizer][]string{rec: {methodA}})
+
+		a.EnrichContext(it.Context(), methodA)
+		a.EnrichContext(it.Context(), methodB)
+
+		assert.Equal(it, 1, rec.EnrichmentCallCount(), "only the mapped RPC must reach the authorizer")
+		assert.Equal(it, []string{methodA}, rec.EnrichmentCallMethods())
 	})
 }
 

@@ -56,6 +56,39 @@ func TestWrap_Authorized(t *testing.T) {
 	}
 }
 
+func TestWrap_EnrichContext(t *testing.T) {
+	type ctxKey struct{}
+
+	tests := map[string]struct {
+		ctx        context.Context
+		methodName string
+	}{
+		"background context": {
+			ctx:        context.Background(),
+			methodName: "/some.Service/Method",
+		},
+		"context with value": {
+			ctx:        context.WithValue(context.Background(), ctxKey{}, "v"),
+			methodName: "/some.Service/Method",
+		},
+		"empty method name": {
+			ctx:        context.Background(),
+			methodName: "",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(it *testing.T) {
+			a := Wrap(fakeIDAuthorizer{})
+			enriched := a.EnrichContext(tt.ctx, tt.methodName)
+			// The identity-based authorizer wrapper must not alter the context in any way.
+			assert.Equal(it, tt.ctx, enriched)
+			if v := tt.ctx.Value(ctxKey{}); v != nil {
+				assert.Equal(it, v, enriched.Value(ctxKey{}))
+			}
+		})
+	}
+}
+
 func TestServiceType_AuthorizeByIdentity(t *testing.T) {
 	required := storage.ServiceType_SENSOR_SERVICE
 	wrong := storage.ServiceType_CENTRAL_SERVICE
