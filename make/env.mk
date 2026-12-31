@@ -18,7 +18,13 @@ ifeq ($(findstring :, $(GOPATH)), $(colon))
 GOPATH := $(firstword $(subst :, ,$(GOPATH)))
 endif
 
-export CGO_ENABLED ?= 1
+export CGO_ENABLED = 0
+UNAME_S := $(shell uname -s)
+# Native Darwin tests can use the race detector without CGO.
+RACE_TEST_CGO := $(if $(filter Darwin,$(UNAME_S)),0,1)
+ifeq ($(origin CGO_ENABLED),command line)
+RACE_TEST_CGO := $(CGO_ENABLED)
+endif
 export DEFAULT_GOOS GOARCH GOTAGS GO111MODULE GOBIN
 
 # Update the arch to arm64 but only for Macs running on Apple Silicon (M1)
