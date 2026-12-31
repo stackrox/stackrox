@@ -112,14 +112,21 @@
 {{- end -}}
 
 {{/*
-  srox.envVars $ $objType $objName $containerName
+  srox.envVars $ $objType $objName $containerName [$defaults]
 
   Format environment variables for container $containerName in
-  $objType/$objName as YAML.
+  $objType/$objName as YAML. Customizations take precedence over $defaults.
    */}}
 {{- define "srox.envVars" -}}
 {{- $envVars := dict -}}
 {{- $_ := include "srox._envVars" (prepend . $envVars) -}}
+{{- if gt (len .) 4 -}}
+  {{- range $name, $value := index . 4 -}}
+    {{- if not (hasKey $envVars $name) -}}
+      {{- $_ := set $envVars $name $value -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 {{- range $k := keys $envVars | sortAlpha -}}
 {{- $v := index $envVars $k }}
 - name: {{ quote $k }}
