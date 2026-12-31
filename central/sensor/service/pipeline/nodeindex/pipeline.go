@@ -103,18 +103,23 @@ func (p *pipelineImpl) Run(ctx context.Context, _ string, msg *central.MsgFromSe
 
 	// Query storage for the node this report comes from
 	nodeId := event.GetId()
-	node, found, err := p.nodeDatastore.GetNode(ctx, nodeId)
+	node, found, err := p.nodeDatastore.GetNodeMetadata(ctx, nodeId)
 	if err != nil {
 		return errors.WithMessagef(err, "failed to fetch node %s from database", nodeId)
 	}
 	if !found {
-		return errors.WithMessagef(err, "node %s not found in datastore", nodeId)
+		return nil
 	}
 
-	// Send the Node and Index Report to Scanner for enrichment. The result will be persisted in node.NodeScan
+	// Never persist the old scan header without its components if no scanner returns a scan.
+	node.Scan = nil
 	err = p.enricher.EnrichNodeWithVulnerabilities(node, nil, report)
 	if err != nil {
 		return errors.WithMessagef(err, "enriching node %s with index report", nodeId)
+	}
+	if node.GetScan() == nil {
+		sendComplianceAck(ctx, node, injector)
+		return nil
 	}
 	log.Infof("Scanned index report and found %d components for node %s",
 		len(node.GetScan().GetComponents()), nodeDatastore.NodeString(node))

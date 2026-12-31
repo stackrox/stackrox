@@ -928,7 +928,7 @@ func (s *storeImpl) GetNodeMetadata(ctx context.Context, id string) (*storage.No
 }
 
 func (s *storeImpl) retryableGetNodeMetadata(ctx context.Context, id string) (*storage.Node, bool, error) {
-	row := s.db.QueryRow(ctx, getNodeMetaStmt, id)
+	row := s.db.QueryRow(ctx, getNodeMetaStmt, pgutils.NilOrUUID(id))
 	var data []byte
 	if err := row.Scan(&data); err != nil {
 		return nil, false, pgutils.ErrNilIfNoRows(err)

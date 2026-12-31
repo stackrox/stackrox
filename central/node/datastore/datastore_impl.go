@@ -142,13 +142,21 @@ func (ds *datastoreImpl) canReadNode(ctx context.Context, id string) (bool, erro
 	return false, nil
 }
 
-// GetNode delegates to the underlying store.
 func (ds *datastoreImpl) GetNode(ctx context.Context, id string) (*storage.Node, bool, error) {
+	return ds.getNode(ctx, id, ds.storage.Get)
+}
+
+// GetNodeMetadata omits scan components and their vulnerabilities.
+func (ds *datastoreImpl) GetNodeMetadata(ctx context.Context, id string) (*storage.Node, bool, error) {
+	return ds.getNode(ctx, id, ds.storage.GetNodeMetadata)
+}
+
+func (ds *datastoreImpl) getNode(ctx context.Context, id string, get func(context.Context, string) (*storage.Node, bool, error)) (*storage.Node, bool, error) {
 	if ok, err := ds.canReadNode(ctx, id); err != nil || !ok {
 		return nil, false, err
 	}
 
-	node, found, err := ds.storage.Get(ctx, id)
+	node, found, err := get(ctx, id)
 	if err != nil || !found {
 		return nil, false, err
 	}

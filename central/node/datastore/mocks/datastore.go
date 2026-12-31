@@ -152,6 +152,22 @@ func (mr *MockDataStoreMockRecorder) GetNode(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetNode", reflect.TypeOf((*MockDataStore)(nil).GetNode), ctx, id)
 }
 
+// GetNodeMetadata mocks base method.
+func (m *MockDataStore) GetNodeMetadata(ctx context.Context, id string) (*storage.Node, bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetNodeMetadata", ctx, id)
+	ret0, _ := ret[0].(*storage.Node)
+	ret1, _ := ret[1].(bool)
+	ret2, _ := ret[2].(error)
+	return ret0, ret1, ret2
+}
+
+// GetNodeMetadata indicates an expected call of GetNodeMetadata.
+func (mr *MockDataStoreMockRecorder) GetNodeMetadata(ctx, id any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetNodeMetadata", reflect.TypeOf((*MockDataStore)(nil).GetNodeMetadata), ctx, id)
+}
+
 // GetNodesBatch mocks base method.
 func (m *MockDataStore) GetNodesBatch(ctx context.Context, ids []string) ([]*storage.Node, error) {
 	m.ctrl.T.Helper()
