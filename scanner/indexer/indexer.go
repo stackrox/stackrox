@@ -38,6 +38,7 @@ import (
 	"github.com/quay/claircore/rhel/rhcc"
 	"github.com/quay/claircore/rpm"
 	"github.com/quay/claircore/ruby"
+	v4 "github.com/stackrox/rox/generated/internalapi/scanner/v4"
 	"github.com/stackrox/rox/pkg/buildinfo"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/features"
@@ -153,6 +154,7 @@ type Indexer interface {
 	IndexContainerImage(context.Context, string, string, ...Option) (*claircore.IndexReport, error)
 	Close(context.Context) error
 	Ready(context.Context) error
+	DatabaseStatus(context.Context) (*v4.DatabaseStatus, error)
 }
 
 // localIndexer is the Indexer implementation that runs libindex locally.
@@ -395,6 +397,10 @@ func (i *localIndexer) Ready(ctx context.Context) error {
 		return fmt.Errorf("indexer DB ping failed: %w", err)
 	}
 	return nil
+}
+
+func (i *localIndexer) DatabaseStatus(ctx context.Context) (*v4.DatabaseStatus, error) {
+	return postgres.GetDatabaseStatus(ctx, i.pool)
 }
 
 // GetRepositoryToCPEMapping fetches the repository-to-CPE mapping from upstream.

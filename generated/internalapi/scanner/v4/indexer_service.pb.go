@@ -13,6 +13,7 @@ package v4
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -640,12 +641,111 @@ func (x *GetRepositoryToCPEMappingResponse) GetMapping() map[string]*RepositoryC
 	return nil
 }
 
+// DatabaseStatus describes the PostgreSQL server the indexer is connected to.
+type DatabaseStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// PostgreSQL version the server reports, e.g. "15.17".
+	RunningVersion string `protobuf:"bytes,1,opt,name=running_version,json=runningVersion,proto3" json:"running_version,omitempty"`
+	// PostgreSQL major this release expects, e.g. "16".
+	ExpectedVersion string `protobuf:"bytes,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *DatabaseStatus) Reset() {
+	*x = DatabaseStatus{}
+	mi := &file_internalapi_scanner_v4_indexer_service_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DatabaseStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DatabaseStatus) ProtoMessage() {}
+
+func (x *DatabaseStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_internalapi_scanner_v4_indexer_service_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DatabaseStatus.ProtoReflect.Descriptor instead.
+func (*DatabaseStatus) Descriptor() ([]byte, []int) {
+	return file_internalapi_scanner_v4_indexer_service_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *DatabaseStatus) GetRunningVersion() string {
+	if x != nil {
+		return x.RunningVersion
+	}
+	return ""
+}
+
+func (x *DatabaseStatus) GetExpectedVersion() string {
+	if x != nil {
+		return x.ExpectedVersion
+	}
+	return ""
+}
+
+type IndexerMetadata struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	DatabaseStatus *DatabaseStatus        `protobuf:"bytes,1,opt,name=database_status,json=databaseStatus,proto3" json:"database_status,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *IndexerMetadata) Reset() {
+	*x = IndexerMetadata{}
+	mi := &file_internalapi_scanner_v4_indexer_service_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IndexerMetadata) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IndexerMetadata) ProtoMessage() {}
+
+func (x *IndexerMetadata) ProtoReflect() protoreflect.Message {
+	mi := &file_internalapi_scanner_v4_indexer_service_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IndexerMetadata.ProtoReflect.Descriptor instead.
+func (*IndexerMetadata) Descriptor() ([]byte, []int) {
+	return file_internalapi_scanner_v4_indexer_service_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *IndexerMetadata) GetDatabaseStatus() *DatabaseStatus {
+	if x != nil {
+		return x.DatabaseStatus
+	}
+	return nil
+}
+
 var File_internalapi_scanner_v4_indexer_service_proto protoreflect.FileDescriptor
 
 const file_internalapi_scanner_v4_indexer_service_proto_rawDesc = "" +
 	"\n" +
 	",internalapi/scanner/v4/indexer_service.proto\x12\n" +
-	"scanner.v4\x1a#internalapi/scanner/v4/common.proto\x1a)internalapi/scanner/v4/index_report.proto\"\x9a\x01\n" +
+	"scanner.v4\x1a\x1bgoogle/protobuf/empty.proto\x1a#internalapi/scanner/v4/common.proto\x1a)internalapi/scanner/v4/index_report.proto\"\x9a\x01\n" +
 	"\x15ContainerImageLocator\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12\x1a\n" +
@@ -682,14 +782,20 @@ const file_internalapi_scanner_v4_indexer_service_proto_rawDesc = "" +
 	"\amapping\x18\x03 \x03(\v2:.scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntryR\amapping\x1aY\n" +
 	"\fMappingEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x123\n" +
-	"\x05value\x18\x02 \x01(\v2\x1d.scanner.v4.RepositoryCPEInfoR\x05value:\x028\x012\xbb\x04\n" +
+	"\x05value\x18\x02 \x01(\v2\x1d.scanner.v4.RepositoryCPEInfoR\x05value:\x028\x01\"d\n" +
+	"\x0eDatabaseStatus\x12'\n" +
+	"\x0frunning_version\x18\x01 \x01(\tR\x0erunningVersion\x12)\n" +
+	"\x10expected_version\x18\x02 \x01(\tR\x0fexpectedVersion\"V\n" +
+	"\x0fIndexerMetadata\x12C\n" +
+	"\x0fdatabase_status\x18\x01 \x01(\v2\x1a.scanner.v4.DatabaseStatusR\x0edatabaseStatus2\xff\x04\n" +
 	"\aIndexer\x12R\n" +
 	"\x11CreateIndexReport\x12$.scanner.v4.CreateIndexReportRequest\x1a\x17.scanner.v4.IndexReport\x12L\n" +
 	"\x0eGetIndexReport\x12!.scanner.v4.GetIndexReportRequest\x1a\x17.scanner.v4.IndexReport\x12\\\n" +
 	"\x16GetOrCreateIndexReport\x12).scanner.v4.GetOrCreateIndexReportRequest\x1a\x17.scanner.v4.IndexReport\x12W\n" +
 	"\x0eHasIndexReport\x12!.scanner.v4.HasIndexReportRequest\x1a\".scanner.v4.HasIndexReportResponse\x12]\n" +
 	"\x10StoreIndexReport\x12#.scanner.v4.StoreIndexReportRequest\x1a$.scanner.v4.StoreIndexReportResponse\x12x\n" +
-	"\x19GetRepositoryToCPEMapping\x12,.scanner.v4.GetRepositoryToCPEMappingRequest\x1a-.scanner.v4.GetRepositoryToCPEMappingResponseB\x1dZ\x1b./internalapi/scanner/v4;v4b\x06proto3"
+	"\x19GetRepositoryToCPEMapping\x12,.scanner.v4.GetRepositoryToCPEMappingRequest\x1a-.scanner.v4.GetRepositoryToCPEMappingResponse\x12B\n" +
+	"\vGetMetadata\x12\x16.google.protobuf.Empty\x1a\x1b.scanner.v4.IndexerMetadataB\x1dZ\x1b./internalapi/scanner/v4;v4b\x06proto3"
 
 var (
 	file_internalapi_scanner_v4_indexer_service_proto_rawDescOnce sync.Once
@@ -703,7 +809,7 @@ func file_internalapi_scanner_v4_indexer_service_proto_rawDescGZIP() []byte {
 	return file_internalapi_scanner_v4_indexer_service_proto_rawDescData
 }
 
-var file_internalapi_scanner_v4_indexer_service_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_internalapi_scanner_v4_indexer_service_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_internalapi_scanner_v4_indexer_service_proto_goTypes = []any{
 	(*ContainerImageLocator)(nil),             // 0: scanner.v4.ContainerImageLocator
 	(*CreateIndexReportRequest)(nil),          // 1: scanner.v4.CreateIndexReportRequest
@@ -716,33 +822,39 @@ var file_internalapi_scanner_v4_indexer_service_proto_goTypes = []any{
 	(*GetRepositoryToCPEMappingRequest)(nil),  // 8: scanner.v4.GetRepositoryToCPEMappingRequest
 	(*RepositoryCPEInfo)(nil),                 // 9: scanner.v4.RepositoryCPEInfo
 	(*GetRepositoryToCPEMappingResponse)(nil), // 10: scanner.v4.GetRepositoryToCPEMappingResponse
-	nil,                 // 11: scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry
-	(*Contents)(nil),    // 12: scanner.v4.Contents
-	(*IndexReport)(nil), // 13: scanner.v4.IndexReport
+	(*DatabaseStatus)(nil),                    // 11: scanner.v4.DatabaseStatus
+	(*IndexerMetadata)(nil),                   // 12: scanner.v4.IndexerMetadata
+	nil,                                       // 13: scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry
+	(*Contents)(nil),                          // 14: scanner.v4.Contents
+	(*emptypb.Empty)(nil),                     // 15: google.protobuf.Empty
+	(*IndexReport)(nil),                       // 16: scanner.v4.IndexReport
 }
 var file_internalapi_scanner_v4_indexer_service_proto_depIdxs = []int32{
 	0,  // 0: scanner.v4.CreateIndexReportRequest.container_image:type_name -> scanner.v4.ContainerImageLocator
 	0,  // 1: scanner.v4.GetOrCreateIndexReportRequest.container_image:type_name -> scanner.v4.ContainerImageLocator
-	12, // 2: scanner.v4.StoreIndexReportRequest.contents:type_name -> scanner.v4.Contents
-	11, // 3: scanner.v4.GetRepositoryToCPEMappingResponse.mapping:type_name -> scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry
-	9,  // 4: scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry.value:type_name -> scanner.v4.RepositoryCPEInfo
-	1,  // 5: scanner.v4.Indexer.CreateIndexReport:input_type -> scanner.v4.CreateIndexReportRequest
-	2,  // 6: scanner.v4.Indexer.GetIndexReport:input_type -> scanner.v4.GetIndexReportRequest
-	5,  // 7: scanner.v4.Indexer.GetOrCreateIndexReport:input_type -> scanner.v4.GetOrCreateIndexReportRequest
-	3,  // 8: scanner.v4.Indexer.HasIndexReport:input_type -> scanner.v4.HasIndexReportRequest
-	6,  // 9: scanner.v4.Indexer.StoreIndexReport:input_type -> scanner.v4.StoreIndexReportRequest
-	8,  // 10: scanner.v4.Indexer.GetRepositoryToCPEMapping:input_type -> scanner.v4.GetRepositoryToCPEMappingRequest
-	13, // 11: scanner.v4.Indexer.CreateIndexReport:output_type -> scanner.v4.IndexReport
-	13, // 12: scanner.v4.Indexer.GetIndexReport:output_type -> scanner.v4.IndexReport
-	13, // 13: scanner.v4.Indexer.GetOrCreateIndexReport:output_type -> scanner.v4.IndexReport
-	4,  // 14: scanner.v4.Indexer.HasIndexReport:output_type -> scanner.v4.HasIndexReportResponse
-	7,  // 15: scanner.v4.Indexer.StoreIndexReport:output_type -> scanner.v4.StoreIndexReportResponse
-	10, // 16: scanner.v4.Indexer.GetRepositoryToCPEMapping:output_type -> scanner.v4.GetRepositoryToCPEMappingResponse
-	11, // [11:17] is the sub-list for method output_type
-	5,  // [5:11] is the sub-list for method input_type
-	5,  // [5:5] is the sub-list for extension type_name
-	5,  // [5:5] is the sub-list for extension extendee
-	0,  // [0:5] is the sub-list for field type_name
+	14, // 2: scanner.v4.StoreIndexReportRequest.contents:type_name -> scanner.v4.Contents
+	13, // 3: scanner.v4.GetRepositoryToCPEMappingResponse.mapping:type_name -> scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry
+	11, // 4: scanner.v4.IndexerMetadata.database_status:type_name -> scanner.v4.DatabaseStatus
+	9,  // 5: scanner.v4.GetRepositoryToCPEMappingResponse.MappingEntry.value:type_name -> scanner.v4.RepositoryCPEInfo
+	1,  // 6: scanner.v4.Indexer.CreateIndexReport:input_type -> scanner.v4.CreateIndexReportRequest
+	2,  // 7: scanner.v4.Indexer.GetIndexReport:input_type -> scanner.v4.GetIndexReportRequest
+	5,  // 8: scanner.v4.Indexer.GetOrCreateIndexReport:input_type -> scanner.v4.GetOrCreateIndexReportRequest
+	3,  // 9: scanner.v4.Indexer.HasIndexReport:input_type -> scanner.v4.HasIndexReportRequest
+	6,  // 10: scanner.v4.Indexer.StoreIndexReport:input_type -> scanner.v4.StoreIndexReportRequest
+	8,  // 11: scanner.v4.Indexer.GetRepositoryToCPEMapping:input_type -> scanner.v4.GetRepositoryToCPEMappingRequest
+	15, // 12: scanner.v4.Indexer.GetMetadata:input_type -> google.protobuf.Empty
+	16, // 13: scanner.v4.Indexer.CreateIndexReport:output_type -> scanner.v4.IndexReport
+	16, // 14: scanner.v4.Indexer.GetIndexReport:output_type -> scanner.v4.IndexReport
+	16, // 15: scanner.v4.Indexer.GetOrCreateIndexReport:output_type -> scanner.v4.IndexReport
+	4,  // 16: scanner.v4.Indexer.HasIndexReport:output_type -> scanner.v4.HasIndexReportResponse
+	7,  // 17: scanner.v4.Indexer.StoreIndexReport:output_type -> scanner.v4.StoreIndexReportResponse
+	10, // 18: scanner.v4.Indexer.GetRepositoryToCPEMapping:output_type -> scanner.v4.GetRepositoryToCPEMappingResponse
+	12, // 19: scanner.v4.Indexer.GetMetadata:output_type -> scanner.v4.IndexerMetadata
+	13, // [13:20] is the sub-list for method output_type
+	6,  // [6:13] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_internalapi_scanner_v4_indexer_service_proto_init() }
@@ -764,7 +876,7 @@ func file_internalapi_scanner_v4_indexer_service_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internalapi_scanner_v4_indexer_service_proto_rawDesc), len(file_internalapi_scanner_v4_indexer_service_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

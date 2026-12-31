@@ -147,6 +147,45 @@ func (mr *MockScannerMockRecorder) Type() *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Type", reflect.TypeOf((*MockScanner)(nil).Type))
 }
 
+// MockDatabaseStatusReporter is a mock of DatabaseStatusReporter interface.
+type MockDatabaseStatusReporter struct {
+	ctrl     *gomock.Controller
+	recorder *MockDatabaseStatusReporterMockRecorder
+	isgomock struct{}
+}
+
+// MockDatabaseStatusReporterMockRecorder is the mock recorder for MockDatabaseStatusReporter.
+type MockDatabaseStatusReporterMockRecorder struct {
+	mock *MockDatabaseStatusReporter
+}
+
+// NewMockDatabaseStatusReporter creates a new mock instance.
+func NewMockDatabaseStatusReporter(ctrl *gomock.Controller) *MockDatabaseStatusReporter {
+	mock := &MockDatabaseStatusReporter{ctrl: ctrl}
+	mock.recorder = &MockDatabaseStatusReporterMockRecorder{mock}
+	return mock
+}
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockDatabaseStatusReporter) EXPECT() *MockDatabaseStatusReporterMockRecorder {
+	return m.recorder
+}
+
+// GetDatabaseStatus mocks base method.
+func (m *MockDatabaseStatusReporter) GetDatabaseStatus(ctx context.Context) (*storage.ScannerV4DatabaseStatus, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetDatabaseStatus", ctx)
+	ret0, _ := ret[0].(*storage.ScannerV4DatabaseStatus)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetDatabaseStatus indicates an expected call of GetDatabaseStatus.
+func (mr *MockDatabaseStatusReporterMockRecorder) GetDatabaseStatus(ctx any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetDatabaseStatus", reflect.TypeOf((*MockDatabaseStatusReporter)(nil).GetDatabaseStatus), ctx)
+}
+
 // MockSBOMer is a mock of SBOMer interface.
 type MockSBOMer struct {
 	ctrl     *gomock.Controller

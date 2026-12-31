@@ -79,6 +79,26 @@ func (mr *MockScannerMockRecorder) GetImageIndex(ctx, hashID any, callOpts ...an
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetImageIndex", reflect.TypeOf((*MockScanner)(nil).GetImageIndex), varargs...)
 }
 
+// GetIndexerMetadata mocks base method.
+func (m *MockScanner) GetIndexerMetadata(arg0 context.Context, arg1 ...client.CallOption) (*v4.IndexerMetadata, error) {
+	m.ctrl.T.Helper()
+	varargs := []any{arg0}
+	for _, a := range arg1 {
+		varargs = append(varargs, a)
+	}
+	ret := m.ctrl.Call(m, "GetIndexerMetadata", varargs...)
+	ret0, _ := ret[0].(*v4.IndexerMetadata)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetIndexerMetadata indicates an expected call of GetIndexerMetadata.
+func (mr *MockScannerMockRecorder) GetIndexerMetadata(arg0 any, arg1 ...any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	varargs := append([]any{arg0}, arg1...)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetIndexerMetadata", reflect.TypeOf((*MockScanner)(nil).GetIndexerMetadata), varargs...)
+}
+
 // GetMatcherMetadata mocks base method.
 func (m *MockScanner) GetMatcherMetadata(arg0 context.Context, arg1 ...client.CallOption) (*v4.Metadata, error) {
 	m.ctrl.T.Helper()

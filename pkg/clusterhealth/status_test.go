@@ -322,6 +322,61 @@ func TestPopulateLocalScannerStatus(t *testing.T) {
 			},
 			expected: storage.ClusterHealthStatus_HEALTHY,
 		},
+		"database fell back to the previous major: degraded": {
+			scannerHealthInfo: &storage.ScannerHealthInfo{
+				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
+				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
+				TotalReadyDbPodsOpt:         dbPodsReady(1),
+				DatabaseStatus: &storage.ScannerV4DatabaseStatus{
+					Mode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
+				},
+			},
+			expected: storage.ClusterHealthStatus_DEGRADED,
+		},
+		"database status could not be determined: unhealthy": {
+			scannerHealthInfo: &storage.ScannerHealthInfo{
+				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
+				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
+				TotalReadyDbPodsOpt:         dbPodsReady(1),
+				DatabaseStatus: &storage.ScannerV4DatabaseStatus{
+					Mode: storage.ScannerV4DatabaseStatus_MODE_INVALID,
+				},
+			},
+			expected: storage.ClusterHealthStatus_UNHEALTHY,
+		},
+		"an unusable database outranks analyzer pods that are only partly ready": {
+			scannerHealthInfo: &storage.ScannerHealthInfo{
+				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
+				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(2),
+				TotalReadyDbPodsOpt:         dbPodsReady(1),
+				DatabaseStatus: &storage.ScannerV4DatabaseStatus{
+					Mode: storage.ScannerV4DatabaseStatus_MODE_INVALID,
+				},
+			},
+			expected: storage.ClusterHealthStatus_UNHEALTHY,
+		},
+		"a fallback does not mask analyzer pods that are down": {
+			scannerHealthInfo: &storage.ScannerHealthInfo{
+				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
+				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(1),
+				TotalReadyDbPodsOpt:         dbPodsReady(1),
+				DatabaseStatus: &storage.ScannerV4DatabaseStatus{
+					Mode: storage.ScannerV4DatabaseStatus_MODE_FALLBACK,
+				},
+			},
+			expected: storage.ClusterHealthStatus_UNHEALTHY,
+		},
+		"database on the major expected: healthy": {
+			scannerHealthInfo: &storage.ScannerHealthInfo{
+				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),
+				TotalReadyAnalyzerPodsOpt:   analyzerPodsReady(3),
+				TotalReadyDbPodsOpt:         dbPodsReady(1),
+				DatabaseStatus: &storage.ScannerV4DatabaseStatus{
+					Mode: storage.ScannerV4DatabaseStatus_MODE_NORMAL,
+				},
+			},
+			expected: storage.ClusterHealthStatus_HEALTHY,
+		},
 		"some analyzer pods not ready: degraded": {
 			scannerHealthInfo: &storage.ScannerHealthInfo{
 				TotalDesiredAnalyzerPodsOpt: analyzerPodsDesired(3),

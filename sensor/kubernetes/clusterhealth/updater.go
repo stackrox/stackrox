@@ -15,11 +15,14 @@ import (
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/pods"
+	pkgscanner "github.com/stackrox/rox/pkg/scannerv4"
+	"github.com/stackrox/rox/pkg/scannerv4/client"
 	"github.com/stackrox/rox/pkg/stringutils"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/sensor/common"
 	"github.com/stackrox/rox/sensor/common/centralcaps"
 	"github.com/stackrox/rox/sensor/common/message"
+	"github.com/stackrox/rox/sensor/common/scannerclient"
 	"github.com/stackrox/rox/sensor/common/unimplemented"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
@@ -35,6 +38,8 @@ const (
 
 	localScannerV4IndexerDeploymentName = "scanner-v4-indexer"
 	localScannerV4DBDeploymentName      = "scanner-v4-db"
+
+	dbStatusTimeout = 5 * time.Second
 )
 
 var (
@@ -44,7 +49,9 @@ var (
 type updaterImpl struct {
 	unimplemented.Receiver
 
-	client         kubernetes.Interface
+	client kubernetes.Interface
+	// scannerClient returns the client to the local Scanner V4 indexer
+	scannerClient  func() scannerclient.ScannerClient
 	updates        chan *message.ExpiringMessage
 	stopSig        concurrency.Signal
 	updateInterval time.Duration
@@ -261,7 +268,30 @@ func (u *updaterImpl) getScannerHealthInfo(analyzerDeployName string, dbDeployNa
 		}
 	}
 
+	result.DatabaseStatus = u.getScannerDatabaseStatus()
+
 	return &result
+}
+
+// getScannerDatabaseStatus calls the local Scanner V4 indexer for the database
+func (u *updaterImpl) getScannerDatabaseStatus() *storage.ScannerV4DatabaseStatus {
+	scanner := u.scannerClient()
+	if scanner == nil {
+		return nil
+	}
+
+	ctx, cancel := context.WithTimeout(u.ctx(), dbStatusTimeout)
+	defer cancel()
+
+	status, err := scanner.GetDatabaseStatus(ctx)
+	if err != nil {
+		// ErrMetadataUnsupported is the expected result while Scanner V4 lags Sensor during an upgrade.
+		if !errors.Is(err, client.ErrMetadataUnsupported) {
+			log.Warnf("Unable to get the local Scanner V4 database status: %v", err)
+		}
+		return nil
+	}
+	return pkgscanner.DatabaseStatusToStorage(status)
 }
 
 func (u *updaterImpl) ctx() context.Context {
@@ -278,7 +308,12 @@ func NewUpdater(client kubernetes.Interface, updateInterval time.Duration) commo
 	updateTicker := time.NewTicker(interval)
 	updateTicker.Stop()
 	return &updaterImpl{
-		client:         client,
+		client: client,
+		scannerClient: func() scannerclient.ScannerClient {
+			// Resolved per call: the singleton appears and disappears with the
+			// Central connection and the local scanning configuration.
+			return scannerclient.GRPCClientSingleton()
+		},
 		updates:        make(chan *message.ExpiringMessage),
 		stopSig:        concurrency.NewSignal(),
 		updateInterval: interval,

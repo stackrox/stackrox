@@ -372,6 +372,58 @@ func (ClusterHealthStatus_HealthStatusLabel) EnumDescriptor() ([]byte, []int) {
 	return file_storage_cluster_proto_rawDescGZIP(), []int{17, 0}
 }
 
+type ScannerV4DatabaseStatus_Mode int32
+
+const (
+	// Not reported.
+	ScannerV4DatabaseStatus_MODE_INVALID ScannerV4DatabaseStatus_Mode = 0
+	// Running the PostgreSQL major version expected.
+	ScannerV4DatabaseStatus_MODE_NORMAL ScannerV4DatabaseStatus_Mode = 1
+	// Running a different major version than expected version.
+	ScannerV4DatabaseStatus_MODE_FALLBACK ScannerV4DatabaseStatus_Mode = 2
+)
+
+// Enum value maps for ScannerV4DatabaseStatus_Mode.
+var (
+	ScannerV4DatabaseStatus_Mode_name = map[int32]string{
+		0: "MODE_INVALID",
+		1: "MODE_NORMAL",
+		2: "MODE_FALLBACK",
+	}
+	ScannerV4DatabaseStatus_Mode_value = map[string]int32{
+		"MODE_INVALID":  0,
+		"MODE_NORMAL":   1,
+		"MODE_FALLBACK": 2,
+	}
+)
+
+func (x ScannerV4DatabaseStatus_Mode) Enum() *ScannerV4DatabaseStatus_Mode {
+	p := new(ScannerV4DatabaseStatus_Mode)
+	*p = x
+	return p
+}
+
+func (x ScannerV4DatabaseStatus_Mode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScannerV4DatabaseStatus_Mode) Descriptor() protoreflect.EnumDescriptor {
+	return file_storage_cluster_proto_enumTypes[6].Descriptor()
+}
+
+func (ScannerV4DatabaseStatus_Mode) Type() protoreflect.EnumType {
+	return &file_storage_cluster_proto_enumTypes[6]
+}
+
+func (x ScannerV4DatabaseStatus_Mode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScannerV4DatabaseStatus_Mode.Descriptor instead.
+func (ScannerV4DatabaseStatus_Mode) EnumDescriptor() ([]byte, []int) {
+	return file_storage_cluster_proto_rawDescGZIP(), []int{21, 0}
+}
+
 // ClusterMetadata contains metadata information about the cluster infrastructure.
 type ClusterMetadata struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2185,9 +2237,10 @@ type ScannerHealthInfo struct {
 	//	*ScannerHealthInfo_TotalReadyDbPods
 	TotalReadyDbPodsOpt isScannerHealthInfo_TotalReadyDbPodsOpt `protobuf_oneof:"total_ready_db_pods_opt"`
 	// Collection of errors that occurred while trying to obtain scanner health info.
-	StatusErrors  []string `protobuf:"bytes,5,rep,name=status_errors,json=statusErrors,proto3" json:"status_errors,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	StatusErrors   []string                 `protobuf:"bytes,5,rep,name=status_errors,json=statusErrors,proto3" json:"status_errors,omitempty"`
+	DatabaseStatus *ScannerV4DatabaseStatus `protobuf:"bytes,6,opt,name=database_status,json=databaseStatus,proto3" json:"database_status,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ScannerHealthInfo) Reset() {
@@ -2291,6 +2344,13 @@ func (x *ScannerHealthInfo) GetStatusErrors() []string {
 	return nil
 }
 
+func (x *ScannerHealthInfo) GetDatabaseStatus() *ScannerV4DatabaseStatus {
+	if x != nil {
+		return x.DatabaseStatus
+	}
+	return nil
+}
+
 type isScannerHealthInfo_TotalDesiredAnalyzerPodsOpt interface {
 	isScannerHealthInfo_TotalDesiredAnalyzerPodsOpt()
 }
@@ -2332,6 +2392,78 @@ type ScannerHealthInfo_TotalReadyDbPods struct {
 
 func (*ScannerHealthInfo_TotalReadyDbPods) isScannerHealthInfo_TotalReadyDbPodsOpt() {}
 
+// ScannerV4DatabaseStatus reports the state of the PostgreSQL server backing a Scanner V4
+// deployment.
+type ScannerV4DatabaseStatus struct {
+	state protoimpl.MessageState       `protogen:"open.v1"`
+	Mode  ScannerV4DatabaseStatus_Mode `protobuf:"varint,1,opt,name=mode,proto3,enum=storage.ScannerV4DatabaseStatus_Mode" json:"mode,omitempty"`
+	// PostgreSQL version the server reports, e.g. "15.17".
+	RunningPostgresVersion string `protobuf:"bytes,2,opt,name=running_postgres_version,json=runningPostgresVersion,proto3" json:"running_postgres_version,omitempty"`
+	// PostgreSQL major Scanner V4 expects, e.g. "16".
+	ExpectedPostgresVersion string                 `protobuf:"bytes,3,opt,name=expected_postgres_version,json=expectedPostgresVersion,proto3" json:"expected_postgres_version,omitempty"`
+	LastUpdated             *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=last_updated,json=lastUpdated,proto3" json:"last_updated,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
+}
+
+func (x *ScannerV4DatabaseStatus) Reset() {
+	*x = ScannerV4DatabaseStatus{}
+	mi := &file_storage_cluster_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScannerV4DatabaseStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScannerV4DatabaseStatus) ProtoMessage() {}
+
+func (x *ScannerV4DatabaseStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_storage_cluster_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScannerV4DatabaseStatus.ProtoReflect.Descriptor instead.
+func (*ScannerV4DatabaseStatus) Descriptor() ([]byte, []int) {
+	return file_storage_cluster_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ScannerV4DatabaseStatus) GetMode() ScannerV4DatabaseStatus_Mode {
+	if x != nil {
+		return x.Mode
+	}
+	return ScannerV4DatabaseStatus_MODE_INVALID
+}
+
+func (x *ScannerV4DatabaseStatus) GetRunningPostgresVersion() string {
+	if x != nil {
+		return x.RunningPostgresVersion
+	}
+	return ""
+}
+
+func (x *ScannerV4DatabaseStatus) GetExpectedPostgresVersion() string {
+	if x != nil {
+		return x.ExpectedPostgresVersion
+	}
+	return ""
+}
+
+func (x *ScannerV4DatabaseStatus) GetLastUpdated() *timestamppb.Timestamp {
+	if x != nil {
+		return x.LastUpdated
+	}
+	return nil
+}
+
 // Configure per-namespace persistence for ProcessIndicators
 type DynamicClusterConfig_ProcessIndicatorsConfig struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2355,7 +2487,7 @@ type DynamicClusterConfig_ProcessIndicatorsConfig struct {
 
 func (x *DynamicClusterConfig_ProcessIndicatorsConfig) Reset() {
 	*x = DynamicClusterConfig_ProcessIndicatorsConfig{}
-	mi := &file_storage_cluster_proto_msgTypes[21]
+	mi := &file_storage_cluster_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2367,7 +2499,7 @@ func (x *DynamicClusterConfig_ProcessIndicatorsConfig) String() string {
 func (*DynamicClusterConfig_ProcessIndicatorsConfig) ProtoMessage() {}
 
 func (x *DynamicClusterConfig_ProcessIndicatorsConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_storage_cluster_proto_msgTypes[21]
+	mi := &file_storage_cluster_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2580,17 +2712,27 @@ const file_storage_cluster_proto_rawDesc = "" +
 	"\x10total_ready_pods\x18\x02 \x01(\x05H\x01R\x0etotalReadyPods\x12#\n" +
 	"\rstatus_errors\x18\x03 \x03(\tR\fstatusErrorsB\x18\n" +
 	"\x16total_desired_pods_optB\x16\n" +
-	"\x14total_ready_pods_opt\"\x98\x03\n" +
+	"\x14total_ready_pods_opt\"\xe3\x03\n" +
 	"\x11ScannerHealthInfo\x12?\n" +
 	"\x1btotal_desired_analyzer_pods\x18\x01 \x01(\x05H\x00R\x18totalDesiredAnalyzerPods\x12;\n" +
 	"\x19total_ready_analyzer_pods\x18\x02 \x01(\x05H\x01R\x16totalReadyAnalyzerPods\x123\n" +
 	"\x15total_desired_db_pods\x18\x03 \x01(\x05H\x02R\x12totalDesiredDbPods\x12/\n" +
 	"\x13total_ready_db_pods\x18\x04 \x01(\x05H\x03R\x10totalReadyDbPods\x12#\n" +
-	"\rstatus_errors\x18\x05 \x03(\tR\fstatusErrorsB!\n" +
+	"\rstatus_errors\x18\x05 \x03(\tR\fstatusErrors\x12I\n" +
+	"\x0fdatabase_status\x18\x06 \x01(\v2 .storage.ScannerV4DatabaseStatusR\x0edatabaseStatusB!\n" +
 	"\x1ftotal_desired_analyzer_pods_optB\x1f\n" +
 	"\x1dtotal_ready_analyzer_pods_optB\x1b\n" +
 	"\x19total_desired_db_pods_optB\x19\n" +
-	"\x17total_ready_db_pods_opt*u\n" +
+	"\x17total_ready_db_pods_opt\"\xc7\x02\n" +
+	"\x17ScannerV4DatabaseStatus\x129\n" +
+	"\x04mode\x18\x01 \x01(\x0e2%.storage.ScannerV4DatabaseStatus.ModeR\x04mode\x128\n" +
+	"\x18running_postgres_version\x18\x02 \x01(\tR\x16runningPostgresVersion\x12:\n" +
+	"\x19expected_postgres_version\x18\x03 \x01(\tR\x17expectedPostgresVersion\x12=\n" +
+	"\flast_updated\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\vlastUpdated\"<\n" +
+	"\x04Mode\x12\x10\n" +
+	"\fMODE_INVALID\x10\x00\x12\x0f\n" +
+	"\vMODE_NORMAL\x10\x01\x12\x11\n" +
+	"\rMODE_FALLBACK\x10\x02*u\n" +
 	"\vClusterType\x12\x13\n" +
 	"\x0fGENERIC_CLUSTER\x10\x00\x12\x16\n" +
 	"\x12KUBERNETES_CLUSTER\x10\x01\x12\x15\n" +
@@ -2628,8 +2770,8 @@ func file_storage_cluster_proto_rawDescGZIP() []byte {
 	return file_storage_cluster_proto_rawDescData
 }
 
-var file_storage_cluster_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_storage_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_storage_cluster_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_storage_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_storage_cluster_proto_goTypes = []any{
 	(ClusterType)(0),                                     // 0: storage.ClusterType
 	(CollectionMethod)(0),                                // 1: storage.CollectionMethod
@@ -2637,83 +2779,88 @@ var file_storage_cluster_proto_goTypes = []any{
 	(SensorVersionCompatibility)(0),                      // 3: storage.SensorVersionCompatibility
 	(ClusterMetadata_Type)(0),                            // 4: storage.ClusterMetadata.Type
 	(ClusterHealthStatus_HealthStatusLabel)(0),           // 5: storage.ClusterHealthStatus.HealthStatusLabel
-	(*ClusterMetadata)(nil),                              // 6: storage.ClusterMetadata
-	(*GoogleProviderMetadata)(nil),                       // 7: storage.GoogleProviderMetadata
-	(*AWSProviderMetadata)(nil),                          // 8: storage.AWSProviderMetadata
-	(*AzureProviderMetadata)(nil),                        // 9: storage.AzureProviderMetadata
-	(*ProviderMetadata)(nil),                             // 10: storage.ProviderMetadata
-	(*OrchestratorMetadata)(nil),                         // 11: storage.OrchestratorMetadata
-	(*AdmissionControllerConfig)(nil),                    // 12: storage.AdmissionControllerConfig
-	(*TolerationsConfig)(nil),                            // 13: storage.TolerationsConfig
-	(*StaticClusterConfig)(nil),                          // 14: storage.StaticClusterConfig
-	(*AutoLockProcessBaselinesConfig)(nil),               // 15: storage.AutoLockProcessBaselinesConfig
-	(*DynamicClusterConfig)(nil),                         // 16: storage.DynamicClusterConfig
-	(*CompleteClusterConfig)(nil),                        // 17: storage.CompleteClusterConfig
-	(*SensorDeploymentIdentification)(nil),               // 18: storage.SensorDeploymentIdentification
-	(*Cluster)(nil),                                      // 19: storage.Cluster
-	(*ClusterCertExpiryStatus)(nil),                      // 20: storage.ClusterCertExpiryStatus
-	(*ClusterStatus)(nil),                                // 21: storage.ClusterStatus
-	(*AuditLogFileState)(nil),                            // 22: storage.AuditLogFileState
-	(*ClusterHealthStatus)(nil),                          // 23: storage.ClusterHealthStatus
-	(*CollectorHealthInfo)(nil),                          // 24: storage.CollectorHealthInfo
-	(*AdmissionControlHealthInfo)(nil),                   // 25: storage.AdmissionControlHealthInfo
-	(*ScannerHealthInfo)(nil),                            // 26: storage.ScannerHealthInfo
-	(*DynamicClusterConfig_ProcessIndicatorsConfig)(nil), // 27: storage.DynamicClusterConfig.ProcessIndicatorsConfig
-	nil,                           // 28: storage.CompleteClusterConfig.ClusterLabelsEntry
-	nil,                           // 29: storage.Cluster.LabelsEntry
-	nil,                           // 30: storage.Cluster.AuditLogStateEntry
-	(*timestamppb.Timestamp)(nil), // 31: google.protobuf.Timestamp
+	(ScannerV4DatabaseStatus_Mode)(0),                    // 6: storage.ScannerV4DatabaseStatus.Mode
+	(*ClusterMetadata)(nil),                              // 7: storage.ClusterMetadata
+	(*GoogleProviderMetadata)(nil),                       // 8: storage.GoogleProviderMetadata
+	(*AWSProviderMetadata)(nil),                          // 9: storage.AWSProviderMetadata
+	(*AzureProviderMetadata)(nil),                        // 10: storage.AzureProviderMetadata
+	(*ProviderMetadata)(nil),                             // 11: storage.ProviderMetadata
+	(*OrchestratorMetadata)(nil),                         // 12: storage.OrchestratorMetadata
+	(*AdmissionControllerConfig)(nil),                    // 13: storage.AdmissionControllerConfig
+	(*TolerationsConfig)(nil),                            // 14: storage.TolerationsConfig
+	(*StaticClusterConfig)(nil),                          // 15: storage.StaticClusterConfig
+	(*AutoLockProcessBaselinesConfig)(nil),               // 16: storage.AutoLockProcessBaselinesConfig
+	(*DynamicClusterConfig)(nil),                         // 17: storage.DynamicClusterConfig
+	(*CompleteClusterConfig)(nil),                        // 18: storage.CompleteClusterConfig
+	(*SensorDeploymentIdentification)(nil),               // 19: storage.SensorDeploymentIdentification
+	(*Cluster)(nil),                                      // 20: storage.Cluster
+	(*ClusterCertExpiryStatus)(nil),                      // 21: storage.ClusterCertExpiryStatus
+	(*ClusterStatus)(nil),                                // 22: storage.ClusterStatus
+	(*AuditLogFileState)(nil),                            // 23: storage.AuditLogFileState
+	(*ClusterHealthStatus)(nil),                          // 24: storage.ClusterHealthStatus
+	(*CollectorHealthInfo)(nil),                          // 25: storage.CollectorHealthInfo
+	(*AdmissionControlHealthInfo)(nil),                   // 26: storage.AdmissionControlHealthInfo
+	(*ScannerHealthInfo)(nil),                            // 27: storage.ScannerHealthInfo
+	(*ScannerV4DatabaseStatus)(nil),                      // 28: storage.ScannerV4DatabaseStatus
+	(*DynamicClusterConfig_ProcessIndicatorsConfig)(nil), // 29: storage.DynamicClusterConfig.ProcessIndicatorsConfig
+	nil,                           // 30: storage.CompleteClusterConfig.ClusterLabelsEntry
+	nil,                           // 31: storage.Cluster.LabelsEntry
+	nil,                           // 32: storage.Cluster.AuditLogStateEntry
+	(*timestamppb.Timestamp)(nil), // 33: google.protobuf.Timestamp
 }
 var file_storage_cluster_proto_depIdxs = []int32{
 	4,  // 0: storage.ClusterMetadata.type:type_name -> storage.ClusterMetadata.Type
-	7,  // 1: storage.ProviderMetadata.google:type_name -> storage.GoogleProviderMetadata
-	8,  // 2: storage.ProviderMetadata.aws:type_name -> storage.AWSProviderMetadata
-	9,  // 3: storage.ProviderMetadata.azure:type_name -> storage.AzureProviderMetadata
-	6,  // 4: storage.ProviderMetadata.cluster:type_name -> storage.ClusterMetadata
-	31, // 5: storage.OrchestratorMetadata.build_date:type_name -> google.protobuf.Timestamp
+	8,  // 1: storage.ProviderMetadata.google:type_name -> storage.GoogleProviderMetadata
+	9,  // 2: storage.ProviderMetadata.aws:type_name -> storage.AWSProviderMetadata
+	10, // 3: storage.ProviderMetadata.azure:type_name -> storage.AzureProviderMetadata
+	7,  // 4: storage.ProviderMetadata.cluster:type_name -> storage.ClusterMetadata
+	33, // 5: storage.OrchestratorMetadata.build_date:type_name -> google.protobuf.Timestamp
 	0,  // 6: storage.StaticClusterConfig.type:type_name -> storage.ClusterType
 	1,  // 7: storage.StaticClusterConfig.collection_method:type_name -> storage.CollectionMethod
-	13, // 8: storage.StaticClusterConfig.tolerations_config:type_name -> storage.TolerationsConfig
-	12, // 9: storage.DynamicClusterConfig.admission_controller_config:type_name -> storage.AdmissionControllerConfig
-	15, // 10: storage.DynamicClusterConfig.auto_lock_process_baselines_config:type_name -> storage.AutoLockProcessBaselinesConfig
-	27, // 11: storage.DynamicClusterConfig.process_indicators:type_name -> storage.DynamicClusterConfig.ProcessIndicatorsConfig
-	16, // 12: storage.CompleteClusterConfig.dynamic_config:type_name -> storage.DynamicClusterConfig
-	14, // 13: storage.CompleteClusterConfig.static_config:type_name -> storage.StaticClusterConfig
-	28, // 14: storage.CompleteClusterConfig.cluster_labels:type_name -> storage.CompleteClusterConfig.ClusterLabelsEntry
+	14, // 8: storage.StaticClusterConfig.tolerations_config:type_name -> storage.TolerationsConfig
+	13, // 9: storage.DynamicClusterConfig.admission_controller_config:type_name -> storage.AdmissionControllerConfig
+	16, // 10: storage.DynamicClusterConfig.auto_lock_process_baselines_config:type_name -> storage.AutoLockProcessBaselinesConfig
+	29, // 11: storage.DynamicClusterConfig.process_indicators:type_name -> storage.DynamicClusterConfig.ProcessIndicatorsConfig
+	17, // 12: storage.CompleteClusterConfig.dynamic_config:type_name -> storage.DynamicClusterConfig
+	15, // 13: storage.CompleteClusterConfig.static_config:type_name -> storage.StaticClusterConfig
+	30, // 14: storage.CompleteClusterConfig.cluster_labels:type_name -> storage.CompleteClusterConfig.ClusterLabelsEntry
 	0,  // 15: storage.Cluster.type:type_name -> storage.ClusterType
-	29, // 16: storage.Cluster.labels:type_name -> storage.Cluster.LabelsEntry
+	31, // 16: storage.Cluster.labels:type_name -> storage.Cluster.LabelsEntry
 	1,  // 17: storage.Cluster.collection_method:type_name -> storage.CollectionMethod
-	21, // 18: storage.Cluster.status:type_name -> storage.ClusterStatus
-	16, // 19: storage.Cluster.dynamic_config:type_name -> storage.DynamicClusterConfig
-	13, // 20: storage.Cluster.tolerations_config:type_name -> storage.TolerationsConfig
-	23, // 21: storage.Cluster.health_status:type_name -> storage.ClusterHealthStatus
-	17, // 22: storage.Cluster.helm_config:type_name -> storage.CompleteClusterConfig
-	18, // 23: storage.Cluster.most_recent_sensor_id:type_name -> storage.SensorDeploymentIdentification
-	30, // 24: storage.Cluster.audit_log_state:type_name -> storage.Cluster.AuditLogStateEntry
+	22, // 18: storage.Cluster.status:type_name -> storage.ClusterStatus
+	17, // 19: storage.Cluster.dynamic_config:type_name -> storage.DynamicClusterConfig
+	14, // 20: storage.Cluster.tolerations_config:type_name -> storage.TolerationsConfig
+	24, // 21: storage.Cluster.health_status:type_name -> storage.ClusterHealthStatus
+	18, // 22: storage.Cluster.helm_config:type_name -> storage.CompleteClusterConfig
+	19, // 23: storage.Cluster.most_recent_sensor_id:type_name -> storage.SensorDeploymentIdentification
+	32, // 24: storage.Cluster.audit_log_state:type_name -> storage.Cluster.AuditLogStateEntry
 	2,  // 25: storage.Cluster.managed_by:type_name -> storage.ManagerType
-	31, // 26: storage.ClusterCertExpiryStatus.sensor_cert_expiry:type_name -> google.protobuf.Timestamp
-	31, // 27: storage.ClusterCertExpiryStatus.sensor_cert_not_before:type_name -> google.protobuf.Timestamp
-	31, // 28: storage.ClusterStatus.DEPRECATED_last_contact:type_name -> google.protobuf.Timestamp
-	10, // 29: storage.ClusterStatus.provider_metadata:type_name -> storage.ProviderMetadata
-	11, // 30: storage.ClusterStatus.orchestrator_metadata:type_name -> storage.OrchestratorMetadata
-	20, // 31: storage.ClusterStatus.cert_expiry_status:type_name -> storage.ClusterCertExpiryStatus
+	33, // 26: storage.ClusterCertExpiryStatus.sensor_cert_expiry:type_name -> google.protobuf.Timestamp
+	33, // 27: storage.ClusterCertExpiryStatus.sensor_cert_not_before:type_name -> google.protobuf.Timestamp
+	33, // 28: storage.ClusterStatus.DEPRECATED_last_contact:type_name -> google.protobuf.Timestamp
+	11, // 29: storage.ClusterStatus.provider_metadata:type_name -> storage.ProviderMetadata
+	12, // 30: storage.ClusterStatus.orchestrator_metadata:type_name -> storage.OrchestratorMetadata
+	21, // 31: storage.ClusterStatus.cert_expiry_status:type_name -> storage.ClusterCertExpiryStatus
 	3,  // 32: storage.ClusterStatus.sensor_version_compatibility:type_name -> storage.SensorVersionCompatibility
-	31, // 33: storage.AuditLogFileState.collect_logs_since:type_name -> google.protobuf.Timestamp
-	24, // 34: storage.ClusterHealthStatus.collector_health_info:type_name -> storage.CollectorHealthInfo
-	25, // 35: storage.ClusterHealthStatus.admission_control_health_info:type_name -> storage.AdmissionControlHealthInfo
-	26, // 36: storage.ClusterHealthStatus.scanner_health_info:type_name -> storage.ScannerHealthInfo
+	33, // 33: storage.AuditLogFileState.collect_logs_since:type_name -> google.protobuf.Timestamp
+	25, // 34: storage.ClusterHealthStatus.collector_health_info:type_name -> storage.CollectorHealthInfo
+	26, // 35: storage.ClusterHealthStatus.admission_control_health_info:type_name -> storage.AdmissionControlHealthInfo
+	27, // 36: storage.ClusterHealthStatus.scanner_health_info:type_name -> storage.ScannerHealthInfo
 	5,  // 37: storage.ClusterHealthStatus.sensor_health_status:type_name -> storage.ClusterHealthStatus.HealthStatusLabel
 	5,  // 38: storage.ClusterHealthStatus.collector_health_status:type_name -> storage.ClusterHealthStatus.HealthStatusLabel
 	5,  // 39: storage.ClusterHealthStatus.overall_health_status:type_name -> storage.ClusterHealthStatus.HealthStatusLabel
 	5,  // 40: storage.ClusterHealthStatus.admission_control_health_status:type_name -> storage.ClusterHealthStatus.HealthStatusLabel
 	5,  // 41: storage.ClusterHealthStatus.scanner_health_status:type_name -> storage.ClusterHealthStatus.HealthStatusLabel
-	31, // 42: storage.ClusterHealthStatus.last_contact:type_name -> google.protobuf.Timestamp
-	22, // 43: storage.Cluster.AuditLogStateEntry.value:type_name -> storage.AuditLogFileState
-	44, // [44:44] is the sub-list for method output_type
-	44, // [44:44] is the sub-list for method input_type
-	44, // [44:44] is the sub-list for extension type_name
-	44, // [44:44] is the sub-list for extension extendee
-	0,  // [0:44] is the sub-list for field type_name
+	33, // 42: storage.ClusterHealthStatus.last_contact:type_name -> google.protobuf.Timestamp
+	28, // 43: storage.ScannerHealthInfo.database_status:type_name -> storage.ScannerV4DatabaseStatus
+	6,  // 44: storage.ScannerV4DatabaseStatus.mode:type_name -> storage.ScannerV4DatabaseStatus.Mode
+	33, // 45: storage.ScannerV4DatabaseStatus.last_updated:type_name -> google.protobuf.Timestamp
+	23, // 46: storage.Cluster.AuditLogStateEntry.value:type_name -> storage.AuditLogFileState
+	47, // [47:47] is the sub-list for method output_type
+	47, // [47:47] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_storage_cluster_proto_init() }
@@ -2749,8 +2896,8 @@ func file_storage_cluster_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_storage_cluster_proto_rawDesc), len(file_storage_cluster_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   25,
+			NumEnums:      7,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
