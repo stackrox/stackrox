@@ -70,6 +70,28 @@ If **stackrox/ui** is your workspace root folder, you can create or edit stackro
 }
 ```
 
+#### Unused files
+
+Knip identifies files that are unreachable from the app, tests, and other entry points.
+Run `npm run lint:unused-files` from `ui/apps/platform`.
+The UI Makefile runs this check after ESLint.
+
+When Knip reports an unused file, check how the project uses it.
+
+- Restore missing imports or delete obsolete files.
+- Add externally loaded files, such as OpenShift console modules listed in `exposedModules`, to `entry` in [knip.jsonc](knip.jsonc).
+- For files intended for a future PR, review the findings before suppressing them. Explain the suppressions in the PR description.
+
+Use `npm run lint:unused-files -- <flags>` for additional options.
+
+| Flag | Purpose |
+| --- | --- |
+| `--no-suppressions --no-exit-code` | List all unused files, including suppressed ones, without failing or changing suppressions. |
+| `--suppress-all` | Suppress **all** findings. Review the diff and keep only intended additions. |
+| `--prune-suppressions` | Remove stale suppressions after importing or deleting files. Knip warns about stale entries without failing. |
+
+Commit any changes to [`.knip-suppressions.json`](.knip-suppressions.json).
+
 ### Running as an OpenShift Console plugin
 
 A subset of the code can also be embedded in the OpenShift Console UI using

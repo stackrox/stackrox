@@ -1,0 +1,200 @@
+{
+  "version": 1,
+  "suppressions": {
+    "cypress/constants/GeneralPage.js": {
+      "files": {
+        "cypress/constants/GeneralPage.js": {}
+      }
+    },
+    "cypress/constants/SearchPage.js": {
+      "files": {
+        "cypress/constants/SearchPage.js": {}
+      }
+    },
+    "cypress/constants/TablePagination.js": {
+      "files": {
+        "cypress/constants/TablePagination.js": {}
+      }
+    },
+    "cypress/selectors/collapsible.js": {
+      "files": {
+        "cypress/selectors/collapsible.js": {}
+      }
+    },
+    "cypress/selectors/index.js": {
+      "files": {
+        "cypress/selectors/index.js": {}
+      }
+    },
+    "cypress/selectors/pagination.js": {
+      "files": {
+        "cypress/selectors/pagination.js": {}
+      }
+    },
+    "cypress/selectors/panel.js": {
+      "files": {
+        "cypress/selectors/panel.js": {}
+      }
+    },
+    "cypress/selectors/search.js": {
+      "files": {
+        "cypress/selectors/search.js": {}
+      }
+    },
+    "cypress/selectors/tab.js": {
+      "files": {
+        "cypress/selectors/tab.js": {}
+      }
+    },
+    "cypress/selectors/table.js": {
+      "files": {
+        "cypress/selectors/table.js": {}
+      }
+    },
+    "cypress/selectors/tags.js": {
+      "files": {
+        "cypress/selectors/tags.js": {}
+      }
+    },
+    "cypress/selectors/toast.js": {
+      "files": {
+        "cypress/selectors/toast.js": {}
+      }
+    },
+    "cypress/selectors/tooltip.js": {
+      "files": {
+        "cypress/selectors/tooltip.js": {}
+      }
+    },
+    "src/Components/CollapsibleCard.jsx": {
+      "files": {
+        "src/Components/CollapsibleCard.jsx": {}
+      }
+    },
+    "src/Components/CompoundSearchFilter/attributes/complianceScan.ts": {
+      "files": {
+        "src/Components/CompoundSearchFilter/attributes/complianceScan.ts": {}
+      }
+    },
+    "src/Components/ConditionalTooltip.tsx": {
+      "files": {
+        "src/Components/ConditionalTooltip.tsx": {}
+      }
+    },
+    "src/Components/Header.js": {
+      "files": {
+        "src/Components/Header.js": {}
+      }
+    },
+    "src/Components/PatternFly/DateTimeFormat.tsx": {
+      "files": {
+        "src/Components/PatternFly/DateTimeFormat.tsx": {}
+      }
+    },
+    "src/Components/PatternFly/DeveloperPreviewLabel.tsx": {
+      "files": {
+        "src/Components/PatternFly/DeveloperPreviewLabel.tsx": {}
+      }
+    },
+    "src/Components/PatternFly/IconText/NotApplicableIconText.tsx": {
+      "files": {
+        "src/Components/PatternFly/IconText/NotApplicableIconText.tsx": {}
+      }
+    },
+    "src/Components/PatternFly/PreviewLabel/DeveloperPreviewLabel.tsx": {
+      "files": {
+        "src/Components/PatternFly/PreviewLabel/DeveloperPreviewLabel.tsx": {}
+      }
+    },
+    "src/Components/SearchFilterInput/SearchFilterInput.tsx": {
+      "files": {
+        "src/Components/SearchFilterInput/SearchFilterInput.tsx": {}
+      }
+    },
+    "src/Components/SearchFilterInput/index.ts": {
+      "files": {
+        "src/Components/SearchFilterInput/index.ts": {}
+      }
+    },
+    "src/Components/SearchInput/index.js": {
+      "files": {
+        "src/Components/SearchInput/index.js": {}
+      }
+    },
+    "src/Components/TableStateTemplates/index.tsx": {
+      "files": {
+        "src/Components/TableStateTemplates/index.tsx": {}
+      }
+    },
+    "src/Containers/ConfigManagement/Entity/widgets/PermissionCounts.jsx": {
+      "files": {
+        "src/Containers/ConfigManagement/Entity/widgets/PermissionCounts.jsx": {}
+      }
+    },
+    "src/Containers/NetworkGraph/deployment/SimulateBaselinesButton.tsx": {
+      "files": {
+        "src/Containers/NetworkGraph/deployment/SimulateBaselinesButton.tsx": {}
+      }
+    },
+    "src/Containers/NetworkGraph/utils/deploymentUtils.ts": {
+      "files": {
+        "src/Containers/NetworkGraph/utils/deploymentUtils.ts": {}
+      }
+    },
+    "src/Containers/VulnMgmt/widgets/NumberedGrid.jsx": {
+      "files": {
+        "src/Containers/VulnMgmt/widgets/NumberedGrid.jsx": {}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityFiltersView.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityFiltersView.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityReportView.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityReportView.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityResourcesView.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/View/VirtualMachineVulnerabilityResourcesView.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step2/VirtualMachineVulnerabilityResourcesStep.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step2/VirtualMachineVulnerabilityResourcesStep.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step3/VirtualMachineVulnerabilityFiltersStep.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step3/VirtualMachineVulnerabilityFiltersStep.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step5/VirtualMachineVulnerabilityReviewStep.tsx": {
+      "files": {
+        "src/Containers/Vulnerabilities/Reports/VirtualMachineVulnerabilityReports/Configurations/Wizard/Step5/VirtualMachineVulnerabilityReviewStep.tsx": {"ticket":"ROX-40474"}
+      }
+    },
+    "src/constants/reduxFormPropTypes.js": {
+      "files": {
+        "src/constants/reduxFormPropTypes.js": {}
+      }
+    },
+    "src/test-utils/renderWithRedux.jsx": {
+      "files": {
+        "src/test-utils/renderWithRedux.jsx": {}
+      }
+    },
+    "src/test-utils/renderWithRouter.jsx": {
+      "files": {
+        "src/test-utils/renderWithRouter.jsx": {}
+      }
+    },
+    "src/utils/removeNullValues.ts": {
+      "files": {
+        "src/utils/removeNullValues.ts": {}
+      }
+    }
+  }
+}
