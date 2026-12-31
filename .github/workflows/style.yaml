@@ -97,6 +97,18 @@ jobs:
     - name: Check dependabot gomod configurations match go.mod files
       run: if [ -s scripts/ci/jobs/check-dependabot-gomod.sh ]; then scripts/ci/jobs/check-dependabot-gomod.sh; fi
 
+  check-major-version-bumps:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # ratchet:actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Check major version bumps
+        run: go run ./tools/check-major-version-bumps "$(make --no-print-directory tag)"
+
   style-check:
     runs-on: ubuntu-24.04
     steps:
@@ -330,6 +342,7 @@ jobs:
     needs:
       - check-generated-files
       - misc-checks
+      - check-major-version-bumps
       - style-check
       - golangci-lint
       - check-dependent-images-exist
