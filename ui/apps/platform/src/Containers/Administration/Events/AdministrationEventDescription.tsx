@@ -10,12 +10,14 @@ import {
     Flex,
 } from '@patternfly/react-core';
 
+import WatchedImageLabel from 'Components/WatchedImageLabel';
 import { vulnerabilitiesAllImagesPath } from 'routePaths';
 import type { AdministrationEvent } from 'services/AdministrationEventsService';
 
 import { getLevelText, getLevelVariant, getTypeText } from './AdministrationEvent';
 import AdministrationEventHintMessage from './AdministrationEventHintMessage';
 import RelatedDeployments from './RelatedDeployments';
+import useWatchedEventImages from './useWatchedEventImages';
 
 export type AdministrationEventDescriptionProps = {
     event: AdministrationEvent;
@@ -24,6 +26,7 @@ export type AdministrationEventDescriptionProps = {
 function AdministrationEventDescription({
     event,
 }: AdministrationEventDescriptionProps): ReactElement {
+    const isWatched = useWatchedEventImages([event]);
     const { createdAt, id, lastOccurredAt, level, numOccurrences, resource, type } = event;
     const { id: resourceID, name: resourceName, type: resourceType } = resource;
 
@@ -40,7 +43,12 @@ function AdministrationEventDescription({
             <DescriptionList isCompact isHorizontal>
                 <DescriptionListGroup>
                     <DescriptionListTerm>Resource type</DescriptionListTerm>
-                    <DescriptionListDescription>{resourceType}</DescriptionListDescription>
+                    <DescriptionListDescription>
+                        <Flex alignItems={{ default: 'alignItemsCenter' }}>
+                            {resourceType}
+                            {isWatched(resource) && <WatchedImageLabel />}
+                        </Flex>
+                    </DescriptionListDescription>
                 </DescriptionListGroup>
                 {resourceName && (
                     <DescriptionListGroup>

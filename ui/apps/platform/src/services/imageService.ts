@@ -8,15 +8,17 @@ import type { Empty } from './types';
 const imagesUrl = '/v1/images';
 const watchedImagesUrl = '/v1/watchedimages';
 
-/*
- * Get array of images.
- *
- * Because GraphQL query has superseded this request except for PolicyScopeForm,
- * omit arguments for query params: search filter, sort options, page offset, page size.
- */
-export function getImages(): Promise<ListImage[]> {
+export function getImages(
+    query?: string,
+    pagination?: { offset: number; limit: number }
+): Promise<ListImage[]> {
+    const params = {
+        query,
+        'pagination.offset': pagination?.offset,
+        'pagination.limit': pagination?.limit,
+    };
     return axios
-        .get<{ images: ListImage[] }>(imagesUrl)
+        .get<{ images: ListImage[] }>(imagesUrl, { params })
         .then((response) => response.data?.images ?? []);
 }
 

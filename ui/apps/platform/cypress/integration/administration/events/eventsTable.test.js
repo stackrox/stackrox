@@ -71,14 +71,19 @@ describe('Administration Events table', () => {
         cy.get('th:contains("Count")');
     });
 
-    it('has link to event page', () => {
+    it('identifies a watched image in the table and on its event page', () => {
+        cy.intercept('GET', '/v1/watchedimages', {
+            watchedImages: [{ name: 'gke.gcr.io/calico/node:v3.23.5-gke.10' }],
+        });
         visitAdministrationEvents(staticResponseMapForEvents);
+        cy.get(pf6.tableCell('Resource type')).findByText('Watched image').should('be.visible');
         visitAdministrationEventFromTableRow(0, staticResponseMapForEvent);
 
         const { createdAt, id, lastOccurredAt, numOccurrences, resource } = event;
         const { name: resourceName, type: resourceType } = resource;
 
         cy.get('h1:contains("Image Scanning")');
+        cy.findByText('Watched image').should('be.visible');
         cy.get(getDescriptionListGroupSelector('Resource type', resourceType));
         cy.get(getDescriptionListGroupSelector('Resource name', resourceName));
         cy.get(getDescriptionListTermSelector('Resource ID')).should('not.exist');
