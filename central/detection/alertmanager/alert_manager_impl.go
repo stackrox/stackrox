@@ -12,7 +12,6 @@ import (
 	pkgAlert "github.com/stackrox/rox/pkg/alert"
 	"github.com/stackrox/rox/pkg/booleanpolicy/violationmessages/printer"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/errorhelpers"
 	"github.com/stackrox/rox/pkg/logging"
 	notifierProcessor "github.com/stackrox/rox/pkg/notifier"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -104,11 +103,10 @@ func (d *alertManagerImpl) notifyUpdatedRuntimeAlerts(ctx context.Context, updat
 
 // updateBatch updates all alerts in the datastore.
 func (d *alertManagerImpl) updateBatch(ctx context.Context, alertsToMark []*storage.Alert) error {
-	errList := errorhelpers.NewErrorList("Error updating alerts: ")
-	for _, existingAlert := range alertsToMark {
-		errList.AddError(d.alerts.UpsertAlert(ctx, existingAlert))
+	if len(alertsToMark) == 0 {
+		return nil
 	}
-	return errList.ToError()
+	return d.alerts.UpsertAlerts(ctx, alertsToMark)
 }
 
 // markAlertsResolvedByIDs marks alerts with the given IDs as resolved.

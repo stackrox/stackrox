@@ -29,7 +29,6 @@ import (
 	searchCommon "github.com/stackrox/rox/pkg/search"
 	"github.com/stackrox/rox/pkg/search/paginated"
 	pgSearch "github.com/stackrox/rox/pkg/search/postgres"
-	"github.com/stackrox/rox/pkg/sync"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 )
@@ -49,7 +48,6 @@ type datastoreImpl struct {
 	// TODO(ROX-31142): No way to call RunSelectRequestForSchemaFn via
 	// the store so we have to allow for access to the DB here.
 	db              postgres.DB
-	keyedMutex      *concurrency.KeyedMutex
 	keyFence        concurrency.KeyFence
 	platformMatcher platformmatcher.PlatformMatcher
 }
@@ -342,68 +340,88 @@ func (ds *datastoreImpl) UpsertAlert(ctx context.Context, alert *storage.Alert) 
 		return sac.ErrResourceAccessDenied
 	}
 
-	ds.keyedMutex.Lock(alert.GetId())
-	defer ds.keyedMutex.Unlock(alert.GetId())
-
-	return ds.updateAlertNoLock(ctx, alert)
+	return ds.keyFence.DoStatusWithLock(concurrency.DiscreteKeySet([]byte(alert.GetId())), func() error {
+		return ds.updateAlertNoLock(ctx, alert)
+	})
 }
 
-// UpdateAlertBatch updates an alert in storage
-func (ds *datastoreImpl) UpdateAlertBatch(ctx context.Context, alert *storage.Alert, waitGroup *sync.WaitGroup, c chan error) {
-	defer metrics.SetDatastoreFunctionDuration(time.Now(), "Alert", "UpdateAlertBatch")
-
-	defer waitGroup.Done()
-	ds.keyedMutex.Lock(alert.GetId())
-	defer ds.keyedMutex.Unlock(alert.GetId())
-	// Avoid `ds.GetAlert` since that leads to extra read SAC check in addition to read-write check below.
-	oldAlert, exists, err := ds.storage.Get(ctx, alert.GetId())
-	if err != nil {
-		log.Errorf("error in get alert: %+v", err)
-		c <- err
-		return
-	}
-	if exists {
-		ok, err := alertSAC.WriteAllowed(ctx, sacKeyForAlert(alert)...)
-		if err != nil {
-			c <- err
-			return
-		}
-		if !ok {
-			c <- sac.ErrResourceAccessDenied
-			return
-		}
-
-		if !hasSameScope(alert, oldAlert) {
-			c <- fmt.Errorf("cannot change the cluster or namespace of an existing alert %q", alert.GetId())
-			return
-		}
-	}
-	err = ds.updateAlertNoLock(ctx, alert)
-	if err != nil {
-		c <- err
-	}
-}
-
-// UpsertAlerts updates an alert in storage
+// UpsertAlerts updates a batch of alerts in storage.
 func (ds *datastoreImpl) UpsertAlerts(ctx context.Context, alertBatch []*storage.Alert) error {
 	defer metrics.SetDatastoreFunctionDuration(time.Now(), "Alert", "UpsertAlerts")
 
-	var waitGroup sync.WaitGroup
-	c := make(chan error, len(alertBatch))
+	if len(alertBatch) == 0 {
+		return nil
+	}
+
+	// Deduplicate by alert ID (last-write-wins) so UpsertMany never sees
+	// duplicate primary keys in a single INSERT ... ON CONFLICT DO UPDATE.
+	deduped := make([]*storage.Alert, 0, len(alertBatch))
+	idToIdx := make(map[string]int, len(alertBatch))
 	for _, alert := range alertBatch {
-		waitGroup.Add(1)
-		go ds.UpdateAlertBatch(ctx, alert, &waitGroup, c)
-	}
-	waitGroup.Wait()
-	close(c)
-	if len(c) > 0 {
-		errorList := errorhelpers.NewErrorList(fmt.Sprintf("found %d errors while resolving alerts", len(c)))
-		for err := range c {
-			errorList.AddError(err)
+		id := alert.GetId()
+		if idx, exists := idToIdx[id]; exists {
+			deduped[idx] = alert
+		} else {
+			idToIdx[id] = len(deduped)
+			deduped = append(deduped, alert)
 		}
-		return errorList.ToError()
 	}
-	return nil
+
+	ids := make([]string, 0, len(deduped))
+	idsAsBytes := make([][]byte, 0, len(deduped))
+	for _, alert := range deduped {
+		id := alert.GetId()
+		ids = append(ids, id)
+		idsAsBytes = append(idsAsBytes, []byte(id))
+	}
+
+	return ds.keyFence.DoStatusWithLock(concurrency.DiscreteKeySet(idsAsBytes...), func() error {
+		// Avoid `ds.GetAlert` since that leads to extra read SAC check in addition to read-write check below.
+		oldAlerts, _, err := ds.storage.GetMany(ctx, ids)
+		if err != nil {
+			log.Errorf("error in get alerts: %+v", err)
+			return err
+		}
+
+		oldByID := make(map[string]*storage.Alert, len(oldAlerts))
+		for _, oldAlert := range oldAlerts {
+			oldByID[oldAlert.GetId()] = oldAlert
+		}
+
+		validAlerts := make([]*storage.Alert, 0, len(deduped))
+		var errs []error
+		for _, alert := range deduped {
+			if oldAlert, exists := oldByID[alert.GetId()]; exists {
+				ok, err := alertSAC.WriteAllowed(ctx, sacKeyForAlert(alert)...)
+				if err != nil {
+					errs = append(errs, err)
+					continue
+				}
+				if !ok {
+					errs = append(errs, sac.ErrResourceAccessDenied)
+					continue
+				}
+				if !hasSameScope(alert, oldAlert) {
+					errs = append(errs, fmt.Errorf("cannot change the cluster or namespace of an existing alert %q", alert.GetId()))
+					continue
+				}
+			}
+			validAlerts = append(validAlerts, alert)
+		}
+
+		if len(validAlerts) > 0 {
+			if err := ds.updateAlertNoLock(ctx, validAlerts...); err != nil {
+				errs = append(errs, err)
+			}
+		}
+
+		if len(errs) > 0 {
+			errorList := errorhelpers.NewErrorList(fmt.Sprintf("found %d errors while resolving alerts", len(errs)))
+			errorList.AddErrors(errs...)
+			return errorList.ToError()
+		}
+		return nil
+	})
 }
 
 func (ds *datastoreImpl) MarkAlertsResolvedBatch(ctx context.Context, ids ...string) ([]*storage.Alert, error) {
