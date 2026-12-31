@@ -1101,6 +1101,8 @@ jobs:
         run: echo "BUILD_TAG=$(make -C scanner --quiet --no-print-directory tag)-rcd" >> "$GITHUB_ENV"
 
       - name: Build Scanner and ScannerDB images
+        env:
+          DEBUG_BUILD: ${{ contains(github.head_ref, '-debug') && 'yes' || 'no' }}
         run: scripts/lib.sh retry 6 true make -C scanner GOOS=${{ matrix.goos }} GOARCH=${{ matrix.arch }} images
 
       - name: Push Scanner and ScannerDB images
