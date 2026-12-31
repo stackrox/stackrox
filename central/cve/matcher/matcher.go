@@ -173,11 +173,11 @@ func (m *CVEMatcher) GetValidIstioVersions(ctx context.Context, cluster *storage
 
 func (m *CVEMatcher) isIstioControlPlaneRunning(ctx context.Context) (bool, error) {
 	q := search.NewQueryBuilder().AddExactMatches(search.Namespace, "istio-system").ProtoQuery()
-	res, err := m.namespaces.Search(ctx, q)
+	count, err := m.namespaces.Count(ctx, q)
 	if err != nil {
 		return false, err
 	}
-	return len(res) > 0, nil
+	return count > 0, nil
 }
 
 func (m *CVEMatcher) getAllIstioComponentsVersionsInCluster(ctx context.Context, cluster *storage.Cluster) (set.StringSet, error) {

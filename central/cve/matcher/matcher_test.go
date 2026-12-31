@@ -2,6 +2,7 @@ package matcher
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/facebookincubator/nvdtools/cvefeed/nvd/schema"
@@ -13,7 +14,6 @@ import (
 	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
-	"github.com/stackrox/rox/pkg/search"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
 )
@@ -703,12 +703,6 @@ func (s *cveMatcherTestSuite) TestIstioCVEImpactsCluster() {
 		},
 	}
 
-	namespaces := []search.Result{
-		{
-			ID: "test_namespace1",
-		},
-	}
-
 	images := []*storage.Image{
 		{
 			Id: "test_image_id1",
@@ -749,7 +743,7 @@ func (s *cveMatcherTestSuite) TestIstioCVEImpactsCluster() {
 	}
 
 	s.clusters.EXPECT().GetClusters(gomock.Any()).Return(clusters, nil).AnyTimes()
-	s.namespaces.EXPECT().Search(gomock.Any(), gomock.Any()).Return(namespaces, nil).AnyTimes()
+	s.namespaces.EXPECT().Count(gomock.Any(), gomock.Any()).Return(1, nil).AnyTimes()
 
 	// Matcher uses images or imagesV2 depending on FlattenImageData.
 	imagesV2 := make([]*storage.ImageV2, len(images))
@@ -873,4 +867,32 @@ func (s *cveMatcherTestSuite) TestIstioCVEImpactsCluster() {
 		s.Nil(err)
 		s.Equal(expected[i], actual)
 	}
+}
+
+func (s *cveMatcherTestSuite) TestIsIstioControlPlaneRunning() {
+	testCases := map[string]struct {
+		count    int
+		countErr error
+		want     bool
+	}{
+		"istio-system present": {count: 1, want: true},
+		"istio-system absent":  {count: 0, want: false},
+		"multiple matches":     {count: 2, want: true},
+	}
+
+	for name, tc := range testCases {
+		s.Run(name, func() {
+			s.namespaces.EXPECT().Count(gomock.Any(), gomock.Any()).Return(tc.count, nil)
+			ok, err := s.cveMatcher.isIstioControlPlaneRunning(context.Background())
+			s.NoError(err)
+			s.Equal(tc.want, ok)
+		})
+	}
+
+	s.Run("count failure is propagated", func() {
+		s.namespaces.EXPECT().Count(gomock.Any(), gomock.Any()).Return(0, errors.New("connection refused"))
+		ok, err := s.cveMatcher.isIstioControlPlaneRunning(context.Background())
+		s.Error(err)
+		s.False(ok)
+	})
 }

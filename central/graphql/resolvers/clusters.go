@@ -777,11 +777,12 @@ func (resolver *clusterResolver) IsOpenShiftCluster() (bool, error) {
 
 func (resolver *clusterResolver) IstioEnabled(ctx context.Context) (bool, error) {
 	defer metrics.SetGraphQLOperationDurationTime(time.Now(), pkgMetrics.Cluster, "IstioEnabled")
-	res, err := resolver.root.NamespaceDataStore.Search(ctx, search.NewQueryBuilder().AddExactMatches(search.Namespace, "istio-system").ProtoQuery())
+	q := search.NewQueryBuilder().AddExactMatches(search.Namespace, "istio-system").ProtoQuery()
+	count, err := resolver.root.NamespaceDataStore.Count(ctx, q)
 	if err != nil {
 		return false, err
 	}
-	return len(res) > 0, nil
+	return count > 0, nil
 }
 
 func (resolver *clusterResolver) LatestViolation(ctx context.Context, args RawQuery) (*graphql.Time, error) {
