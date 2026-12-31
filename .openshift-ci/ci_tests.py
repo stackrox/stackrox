@@ -47,13 +47,27 @@ class OperatorE2eTest(BaseTest):
     OLM_SETUP_TIMEOUT_SEC = 60 * 2
     TEST_TIMEOUT_SEC = 60 * 60 * 2
     OPERATOR_CLUSTER_TYPE_OPENSHIFT4 = "openshift4"
+    # Whether SecuredCluster resources are deployed in the same namespace as
+    # Central ("same") or in a separate namespace ("separate"). See
+    # operator/tests/TROUBLESHOOTING_E2E_TESTS.md for details.
+    SC_NS_MODE_VALUES = ("same", "separate")
 
-    def __init__(self, operator_cluster_type=OPERATOR_CLUSTER_TYPE_OPENSHIFT4):
+    def __init__(
+        self,
+        operator_cluster_type=OPERATOR_CLUSTER_TYPE_OPENSHIFT4,
+        sc_ns_mode="same",
+    ):
         super().__init__()
+        if sc_ns_mode not in self.SC_NS_MODE_VALUES:
+            raise ValueError(
+                f"Invalid sc_ns_mode {sc_ns_mode!r}, must be one of {self.SC_NS_MODE_VALUES}"
+            )
         self._operator_cluster_type = operator_cluster_type
+        self._sc_ns_mode = sc_ns_mode
 
     def run(self):
         print(f"Running on cluster type {self._operator_cluster_type}")
+        print(f"Running with SecuredCluster namespace mode {self._sc_ns_mode!r}")
         if (
             self._operator_cluster_type
             == self.OPERATOR_CLUSTER_TYPE_OPENSHIFT4
@@ -74,7 +88,7 @@ class OperatorE2eTest(BaseTest):
 
         print("Executing operator e2e tests")
         self.run_with_graceful_kill(
-            ["operator/tests/run.sh", self._operator_cluster_type],
+            ["operator/tests/run.sh", self._operator_cluster_type, self._sc_ns_mode],
             self.TEST_TIMEOUT_SEC,
             output_dir="/tmp/operator-e2e-misc-logs",
         )
