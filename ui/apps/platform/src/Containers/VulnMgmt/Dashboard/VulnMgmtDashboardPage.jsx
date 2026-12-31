@@ -9,6 +9,7 @@ import RadioButtonGroup from 'Components/RadioButtonGroup';
 import workflowStateContext from 'Containers/workflowStateContext';
 import { DASHBOARD_LIMIT } from 'constants/workflowPages.constants';
 import DashboardMenu from 'Components/DashboardMenu';
+import LegacyVulnerabilityManagementNotice from '../Components/LegacyVulnerabilityManagementNotice';
 import ImagesCountTile from '../Components/ImagesCountTile';
 import NodesCountTile from '../Components/NodesCountTile';
 import TopRiskyEntitiesByVulnerabilities from '../widgets/TopRiskyEntitiesByVulnerabilities';
@@ -93,6 +94,7 @@ const VulnMgmtDashboardPage = () => {
             <DashboardLayout
                 headerText="Vulnerability Management"
                 headerComponents={headerComponents}
+                banner={<LegacyVulnerabilityManagementNotice />}
             >
                 <div className="s-2 md:sx-4 xxxl:sx-4 ">
                     <TopRiskyEntitiesByVulnerabilities
