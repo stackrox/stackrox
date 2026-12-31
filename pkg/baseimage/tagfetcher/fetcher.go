@@ -187,8 +187,6 @@ func tagMetadata(tag string, metadata *types.AllPlatformsMetadata) TagMetadata {
 	}
 
 	result.Created = primary.Created
-	result.LayerDigests = primary.LayerDigests
-	result.History = primary.History
 	result.MetadataVersion = CurrentMetadataVersion
 
 	return result

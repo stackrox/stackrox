@@ -22,6 +22,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Next tag: 15
 type BaseImage struct {
 	state                 protoimpl.MessageState `protogen:"open.v1"`
 	Id                    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty" search:"Base Image Id,store,hidden" sql:"pk,type(uuid)"`                                                                        // @gotags: search:"Base Image Id,store,hidden" sql:"pk,type(uuid)"
@@ -36,7 +37,13 @@ type BaseImage struct {
 	Created               *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created,proto3" json:"created,omitempty"`
 	// Config history in order, including empty lines.
 	// Enrichment compares this with the workload image history.
-	History       []*BaseImageHistoryEntry `protobuf:"bytes,11,rep,name=history,proto3" json:"history,omitempty"`
+	History []*BaseImageHistoryEntry `protobuf:"bytes,11,rep,name=history,proto3" json:"history,omitempty"`
+	// Platform of this base image. For a multi-arch tag there is one BaseImage per
+	// platform; variant distinguishes platforms sharing an os/architecture (e.g. arm
+	// v6/v7/v8), so os/architecture alone is not unique.
+	Os            string `protobuf:"bytes,12,opt,name=os,proto3" json:"os,omitempty"`
+	Architecture  string `protobuf:"bytes,13,opt,name=architecture,proto3" json:"architecture,omitempty"`
+	Variant       string `protobuf:"bytes,14,opt,name=variant,proto3" json:"variant,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -146,6 +153,27 @@ func (x *BaseImage) GetHistory() []*BaseImageHistoryEntry {
 		return x.History
 	}
 	return nil
+}
+
+func (x *BaseImage) GetOs() string {
+	if x != nil {
+		return x.Os
+	}
+	return ""
+}
+
+func (x *BaseImage) GetArchitecture() string {
+	if x != nil {
+		return x.Architecture
+	}
+	return ""
+}
+
+func (x *BaseImage) GetVariant() string {
+	if x != nil {
+		return x.Variant
+	}
+	return ""
 }
 
 // BaseImageHistoryEntry is one config-history line from a base image.
@@ -283,7 +311,7 @@ var File_storage_base_image_proto protoreflect.FileDescriptor
 
 const file_storage_base_image_proto_rawDesc = "" +
 	"\n" +
-	"\x18storage/base_image.proto\x12\astorage\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd7\x03\n" +
+	"\x18storage/base_image.proto\x12\astorage\x1a\x1fgoogle/protobuf/timestamp.proto\"\xa5\x04\n" +
 	"\tBaseImage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x127\n" +
 	"\x18base_image_repository_id\x18\x02 \x01(\tR\x15baseImageRepositoryId\x12\x1e\n" +
@@ -298,7 +326,10 @@ const file_storage_base_image_proto_rawDesc = "" +
 	"\x06layers\x18\t \x03(\v2\x17.storage.BaseImageLayerR\x06layers\x124\n" +
 	"\acreated\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\acreated\x128\n" +
-	"\ahistory\x18\v \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\"e\n" +
+	"\ahistory\x18\v \x03(\v2\x1e.storage.BaseImageHistoryEntryR\ahistory\x12\x0e\n" +
+	"\x02os\x18\f \x01(\tR\x02os\x12\"\n" +
+	"\farchitecture\x18\r \x01(\tR\farchitecture\x12\x18\n" +
+	"\avariant\x18\x0e \x01(\tR\avariant\"e\n" +
 	"\x15BaseImageHistoryEntry\x12 \n" +
 	"\vinstruction\x18\x01 \x01(\tR\vinstruction\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x14\n" +

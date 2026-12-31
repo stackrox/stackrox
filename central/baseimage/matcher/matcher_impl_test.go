@@ -183,6 +183,29 @@ func TestMatchWithBaseImages(t *testing.T) {
 				{Id: "match-B"},
 			},
 		},
+		{
+			desc:      "Cross-arch: workload matches the base image sharing its first layer, with its architecture",
+			imgLayers: []string{"arm-1", "arm-2", "arm-app"},
+			mockSetup: func() {
+				// The datastore only returns base images whose first layer matches the
+				// query digest; an arm64 workload's first layer indexes only arm64 rows.
+				mockDS.EXPECT().
+					ListCandidateBaseImages(gomock.Any(), "arm-1").
+					Return([]*storage.BaseImage{
+						{
+							Id:           "arm-base",
+							Architecture: "arm64",
+							Layers: []*storage.BaseImageLayer{
+								{LayerDigest: "arm-1", Index: 0},
+								{LayerDigest: "arm-2", Index: 1},
+							},
+						},
+					}, nil)
+			},
+			expected: []*storage.BaseImage{
+				{Id: "arm-base", Architecture: "arm64"},
+			},
+		},
 	}
 
 	for _, tc := range tcs {
@@ -203,6 +226,9 @@ func TestMatchWithBaseImages(t *testing.T) {
 					}
 					if tc.expected[i].GetCreated() != nil {
 						assert.Equal(t, tc.expected[i].GetCreated(), actual[i].GetCreated())
+					}
+					if tc.expected[i].GetArchitecture() != "" {
+						assert.Equal(t, tc.expected[i].GetArchitecture(), actual[i].GetArchitecture())
 					}
 				}
 			}
