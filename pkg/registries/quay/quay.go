@@ -1,6 +1,7 @@
 package quay
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/httputil"
+	"github.com/stackrox/rox/pkg/httputil/proxy"
 	"github.com/stackrox/rox/pkg/registries/docker"
 	"github.com/stackrox/rox/pkg/registries/types"
 	"github.com/stackrox/rox/pkg/urlfmt"
@@ -144,6 +146,9 @@ func (q *Quay) Test() error {
 	discoveryURL := url + "/api/v1/discovery"
 	client := http.Client{
 		Timeout: timeout,
+	}
+	if q.config.GetInsecure() {
+		client.Transport = proxy.RoundTripper(proxy.WithTLSConfig(&tls.Config{InsecureSkipVerify: true}))
 	}
 	resp, err := client.Get(discoveryURL)
 	if err != nil {
