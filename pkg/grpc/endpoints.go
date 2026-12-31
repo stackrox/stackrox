@@ -1,7 +1,6 @@
 package grpc
 
 import (
-	"context"
 	"crypto/tls"
 	"fmt"
 	"io"
@@ -237,13 +236,6 @@ func (c *EndpointConfig) instantiate(httpHandler http.Handler, grpcSrv *grpc.Ser
 			srv:      httpSrv,
 			listener: httpLis,
 			endpoint: c,
-			stopper: func() bool {
-				errShutdown := httpSrv.Shutdown(context.Background())
-				if errShutdown != nil {
-					log.Warnf("Stopping HTTP listener: %s", errShutdown)
-				}
-				return errShutdown == nil
-			},
 		})
 	}
 	if grpcLis != nil {

@@ -51,6 +51,9 @@ const (
 
 	publicWebhookEndpoint = ":9443"
 
+	// Leave time for the rest of shutdown within the pod's termination grace period.
+	apiShutdownTimeout = 5 * time.Second
+
 	scannerDefinitionsRoute = "/scanner/definitions"
 )
 
@@ -448,13 +451,20 @@ func (s *Sensor) Stop() {
 		s.proxyHandler.Stop()
 	}
 
-	if s.server != nil && !s.server.Stop() {
-		log.Warnf("Sensor gRPC server stop was called more than once")
+	ctx, cancel := context.WithTimeout(context.Background(), apiShutdownTimeout)
+	defer cancel()
+	var servers sync.WaitGroup
+	if s.server != nil {
+		servers.Go(func() {
+			if !s.server.Shutdown(ctx) {
+				log.Warn("Sensor gRPC server stop was called more than once")
+			}
+		})
 	}
-
-	if s.webhookServer != nil && !s.webhookServer.Stop() {
+	if s.webhookServer != nil && !s.webhookServer.Shutdown(ctx) {
 		log.Warnf("Sensor webhook server stop was called more than once")
 	}
+	servers.Wait()
 
 	if s.pubSubDispatcher != nil {
 		s.pubSubDispatcher.Stop()

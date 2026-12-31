@@ -95,6 +95,23 @@ func (s *complianceServiceSuite) TestServiceOfflineMode() {
 	}
 }
 
+func (s *complianceServiceSuite) TestDisconnectDuringAuditForwarding() {
+	s.online()
+	s.sendAuditEvent()
+	select {
+	case <-s.auditEventInput:
+	case <-time.After(3 * time.Second):
+		s.FailNow("audit event did not reach the detector")
+	}
+	// Leave the audit log manager's channel unread when the stream disconnects.
+	s.stopServerFn()
+	s.stopServerFn = nil
+	s.Require().Eventually(func() bool {
+		m := s.srv.connectionManager
+		return concurrency.WithRLock1(&m.connectionLock, func() bool { return len(m.connectionMap) == 0 })
+	}, 3*time.Second, 10*time.Millisecond)
+}
+
 func (s *complianceServiceSuite) online() {
 	s.srv.Notify(common.SensorComponentEventCentralReachable)
 }

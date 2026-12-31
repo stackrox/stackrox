@@ -31,7 +31,11 @@ func (c credsFromConn) ClientHandshake(_ context.Context, _ string, _ net.Conn) 
 }
 
 func (c credsFromConn) ServerHandshake(rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
-	tlsConn, _ := rawConn.(interface {
+	conn := rawConn
+	if tracked, ok := rawConn.(*grpcConn); ok {
+		conn = tracked.Conn
+	}
+	tlsConn, _ := conn.(interface {
 		net.Conn
 		HandshakeContext(ctx context.Context) error
 		ConnectionState() tls.ConnectionState
@@ -46,7 +50,7 @@ func (c credsFromConn) ServerHandshake(rawConn net.Conn) (net.Conn, credentials.
 		log.Debugf("TLS handshake error from %q: %v", rawConn.RemoteAddr(), err)
 		return nil, nil, err
 	}
-	return tlsConn, credentials.TLSInfo{State: tlsConn.ConnectionState()}, nil
+	return rawConn, credentials.TLSInfo{State: tlsConn.ConnectionState()}, nil
 }
 
 func (c credsFromConn) Clone() credentials.TransportCredentials {
