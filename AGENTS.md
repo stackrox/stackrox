@@ -45,7 +45,7 @@ When creating pull requests, you must follow these requirements:
   - maximum 70 characters
 - PR description must follow the template (`.github/pull_request_template.md`)
   - IMPORTANT: all sections, checkboxes, and structure must be preserved
-  - only remove: HTML comments (`<!-- -->`) and placeholder text (e.g., "change me!")
+  - only remove: HTML comments (`<!-- -->`) and placeholder text
   - do not remove: section headers, checkboxes, or any structural content
   - fill in all required sections and check appropriate boxes
   - be super brief and stick to facts
