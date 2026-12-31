@@ -3,8 +3,17 @@
 package reportgenerator
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
+	"encoding/csv"
+	"fmt"
+	"io"
+	"os"
 	"runtime"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +22,7 @@ import (
 	"github.com/stackrox/rox/central/graphql/resolvers"
 	"github.com/stackrox/rox/central/graphql/resolvers/loaders"
 	namespaceDS "github.com/stackrox/rox/central/namespace/datastore"
+	"github.com/stackrox/rox/central/reports/common"
 	reportConfigDS "github.com/stackrox/rox/central/reports/config/datastore"
 	reportSnapshotDS "github.com/stackrox/rox/central/reports/snapshot/datastore"
 	collectionDS "github.com/stackrox/rox/central/resourcecollection/datastore"
@@ -40,10 +50,21 @@ type memoryBenchSuite struct {
 	collection *storage.ResourceCollection
 	snap       *storage.ReportSnapshot
 	rowCount   int
+	baseRows   int
 }
 
-func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNamespace, numWatchedImages int) *memoryBenchSuite {
+type memoryBenchOptions struct {
+	cvesPerImage            int
+	containersPerDeployment int
+	baseImagePercentage     int
+}
+
+func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNamespace, numWatchedImages int, options ...memoryBenchOptions) *memoryBenchSuite {
 	b.Helper()
+	opts := memoryBenchOptions{cvesPerImage: 2, containersPerDeployment: 1}
+	if len(options) > 0 {
+		opts = options[0]
+	}
 
 	ctx := loaders.WithLoaderContext(sac.WithAllAccess(context.Background()))
 	mockCtrl := gomock.NewController(b)
@@ -109,9 +130,27 @@ func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNa
 	}
 
 	deployments, images := testDeploymentsWithImages(namespaces, numDeploymentsPerNamespace)
+	baseImageCount := 0
+	for i, img := range images {
+		if opts.cvesPerImage > 2 {
+			addBenchmarkCVEs(img, opts.cvesPerImage)
+		}
+		if i%100 < opts.baseImagePercentage {
+			img.BaseImageInfo = benchmarkBaseImageInfo(i)
+			baseImageCount++
+		}
+	}
+	for _, dep := range deployments {
+		if opts.containersPerDeployment > 1 {
+			addBenchmarkContainers(dep, opts.containersPerDeployment)
+		}
+	}
 	if features.FlattenImageData.Enabled() {
-		for _, img := range images {
+		for i, img := range images {
 			require.NoError(b, resolver.ImageV2DataStore.UpsertImage(ctx, imageUtils.ConvertToV2(img)))
+			if opts.baseImagePercentage > 0 && (i+1)%1000 == 0 {
+				b.Logf("upserted %d/%d benchmark images", i+1, len(images))
+			}
 		}
 	} else {
 		for _, img := range images {
@@ -123,6 +162,11 @@ func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNa
 	}
 
 	watchedImages := testWatchedImages(numWatchedImages)
+	for _, img := range watchedImages {
+		if opts.cvesPerImage > 2 {
+			addBenchmarkCVEs(img, opts.cvesPerImage)
+		}
+	}
 	if features.FlattenImageData.Enabled() {
 		for _, img := range watchedImages {
 			require.NoError(b, resolver.ImageV2DataStore.UpsertImage(ctx, imageUtils.ConvertToV2(img)))
@@ -156,10 +200,8 @@ func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNa
 	// updateReportStatus also requires a non-empty ReportId.
 	snap.ReportId = uuid.NewV4().String()
 
-	// Each image has 2 CVEs, so:
-	//   deployed rows = 2 clusters * numNamespacesPerCluster * numDeploymentsPerNamespace * 2
-	//   watched rows  = numWatchedImages * 2
-	expectedRows := 2*numNamespacesPerCluster*numDeploymentsPerNamespace*2 + numWatchedImages*2
+	expectedRows := len(deployments)*opts.cvesPerImage*opts.containersPerDeployment + len(watchedImages)*opts.cvesPerImage
+	expectedBaseRows := baseImageCount * opts.cvesPerImage * opts.containersPerDeployment
 
 	return &memoryBenchSuite{
 		b:          b,
@@ -169,7 +211,126 @@ func setupMemoryBench(b *testing.B, numNamespacesPerCluster, numDeploymentsPerNa
 		collection: collection,
 		snap:       snap,
 		rowCount:   expectedRows,
+		baseRows:   expectedBaseRows,
 	}
+}
+
+func addBenchmarkCVEs(image *storage.Image, count int) {
+	component := image.GetScan().GetComponents()[0]
+	for i := len(component.GetVulns()); i < count; i++ {
+		vuln := component.GetVulns()[i%2].CloneVT()
+		vuln.Cve = fmt.Sprintf("CVE-bench-%s-%d", image.GetId(), i)
+		component.Vulns = append(component.Vulns, vuln)
+	}
+	image.SetCves = &storage.Image_Cves{Cves: int32(count)}
+}
+
+func addBenchmarkContainers(deployment *storage.Deployment, count int) {
+	for i := 1; i < count; i++ {
+		container := deployment.GetContainers()[0].CloneVT()
+		container.Name = fmt.Sprintf("%s-%d", container.GetName(), i)
+		deployment.Containers = append(deployment.Containers, container)
+	}
+}
+
+func benchmarkBaseImageInfo(index int) []*storage.BaseImageInfo {
+	group := index%4 + 1
+	baseDigest := fmt.Sprintf("sha256:%064x", group)
+	baseName := fmt.Sprintf("registry.example.com/base:%d", group)
+	infos := []*storage.BaseImageInfo{
+		{BaseImageDigest: baseDigest, BaseImageFullName: baseName},
+		{BaseImageDigest: fmt.Sprintf("sha256:%064x", group+4), BaseImageFullName: fmt.Sprintf("registry.example.com/runtime:%d", group)},
+	}
+	if index%2 == 0 {
+		infos = append(infos, &storage.BaseImageInfo{
+			BaseImageDigest:   baseDigest,
+			BaseImageFullName: fmt.Sprintf("mirror.example.com/base:%d", group),
+		})
+	}
+	return infos
+}
+
+type reportMemoryPeak struct {
+	heap uint64
+	rss  uint64
+}
+
+func reportResidentBytes() (uint64, error) {
+	data, err := os.ReadFile("/proc/self/statm")
+	if err != nil {
+		return 0, err
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) < 2 {
+		return 0, fmt.Errorf("invalid process memory data: %q", data)
+	}
+	pages, err := strconv.ParseUint(fields[1], 10, 64)
+	return pages * uint64(os.Getpagesize()), err
+}
+
+func sampleReportMemory(stop <-chan struct{}, result chan<- reportMemoryPeak) {
+	// The RSS sample tracks the report generator process, not PostgreSQL.
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+
+	var peak reportMemoryPeak
+	sample := func() {
+		var stats runtime.MemStats
+		runtime.ReadMemStats(&stats)
+		peak.heap = max(peak.heap, stats.HeapAlloc)
+		if rss, err := reportResidentBytes(); err == nil {
+			peak.rss = max(peak.rss, rss)
+		}
+	}
+	sample()
+	for {
+		select {
+		case <-ticker.C:
+			sample()
+		case <-stop:
+			sample()
+			result <- peak
+			return
+		}
+	}
+}
+
+func validateBenchmarkReportRows(b *testing.B, s *memoryBenchSuite, blobPath string) int {
+	b.Helper()
+	var compressed bytes.Buffer
+	_, found, err := s.rg.blobStore.Get(s.ctx, blobPath, &compressed)
+	require.NoError(b, err)
+	require.True(b, found)
+
+	zipped, err := zip.NewReader(bytes.NewReader(compressed.Bytes()), int64(compressed.Len()))
+	require.NoError(b, err)
+	require.Len(b, zipped.File, 1)
+	file, err := zipped.File[0].Open()
+	require.NoError(b, err)
+	defer func() { require.NoError(b, file.Close()) }()
+
+	reader := csv.NewReader(file)
+	header, err := reader.Read()
+	require.NoError(b, err)
+	baseColumn := slices.Index(header, "Base Image")
+	count := 0
+	populatedBaseRows := 0
+	for {
+		row, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+		require.NoError(b, err)
+		count++
+		if baseColumn >= 0 && row[baseColumn] != "" {
+			populatedBaseRows++
+		}
+	}
+	require.Equal(b, s.rowCount, count)
+	if baseColumn >= 0 {
+		require.Equal(b, s.baseRows, populatedBaseRows)
+	}
+	return populatedBaseRows
 }
 
 func forceGC() {
@@ -233,32 +394,65 @@ func BenchmarkMemoryComparison(b *testing.B) {
 	})
 }
 
-// BenchmarkMemoryAtScale uses larger data volumes to amplify the difference.
-// 2 clusters * 20 namespaces * 100 deployments * 2 CVEs = 8000 deployed rows
-// + 1000 watched images * 2 CVEs = 2000 watched rows = 10000 total rows.
+// BenchmarkMemoryAtScale produces 1M report rows from 5,000 images with 20 CVEs
+// and 10 containers per deployment. Forty percent of images have two matched
+// base-image digests, some with aliases for the same digest.
 func BenchmarkMemoryAtScale(b *testing.B) {
 	if !features.FlattenImageData.Enabled() {
 		b.Skip("benchmark requires FlattenImageData (image v2 model) to be enabled")
 	}
-	s := setupMemoryBench(b, 20, 100, 1000)
+	s := setupMemoryBench(b, 25, 100, 0, memoryBenchOptions{
+		cvesPerImage: 20, containersPerDeployment: 10, baseImagePercentage: 40,
+	})
+	require.Equal(b, 1_000_000, s.rowCount)
 
 	s.snap.ReportStatus.ReportNotificationMethod = storage.ReportStatus_DOWNLOAD
+	blobPath := common.GetReportBlobPath(s.snap.GetReportConfigurationId(), s.snap.GetReportId())
 	b.Run("Transaction", func(b *testing.B) {
+		b.StopTimer()
+		var databaseBytes int64
+		require.NoError(b, s.testDB.DB.QueryRow(s.ctx, "SELECT pg_database_size(current_database())").Scan(&databaseBytes))
 		b.ReportAllocs()
+		var totalZIPBytes int64
+		var peak reportMemoryPeak
+		var populatedBaseRows int
 		for i := 0; i < b.N; i++ {
+			b.StopTimer()
 			iterCtx := loaders.WithLoaderContext(sac.WithAllAccess(context.Background()))
 			forceGC()
-			before := heapAllocBytes()
+			stop := make(chan struct{})
+			result := make(chan reportMemoryPeak, 1)
+			go sampleReportMemory(stop, result)
 
+			b.StartTimer()
 			err := s.rg.generateReportTransaction(iterCtx, &ReportRequest{
 				ReportSnapshot: s.snap,
 				Collection:     s.collection,
 				DataStartTime:  time.Time{},
 			})
+			b.StopTimer()
+			close(stop)
+			memory := <-result
 			require.NoError(b, err)
 
-			after := heapAllocBytes()
-			b.ReportMetric(float64(after-before), "heap-delta-bytes")
+			peak.heap = max(peak.heap, memory.heap)
+			peak.rss = max(peak.rss, memory.rss)
+			blob, found, err := s.rg.blobStore.GetMetadata(iterCtx, blobPath)
+			require.NoError(b, err)
+			require.True(b, found)
+			totalZIPBytes += blob.GetLength()
+			if i == 0 {
+				populatedBaseRows = validateBenchmarkReportRows(b, s, blobPath)
+			}
+		}
+		b.ReportMetric(float64(s.rowCount), "rows/op")
+		b.ReportMetric(float64(populatedBaseRows), "populated-base-rows")
+		b.ReportMetric(float64(databaseBytes), "database-bytes")
+		b.ReportMetric(float64(totalZIPBytes)/float64(b.N), "zip-bytes/op")
+		b.ReportMetric(float64(peak.heap), "sampled-peak-heap-bytes")
+		if runtime.GOOS == "linux" {
+			require.NotZero(b, peak.rss)
+			b.ReportMetric(float64(peak.rss), "sampled-peak-rss-bytes")
 		}
 	})
 }
