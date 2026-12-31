@@ -98,23 +98,19 @@ type Filter interface {
 }
 
 type child struct {
+	node level
 	hash BinaryHash
-	node *level
 }
 
 type level struct {
-	hits     int
 	children []child
-}
-
-func newLevel() *level {
-	return &level{}
+	hits     int
 }
 
 func (l *level) findChild(h BinaryHash) *level {
-	for _, c := range l.children {
-		if c.hash == h {
-			return c.node
+	for i := range l.children {
+		if l.children[i].hash == h {
+			return &l.children[i].node
 		}
 	}
 	return nil
@@ -164,8 +160,8 @@ func (f *filterImpl) siftNoLock(level *level, args []string, levelNum int) bool 
 		if len(level.children) >= int(f.maxFanOut[levelNum]) {
 			return false
 		}
-		nextLevel = newLevel()
-		level.children = append(level.children, child{hash: argHash, node: nextLevel})
+		level.children = append(level.children, child{hash: argHash})
+		nextLevel = &level.children[len(level.children)-1].node
 	}
 
 	return f.siftNoLock(nextLevel, args[1:], levelNum+1)
@@ -231,7 +227,7 @@ func (f *filterImpl) Add(indicator *storage.ProcessIndicator) bool {
 		if len(rootLevel) >= f.maxUniqueProcesses {
 			return false
 		}
-		processLevel = newLevel()
+		processLevel = &level{}
 		rootLevel[execFilePathHash] = processLevel
 	}
 
