@@ -66,6 +66,25 @@ _EO_KUTTL_HELP_
 
     image_prefetcher_system_await
 
+    local scanner_ci_bundle_base_url
+    if scanner_ci_bundle_base_url=$(minimal_scanner_bundle_base_url); then
+        # KUTTL reads these manifests directly, including through symlinks in test steps.
+        local fixture
+        operator_fixture_backup="$(mktemp -d)"
+        local fixtures=(
+            operator/tests/common/central-cr.yaml
+            operator/tests/common/central-cr-with-scanner-v4-enabled-explicitly.yaml
+            operator/tests/common/central-cr-without-scanner-v4.yaml
+            operator/tests/central/central-misc/010-central-cr.yaml
+        )
+        cp --parents "${fixtures[@]}" "$operator_fixture_backup"
+        trap 'cp -a "$operator_fixture_backup/operator/." "$ROOT/operator/" && rm -rf "$operator_fixture_backup"' EXIT
+        for fixture in "${fixtures[@]}"; do
+            VALUE="$scanner_ci_bundle_base_url" yq -i \
+                '.spec.customize.envVars += [{"name": "ROX_SCANNER_V4_VULNERABILITY_BUNDLE_BASE_URL", "value": strenv(VALUE)}]' "$fixture"
+        done
+    fi
+
     info "Executing operator upgrade test"
     junit_wrap test-upgrade \
                "Test operator upgrade from previously released version to the current one." \
