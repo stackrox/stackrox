@@ -2,6 +2,7 @@ package declarativeconfig
 
 import (
 	"bytes"
+	"crypto/fips140"
 	"crypto/md5"
 	"fmt"
 	"io"
@@ -127,7 +128,12 @@ func (w *watchHandler) compareHashesForChanges(fileContents map[string][]byte) b
 	var changedFiles bool
 	for fileName, fileContent := range fileContents {
 		cachedHash, ok := w.cachedFileHashes[fileName]
-		fileHash := md5.Sum(fileContent)
+		// ALLOW-NOTE(fips140=only): MD5 is used to detect content changes
+		// in declarative config files, not as a security mechanism.
+		var fileHash md5CheckSum
+		fips140.WithoutEnforcement(func() {
+			fileHash = md5.Sum(fileContent)
+		})
 		if !ok || !bytes.Equal(cachedHash[:], fileHash[:]) {
 			w.cachedFileHashes[fileName] = fileHash
 			changedFiles = true

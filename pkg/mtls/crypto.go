@@ -1,6 +1,7 @@
 package mtls
 
 import (
+	"crypto/fips140"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -397,7 +398,13 @@ func issueNewCertFromSigner(subj Subject, signer cfsigner.Signer, opts []IssueCe
 		NotBefore: issueOpts.notBefore,
 		NotAfter:  issueOpts.expiresAt,
 	}
-	certBytes, err := signer.Sign(req)
+	// ALLOW-NOTE(fips140=only): cfssl's signer.FillTemplate computes the
+	// Subject Key Identifier with SHA-1 (RFC 5280 method 1). The SKI is an
+	// identifier, not a security-sensitive digest.
+	var certBytes []byte
+	fips140.WithoutEnforcement(func() {
+		certBytes, err = signer.Sign(req)
+	})
 	if err != nil {
 		return nil, errors.Wrap(err, "signing")
 	}

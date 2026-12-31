@@ -2,6 +2,7 @@ package ioutils
 
 import (
 	"bytes"
+	"crypto/fips140"
 	"crypto/md5"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -195,12 +196,22 @@ func TestChecksumReader(t *testing.T) {
 		"SHA512_256":   sha512.New512_256(),
 	}
 
+	runSuite := func(t *testing.T, algo hash.Hash) {
+		suite.Run(t, &checksumReaderSuite{
+			algo: algo,
+		})
+	}
 	for algoName, algo := range algos {
 		t.Run(algoName, func(t *testing.T) {
-
-			suite.Run(t, &checksumReaderSuite{
-				algo: algo,
-			})
+			// ALLOW-NOTE(fips140=only): MD5 and SHA-1 are exercised here as
+			// data-integrity checksums, not as security mechanisms.
+			if algoName == "MD5" || algoName == "SHA1" {
+				fips140.WithoutEnforcement(func() {
+					runSuite(t, algo)
+				})
+				return
+			}
+			runSuite(t, algo)
 		})
 	}
 }
