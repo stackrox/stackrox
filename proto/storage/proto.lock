@@ -8143,6 +8143,10 @@
               {
                 "name": "CERTIFIED_RHEL_SCAN_UNAVAILABLE",
                 "integer": 6
+              },
+              {
+                "name": "COMPONENT_VERSION_UNAVAILABLE",
+                "integer": 7
               }
             ]
           },

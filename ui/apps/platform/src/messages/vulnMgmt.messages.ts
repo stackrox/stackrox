@@ -33,6 +33,10 @@ export const imageScanMessages = {
         header: 'Image out of scope for Red Hat Vulnerability Scanner Certification.',
         body: 'The scan results are not certified because the base RHEL image is out of scope for certification. Please consider updating the base image.',
     },
+    componentVersionUnavailable: {
+        header: 'Some Go components were not matched to CVEs.',
+        body: 'Their version is missing or “(devel)”, so version comparison was skipped. Rebuild those components with a version to include them in CVE matching.',
+    },
 };
 
 export const nodeScanMessages = {

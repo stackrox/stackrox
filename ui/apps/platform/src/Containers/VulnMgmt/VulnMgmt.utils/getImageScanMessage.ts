@@ -14,6 +14,7 @@ export default function getImageScanMessage(
     const hasOSCvesUnavailable = scanNotes?.includes('OS_CVES_UNAVAILABLE');
     const hasOSCvesStale = scanNotes?.includes('OS_CVES_STALE');
     const hasCertifiedRHELCvesUnavailable = scanNotes?.includes('CERTIFIED_RHEL_SCAN_UNAVAILABLE');
+    const hasComponentVersionUnavailable = scanNotes?.includes('COMPONENT_VERSION_UNAVAILABLE');
 
     if (hasMissingMetadata) {
         return imageScanMessages.missingMetadata;
@@ -35,6 +36,9 @@ export default function getImageScanMessage(
     }
     if (hasOSCvesStale) {
         return imageScanMessages.osCvesStale;
+    }
+    if (hasComponentVersionUnavailable) {
+        return imageScanMessages.componentVersionUnavailable;
     }
 
     return {};

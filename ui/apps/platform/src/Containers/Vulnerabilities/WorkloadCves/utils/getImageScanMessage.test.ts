@@ -82,6 +82,15 @@ describe('getImageScanMessage', () => {
         expect(messageObj).toEqual(imageScanMessages.certifiedRHELUnavailable);
     });
 
+    it('should return an object for componentVersionUnavailable when scan notes contain COMPONENT_VERSION_UNAVAILABLE', () => {
+        const imageNotes = [];
+        const scanNotes = ['PARTIAL_SCAN_DATA', 'COMPONENT_VERSION_UNAVAILABLE'];
+
+        const messageObj = getImageScanMessage(imageNotes, scanNotes);
+
+        expect(messageObj).toEqual(imageScanMessages.componentVersionUnavailable);
+    });
+
     it('should capture the error when an unknown state is encountered', () => {
         // Spy on Raven.captureException
         const spy = vi.spyOn(Raven, 'captureException');

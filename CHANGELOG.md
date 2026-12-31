@@ -14,6 +14,7 @@ Changes should still be described appropriately in JIRA/doc input pages, for inc
 
 ### Added Features
 
+- ROX-36629: Image scans now record when CVE matching was skipped for a Go component whose version is missing or `(devel)`. Vulnerability Management shows that scan note. Comparable versions, including `v0.0.0` pseudo-versions, are unchanged, and this is separate from suppressing OSV findings already covered by Red Hat VEX.
 - ROX-39757: Policies can now be mapped to MITRE ATT&CK technique T1543.005 (Create or Modify System Process: Container Service) under tactics TA0003 and TA0004.
 - ROX-39409: Permission sets can now be constrained to read access and/or cluster- and namespace-scoped resources. New UI toggles remove incompatible grants; the API rejects conflicting grants.
 - ROX-30427: Added an EPSS policy criterion for image vulnerabilities. The Splunk TA vulnerability feed now includes `epssProbability` and `epssPercentile` on each CVE event, when available.
