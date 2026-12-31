@@ -116,6 +116,7 @@ jobs:
     - name: Run pre-test
       shell: python
       env:
+        GH_TOKEN: ${{ github.token }}
         QUAY_RHACS_ENG_BEARER_TOKEN: ${{ secrets.QUAY_RHACS_ENG_BEARER_TOKEN }}
       run: |
         import sys
