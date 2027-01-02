@@ -12,7 +12,6 @@ import (
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/auth/permissions"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
@@ -65,14 +64,6 @@ type complianceScanConfigDataStoreTestSuite struct {
 
 	clusterID1 string
 	clusterID2 string
-}
-
-func (s *complianceScanConfigDataStoreTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceScanConfigDataStoreTestSuite) SetupTest() {

@@ -7,7 +7,6 @@ import (
 	v2RemediationsMocks "github.com/stackrox/rox/central/complianceoperator/v2/remediations/datastore/mocks"
 	"github.com/stackrox/rox/central/convert/testutils"
 	"github.com/stackrox/rox/generated/internalapi/central"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -22,14 +21,6 @@ type PipelineTestSuite struct {
 	pipeline        *pipelineImpl
 	v2RemediationDS *v2RemediationsMocks.MockDataStore
 	mockCtrl        *gomock.Controller
-}
-
-func (s *PipelineTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *PipelineTestSuite) SetupTest() {

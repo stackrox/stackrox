@@ -21,7 +21,6 @@ import (
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	testutilsMTLS "github.com/stackrox/rox/pkg/mtls/testutils"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/protocompat"
@@ -136,9 +135,6 @@ func stubAlwaysOnInitialSync(ctrl *gomock.Controller, conn *sensorConnection) {
 }
 
 func (s *testSuite) TestSendsScanConfigurationMsgOnRun() {
-	// ROX_COMPLIANCE_ENHANCEMENTS is set to 'true' by default but just in case
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-
 	ctx := sac.WithAllAccess(context.Background())
 
 	ctrl := gomock.NewController(s.T())
@@ -210,7 +206,6 @@ func (s *testSuite) TestSendsScanConfigurationMsgOnRun() {
 }
 
 func (s *testSuite) TestGetScanConfigurationMsgChecksClusterExistence() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
 
 	ctx := sac.WithAllAccess(context.Background())
 	clusterID := "cluster-id"

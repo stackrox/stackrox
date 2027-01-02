@@ -11,7 +11,6 @@ import (
 	"github.com/stackrox/rox/central/sensor/service/pipeline/reconciliation"
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/pkg/centralsensor"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/metrics"
 	"github.com/stackrox/rox/pkg/set"
 )
@@ -41,10 +40,6 @@ func (s *pipelineImpl) Capabilities() []centralsensor.CentralCapability {
 }
 
 func (s *pipelineImpl) Reconcile(ctx context.Context, clusterID string, storeMap *reconciliation.StoreMap) error {
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil
-	}
-
 	existingIDs := set.NewStringSet()
 	scanSettingBindings, err := s.v2ScanSettingBindingDatastore.GetScanSettingBindingsByCluster(ctx, clusterID)
 	if err != nil {
@@ -69,10 +64,6 @@ func (s *pipelineImpl) Match(msg *central.MsgFromSensor) bool {
 // Run runs the pipeline template on the input and returns the output.
 func (s *pipelineImpl) Run(ctx context.Context, clusterID string, msg *central.MsgFromSensor, _ common.MessageInjector) error {
 	defer countMetrics.IncrementResourceProcessedCounter(pipeline.ActionToOperation(msg.GetEvent().GetAction()), metrics.ComplianceOperatorScanSettingBinding)
-
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil
-	}
 
 	event := msg.GetEvent()
 	binding := event.GetComplianceOperatorScanSettingBindingV2()

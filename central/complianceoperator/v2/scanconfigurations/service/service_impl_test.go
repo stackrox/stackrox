@@ -23,7 +23,6 @@ import (
 	v2 "github.com/stackrox/rox/generated/api/v2"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/grpc/authn"
 	mockIdentity "github.com/stackrox/rox/pkg/grpc/authn/mocks"
@@ -105,12 +104,6 @@ type ComplianceScanConfigServiceTestSuite struct {
 }
 
 func (s *ComplianceScanConfigServiceTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip test when compliance enhancements are disabled")
-		s.T().SkipNow()
-	}
-
 	s.ctx = sac.WithAllAccess(context.Background())
 }
 

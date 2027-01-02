@@ -11,7 +11,6 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -28,14 +27,6 @@ type PipelineTestSuite struct {
 	manager         *managerMocks.MockManager
 	coIntegrationDS *coIntegrationMocks.MockDataStore
 	mockCtrl        *gomock.Controller
-}
-
-func (suite *PipelineTestSuite) SetupSuite() {
-	suite.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		suite.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		suite.T().SkipNow()
-	}
 }
 
 func (suite *PipelineTestSuite) SetupTest() {

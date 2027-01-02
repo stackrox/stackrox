@@ -19,11 +19,9 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
 	"github.com/stackrox/rox/pkg/errorhelpers"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/protoconv/schedule"
-	"github.com/stackrox/rox/pkg/protoutils"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
 	"github.com/stackrox/rox/pkg/search"
@@ -80,10 +78,6 @@ func (m *managerImpl) Sync(_ context.Context) {
 
 // ProcessComplianceOperatorInfo processes and stores the compliance operator metadata coming from sensor
 func (m *managerImpl) ProcessComplianceOperatorInfo(ctx context.Context, complianceIntegration *storage.ComplianceIntegration) error {
-	if !features.ComplianceEnhancements.Enabled() {
-		return errors.Errorf("Compliance is disabled. Cannot process request: %s", protoutils.NewWrapper(complianceIntegration))
-	}
-
 	// Check and see if we have this info already.
 	existingIntegrations, err := m.integrationDS.GetComplianceIntegrations(ctx, search.NewQueryBuilder().
 		AddExactMatches(search.ClusterID, complianceIntegration.GetClusterId()).ProtoQuery())
@@ -111,10 +105,6 @@ func (m *managerImpl) ProcessComplianceOperatorInfo(ctx context.Context, complia
 
 // ProcessScanRequest processes a request to apply a compliance scan configuration to one or more Sensors.
 func (m *managerImpl) ProcessScanRequest(ctx context.Context, scanRequest *storage.ComplianceOperatorScanConfigurationV2, clusters []string) (*storage.ComplianceOperatorScanConfigurationV2, error) {
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil, errors.Errorf("Compliance is disabled. Cannot process scan request: %q", scanRequest.GetScanConfigName())
-	}
-
 	if scanRequest.GetId() != "" {
 		return nil, errors.Errorf("The scan configuration already exists and cannot be added.  ID %q and name %q", scanRequest.GetId(), scanRequest.GetScanConfigName())
 	}
@@ -153,10 +143,6 @@ func (m *managerImpl) ProcessScanRequest(ctx context.Context, scanRequest *stora
 
 // UpdateScanRequest processes a request to apply a compliance scan configuration to one or more Sensors.
 func (m *managerImpl) UpdateScanRequest(ctx context.Context, scanRequest *storage.ComplianceOperatorScanConfigurationV2, clusters []string) (*storage.ComplianceOperatorScanConfigurationV2, error) {
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil, errors.Errorf("Compliance is disabled. Cannot process scan request: %q", scanRequest.GetScanConfigName())
-	}
-
 	if scanRequest.GetId() == "" {
 		return nil, errors.Errorf("Scan Configuration ID is required for an update, %+v", scanRequest)
 	}
@@ -425,10 +411,6 @@ func (m *managerImpl) trackSensorRequest(sensorRequestID, clusterID, scanConfigI
 
 // HandleScanRequestResponse processes response of compliance scan configuration from a sensor.
 func (m *managerImpl) HandleScanRequestResponse(ctx context.Context, requestID string, clusterID string, responsePayload string) error {
-	if !features.ComplianceEnhancements.Enabled() {
-		return errors.Errorf("Compliance is disabled. Cannot process request ID: %q", requestID)
-	}
-
 	m.runningRequestsLock.Lock()
 	defer m.runningRequestsLock.Unlock()
 
@@ -513,10 +495,6 @@ func (m *managerImpl) checkForExternalSSBConflicts(ctx context.Context, profiles
 }
 
 func (m *managerImpl) ProcessRescanRequest(ctx context.Context, scanID string) error {
-	if !features.ComplianceEnhancements.Enabled() {
-		return errors.Errorf("Compliance is disabled. Cannot run compliance scan for configuration with ID %s", scanID)
-	}
-
 	scanConfig, found, err := m.scanSettingDS.GetScanConfiguration(ctx, scanID)
 	if err != nil {
 		return errors.Errorf("Encountered error attempting to find scan configuration with ID: %s", scanID)

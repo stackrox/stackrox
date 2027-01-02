@@ -17,7 +17,6 @@ import (
 	sensorMocks "github.com/stackrox/rox/central/sensor/service/connection/mocks"
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -78,14 +77,6 @@ type complianceManagerTestSuite struct {
 	connectionMgr    *sensorMocks.MockManager
 	clusterDatastore *clusterDatastoreMocks.MockDataStore
 	manager          Manager
-}
-
-func (suite *complianceManagerTestSuite) SetupSuite() {
-	suite.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		suite.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		suite.T().SkipNow()
-	}
 }
 
 func (suite *complianceManagerTestSuite) SetupTest() {

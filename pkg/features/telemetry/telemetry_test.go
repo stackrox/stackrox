@@ -11,14 +11,14 @@ import (
 
 func TestGather(t *testing.T) {
 	t.Setenv(features.ScannerV4.EnvVar(), "true")
-	t.Setenv(features.ComplianceEnhancements.EnvVar(), "false")
+	t.Setenv(features.NodeIndexEnabled.EnvVar(), "false")
 
 	props, err := Gather(context.Background())
 	require.NoError(t, err)
 
 	expectedProps := map[string]any{
-		"Feature ROX_SCANNER_V4":              true,
-		"Feature ROX_COMPLIANCE_ENHANCEMENTS": false,
+		"Feature ROX_SCANNER_V4":         true,
+		"Feature ROX_NODE_INDEX_ENABLED": false,
 	}
 	assert.Subset(t, props, expectedProps)
 }

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -30,7 +29,6 @@ func TestGatherTailoredProfilesNilDatastore(t *testing.T) {
 }
 
 func TestGatherProfiles(t *testing.T) {
-	t.Setenv(features.ComplianceEnhancements.EnvVar(), "true")
 
 	pool := pgtest.ForT(t)
 	ds := GetTestPostgresDataStore(t, pool.DB)
@@ -136,7 +134,6 @@ func TestGatherProfiles(t *testing.T) {
 }
 
 func TestGatherTailoredProfiles(t *testing.T) {
-	t.Setenv(features.ComplianceEnhancements.EnvVar(), "true")
 
 	pool := pgtest.ForT(t)
 	ds := GetTestPostgresDataStore(t, pool.DB)

@@ -9,7 +9,6 @@ import (
 	suiteStorage "github.com/stackrox/rox/central/complianceoperator/v2/suites/store/postgres"
 	"github.com/stackrox/rox/central/convert/testutils"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -39,14 +38,6 @@ type complianceSuiteDataStoreTestSuite struct {
 	dataStore DataStore
 	storage   suiteStorage.Store
 	db        *pgtest.TestPostgres
-}
-
-func (s *complianceSuiteDataStoreTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceSuiteDataStoreTestSuite) SetupTest() {

@@ -45,7 +45,6 @@ import (
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/env"
 	"github.com/stackrox/rox/pkg/errox"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/images/defaults"
 	notifierProcessor "github.com/stackrox/rox/pkg/notifier"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
@@ -683,9 +682,7 @@ func (ds *datastoreImpl) postRemoveCluster(ctx context.Context, cluster *storage
 		log.Errorf("failed to delete network flows for removed cluster %s: %v", cluster.GetId(), err)
 	}
 
-	if features.ComplianceEnhancements.Enabled() {
-		ds.compliancePruner.RemoveComplianceResourcesByCluster(ctx, cluster.GetId())
-	}
+	ds.compliancePruner.RemoveComplianceResourcesByCluster(ctx, cluster.GetId())
 
 	err := ds.networkBaselineMgr.ProcessPostClusterDelete(removedDeployments)
 	if err != nil {

@@ -10,7 +10,6 @@ import (
 	"github.com/stackrox/rox/central/sensor/service/pipeline/reconciliation"
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stretchr/testify/suite"
 	"go.uber.org/mock/gomock"
@@ -26,14 +25,6 @@ type PipelineTestSuite struct {
 	v2ScanDS  *v2ScanMocks.MockDataStore
 	reportMgr *reportMgrMocks.MockManager
 	mockCtrl  *gomock.Controller
-}
-
-func (s *PipelineTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *PipelineTestSuite) SetupTest() {
