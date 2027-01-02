@@ -8,7 +8,6 @@ import (
 
 	remediationStorage "github.com/stackrox/rox/central/complianceoperator/v2/remediations/store/postgres"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sac"
@@ -33,14 +32,6 @@ type complianceRemediationDataStoreTestSuite struct {
 	dataStore DataStore
 	storage   remediationStorage.Store
 	db        *pgtest.TestPostgres
-}
-
-func (s *complianceRemediationDataStoreTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceRemediationDataStoreTestSuite) SetupTest() {

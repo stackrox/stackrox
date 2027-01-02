@@ -10,7 +10,6 @@ import (
 	profileStorage "github.com/stackrox/rox/central/complianceoperator/v2/profiles/store/postgres"
 	apiV1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sac"
@@ -49,14 +48,6 @@ type complianceProfileDataStoreTestSuite struct {
 	dataStore DataStore
 	storage   profileStorage.Store
 	db        *pgtest.TestPostgres
-}
-
-func (s *complianceProfileDataStoreTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceProfileDataStoreTestSuite) SetupTest() {

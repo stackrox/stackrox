@@ -373,9 +373,7 @@ func startServices() {
 
 	reprocessor.Singleton().Start()
 	suppress.Singleton().Start()
-	if features.ComplianceEnhancements.Enabled() {
-		complianceFreshness.Singleton().Start()
-	}
+	complianceFreshness.Singleton().Start()
 	pruning.Singleton().Start()
 	if baseImageWatcher.Enabled() {
 		baseImageWatcher.Singleton().Start()
@@ -480,14 +478,12 @@ func servicesToRegister() []pkgGRPC.APIService {
 		servicesToRegister = append(servicesToRegister, nodeReportServiceV2.Singleton())
 	}
 
-	if features.ComplianceEnhancements.Enabled() {
-		servicesToRegister = append(servicesToRegister, complianceOperatorIntegrationService.Singleton())
-		servicesToRegister = append(servicesToRegister, complianceScanSettings.Singleton())
-		servicesToRegister = append(servicesToRegister, v2ComplianceResults.Singleton())
-		servicesToRegister = append(servicesToRegister, v2ComplianceStats.Singleton())
-		servicesToRegister = append(servicesToRegister, v2ComplianceProfiles.Singleton())
-		servicesToRegister = append(servicesToRegister, v2ComplianceRules.Singleton())
-	}
+	servicesToRegister = append(servicesToRegister, complianceOperatorIntegrationService.Singleton())
+	servicesToRegister = append(servicesToRegister, complianceScanSettings.Singleton())
+	servicesToRegister = append(servicesToRegister, v2ComplianceResults.Singleton())
+	servicesToRegister = append(servicesToRegister, v2ComplianceStats.Singleton())
+	servicesToRegister = append(servicesToRegister, v2ComplianceProfiles.Singleton())
+	servicesToRegister = append(servicesToRegister, v2ComplianceRules.Singleton())
 
 	if features.VirtualMachines.Enabled() {
 		if features.VirtualMachinesEnhancedDataModel.Enabled() {
@@ -966,14 +962,12 @@ func customRoutes() (customRoutes []routes.CustomRoute) {
 		})
 	}
 
-	if features.ComplianceEnhancements.Enabled() {
-		customRoutes = append(customRoutes, routes.CustomRoute{
-			Route:         "/v2/compliance/scan/configurations/reports/download",
-			Authorizer:    user.With(permissions.Modify(resources.Compliance)),
-			ServerHandler: complianceScanSettings.NewDownloadHandler(),
-			Compression:   true,
-		})
-	}
+	customRoutes = append(customRoutes, routes.CustomRoute{
+		Route:         "/v2/compliance/scan/configurations/reports/download",
+		Authorizer:    user.With(permissions.Modify(resources.Compliance)),
+		ServerHandler: complianceScanSettings.NewDownloadHandler(),
+		Compression:   true,
+	})
 
 	debugRoutes := utils.IfThenElse(env.ManagedCentral.BooleanSetting(), []routes.CustomRoute{}, debugRoutes())
 	customRoutes = append(customRoutes, debugRoutes...)
@@ -1038,15 +1032,11 @@ func waitForTerminationSignal() {
 			stoppableWithName{vulnReportV2Scheduler.Singleton(), "vuln reports v2 scheduler"})
 	}
 
-	if features.ComplianceEnhancements.Enabled() {
-		stoppables = append(stoppables,
-			stoppableWithName{complianceReportManager.Singleton(), "compliance reports manager"})
-	}
+	stoppables = append(stoppables,
+		stoppableWithName{complianceReportManager.Singleton(), "compliance reports manager"})
 
-	if features.ComplianceEnhancements.Enabled() {
-		stoppables = append(stoppables,
-			stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
-	}
+	stoppables = append(stoppables,
+		stoppableWithName{complianceFreshness.Singleton(), "compliance freshness sweeper"})
 
 	if features.BackgroundMigration.Enabled() {
 		stoppables = append(stoppables,

@@ -9,7 +9,6 @@ import (
 
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/walker"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -46,7 +45,7 @@ var (
 		})
 		schema.SetOptionsMap(search.Walk(v1.SearchCategory_COMPLIANCE_REPORT_SNAPSHOT, "complianceoperatorreportsnapshotv2", (*storage.ComplianceOperatorReportSnapshotV2)(nil)))
 		schema.ScopingResource = resources.Compliance
-		RegisterTable(schema, CreateTableComplianceOperatorReportSnapshotV2Stmt, features.ComplianceEnhancements.Enabled)
+		RegisterTable(schema, CreateTableComplianceOperatorReportSnapshotV2Stmt)
 		mapping.RegisterCategoryToTable(v1.SearchCategory_COMPLIANCE_REPORT_SNAPSHOT, schema)
 		return schema
 	}()

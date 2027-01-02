@@ -221,13 +221,9 @@ func centralHelloCapabilities() []centralsensor.CentralCapability {
 		centralsensor.CentralProxyPathFiltering,
 		centralsensor.CentralProxyPermissionSetTokens,
 		centralsensor.ClusterRegistrationSecretSupported,
-	}
-	if features.ComplianceEnhancements.Enabled() {
-		caps = append(caps,
-			centralsensor.ComplianceV2Integrations,
-			centralsensor.ComplianceV2TailoredProfiles,
-			centralsensor.ComplianceV2Remediations,
-		)
+		centralsensor.ComplianceV2Integrations,
+		centralsensor.ComplianceV2TailoredProfiles,
+		centralsensor.ComplianceV2Remediations,
 	}
 	if features.ScannerV4.Enabled() {
 		caps = append(caps, centralsensor.ScannerV4Supported)

@@ -11,7 +11,6 @@ import (
 	scanSettingBindingsDS "github.com/stackrox/rox/central/complianceoperator/v2/scansettingbindings/datastore"
 	suiteDS "github.com/stackrox/rox/central/complianceoperator/v2/suites/datastore"
 	notifierDS "github.com/stackrox/rox/central/notifier/datastore"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/sync"
 )
 
@@ -22,10 +21,6 @@ var (
 
 // Singleton returns the singleton instance of the compliance service.
 func Singleton() Service {
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil
-	}
-
 	go reportManager.Singleton().Start()
 
 	serviceInstanceInit.Do(func() {

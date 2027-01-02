@@ -31,7 +31,6 @@ import (
 	"github.com/stackrox/rox/pkg/concurrency"
 	"github.com/stackrox/rox/pkg/dedupingqueue"
 	"github.com/stackrox/rox/pkg/env"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/postgres/pgutils"
 	"github.com/stackrox/rox/pkg/protoconv/schedule"
@@ -893,7 +892,7 @@ func (c *sensorConnection) Run(ctx context.Context, server central.SensorService
 		return errors.Wrapf(err, "unable to sync audit log file state to cluster %q", c.clusterID)
 	}
 
-	if features.ComplianceEnhancements.Enabled() && connectionCapabilities.Contains(centralsensor.ComplianceV2ScanConfigSync) {
+	if connectionCapabilities.Contains(centralsensor.ComplianceV2ScanConfigSync) {
 		log.Infof("Sensor (%s) can sync scan configuration: sending sending scan configuration", c.clusterID)
 		scanMsg, err := c.getScanConfigurationMsg(ctx)
 		if err != nil {

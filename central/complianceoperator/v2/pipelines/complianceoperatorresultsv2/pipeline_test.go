@@ -11,7 +11,6 @@ import (
 	"github.com/stackrox/rox/central/convert/internaltov2storage"
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/uuid"
@@ -56,14 +55,6 @@ type PipelineTestSuite struct {
 	clusterDS  *clusterMocks.MockDataStore
 	reportMgr  *reportMgrMocks.MockManager
 	mockCtrl   *gomock.Controller
-}
-
-func (suite *PipelineTestSuite) SetupSuite() {
-	suite.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		suite.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		suite.T().SkipNow()
-	}
 }
 
 func (suite *PipelineTestSuite) SetupTest() {

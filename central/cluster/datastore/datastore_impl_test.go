@@ -36,7 +36,6 @@ import (
 	"github.com/stackrox/rox/generated/storage"
 	clusterPkg "github.com/stackrox/rox/pkg/cluster"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	notifierMocks "github.com/stackrox/rox/pkg/notifier/mocks"
 	"github.com/stackrox/rox/pkg/protoconv"
@@ -351,12 +350,10 @@ func (s *clusterDataStoreTestSuite) TestPostRemoveCluster() {
 				Times(1).
 				Return(tc.status)
 
-			// 11. Remove compliance resources (if feature enabled)
-			if features.ComplianceEnhancements.Enabled() {
-				s.compliancePruner.EXPECT().
-					RemoveComplianceResourcesByCluster(gomock.Any(), clusterID).
-					Times(1)
-			}
+			// 11. Remove compliance resources
+			s.compliancePruner.EXPECT().
+				RemoveComplianceResourcesByCluster(gomock.Any(), clusterID).
+				Times(1)
 
 			// 12. Process network baseline deletion
 			if len(resultIDs) > 0 {

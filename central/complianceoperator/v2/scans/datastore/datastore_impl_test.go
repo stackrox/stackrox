@@ -8,7 +8,6 @@ import (
 
 	scanStorage "github.com/stackrox/rox/central/complianceoperator/v2/scans/store/postgres"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/fixtures/fixtureconsts"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protoassert"
@@ -40,14 +39,6 @@ type complianceScanDataStoreTestSuite struct {
 	dataStore DataStore
 	storage   scanStorage.Store
 	db        *pgtest.TestPostgres
-}
-
-func (s *complianceScanDataStoreTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skip("Skip tests when ComplianceEnhancements disabled")
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceScanDataStoreTestSuite) SetupTest() {

@@ -11,7 +11,6 @@ import (
 	"github.com/stackrox/rox/pkg/centralsensor"
 	"github.com/stackrox/rox/pkg/complianceoperator"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/protoassert"
 	"github.com/stackrox/rox/pkg/sync"
 	"github.com/stackrox/rox/pkg/testutils/goleak"
@@ -54,12 +53,7 @@ type expectedInfo struct {
 }
 
 func (s *UpdaterTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
 
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceEnhancements.EnvVar())
-		s.T().SkipNow()
-	}
 }
 
 func (s *UpdaterTestSuite) SetupTest() {

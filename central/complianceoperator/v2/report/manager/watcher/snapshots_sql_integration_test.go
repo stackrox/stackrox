@@ -11,7 +11,6 @@ import (
 	reportStorage "github.com/stackrox/rox/central/complianceoperator/v2/report/store/postgres"
 	scanConfigDS "github.com/stackrox/rox/central/complianceoperator/v2/scanconfigurations/datastore"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac"
@@ -26,11 +25,6 @@ import (
 // run counts as already reported only when one nested scan carries both the scan reference
 // and a start time at-or-after the probe.
 func TestScanRunAlreadyReportedSQLIntegration(t *testing.T) {
-	t.Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		t.Skipf("Skip test when %s is disabled", features.ComplianceEnhancements.EnvVar())
-	}
-
 	ctx := sac.WithGlobalAccessScopeChecker(context.Background(),
 		sac.AllowFixedScopes(
 			sac.AccessModeScopeKeys(storage.Access_READ_ACCESS, storage.Access_READ_WRITE_ACCESS),

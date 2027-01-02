@@ -386,7 +386,6 @@ export_test_environment() {
     ci_export ROX_NETWORK_BASELINE_OBSERVATION_PERIOD "${ROX_NETWORK_BASELINE_OBSERVATION_PERIOD:-2m}"
     ci_export ROX_VULN_MGMT_LEGACY_SNOOZE "${ROX_VULN_MGMT_LEGACY_SNOOZE:-true}"
     ci_export ROX_DECLARATIVE_CONFIGURATION "${ROX_DECLARATIVE_CONFIGURATION:-true}"
-    ci_export ROX_COMPLIANCE_ENHANCEMENTS "${ROX_COMPLIANCE_ENHANCEMENTS:-true}"
     ci_export ROX_TELEMETRY_STORAGE_KEY_V1 "DISABLED"
     ci_export ROX_REGISTRY_RESPONSE_TIMEOUT "${ROX_REGISTRY_RESPONSE_TIMEOUT:-90s}"
     ci_export ROX_REGISTRY_CLIENT_TIMEOUT "${ROX_REGISTRY_CLIENT_TIMEOUT:-120s}"
@@ -529,8 +528,6 @@ deploy_central_via_operator() {
     customize_envVars+=$'\n        value: "15s"'
     customize_envVars+=$'\n      - name: ROX_REDHAT_SIGNING_KEY_WATCH_INTERVAL'
     customize_envVars+=$'\n        value: "5s"'
-    customize_envVars+=$'\n      - name: ROX_COMPLIANCE_ENHANCEMENTS'
-    customize_envVars+=$'\n        value: "true"'
     # Shorten the compliance data-freshness timeouts so the freshness tests finish within the
     # test budget. Only the compliance e2e job opts in, so other jobs keep production timings.
     # The sweep interval is 1m because Central clamps anything lower to its 1m floor.

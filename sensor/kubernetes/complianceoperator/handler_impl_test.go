@@ -9,7 +9,6 @@ import (
 	"github.com/stackrox/rox/generated/internalapi/central"
 	"github.com/stackrox/rox/pkg/complianceoperator"
 	"github.com/stackrox/rox/pkg/concurrency"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/uuid"
 	"github.com/stackrox/rox/sensor/common"
 	"github.com/stackrox/rox/sensor/common/pubsub"
@@ -43,12 +42,7 @@ type HandlerTestSuite struct {
 }
 
 func (s *HandlerTestSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
 
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skipf("Skipping because %s=false", features.ComplianceEnhancements.EnvVar())
-		s.T().SkipNow()
-	}
 }
 
 func (s *HandlerTestSuite) SetupTest() {

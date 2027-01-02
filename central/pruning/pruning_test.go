@@ -391,9 +391,7 @@ func (s *PruningTestSuite) generateClusterDataStructures() (configDatastore.Data
 	flows.EXPECT().RemoveFlowsForDeployment(gomock.Any(), gomock.Any()).AnyTimes().Return(nil)
 	mockFilter.EXPECT().Delete(gomock.Any()).AnyTimes()
 	clusterCVEs.EXPECT().DeleteClusterCVEsInternal(gomock.Any(), gomock.Any()).AnyTimes()
-	if features.ComplianceEnhancements.Enabled() {
-		compliancePruner.EXPECT().RemoveComplianceResourcesByCluster(gomock.Any(), gomock.Any()).AnyTimes()
-	}
+	compliancePruner.EXPECT().RemoveComplianceResourcesByCluster(gomock.Any(), gomock.Any()).AnyTimes()
 
 	mockConfigDatastore := configDatastoreMocks.NewMockDataStore(mockCtrl)
 

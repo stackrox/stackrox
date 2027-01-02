@@ -11,7 +11,6 @@ import (
 	reportStorage "github.com/stackrox/rox/central/complianceoperator/v2/report/store/postgres"
 	scanConfigDS "github.com/stackrox/rox/central/complianceoperator/v2/scanconfigurations/datastore"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres/pgtest"
 	"github.com/stackrox/rox/pkg/protocompat"
 	"github.com/stackrox/rox/pkg/sac"
@@ -49,14 +48,6 @@ type complianceReportSnapshotDataStoreSuite struct {
 	storage      reportStorage.Store
 	db           *pgtest.TestPostgres
 	scanConfigDB scanConfigDS.DataStore
-}
-
-func (s *complianceReportSnapshotDataStoreSuite) SetupSuite() {
-	s.T().Setenv(features.ComplianceEnhancements.EnvVar(), "true")
-	if !features.ComplianceEnhancements.Enabled() {
-		s.T().Skipf("Skip test when %s is disabled", features.ComplianceEnhancements.EnvVar())
-		s.T().SkipNow()
-	}
 }
 
 func (s *complianceReportSnapshotDataStoreSuite) SetupTest() {

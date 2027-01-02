@@ -8,7 +8,6 @@ import (
 
 	v1 "github.com/stackrox/rox/generated/api/v1"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/postgres"
 	"github.com/stackrox/rox/pkg/postgres/walker"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -42,7 +41,7 @@ var (
 		})
 		schema.SetOptionsMap(search.Walk(v1.SearchCategory_COMPLIANCE_SUITES, "complianceoperatorsuitev2", (*storage.ComplianceOperatorSuiteV2)(nil)))
 		schema.ScopingResource = resources.Compliance
-		RegisterTable(schema, CreateTableComplianceOperatorSuiteV2Stmt, features.ComplianceEnhancements.Enabled)
+		RegisterTable(schema, CreateTableComplianceOperatorSuiteV2Stmt)
 		mapping.RegisterCategoryToTable(v1.SearchCategory_COMPLIANCE_SUITES, schema)
 		return schema
 	}()

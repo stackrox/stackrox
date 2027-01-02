@@ -6,7 +6,6 @@ import (
 	"github.com/stackrox/rox/central/complianceoperator/v2/report/store/postgres"
 	"github.com/stackrox/rox/central/globaldb"
 	"github.com/stackrox/rox/generated/storage"
-	"github.com/stackrox/rox/pkg/features"
 	"github.com/stackrox/rox/pkg/logging"
 	"github.com/stackrox/rox/pkg/sac"
 	"github.com/stackrox/rox/pkg/sac/resources"
@@ -28,9 +27,6 @@ var (
 
 // Singleton provides the interface for non-service external interaction.
 func Singleton() DataStore {
-	if !features.ComplianceEnhancements.Enabled() {
-		return nil
-	}
 	once.Do(initialize)
 	return dataStore
 }
